@@ -60,7 +60,7 @@
 
 - Notion
   - TetraBoard 2027（作り直しの計画の入口）: https://app.notion.com/p/4332355fed8480c8b534ecc723135fa0
-  - TetraBoard タスク管理（データベース。タスクの ID は `TB-123` の形）: https://app.notion.com/p/4172355fed848091a6eede97df3b86b2
+  - TetraBoard 2027 タスク（データベース。タスクの ID は `TB-123` の形）: https://app.notion.com/p/4362355fed8481cc8cecd3c90c3e8f01
 - 旧リポジトリ: `yksw-clm/tetraboard-2026`（既定のブランチは `develop`）。参照にだけ使います。
   - 今の仕様の棚卸しは `docs/inventory/` にあります（コミット `691195d8`）。このリポジトリには写しません。移植するときに、必要な分だけ新しい仕様として書き直します。
   - ゲームのルールのように検証済みで独立したコードは、読んで理解したうえで移植します。画面と全体の構成は新しく書きます。
