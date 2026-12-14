@@ -1,0 +1,39 @@
+# TetraBoard
+
+TetraBoard は、ブラウザですぐに遊べるオンライン対局サービスです（https://tetraboard.net）。四人で遊ぶボードゲームを中心に、人数がそろわなくても CPU と一緒に遊べます。このリポジトリでは、TetraBoard を作り直しています。
+
+## 動かし方
+
+道具のバージョンは [mise](https://mise.jdx.dev/) で固定しています（`mise.toml`）。
+
+```sh
+mise install                          # Bun と Node.js を入れる
+bun install                           # 依存を入れる
+bunx playwright install chromium      # 画面の部品のテストで使うブラウザを入れる（初回だけ）
+bun run dev                           # 開発用のサーバーを起動する
+```
+
+## よく使うコマンド
+
+| コマンド            | すること                                                      |
+| ------------------- | ------------------------------------------------------------- |
+| `bun run dev`       | 開発用のサーバーを起動する                                    |
+| `bun run check`     | 整形・lint・型・テスト・ビルドをまとめて確かめる（CI と同じ） |
+| `bun run format`    | 整形する                                                      |
+| `bun run lint`      | lint を実行する                                               |
+| `bun run typecheck` | 型を確かめる                                                  |
+| `bun run test`      | テストを実行する                                              |
+| `bun run build`     | ビルドする                                                    |
+
+## ディレクトリ
+
+| 場所        | 中身                                   |
+| ----------- | -------------------------------------- |
+| `apps/web`  | 画面と HTTP の入口（SvelteKit）        |
+| `packages/` | アプリから使う共通のコード（まだない） |
+| `docs/adr/` | 技術上の判断とその理由                 |
+
+## 文書の案内
+
+- 作業の決まり（文書の置き場所、ブランチと PR）: [CLAUDE.md](CLAUDE.md)
+- 技術上の判断: [docs/adr/](docs/adr/)
