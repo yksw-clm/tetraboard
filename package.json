@@ -1,0 +1,25 @@
+{
+  "name": "tetraboard",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --cwd apps/web dev",
+    "format": "oxfmt . && prettier --write \"**/*.svelte\"",
+    "format:check": "oxfmt --check . && prettier --check \"**/*.svelte\"",
+    "lint": "oxlint --deny-warnings .",
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun run --filter '*' test",
+    "build": "bun run --filter '*' build",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0"
+  }
+}
