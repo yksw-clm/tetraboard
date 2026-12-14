@@ -34,6 +34,16 @@
         "vitest": "^5.1.2",
       },
     },
+    "packages/reversi": {
+      "name": "@tetraboard/reversi",
+      "dependencies": {
+        "@tetraboard/game-core": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
+      },
+    },
   },
   "packages": {
     "@blazediff/core": ["@blazediff/core@1.10.0", "", {}, "sha512-AOQff0zgR7cGsZL+4E7hVkmujoPUpm0J9xzWGWZj5wCjd3gmxESXAPfKyuzs93VdpQNFhHlBhfOjrcZ+XTERtQ=="],
@@ -323,6 +333,8 @@
     "@testing-library/svelte-core": ["@testing-library/svelte-core@1.1.3", "", { "peerDependencies": { "svelte": "^3 || ^4 || ^5 || ^5.0.0-next.0" } }, "sha512-KkMAvXeWorxN2Yn0kdC1lfoAItxpoj4uOWzxK5leDrNxonLvS5nwBFvztrroyTszQ0Wf/EU6iLT8JhY5qcn22g=="],
 
     "@tetraboard/game-core": ["@tetraboard/game-core@workspace:packages/game-core"],
+
+    "@tetraboard/reversi": ["@tetraboard/reversi@workspace:packages/reversi"],
 
     "@tetraboard/web": ["@tetraboard/web@workspace:apps/web"],
 
