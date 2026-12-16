@@ -18,6 +18,16 @@ export function rateLimitKey(request: Request): string {
     const rest = tail ? tail.split(":") : [];
     groups.push(...Array<string>(8 - groups.length - rest.length).fill("0"), ...rest);
   }
+  const [, , , , , , high, low] = groups;
+  if (
+    groups.slice(0, 6).join(":") === "0:0:0:0:0:ffff" &&
+    high !== undefined &&
+    low !== undefined
+  ) {
+    const first = Number.parseInt(high, 16);
+    const second = Number.parseInt(low, 16);
+    return `ws:${first >>> 8}.${first & 0xff}.${second >>> 8}.${second & 0xff}`;
+  }
   return `ws:${groups.slice(0, 4).join(":")}::/64`;
 }
 
