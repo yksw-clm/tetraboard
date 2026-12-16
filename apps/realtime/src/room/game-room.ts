@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
 import type {
+  ClientMessage,
   CreateRoomInput,
   GameRoomRpc,
   PlayerId,
@@ -33,6 +34,8 @@ import {
   readRoom,
   readSeats,
 } from "./store.ts";
+import { parseClientMessage, sendRoomMessage, type RoomAttachment } from "./socket.ts";
+import { consumeRoomTicket, issueRoomTicket } from "./ticket.ts";
 
 function decideContext(): DecideContext {
   return {
@@ -92,12 +95,14 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   async act({
     playerId,
     action,
+    version,
   }: {
     readonly playerId: PlayerId;
     readonly action: unknown;
+    readonly version?: string;
   }): Promise<RoomResult<RoomSnapshot>> {
     const ctx = decideContext();
-    return this.#save(actInRoom(this.#room, playerId, action, ctx), ctx.now);
+    return this.#save(actInRoom(this.#room, playerId, action, ctx, version), ctx.now);
   }
 
   async resign({ playerId }: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
@@ -141,6 +146,85 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     else void storage.setAlarm(deadline);
   }
 
+  async issueTicket({
+    playerId,
+  }: {
+    readonly playerId: PlayerId | null;
+  }): Promise<RoomResult<{ readonly ticket: string }>> {
+    if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
+    return { ok: true, value: { ticket: issueRoomTicket(this.ctx.storage.kv, playerId) } };
+  }
+
+  fetch(request: Request): Response {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response(null, { status: 426 });
+    }
+    const token = new URL(request.url).searchParams.get("ticket");
+    const ticket = token ? consumeRoomTicket(this.ctx.storage.kv, token) : null;
+    if (ticket === null) return new Response(null, { status: 401 });
+
+    const { playerId } = ticket;
+    const result = readSnapshot(this.#room, playerId);
+    if (!result.ok) return new Response(null, { status: 404 });
+
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ playerId } satisfies RoomAttachment);
+    sendRoomMessage(server, { type: "snapshot", snapshot: result.value });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const { requestId, input } = parseClientMessage(message);
+    const result: RoomResult<null> =
+      input === undefined
+        ? { ok: false, error: { code: "invalid_message" } }
+        : await this.#handleMessage(ws.deserializeAttachment() as RoomAttachment, input);
+    sendRoomMessage(ws, { type: "result", requestId, result });
+  }
+
+  webSocketClose(): void {}
+
+  webSocketError(): void {}
+
+  async #handleMessage(
+    { playerId }: RoomAttachment,
+    input: ClientMessage,
+  ): Promise<RoomResult<null>> {
+    if (playerId === null) {
+      return { ok: false, error: { code: input.type === "start" ? "not_host" : "not_seated" } };
+    }
+
+    let result: RoomResult<RoomSnapshot>;
+    switch (input.type) {
+      case "join":
+        result = await this.join({ ...input, playerId });
+        break;
+      case "start":
+        result = await this.start({ playerId });
+        break;
+      case "act":
+        result = await this.act({ playerId, action: input.action, version: input.version });
+        break;
+      case "resign":
+        result = await this.resign({ playerId });
+        break;
+    }
+    return result.ok ? { ok: true, value: null } : result;
+  }
+
+  #broadcast(): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        const { playerId } = ws.deserializeAttachment() as RoomAttachment;
+        const result = readSnapshot(this.#room, playerId);
+        if (result.ok) sendRoomMessage(ws, { type: "snapshot", snapshot: result.value });
+      } catch {
+        // 切断された接続に送れなくても、ほかの接続への配信を続ける。
+      }
+    }
+  }
+
   #save(decision: RoomDecision, now: number): RoomResult<RoomSnapshot> {
     if (!decision.ok) return decision;
     const { snapshot, change } = decision.value;
@@ -167,6 +251,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       // 切断の猶予や CPU の待ちを足すときは、ここ、コンストラクタ、alarm() で
       // ゲームとルームの期限のうち最も早いものに合わせ、alarm() で起きた理由を見分ける。
       this.#setAlarm(roomDeadline(room));
+      this.#broadcast();
     }
     return { ok: true, value: snapshot };
   }

@@ -20,6 +20,8 @@ export interface RoomSnapshot {
   readonly pendingSeats: readonly Seat[];
   /** ゲームの view。始まる前は null。中身はゲームごとに違う。 */
   readonly game: unknown;
+  /** 見る人ごとの版。その人に見せる game から作るため、隠れた出来事の有無は分からない。 */
+  readonly version: string;
   readonly outcome: Outcome<unknown> | null;
 }
 
@@ -52,7 +54,9 @@ export type RoomErrorCode =
   | "not_seated"
   | "game_finished"
   | "invalid_action"
-  | "cannot_resign";
+  | "cannot_resign"
+  | "stale"
+  | "invalid_message";
 
 /** 操作を断ったルームまたはゲームの理由。 */
 export type RoomError =
@@ -60,7 +64,7 @@ export type RoomError =
   /** ゲームの decide が断った。reason はゲームの rejection の値。 */
   | { readonly code: "rejected"; readonly reason: unknown };
 
-/** RPC の結果。成功なら値、拒否なら理由を返す。 */
+/** 操作の結果。成功なら値、拒否なら理由を返す。 */
 export type RoomResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: RoomError };
@@ -92,6 +96,8 @@ export interface GameRoomRpc {
   act(input: {
     readonly playerId: PlayerId;
     readonly action: unknown;
+    /** 省けば版を照合しない。 */
+    readonly version?: string;
   }): Promise<RoomResult<RoomSnapshot>>;
   /** 席の参加者が投了する。 */
   resign(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>>;
@@ -99,4 +105,29 @@ export interface GameRoomRpc {
   snapshot(input: { readonly playerId: PlayerId | null }): Promise<RoomResult<RoomSnapshot>>;
   /** 始まった対局の棋譜を読む。 */
   record(): Promise<RoomResult<RoomRecord>>;
+  /** 参加者または観戦者の使い捨ての入室券を発行する。 */
+  issueTicket(input: {
+    readonly playerId: PlayerId | null;
+  }): Promise<RoomResult<{ readonly ticket: string }>>;
 }
+
+/** ブラウザからルームに送る操作。 */
+export type ClientMessage =
+  | { readonly type: "join"; readonly requestId: string; readonly seat?: Seat }
+  | { readonly type: "start"; readonly requestId: string }
+  | {
+      readonly type: "act";
+      readonly requestId: string;
+      readonly action: unknown;
+      readonly version: string;
+    }
+  | { readonly type: "resign"; readonly requestId: string };
+
+/** ルームからブラウザに送る状態または操作の結果。 */
+export type ServerMessage =
+  | { readonly type: "snapshot"; readonly snapshot: RoomSnapshot }
+  | {
+      readonly type: "result";
+      readonly requestId: string | null;
+      readonly result: RoomResult<null>;
+    };

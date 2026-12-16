@@ -8,6 +8,7 @@ import type {
   RoomSnapshot,
 } from "@tetraboard/realtime-api";
 import { findGame, type AnyGame } from "../games.ts";
+import { gameVersion } from "./version.ts";
 
 export interface RoomValues {
   readonly gameId: string;
@@ -63,6 +64,9 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
   const yourSeat = seatOf(room, playerId);
   const started = isStarted(room);
   const outcome = started ? game.outcome(state) : null;
+  const view = started
+    ? game.view(state, yourSeat === null ? { kind: "spectator" } : { kind: "seat", seat: yourSeat })
+    : null;
   return {
     gameId: values.gameId,
     hostId: values.hostId,
@@ -71,12 +75,8 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     status: !started ? "waiting" : outcome === null ? "playing" : "finished",
     yourSeat,
     pendingSeats: started && outcome === null ? game.pendingSeats(state) : [],
-    game: started
-      ? game.view(
-          state,
-          yourSeat === null ? { kind: "spectator" } : { kind: "seat", seat: yourSeat },
-        )
-      : null,
+    game: view,
+    version: gameVersion(view),
     outcome,
   };
 }
@@ -216,6 +216,7 @@ export function actInRoom(
   playerId: PlayerId,
   action: unknown,
   ctx: DecideContext,
+  version?: string,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
   const seat = playingSeat(room, playerId);
@@ -223,6 +224,13 @@ export function actInRoom(
   const { game, state } = room;
   const parsed = game.parseAction(action);
   if (parsed === null) return reject("invalid_action");
+
+  if (
+    version !== undefined &&
+    version !== gameVersion(game.view(state, { kind: "seat", seat: seat.value }))
+  ) {
+    return reject("stale");
+  }
 
   const decision = game.decide(state, seat.value, parsed, ctx);
   if (!decision.ok) return { ok: false, error: { code: "rejected", reason: decision.reason } };
