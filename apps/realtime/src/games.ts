@@ -1,3 +1,4 @@
+import { fourShogi } from "@tetraboard/four-shogi";
 import type { GameDefinition, GameTypes } from "@tetraboard/game-core";
 import { reversi } from "@tetraboard/reversi";
 
@@ -8,7 +9,9 @@ function registerGame<T extends GameTypes>(def: GameDefinition<T>): AnyGame {
   return def as unknown as AnyGame;
 }
 
-const games = new Map([registerGame(reversi)].map((game) => [game.id, game]));
+const games = new Map(
+  [registerGame(reversi), registerGame(fourShogi)].map((game) => [game.id, game]),
+);
 
 export function findGame(id: string): AnyGame | null {
   return games.get(id) ?? null;

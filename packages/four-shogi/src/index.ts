@@ -1,0 +1,11 @@
+export { fourShogi } from "./game.ts";
+export type {
+  FourShogiAction,
+  FourShogiEvent,
+  FourShogiOutcomeDetail,
+  FourShogiRejection,
+  FourShogiSettings,
+  FourShogiState,
+  FourShogiView,
+} from "./game.ts";
+export type { HandPieceKind, Position, Side } from "./engine/types.ts";
