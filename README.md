@@ -10,32 +10,37 @@ TetraBoard は、ブラウザですぐに遊べるオンライン対局サービ
 mise install                          # Bun と Node.js を入れる
 bun install                           # 依存を入れる
 bunx playwright install chromium      # 画面の部品のテストで使うブラウザを入れる（初回だけ）
+bun run --filter @tetraboard/web db:migrate  # 開発用の D1 に migration を当てる
 bun run dev                           # 画面（5173）と realtime（5174）の 2 つの Worker を起動する
 ```
 
+初回の起動前と migration が増えたときに `db:migrate` を実行します。開発用の D1 は `apps/web/.cloudflare/state/v3` にあります。
+
 ## よく使うコマンド
 
-| コマンド            | すること                                                      |
-| ------------------- | ------------------------------------------------------------- |
-| `bun run dev`       | 画面（5173）と realtime（5174）の 2 つの Worker を起動する    |
-| `bun run check`     | 整形・lint・型・テスト・ビルドをまとめて確かめる（CI と同じ） |
-| `bun run format`    | 整形する                                                      |
-| `bun run lint`      | lint を実行する                                               |
-| `bun run typecheck` | 型を確かめる                                                  |
-| `bun run test`      | テストを実行する                                              |
-| `bun run build`     | ビルドする                                                    |
+| コマンド                                      | すること                                                      |
+| --------------------------------------------- | ------------------------------------------------------------- |
+| `bun run dev`                                 | 画面（5173）と realtime（5174）の 2 つの Worker を起動する    |
+| `bun run --filter @tetraboard/web db:migrate` | 開発用の D1 に未適用の migration を当てる                     |
+| `bun run check`                               | 整形・lint・型・テスト・ビルドをまとめて確かめる（CI と同じ） |
+| `bun run format`                              | 整形する                                                      |
+| `bun run lint`                                | lint を実行する                                               |
+| `bun run typecheck`                           | 型を確かめる                                                  |
+| `bun run test`                                | テストを実行する                                              |
+| `bun run build`                               | ビルドする                                                    |
 
 ## ディレクトリ
 
-| 場所                    | 中身                                         |
-| ----------------------- | -------------------------------------------- |
-| `apps/web`              | 画面と HTTP の入口（SvelteKit）              |
-| `apps/realtime`         | 状態を持つ処理（Durable Objects と定期処理） |
-| `packages/game-core`    | ゲームの共通の型（契約）                     |
-| `packages/realtime-api` | 2 つの Worker の間の RPC の契約              |
-| `packages/reversi`      | リバーシ                                     |
-| `docs/rules/`           | ゲームの規則                                 |
-| `docs/adr/`             | 技術上の判断とその理由                       |
+| 場所                      | 中身                                         |
+| ------------------------- | -------------------------------------------- |
+| `apps/web`                | 画面と HTTP の入口（SvelteKit）              |
+| `apps/realtime`           | 状態を持つ処理（Durable Objects と定期処理） |
+| `packages/client-address` | Rate Limiting に使う接続元の正規化           |
+| `packages/game-core`      | ゲームの共通の型（契約）                     |
+| `packages/realtime-api`   | 2 つの Worker の間の RPC の契約              |
+| `packages/reversi`        | リバーシ                                     |
+| `docs/rules/`             | ゲームの規則                                 |
+| `docs/adr/`               | 技術上の判断とその理由                       |
 
 ## 文書の案内
 
