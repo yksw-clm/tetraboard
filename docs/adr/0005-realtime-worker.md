@@ -48,7 +48,7 @@
 
 - `apps/realtime` も Vite と `@cloudflare/vite-plugin` で動かす（`vite dev`）。ポートは 5174 にする。画面の Worker は今までどおり 5173。
 - ルートの `bun run dev` は、`apps/*` の `dev` を `bun run --filter` で同時に起動する。
-- そのとき、`CLOUDFLARE_DEV_REGISTRY_PATH` をリポジトリの `.cloudflare/dev-registry` に設定する。2 つのプロセスが同じ場所を見るようになる。
+- 各アプリの `vite.config.ts` で、`CLOUDFLARE_DEV_REGISTRY_PATH` が未設定ならリポジトリの `.cloudflare/dev-registry` の絶対パスを設定する。ルートからまとめて起動しても、アプリごとに起動しても同じ場所を見る。
 - 起動の順番は問わない。あとから起動した Worker も、dev registry を通して見つかる。
 
 ### 5. `apps/realtime` のテストは `@cloudflare/vitest-plugin` で、Workers のランタイムの中で動かす
@@ -63,7 +63,7 @@
 - **`cloudflare.config.ts` にする理由:** アダプタ 10 と、Cloudflare の Vite プラグイン、Vitest のプラグインが、どれもこの形を読む。2 つの Worker を同じ形で書ける。
 - **契約のパッケージにする理由:** 画面の Worker が知るのは RPC の形だけになる。`apps/realtime` の中身や依存を変えても、画面の Worker の型チェックに響かない。増える手間は、契約の interface を手で書くことと、`app.d.ts` の 1 行だけで、ずれは両側の型チェックで見つかる。
 - **別のプロセスにする理由:** 上の「状況」のとおり、画面の Worker は開発中に workerd の中で動かないので、1 つのプロセスにまとめる方法がない。
-- **dev registry をリポジトリの中に置く理由:** 道具ごとの既定値の違いをなくすため。また、同じリポジトリを複数の作業ツリー（worktree）で同時に開発しても、Worker の名前がぶつからない。
+- **各アプリの設定で dev registry の既定値を決める理由:** 起動方法や道具にかかわらず、同じリポジトリ内の場所を使うため。作業ツリー（worktree）ごとに置き場所が分かれるので、同時に開発しても Worker の名前がぶつからない。
 - **`apps/realtime` も Vite で動かす理由:** テスト（Vitest のプラグイン）と開発（Vite のプラグイン）で、同じ `vite.config.ts` と `cloudflare.config.ts` を使える。`wrangler dev` を使うと、設定の読み方が 2 通りになる。
 
 ## 却下した案
