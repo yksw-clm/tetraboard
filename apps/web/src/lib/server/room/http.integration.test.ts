@@ -1,0 +1,123 @@
+import { env } from "cloudflare:workers";
+import type { ServerMessage } from "@tetraboard/realtime-api";
+import { assert, expect, onTestFinished, test } from "vitest";
+import type { CreateRoomResponse, JoinRoomResponse, TicketResponse } from "../../room-api";
+import { guestResponse } from "../account/guest";
+import { resolveSession, type Session } from "../account/session";
+import { createRoomResponse, joinRoomResponse, ticketResponse } from "./http";
+import { newRoomId } from "./room-id";
+
+const realtime = (env as typeof env & { REALTIME: Fetcher }).REALTIME;
+const now = 1_800_000_000_000;
+
+function post(path: string, ip: string, body?: object): Request {
+  return new Request(`https://example.com/api/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function guest(ip: string): Promise<Session> {
+  const response = await guestResponse(post("session/guest", ip), null, {
+    db: env.DB,
+    limiter: env.GUEST_RATE_LIMITER,
+    now,
+  });
+  expect(response.status).toBe(201);
+  const [setCookie] = response.headers.getSetCookie();
+  assert(setCookie);
+  const [cookie] = setCookie.split(";");
+  const { session } = await resolveSession(
+    env.DB,
+    new Request("https://example.com/api/session", { headers: { Cookie: cookie! } }),
+    now,
+  );
+  assert(session);
+  return session;
+}
+
+async function openSocket(roomId: string, session: Session | null, ip: string) {
+  const response = await ticketResponse(post(`rooms/${roomId}/tickets`, ip), roomId, session, {
+    rooms: env.GAME_ROOM,
+    accessLimiter: env.ROOM_ACCESS_RATE_LIMITER,
+  });
+  expect(response.status).toBe(201);
+  const { ticket } = await response.json<TicketResponse>();
+  const url = new URL(`https://example.com/ws/rooms/${roomId}`);
+  url.searchParams.set("ticket", ticket);
+  const upgrade = await realtime.fetch(url.toString(), {
+    headers: { Upgrade: "websocket", "CF-Connecting-IP": ip },
+  });
+  expect(upgrade.status).toBe(101);
+  const socket = upgrade.webSocket;
+  assert(socket);
+  const nextMessage = () =>
+    new Promise<ServerMessage>((resolve) => {
+      socket.addEventListener(
+        "message",
+        (event) => resolve(JSON.parse(event.data) as ServerMessage),
+        { once: true },
+      );
+    });
+  const initial = nextMessage();
+  socket.accept();
+  onTestFinished(() => socket.close());
+  return { socket, initial, nextMessage };
+}
+
+test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket から対局を始める", async () => {
+  const ip = "192.0.2.20";
+  const host = await guest(ip);
+  const player = await guest(ip);
+  const created = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), host, {
+    rooms: env.GAME_ROOM,
+    createLimiter: env.ROOM_CREATE_RATE_LIMITER,
+    newRoomId,
+  });
+  expect(created.status).toBe(201);
+  const { roomId, snapshot } = await created.json<CreateRoomResponse>();
+  expect(snapshot.yourSeat).toBe(0);
+  const joined = await joinRoomResponse(post(`rooms/${roomId}/join`, ip), roomId, player, {
+    rooms: env.GAME_ROOM,
+    accessLimiter: env.ROOM_ACCESS_RATE_LIMITER,
+  });
+  expect(joined.status).toBe(200);
+  expect((await joined.json<JoinRoomResponse>()).snapshot.yourSeat).toBe(1);
+
+  const a = await openSocket(roomId, host, ip);
+  const b = await openSocket(roomId, player, ip);
+  const seats = [host.accountId, player.accountId];
+  for (const [index, connection] of [a, b].entries()) {
+    expect(await connection.initial).toMatchObject({
+      type: "snapshot",
+      snapshot: { yourSeat: index, seats, status: "waiting" },
+    });
+  }
+
+  const started = [a.nextMessage(), b.nextMessage()];
+  a.socket.send(JSON.stringify({ type: "start", requestId: "start" }));
+  for (const [index, message] of (await Promise.all(started)).entries()) {
+    expect(message).toMatchObject({
+      type: "snapshot",
+      snapshot: { yourSeat: index, seats, status: "playing" },
+    });
+  }
+});
+
+test("セッションなしの入室券で観戦できる", async () => {
+  const ip = "192.0.2.21";
+  const host = await guest(ip);
+  const created = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), host, {
+    rooms: env.GAME_ROOM,
+    createLimiter: env.ROOM_CREATE_RATE_LIMITER,
+    newRoomId,
+  });
+  expect(created.status).toBe(201);
+  const { roomId } = await created.json<CreateRoomResponse>();
+  const viewer = await openSocket(roomId, null, ip);
+  expect(await viewer.initial).toMatchObject({
+    type: "snapshot",
+    snapshot: { yourSeat: null, seats: [host.accountId, null] },
+  });
+});

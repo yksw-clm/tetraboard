@@ -81,8 +81,6 @@ export interface CreateRoomInput {
 
 /** 対局ルームが RPC で受け付けるメソッド。状態は呼び出した人から見た形で返す。 */
 export interface GameRoomRpc {
-  /** 画面の Worker から呼べることを確かめる。 */
-  ping(): Promise<string>;
   /** ルームを作る。ホストは席に着かない。 */
   create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>>;
   /** 指定の席か、番号が最小の空き席に着く。 */

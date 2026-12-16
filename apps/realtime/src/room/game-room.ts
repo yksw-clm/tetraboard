@@ -76,10 +76,6 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     this.#setAlarm(roomDeadline(this.#room));
   }
 
-  async ping(): Promise<string> {
-    return "pong";
-  }
-
   async create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>> {
     return this.#save(createRoom(this.#room, input), decideContext().now);
   }
