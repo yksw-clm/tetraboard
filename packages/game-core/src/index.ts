@@ -120,9 +120,16 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
     reason: ForfeitReason,
     ctx: DecideContext,
   ) => readonly T["event"][];
-  /** 次に時間で何かが起きる時刻（持ち時間の切れ目、昼の議論の終わりなど）。なければ null。 */
+  /**
+   * 次に時間で何かが起きる時刻（持ち時間の切れ目、昼の議論の終わりなど）。なければ null。
+   * その時刻に達したら、対局ルームが onDeadline を呼ぶ。
+   */
   readonly nextDeadline: (state: T["state"]) => number | null;
-  /** nextDeadline の時刻を過ぎたときの出来事。 */
+  /**
+   * ctx.now が nextDeadline の時刻以後のときだけ呼ばれ、そのときの出来事を返す。
+   * 返した出来事を当てはめたあとの nextDeadline は null か ctx.now より後でなければならない。
+   * この条件を満たさないと、対局ルームは同じ期限で起き続けないよう Alarm を止め、エラーを記録する。
+   */
   readonly onDeadline: (state: T["state"], ctx: DecideContext) => readonly T["event"][];
   /** 終局していれば結果を返す。 */
   readonly outcome: (state: T["state"]) => Outcome<T["outcomeDetail"]> | null;

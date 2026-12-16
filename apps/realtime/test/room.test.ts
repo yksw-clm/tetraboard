@@ -4,7 +4,9 @@ import {
   actInRoom,
   createRoom,
   joinRoom,
+  passDeadline,
   readRecord,
+  readSnapshot,
   startRoom,
   type RoomDecision,
 } from "../src/room/room.ts";
@@ -30,6 +32,21 @@ vi.mock("../src/games.ts", () => {
     view: (state) => state,
   };
   return { findGame: (id: string) => (id === game.id ? game : null) };
+});
+
+test("期限に達しても出来事が空なら観戦者のスナップショットだけを返す", () => {
+  const ctx = { now: 100, random: () => 0 };
+  const created = changedRoom(createRoom(null, { gameId: "test-game", hostId: "host" }));
+  const joined = changedRoom(joinRoom(created, { playerId: "host" }));
+  const ready = changedRoom(joinRoom(joined, { playerId: "guest" }));
+  const started = changedRoom(startRoom(ready, "host", ctx));
+  const onDeadline = vi.fn<AnyGame["onDeadline"]>(() => []);
+  const room = { ...started, game: { ...started.game, nextDeadline: () => 100, onDeadline } };
+  const snapshot = readSnapshot(room, null);
+  assert(snapshot.ok);
+
+  expect(passDeadline(room, ctx)).toEqual({ ok: true, value: { snapshot: snapshot.value } });
+  expect(onDeadline).toHaveBeenCalledWith(room.state, ctx);
 });
 
 function changedRoom(decision: RoomDecision) {

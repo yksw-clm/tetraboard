@@ -13,9 +13,11 @@ import {
   actInRoom,
   createRoom,
   joinRoom,
+  passDeadline,
   readRecord,
   readSnapshot,
   resignFromRoom,
+  roomDeadline,
   startRoom,
   type LoadedRoom,
   type RoomDecision,
@@ -64,6 +66,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     super(ctx, env);
     migrate(ctx.storage);
     this.#room = loadRoom(ctx.storage.sql);
+    this.#setAlarm(roomDeadline(this.#room));
   }
 
   async ping(): Promise<string> {
@@ -114,6 +117,30 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     return readRecord(this.#room);
   }
 
+  async alarm(): Promise<void> {
+    const room = this.#room;
+    if (room === null) {
+      this.#setAlarm(null);
+      return;
+    }
+    const ctx = decideContext();
+    this.#save(passDeadline(room, ctx), ctx.now);
+    const deadline = roomDeadline(this.#room);
+    if (deadline !== null && deadline <= ctx.now) {
+      // onDeadline の事後条件に反する。同じ期限で起き続けないよう、Alarm を止める。
+      console.error("期限の処理後も過ぎた期限が残っています", room.values.gameId, deadline);
+      this.#setAlarm(null);
+    } else {
+      this.#setAlarm(deadline);
+    }
+  }
+
+  #setAlarm(deadline: number | null): void {
+    const { storage } = this.ctx;
+    if (deadline === null) void storage.deleteAlarm();
+    else void storage.setAlarm(deadline);
+  }
+
   #save(decision: RoomDecision, now: number): RoomResult<RoomSnapshot> {
     if (!decision.ok) return decision;
     const { snapshot, change } = decision.value;
@@ -136,6 +163,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         }
       });
       this.#room = room;
+      // Durable Object の Alarm は 1 つで、今はゲームの期限に合わせる（ADR 0006）。
+      // 切断の猶予や CPU の待ちを足すときは、ここ、コンストラクタ、alarm() で
+      // ゲームとルームの期限のうち最も早いものに合わせ、alarm() で起きた理由を見分ける。
+      this.#setAlarm(roomDeadline(room));
     }
     return { ok: true, value: snapshot };
   }
