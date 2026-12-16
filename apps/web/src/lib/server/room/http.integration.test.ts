@@ -66,7 +66,7 @@ async function openSocket(roomId: string, session: Session | null, ip: string) {
   return { socket, initial, nextMessage };
 }
 
-test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket から対局を始める", async () => {
+test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket から対局し、画面の Worker の D1 で結果を読める", async () => {
   const ip = "192.0.2.20";
   const host = await guest(ip);
   const player = await guest(ip);
@@ -97,12 +97,23 @@ test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket 
 
   const started = [a.nextMessage(), b.nextMessage()];
   a.socket.send(JSON.stringify({ type: "start", requestId: "start" }));
-  for (const [index, message] of (await Promise.all(started)).entries()) {
+  const messages = await Promise.all(started);
+  for (const [index, message] of messages.entries()) {
     expect(message).toMatchObject({
       type: "snapshot",
       snapshot: { yourSeat: index, seats, status: "playing" },
     });
   }
+  const initial = messages[0];
+  assert(initial?.type === "snapshot");
+  const [seat] = initial.snapshot.pendingSeats;
+  assert(seat === 0 || seat === 1);
+  [a, b][seat]!.socket.send(JSON.stringify({ type: "resign", requestId: "resign" }));
+  await expect
+    .poll(() =>
+      env.DB.prepare("SELECT game_id FROM matches WHERE room_id = ?").bind(roomId).first(),
+    )
+    .toEqual({ game_id: "reversi" });
 });
 
 test("セッションなしの入室券で観戦できる", async () => {

@@ -30,11 +30,10 @@ export interface LoadedRoom {
 type Write =
   | { readonly kind: "create"; readonly settingsJson: string }
   | { readonly kind: "join"; readonly seat: Seat; readonly playerId: PlayerId }
-  | {
-      readonly kind: "start" | "events";
+  | (({ readonly kind: "events" } | { readonly kind: "start"; readonly matchId: string }) & {
       readonly previousCount: number;
       readonly eventsJson: readonly string[];
-    };
+    });
 
 export type RoomDecision = RoomResult<{
   readonly snapshot: RoomSnapshot;
@@ -96,9 +95,9 @@ function withEvents(
   playerId: PlayerId | null,
   events: readonly unknown[],
   state: unknown,
-  kind: "start" | "events" = "events",
+  matchId?: string,
 ): RoomDecision {
-  if (kind === "events" && events.length === 0)
+  if (matchId === undefined && events.length === 0)
     return ok({ snapshot: makeSnapshot(room, playerId) });
   const eventsJson = events.map(encodeJson);
   const decoded = eventsJson.map((json): unknown => JSON.parse(json));
@@ -109,7 +108,11 @@ function withEvents(
       state: decoded.reduce((current, event) => room.game.apply(current, event), state),
     },
     playerId,
-    { kind, previousCount: room.events.length, eventsJson },
+    {
+      ...(matchId === undefined ? { kind: "events" } : { kind: "start", matchId }),
+      previousCount: room.events.length,
+      eventsJson,
+    },
   );
 }
 
@@ -187,6 +190,7 @@ export function startRoom(
   room: LoadedRoom | null,
   playerId: PlayerId,
   ctx: DecideContext,
+  matchId: string,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
   if (playerId !== room.values.hostId) return reject("not_host");
@@ -199,7 +203,7 @@ export function startRoom(
     playerId,
     room.game.setup(state, ctx),
     state,
-    "start",
+    matchId,
   );
 }
 
