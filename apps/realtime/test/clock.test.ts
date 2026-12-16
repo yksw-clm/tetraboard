@@ -26,6 +26,7 @@ async function startGame(name: string) {
   const room: RoomStub = exports.GameRoom.getByName(name);
   unwrap(
     await room.create({
+      roomId: name,
       gameId: reversi.id,
       hostId,
       settings: { timeControl: { mainMs, byoyomiMs } },
@@ -68,7 +69,7 @@ async function expectTimeout(room: RoomStub, seat: number, at: number) {
     seat,
     reason: "timeout",
   });
-  expect(await readAlarm(room)).toBeNull();
+  expect(await readAlarm(room)).toBe(at + 24 * 60 * 60 * 1000);
 }
 
 test("開始時に Alarm を合わせ、期限ちょうどに時間切れで終局する", async () => {
@@ -133,12 +134,12 @@ test("Alarm が起きる前でも期限を過ぎた手を断り、棋譜を変�
   await expectTimeout(room, turn(snapshot).seat, deadline + 1);
 });
 
-test("投了で終局すると Alarm を消す", async () => {
+test("投了で終局すると保存のために Alarm を今に合わせる", async () => {
   const { room, snapshot, deadline } = await startGame("clock-resign");
   expect(await readAlarm(room)).toBe(deadline);
   const { playerId } = turn(snapshot);
   expect(unwrap(await room.resign({ playerId })).status).toBe("finished");
-  expect(await readAlarm(room)).toBeNull();
+  expect(await readAlarm(room)).toBe(Date.now());
 });
 
 test("追い出したあとも Alarm が起き、復元した対局が時間切れで終局する", async () => {

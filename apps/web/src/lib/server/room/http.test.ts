@@ -141,12 +141,17 @@ test("ID が 2 回ぶつかったら 3 回目のルームで本人を座らせ�
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect(await response.json()).toEqual({ roomId: ids[2], snapshot: { ...snapshot, yourSeat: 1 } });
   expect(deps.rooms.getByName.mock.calls).toEqual(ids.map((id) => [id]));
-  expect(deps.stub.create).toHaveBeenLastCalledWith({
-    gameId: "reversi",
-    settings: { clock: null },
-    seatCount: 2,
-    hostId: session.accountId,
-  });
+  expect(deps.stub.create.mock.calls).toEqual(
+    deps.rooms.getByName.mock.calls.map(([name]) => [
+      {
+        roomId: name,
+        gameId: "reversi",
+        settings: { clock: null },
+        seatCount: 2,
+        hostId: session.accountId,
+      },
+    ]),
+  );
   expect(deps.stub.join.mock.calls).toEqual([[{ playerId: session.accountId, seat: 0 }]]);
   expect(deps.createLimiter.limit).toHaveBeenCalledTimes(1);
 });

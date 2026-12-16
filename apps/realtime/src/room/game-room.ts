@@ -9,6 +9,7 @@ import type {
   RoomResult,
   RoomSnapshot,
 } from "@tetraboard/realtime-api";
+import { archiveMatch } from "./archive.ts";
 import { findGame } from "../games.ts";
 import {
   actInRoom,
@@ -36,6 +37,27 @@ import {
 } from "./store.ts";
 import { parseClientMessage, sendRoomMessage, type RoomAttachment } from "./socket.ts";
 import { consumeRoomTicket, issueRoomTicket } from "./ticket.ts";
+
+const ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;
+const ARCHIVE_RETRY_MS = 10_000;
+const MAX_ARCHIVE_RETRY_MS = 60 * 60 * 1000;
+
+function readMatch(sql: SqlStorage) {
+  return sql
+    .exec<{
+      id: string;
+      started_at: number;
+      ended_at: number | null;
+      archived_at: number | null;
+      archive_retry_at: number | null;
+      archive_attempts: number;
+    }>("SELECT * FROM match")
+    .toArray()[0];
+}
+
+function finishMatch(sql: SqlStorage, now: number): void {
+  sql.exec("UPDATE match SET ended_at = ?, archive_retry_at = ? WHERE ended_at IS NULL", now, now);
+}
 
 function decideContext(): DecideContext {
   return {
@@ -73,10 +95,18 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
     migrate(ctx.storage);
     this.#room = loadRoom(ctx.storage.sql);
-    this.#setAlarm(roomDeadline(this.#room));
+    const room = this.#room;
+    if (room !== null && room.matchPlayers.length > 0 && room.game.outcome(room.state) !== null) {
+      finishMatch(ctx.storage.sql, Date.now());
+    }
+    void this.#scheduleAlarm();
   }
 
   async create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>> {
+    const name = this.ctx.id.name;
+    if (input.roomId.length === 0 || (name !== undefined && name !== input.roomId)) {
+      throw new Error("create に渡されたルームの ID が正しくありません");
+    }
     return this.#save(createRoom(this.#room, input), decideContext().now);
   }
 
@@ -89,7 +119,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   async start({ playerId }: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
     const ctx = decideContext();
-    return this.#save(startRoom(this.#room, playerId, ctx), ctx.now);
+    return this.#save(startRoom(this.#room, playerId, ctx, crypto.randomUUID()), ctx.now);
   }
 
   async act({
@@ -125,25 +155,104 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   async alarm(): Promise<void> {
     const room = this.#room;
     if (room === null) {
-      this.#setAlarm(null);
+      await this.#scheduleAlarm();
       return;
     }
+
     const ctx = decideContext();
     this.#save(passDeadline(room, ctx), ctx.now);
     const deadline = roomDeadline(this.#room);
     if (deadline !== null && deadline <= ctx.now) {
       // onDeadline の事後条件に反する。同じ期限で起き続けないよう、Alarm を止める。
       console.error("期限の処理後も過ぎた期限が残っています", room.values.gameId, deadline);
-      this.#setAlarm(null);
-    } else {
-      this.#setAlarm(deadline);
+      await this.ctx.storage.deleteAlarm();
+      return;
     }
+
+    await this.#archiveDueMatch();
+    const cleanupAt = this.#cleanupAt();
+    if (cleanupAt !== null && cleanupAt <= Date.now()) {
+      // deleteAll と deleteAlarm の間に新しいルームを作らせない。
+      await this.ctx.blockConcurrencyWhile(async () => {
+        for (const ws of this.ctx.getWebSockets()) ws.close(1000, "room_closed");
+        this.#room = null;
+        await this.ctx.storage.deleteAll();
+        await this.ctx.storage.deleteAlarm();
+      });
+      return;
+    }
+    await this.#scheduleAlarm();
   }
 
-  #setAlarm(deadline: number | null): void {
+  async #archiveDueMatch(): Promise<void> {
+    const room = this.#room;
+    if (room === null) return;
+    const { sql } = this.ctx.storage;
+    const match = readMatch(sql);
+    const now = Date.now();
+    if (
+      match === undefined ||
+      match.ended_at === null ||
+      match.archived_at !== null ||
+      match.archive_retry_at === null ||
+      match.archive_retry_at > now
+    )
+      return;
+
+    try {
+      const outcome = room.game.outcome(room.state);
+      if (outcome === null) throw new Error("保存待ちの対局が終局していない");
+      // 終局後の RPC は対局を変更せず、保存済みになるまで片付けも行わない。
+      const { roomId, gameId, rulesVersion, seatCount } = room.values;
+      const { settings } = sql.exec<{ settings: string }>("SELECT settings FROM room").one();
+      const events = sql.exec<{ event: string }>("SELECT event FROM events ORDER BY seq").toArray();
+      await archiveMatch(this.env.DB, {
+        id: match.id,
+        roomId,
+        gameId,
+        rulesVersion,
+        seatCount,
+        startedAt: match.started_at,
+        endedAt: match.ended_at,
+        settingsJson: settings,
+        eventsJson: "[" + events.map(({ event }) => event).join(",") + "]",
+        players: room.matchPlayers,
+        outcome,
+      });
+    } catch (error) {
+      const attempts = match.archive_attempts + 1;
+      const delay = Math.min(ARCHIVE_RETRY_MS * 2 ** (attempts - 1), MAX_ARCHIVE_RETRY_MS);
+      sql.exec(
+        "UPDATE match SET archive_attempts = ?, archive_retry_at = ? WHERE id = ?",
+        attempts,
+        Date.now() + delay,
+        match.id,
+      );
+      console.error("対局を D1 に保存できませんでした", match.id, error);
+      return;
+    }
+    sql.exec("UPDATE match SET archived_at = ? WHERE id = ?", Date.now(), match.id);
+  }
+
+  #cleanupAt(): number | null {
+    const room = this.#room;
+    if (room === null) return null;
+    const { sql } = this.ctx.storage;
+    if (room.matchPlayers.length > 0 && readMatch(sql)?.archived_at == null) return null;
+    const { updated_at } = sql.exec<{ updated_at: number }>("SELECT updated_at FROM room").one();
+    return updated_at + ROOM_RETENTION_MS;
+  }
+
+  #scheduleAlarm(): Promise<void> {
     const { storage } = this.ctx;
-    if (deadline === null) void storage.deleteAlarm();
-    else void storage.setAlarm(deadline);
+    if (this.#room === null) return storage.deleteAlarm();
+    const match = readMatch(storage.sql);
+    const retryAt =
+      match?.ended_at != null && match.archived_at === null ? match.archive_retry_at : null;
+    const times = [roomDeadline(this.#room), retryAt, this.#cleanupAt()].filter(
+      (time): time is number => time !== null,
+    );
+    return times.length === 0 ? storage.deleteAlarm() : storage.setAlarm(Math.min(...times));
   }
 
   async issueTicket({
@@ -243,16 +352,22 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             break;
           case "start":
           case "events":
-            if (write.kind === "start") insertMatchPlayers(storage.sql, room.matchPlayers);
+            if (write.kind === "start") {
+              insertMatchPlayers(storage.sql, room.matchPlayers);
+              storage.sql.exec(
+                "INSERT INTO match (id, started_at) VALUES (?, ?)",
+                write.matchId,
+                now,
+              );
+            }
             appendEvents(storage.sql, write.previousCount, write.eventsJson);
+            if (snapshot.outcome !== null) finishMatch(storage.sql, now);
             break;
         }
+        storage.sql.exec("UPDATE room SET updated_at = ? WHERE id = 1", now);
       });
       this.#room = room;
-      // Durable Object の Alarm は 1 つで、今はゲームの期限に合わせる（ADR 0006）。
-      // 切断の猶予や CPU の待ちを足すときは、ここ、コンストラクタ、alarm() で
-      // ゲームとルームの期限のうち最も早いものに合わせ、alarm() で起きた理由を見分ける。
-      this.#setAlarm(roomDeadline(room));
+      void this.#scheduleAlarm();
       this.#broadcast();
     }
     return { ok: true, value: snapshot };

@@ -14,7 +14,7 @@ bun run --filter @tetraboard/web db:migrate  # 開発用の D1 に migration を
 bun run dev                           # 画面（5173）と realtime（5174）の 2 つの Worker を起動する
 ```
 
-初回の起動前と migration が増えたときに `db:migrate` を実行します。開発用の D1 は `apps/web/.cloudflare/state/v3` にあります。
+初回の起動前と migration が増えたときに `db:migrate` を実行します。画面と realtime の Worker は、同じ開発用の D1 を使います。開発用の D1 は `apps/web/.cloudflare/state/v3` にあります。
 
 ## よく使うコマンド
 

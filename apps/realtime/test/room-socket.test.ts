@@ -28,7 +28,7 @@ function unwrap<T>(result: RoomResult<T>): T {
 async function createRoom(name: string) {
   const stub = exports.GameRoom.getByName(name);
   const room: GameRoomRpc = stub;
-  unwrap(await room.create({ gameId: reversi.id, hostId }));
+  unwrap(await room.create({ roomId: name, gameId: reversi.id, hostId }));
   return { room, stub };
 }
 
@@ -277,7 +277,9 @@ test("Alarm で足した時間切れの出来事を、つないでいる全員�
   const stub = exports.GameRoom.getByName(name);
   const room: GameRoomRpc = stub;
   const timeControl = { mainMs: 1000, byoyomiMs: 500 };
-  unwrap(await room.create({ gameId: reversi.id, hostId, settings: { timeControl } }));
+  unwrap(
+    await room.create({ roomId: name, gameId: reversi.id, hostId, settings: { timeControl } }),
+  );
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
   const started = unwrap(await room.start({ playerId: hostId }));

@@ -1,0 +1,257 @@
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { replay } from "@tetraboard/game-core";
+import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
+import { reversi, type ReversiView } from "@tetraboard/reversi";
+import { assert, expect, test } from "vitest";
+
+type Room = DurableObjectStub & GameRoomRpc;
+
+const input = { gameId: reversi.id, hostId: "host" };
+const retention = 24 * 60 * 60 * 1000;
+const missing = { ok: false, error: { code: "room_not_found" } };
+
+function unwrap<T>(result: RoomResult<T>): T {
+  assert(result.ok, JSON.stringify(result));
+  return result.value;
+}
+
+async function start(name: string) {
+  const room: Room = exports.GameRoom.getByName(name);
+  unwrap(await room.create({ ...input, roomId: name }));
+  unwrap(await room.join({ playerId: "host" }));
+  unwrap(await room.join({ playerId: "guest" }));
+  const snapshot = unwrap(await room.start({ playerId: "host" }));
+  return { room, snapshot };
+}
+
+function ageRoom(room: Room) {
+  return runInDurableObject(room, (_, { storage }) => {
+    storage.sql.exec("UPDATE room SET updated_at = ?", Date.now() - retention);
+  });
+}
+
+function readAlarm(room: Room) {
+  return runInDurableObject(room, (_, { storage }) => storage.getAlarm());
+}
+
+async function archived(name: string) {
+  return env.DB.prepare(
+    "SELECT * FROM matches JOIN match_events ON match_id = id WHERE room_id = ?",
+  )
+    .bind(name)
+    .all<{
+      id: string;
+      room_id: string;
+      game_id: string;
+      rules_version: number;
+      settings: string;
+      seat_count: number;
+      started_at: number;
+      ended_at: number;
+      outcome_detail: string;
+      events: string;
+    }>();
+}
+
+async function expectRemoved(room: Room) {
+  expect(await room.snapshot({ playerId: null })).toEqual(missing);
+  expect(await room.issueTicket({ playerId: null })).toEqual(missing);
+  expect(
+    await runInDurableObject(room, async (_, { storage }) => ({
+      tables: storage.sql
+        .exec("SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> '_cf_METADATA'")
+        .toArray(),
+      keys: [...storage.kv.list()],
+      alarm: await storage.getAlarm(),
+    })),
+  ).toEqual({ tables: [], keys: [], alarm: null });
+}
+
+test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を再生できる (%s)", async (how) => {
+  const name = "archive-" + how;
+  const { room, snapshot } = await start(name);
+  let current = snapshot;
+  if (how === "resign") {
+    const [seat] = current.pendingSeats;
+    assert(seat !== undefined);
+    const playerId = current.seats[seat];
+    assert(playerId);
+    current = unwrap(await room.resign({ playerId }));
+  } else {
+    for (let moves = 0; moves < 60 && current.status === "playing"; moves += 1) {
+      const [seat] = current.pendingSeats;
+      assert(seat !== undefined);
+      const playerId = current.seats[seat];
+      assert(playerId);
+      const own = unwrap(await room.snapshot({ playerId }));
+      const [square] = (own.game as ReversiView).legalMoves;
+      assert(square);
+      current = unwrap(await room.act({ playerId, action: { type: "place", ...square } }));
+    }
+  }
+  expect(current.status).toBe("finished");
+  const outcome = unwrap(await room.snapshot({ playerId: null })).outcome;
+  assert(outcome);
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+
+  const { results } = await archived(name);
+  expect(results).toHaveLength(1);
+  const [row] = results;
+  assert(row && row.game_id === reversi.id);
+  expect(row.room_id).toBe(name);
+  expect(row.started_at).toBeLessThanOrEqual(row.ended_at);
+  expect(JSON.parse(row.outcome_detail)).toEqual(outcome.detail);
+  expect(
+    reversi.outcome(
+      replay(reversi, {
+        gameId: row.game_id,
+        rulesVersion: row.rules_version,
+        settings: JSON.parse(row.settings),
+        seatCount: row.seat_count,
+        events: JSON.parse(row.events),
+      }),
+    ),
+  ).toEqual(outcome);
+
+  const players = await env.DB.prepare(
+    "SELECT seat, kind, account_id, rank, team FROM match_players WHERE match_id = ? ORDER BY seat",
+  )
+    .bind(row.id)
+    .all();
+  expect(await readAlarm(room)).toBe(row.ended_at + retention);
+  expect(players.results).toEqual(
+    ["host", "guest"].map((account_id, seat) => ({
+      seat,
+      kind: "human",
+      account_id,
+      rank: outcome.placements.find((p) => p.seat === seat)?.rank,
+      team: null,
+    })),
+  );
+  await ageRoom(room);
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  await expectRemoved(room);
+  expect((await archived(name)).results).toEqual(results);
+});
+
+test("待機中のルームは期限前に残り、期限後に接続とストレージを片付ける", async () => {
+  const name = "archive-waiting";
+  const room: Room = exports.GameRoom.getByName(name);
+  unwrap(await room.create({ ...input, roomId: name }));
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("waiting");
+
+  const { ticket } = unwrap(await room.issueTicket({ playerId: null }));
+  const response = await room.fetch(`https://example.com/?ticket=${ticket}`, {
+    headers: { Upgrade: "websocket" },
+  });
+  const ws = response.webSocket;
+  assert(ws);
+  const closed = new Promise<CloseEvent>((resolve) => ws.addEventListener("close", resolve));
+  ws.accept();
+  unwrap(await room.issueTicket({ playerId: null }));
+  await ageRoom(room);
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
+  await expectRemoved(room);
+  expect(unwrap(await room.create({ ...input, roomId: name })).status).toBe("waiting");
+});
+
+test("対局中のルームは 24 時間たっても片付けない", async () => {
+  const { room } = await start("archive-playing");
+  const deadline = await readAlarm(room);
+  await ageRoom(room);
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await readAlarm(room)).toBe(deadline);
+  expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("playing");
+});
+
+test("D1 の失敗後に再試行し、追い出しと再送を経ても対局は 1 件だけ残る", async () => {
+  const name = "archive-retry";
+  const { room, snapshot } = await start(name);
+  const [seat] = snapshot.pendingSeats;
+  assert(seat !== undefined);
+  const playerId = snapshot.seats[seat];
+  assert(playerId);
+  await env.DB.exec("ALTER TABLE match_events RENAME TO unavailable_events");
+  try {
+    unwrap(await room.resign({ playerId }));
+    await ageRoom(room);
+    const now = Date.now();
+    expect(await runDurableObjectAlarm(room)).toBe(true);
+    expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("finished");
+    const pending = await runInDurableObject(room, (_, { storage }) =>
+      storage.sql
+        .exec<{ archive_retry_at: number }>(
+          "SELECT archive_retry_at, archive_attempts, archived_at FROM match",
+        )
+        .one(),
+    );
+    expect(pending).toMatchObject({ archive_attempts: 1, archived_at: null });
+    expect(pending.archive_retry_at).toBeGreaterThanOrEqual(now + 10_000);
+    expect(pending.archive_retry_at).toBeLessThanOrEqual(Date.now() + 10_000);
+    expect(await readAlarm(room)).toBe(pending.archive_retry_at);
+    expect(
+      await env.DB.prepare("SELECT id FROM matches WHERE room_id = ?").bind(name).first(),
+    ).toBeNull();
+
+    await runInDurableObject(room, (_, { storage }) => storage.deleteAlarm());
+    await evictDurableObject(room);
+    expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("finished");
+    expect(await readAlarm(room)).toBe(pending.archive_retry_at);
+  } finally {
+    await env.DB.exec("ALTER TABLE unavailable_events RENAME TO match_events");
+  }
+
+  await runInDurableObject(room, (_, { storage }) => {
+    storage.sql.exec("UPDATE room SET updated_at = ?", Date.now());
+    storage.sql.exec("UPDATE match SET archive_retry_at = ?", Date.now());
+  });
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  const before = await archived(name);
+  expect(before.results).toHaveLength(1);
+  await runInDurableObject(room, (_, { storage }) => {
+    storage.sql.exec("UPDATE match SET archived_at = NULL, archive_retry_at = ?", Date.now());
+  });
+  await ageRoom(room);
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  await expectRemoved(room);
+  expect(unwrap(await room.create({ ...input, roomId: name })).status).toBe("waiting");
+  expect((await archived(name)).results).toEqual(before.results);
+  const players = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM match_players JOIN matches ON match_id = id WHERE room_id = ?",
+  )
+    .bind(name)
+    .first("count");
+  expect(players).toBe(2);
+});
+
+test("版 1 で終局した対局を起動時に保存待ちへ移す", async () => {
+  const name = "archive-schema-v1";
+  const { room, snapshot } = await start(name);
+  const [seat] = snapshot.pendingSeats;
+  assert(seat !== undefined);
+  const playerId = snapshot.seats[seat];
+  assert(playerId);
+  const finished = unwrap(await room.resign({ playerId }));
+  const createdAt = await runInDurableObject(room, async (_, { storage }) => {
+    await storage.deleteAlarm();
+    storage.sql.exec(
+      "DROP TABLE match; ALTER TABLE room DROP COLUMN updated_at; ALTER TABLE room DROP COLUMN room_id;",
+    );
+    storage.kv.put("schema-version", 1);
+    return storage.sql.exec<{ created_at: number }>("SELECT created_at FROM room").one().created_at;
+  });
+
+  await evictDurableObject(room);
+  expect(unwrap(await room.snapshot({ playerId })).outcome).toEqual(finished.outcome);
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  const { id } = await runInDurableObject(room, (_, { storage }) =>
+    storage.sql.exec<{ id: string }>("SELECT id FROM match").one(),
+  );
+  const row = await env.DB.prepare("SELECT room_id, started_at FROM matches WHERE id = ?")
+    .bind(id)
+    .first();
+  expect(row).toEqual({ room_id: null, started_at: createdAt });
+});

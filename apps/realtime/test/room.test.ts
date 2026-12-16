@@ -11,6 +11,9 @@ import {
   type RoomDecision,
 } from "../src/room/room.ts";
 
+// Workers の setupFiles で読み込まれたゲーム登録表にもモックを適用する。
+vi.hoisted(() => vi.resetModules());
+
 vi.mock("../src/games.ts", () => {
   const game: AnyGame = {
     id: "test-game",
@@ -36,10 +39,12 @@ vi.mock("../src/games.ts", () => {
 
 test("期限に達しても出来事が空なら観戦者のスナップショットだけを返す", () => {
   const ctx = { now: 100, random: () => 0 };
-  const created = changedRoom(createRoom(null, { gameId: "test-game", hostId: "host" }));
+  const created = changedRoom(
+    createRoom(null, { roomId: "test-room", gameId: "test-game", hostId: "host" }),
+  );
   const joined = changedRoom(joinRoom(created, { playerId: "host" }));
   const ready = changedRoom(joinRoom(joined, { playerId: "guest" }));
-  const started = changedRoom(startRoom(ready, "host", ctx));
+  const started = changedRoom(startRoom(ready, "host", ctx, "match-id"));
   const onDeadline = vi.fn<AnyGame["onDeadline"]>(() => []);
   const room = { ...started, game: { ...started.game, nextDeadline: () => 100, onDeadline } };
   const snapshot = readSnapshot(room, null);
@@ -58,11 +63,13 @@ function changedRoom(decision: RoomDecision) {
 
 test("開始の出来事が空でも対局を始め、参加者を棋譜に残す", () => {
   const ctx = { now: 0, random: () => 0 };
-  const created = changedRoom(createRoom(null, { gameId: "test-game", hostId: "host" }));
+  const created = changedRoom(
+    createRoom(null, { roomId: "test-room", gameId: "test-game", hostId: "host" }),
+  );
   const joined = changedRoom(joinRoom(created, { playerId: "host" }));
   const ready = changedRoom(joinRoom(joined, { playerId: "guest" }));
 
-  const started = startRoom(ready, "host", ctx);
+  const started = startRoom(ready, "host", ctx, "match-id");
   assert(started.ok);
   expect(started.value.snapshot).toMatchObject({
     status: "playing",
@@ -70,10 +77,15 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
     game: { moves: 0 },
     outcome: null,
   });
-  expect(started.value.change?.write).toEqual({ kind: "start", previousCount: 0, eventsJson: [] });
+  expect(started.value.change?.write).toEqual({
+    kind: "start",
+    matchId: "match-id",
+    previousCount: 0,
+    eventsJson: [],
+  });
   const room = changedRoom(started);
   const alreadyStarted = { ok: false, error: { code: "already_started" } };
-  expect(startRoom(room, "host", ctx)).toEqual(alreadyStarted);
+  expect(startRoom(room, "host", ctx, "match-id")).toEqual(alreadyStarted);
   expect(joinRoom(room, { playerId: "guest" })).toEqual(alreadyStarted);
   expect(actInRoom(room, "guest", {}, ctx)).toEqual({
     ok: true,

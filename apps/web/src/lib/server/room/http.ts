@@ -116,7 +116,13 @@ export async function createRoomResponse(
   for (let attempt = 0; attempt < 3; attempt++) {
     const roomId = newRoomId();
     const room = rooms.getByName(roomId);
-    const created = await room.create({ gameId, settings, seatCount, hostId: session.accountId });
+    const created = await room.create({
+      roomId,
+      gameId,
+      settings,
+      seatCount,
+      hostId: session.accountId,
+    });
     if (!created.ok) {
       if (created.error.code === "room_exists") continue;
       return roomError(created.error);
