@@ -1,0 +1,130 @@
+import { DurableObject } from "cloudflare:workers";
+import type { DecideContext, Seat } from "@tetraboard/game-core";
+import type {
+  CreateRoomInput,
+  GameRoomRpc,
+  PlayerId,
+  RoomRecord,
+  RoomResult,
+  RoomSnapshot,
+} from "@tetraboard/realtime-api";
+import { findGame } from "../games.ts";
+import {
+  actInRoom,
+  createRoom,
+  joinRoom,
+  readRecord,
+  readSnapshot,
+  resignFromRoom,
+  startRoom,
+  type LoadedRoom,
+  type RoomDecision,
+} from "./room.ts";
+import { migrate } from "./schema.ts";
+import { appendEvents, insertRoom, insertSeat, readEvents, readRoom, readSeats } from "./store.ts";
+
+function decideContext(): DecideContext {
+  return {
+    now: Date.now(),
+    random: () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
+  };
+}
+
+function loadRoom(sql: SqlStorage): LoadedRoom | null {
+  const values = readRoom(sql);
+  if (values === null) return null;
+  const game = findGame(values.gameId);
+  if (game === null) throw new Error(`保存したゲームが登録されていない: ${values.gameId}`);
+  if (values.rulesVersion !== game.rulesVersion) {
+    throw new Error(`規則の版が違う（保存: ${values.rulesVersion}、規則: ${game.rulesVersion}）`);
+  }
+  const events = readEvents(sql);
+  const state = events.reduce(
+    (current, event) => game.apply(current, event),
+    game.initialState(values.settings, values.seatCount),
+  );
+  const seats = readSeats(sql, values.seatCount);
+  return { values, game, seats, events, state };
+}
+
+export class GameRoom extends DurableObject implements GameRoomRpc {
+  #room: LoadedRoom | null;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    migrate(ctx.storage);
+    this.#room = loadRoom(ctx.storage.sql);
+  }
+
+  async ping(): Promise<string> {
+    return "pong";
+  }
+
+  async create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>> {
+    return this.#save(createRoom(this.#room, input), decideContext().now);
+  }
+
+  async join(input: {
+    readonly playerId: PlayerId;
+    readonly seat?: Seat;
+  }): Promise<RoomResult<RoomSnapshot>> {
+    return this.#save(joinRoom(this.#room, input), decideContext().now);
+  }
+
+  async start({ playerId }: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
+    const ctx = decideContext();
+    return this.#save(startRoom(this.#room, playerId, ctx), ctx.now);
+  }
+
+  async act({
+    playerId,
+    action,
+  }: {
+    readonly playerId: PlayerId;
+    readonly action: unknown;
+  }): Promise<RoomResult<RoomSnapshot>> {
+    const ctx = decideContext();
+    return this.#save(actInRoom(this.#room, playerId, action, ctx), ctx.now);
+  }
+
+  async resign({ playerId }: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
+    const ctx = decideContext();
+    return this.#save(resignFromRoom(this.#room, playerId, ctx), ctx.now);
+  }
+
+  async snapshot({
+    playerId,
+  }: {
+    readonly playerId: PlayerId | null;
+  }): Promise<RoomResult<RoomSnapshot>> {
+    return readSnapshot(this.#room, playerId);
+  }
+
+  async record(): Promise<RoomResult<RoomRecord>> {
+    return readRecord(this.#room);
+  }
+
+  #save(decision: RoomDecision, now: number): RoomResult<RoomSnapshot> {
+    if (!decision.ok) return decision;
+    const { snapshot, change } = decision.value;
+    if (change !== undefined) {
+      const { room, write } = change;
+      const { storage } = this.ctx;
+      storage.transactionSync(() => {
+        switch (write.kind) {
+          case "create":
+            insertRoom(storage.sql, room.values, now);
+            break;
+          case "join":
+            insertSeat(storage.sql, write.seat, write.playerId, now);
+            break;
+          case "events":
+            appendEvents(storage.sql, write.previousCount, write.events);
+            break;
+        }
+      });
+      this.#room = room;
+    }
+    return { ok: true, value: snapshot };
+  }
+}

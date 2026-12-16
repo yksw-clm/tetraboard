@@ -1,11 +1,4 @@
-import { DurableObject } from "cloudflare:workers";
-import type { GameRoomRpc } from "@tetraboard/realtime-api";
-
-export class GameRoom extends DurableObject implements GameRoomRpc {
-  async ping(): Promise<string> {
-    return "pong";
-  }
-}
+export { GameRoom } from "./room/game-room.ts";
 
 export default {
   fetch() {
