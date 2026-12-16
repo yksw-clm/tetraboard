@@ -45,13 +45,21 @@ export type Decision<Event, Rejection> =
 
 /** ゲームごとに決める型の組。 */
 export interface GameTypes {
-  /** 待機中に決める設定（三人攻撃禁止、役職の構成など）。 */
+  /**
+   * 待機中に決める設定（三人攻撃禁止、役職の構成など）。
+   * JSON に通しても変わらない値に限る。undefined の項目、Date、Map などは使わない。
+   * 対局ルームは JSON で保存し、メモリでも戻した値を使う（ADR 0006）。
+   */
   settings: unknown;
   /** サーバーだけが持つ、すべてを含む状態。 */
   state: unknown;
   /** プレイヤーが送る操作（着手、投票など）。 */
   action: unknown;
-  /** 起きた出来事。棋譜にはこれを順に残す。乱数の結果と時刻もここに入れる。 */
+  /**
+   * 起きた出来事。棋譜にはこれを順に残す。乱数の結果と時刻もここに入れる。
+   * JSON に通しても変わらない値に限る。undefined の項目、Date、Map などは使わない。
+   * 対局ルームは JSON で保存し、メモリでも戻した値を当てはめる（ADR 0006）。
+   */
   event: unknown;
   /** 操作を断る理由。 */
   rejection: unknown;

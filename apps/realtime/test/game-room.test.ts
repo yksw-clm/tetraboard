@@ -1,5 +1,15 @@
+import { evictDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { expect, test } from "vitest";
+import { replay, type Seat } from "@tetraboard/game-core";
+import type { GameRoomRpc, RoomError, RoomResult, RoomSnapshot } from "@tetraboard/realtime-api";
+import {
+  reversi,
+  type ReversiAction,
+  type ReversiEvent,
+  type ReversiSettings,
+  type ReversiView,
+} from "@tetraboard/reversi";
+import { assert, expect, test } from "vitest";
 
 test("GameRoom に ping すると pong が返る", async () => {
   const room = exports.GameRoom.getByName("ping");
@@ -9,4 +19,192 @@ test("GameRoom に ping すると pong が返る", async () => {
 test("Worker に HTTP リクエストを送ると 404 が返る", async () => {
   const response = await exports.default.fetch("https://example.com/");
   expect(response.status).toBe(404);
+});
+
+type RoomStub = DurableObjectStub & GameRoomRpc;
+
+// RPC の型変換では unknown を含む応答を絞り込むため、契約の型で読む。
+function roomByName(name: string): RoomStub {
+  return exports.GameRoom.getByName(name);
+}
+
+const hostId = "host";
+const guestId = "guest";
+const createInput = { gameId: reversi.id, hostId };
+
+function unwrap<T>(result: RoomResult<T>): T {
+  assert(result.ok, JSON.stringify(result));
+  return result.value;
+}
+
+function refusal(code: RoomError["code"]) {
+  return { ok: false, error: { code } };
+}
+
+async function startGame(name: string) {
+  const room = roomByName(name);
+  unwrap(await room.create(createInput));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  const snapshot = unwrap(await room.start({ playerId: hostId }));
+  return { room, snapshot };
+}
+
+function turn(snapshot: RoomSnapshot): { seat: Seat; playerId: string } {
+  const [seat] = snapshot.pendingSeats;
+  assert(seat !== undefined);
+  const playerId = snapshot.seats[seat];
+  assert(typeof playerId === "string");
+  return { seat, playerId };
+}
+
+function firstMove(snapshot: RoomSnapshot): ReversiAction {
+  const [square] = (snapshot.game as ReversiView).legalMoves;
+  assert(square !== undefined);
+  return { type: "place", ...square };
+}
+
+async function playMove(room: RoomStub, snapshot: RoomSnapshot): Promise<RoomSnapshot> {
+  const { seat, playerId } = turn(snapshot);
+  const own = unwrap(await room.snapshot({ playerId }));
+  expect(own.yourSeat).toBe(seat);
+  const moved = unwrap(await room.act({ playerId, action: firstMove(own) }));
+  expect(moved.yourSeat).toBe(seat);
+  return moved;
+}
+
+test("リバーシを最後まで打ち、棋譜から同じ局面を再生できる", async () => {
+  const { room, snapshot } = await startGame("complete");
+  let current = snapshot;
+  for (let moves = 0; moves < 60 && current.status === "playing"; moves += 1) {
+    current = await playMove(room, current);
+  }
+  expect(current.status).toBe("finished");
+  expect(current.outcome?.placements).toHaveLength(2);
+  expect(current.pendingSeats).toEqual([]);
+
+  const record = unwrap(await room.record());
+  expect(record.players).toEqual([hostId, guestId]);
+  assert(record.gameId === reversi.id);
+  const state = replay(reversi, {
+    ...record,
+    gameId: record.gameId,
+    settings: record.settings as ReversiSettings,
+    events: record.events as readonly ReversiEvent[],
+  });
+  const spectator = unwrap(await room.snapshot({ playerId: null }));
+  expect(spectator.game).toEqual(reversi.view(state, { kind: "spectator" }));
+});
+
+test("追い出したあとに保存から対局が戻り、続きが打てる", async () => {
+  const name = "restore";
+  const { room, snapshot } = await startGame(name);
+  const first = await playMove(room, snapshot);
+  await playMove(room, first);
+  const before = unwrap(await room.snapshot({ playerId: guestId }));
+  const record = unwrap(await room.record());
+
+  await evictDurableObject(room);
+  const reopened = roomByName(name);
+  const restored = unwrap(await reopened.snapshot({ playerId: guestId }));
+  expect(restored).toEqual(before);
+  expect(unwrap(await reopened.record())).toEqual(record);
+  const continued = await playMove(reopened, restored);
+  expect((continued.game as ReversiView).moveCount).toBe(3);
+  expect(unwrap(await reopened.record()).events.length).toBeGreaterThan(record.events.length);
+});
+
+test("手番、参加者、形、規則に合わない操作を断り、棋譜を変えない", async () => {
+  const { room, snapshot } = await startGame("reject-action");
+  const { playerId } = turn(snapshot);
+  const other = playerId === hostId ? guestId : hostId;
+  const action = firstMove(unwrap(await room.snapshot({ playerId })));
+  const before = unwrap(await room.record());
+
+  expect(await room.act({ playerId: other, action })).toEqual({
+    ok: false,
+    error: { code: "rejected", reason: "not_your_turn" },
+  });
+  expect(await room.act({ playerId: "spectator", action })).toEqual(refusal("not_seated"));
+  expect(await room.act({ playerId, action: { type: "place", x: 3, y: 3 } })).toEqual({
+    ok: false,
+    error: { code: "rejected", reason: "occupied" },
+  });
+  expect(await room.act({ playerId: other, action: { type: "place" } })).toEqual(
+    refusal("invalid_action"),
+  );
+  expect(unwrap(await room.record()).events).toHaveLength(before.events.length);
+});
+
+test("ルームの作成、参加、開始の条件を確かめる", async () => {
+  const room = roomByName("lifecycle");
+  expect(await room.snapshot({ playerId: null })).toEqual(refusal("room_not_found"));
+  expect(await room.record()).toEqual(refusal("room_not_found"));
+  expect(await room.join({ playerId: hostId })).toEqual(refusal("room_not_found"));
+  expect(await room.start({ playerId: hostId })).toEqual(refusal("room_not_found"));
+  expect(await room.act({ playerId: hostId, action: null })).toEqual(refusal("room_not_found"));
+  expect(await room.resign({ playerId: hostId })).toEqual(refusal("room_not_found"));
+  expect(await room.create({ ...createInput, gameId: "missing" })).toEqual(refusal("unknown_game"));
+  expect(await room.create({ ...createInput, settings: {} })).toEqual(refusal("invalid_settings"));
+  for (const seatCount of [1, 2.5, 3]) {
+    expect(await room.create({ ...createInput, seatCount })).toEqual(refusal("invalid_seat_count"));
+  }
+
+  expect(unwrap(await room.create(createInput))).toMatchObject({
+    hostId,
+    seatCount: 2,
+    seats: [null, null],
+    status: "waiting",
+    yourSeat: null,
+    pendingSeats: [],
+    game: null,
+    outcome: null,
+  });
+  expect(await room.create({ ...createInput, gameId: "missing" })).toEqual(refusal("room_exists"));
+  expect(await room.start({ playerId: guestId })).toEqual(refusal("not_host"));
+  expect(await room.start({ playerId: hostId })).toEqual(refusal("seats_not_filled"));
+  expect(await room.act({ playerId: hostId, action: null })).toEqual(refusal("not_started"));
+  expect(await room.resign({ playerId: hostId })).toEqual(refusal("not_started"));
+  expect(await room.record()).toEqual(refusal("not_started"));
+
+  for (const seat of [-1, 0.5, 2]) {
+    expect(await room.join({ playerId: hostId, seat })).toEqual(refusal("invalid_seat"));
+  }
+  const joined = unwrap(await room.join({ playerId: guestId, seat: 1 }));
+  expect(joined.seats).toEqual([null, guestId]);
+  expect(joined.yourSeat).toBe(1);
+  expect(unwrap(await room.join({ playerId: guestId }))).toEqual(joined);
+  expect(unwrap(await room.join({ playerId: guestId, seat: 1 }))).toEqual(joined);
+  expect(await room.join({ playerId: guestId, seat: 0 })).toEqual(refusal("already_seated"));
+  expect(await room.join({ playerId: hostId, seat: 1 })).toEqual(refusal("seat_taken"));
+  expect(unwrap(await room.join({ playerId: hostId })).seats).toEqual([hostId, guestId]);
+  expect(await room.join({ playerId: "spectator" })).toEqual(refusal("room_full"));
+
+  expect(unwrap(await room.start({ playerId: hostId })).status).toBe("playing");
+  expect(await room.join({ playerId: guestId })).toEqual(refusal("already_started"));
+  expect(await room.start({ playerId: hostId })).toEqual(refusal("already_started"));
+  expect(await room.start({ playerId: guestId })).toEqual(refusal("not_host"));
+});
+
+test("手番の人が投了するとその席が 2 位になり、終局後の操作を断る", async () => {
+  const { room, snapshot } = await startGame("resign");
+  const { seat, playerId } = turn(snapshot);
+  const other = playerId === hostId ? guestId : hostId;
+  expect(await room.resign({ playerId: "spectator" })).toEqual(refusal("not_seated"));
+  expect(await room.resign({ playerId: other })).toEqual(refusal("cannot_resign"));
+  const finished = unwrap(await room.resign({ playerId }));
+  expect(finished.status).toBe("finished");
+  expect(finished.yourSeat).toBe(seat);
+  expect(finished.outcome?.placements).toContainEqual({ seat, rank: 2 });
+  expect(await room.act({ playerId: other, action: null })).toEqual(refusal("game_finished"));
+  expect(await room.resign({ playerId: other })).toEqual(refusal("game_finished"));
+});
+
+test("席の参加者に自分の席を返し、観戦者には null を返す", async () => {
+  const { room, snapshot } = await startGame("viewer");
+  expect(snapshot.yourSeat).toBe(0);
+  expect(unwrap(await room.snapshot({ playerId: hostId })).yourSeat).toBe(0);
+  expect(unwrap(await room.snapshot({ playerId: guestId })).yourSeat).toBe(1);
+  expect(unwrap(await room.snapshot({ playerId: "spectator" })).yourSeat).toBeNull();
+  expect(unwrap(await room.snapshot({ playerId: null })).yourSeat).toBeNull();
 });

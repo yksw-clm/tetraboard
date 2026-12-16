@@ -1,0 +1,36 @@
+const migrations = [
+  `CREATE TABLE room (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    game_id TEXT NOT NULL,
+    rules_version INTEGER NOT NULL,
+    settings TEXT NOT NULL,
+    seat_count INTEGER NOT NULL,
+    host_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE seats (
+    seat INTEGER PRIMARY KEY,
+    player_id TEXT NOT NULL UNIQUE,
+    joined_at INTEGER NOT NULL
+  );
+  CREATE TABLE match_players (
+    seat INTEGER PRIMARY KEY,
+    player_id TEXT NOT NULL
+  );
+  CREATE TABLE events (
+    seq INTEGER PRIMARY KEY,
+    event TEXT NOT NULL
+  );`,
+];
+
+/** 足りない移行を順に当て、表の変更と版の更新をまとめて保存する。 */
+export function migrate(storage: DurableObjectStorage): void {
+  const version = storage.kv.get<number>("schema-version") ?? 0;
+  for (const [index, sql] of migrations.entries()) {
+    if (index < version) continue;
+    storage.transactionSync(() => {
+      storage.sql.exec(sql);
+      storage.kv.put("schema-version", index + 1);
+    });
+  }
+}

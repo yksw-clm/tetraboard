@@ -1,0 +1,15 @@
+import type { GameDefinition, GameTypes } from "@tetraboard/game-core";
+import { reversi } from "@tetraboard/reversi";
+
+export type AnyGame = GameDefinition<GameTypes>;
+
+function registerGame<T extends GameTypes>(def: GameDefinition<T>): AnyGame {
+  // ルームは設定、状態、操作、出来事を同じゲームの定義にだけ渡す。
+  return def as unknown as AnyGame;
+}
+
+const games = new Map([registerGame(reversi)].map((game) => [game.id, game]));
+
+export function findGame(id: string): AnyGame | null {
+  return games.get(id) ?? null;
+}

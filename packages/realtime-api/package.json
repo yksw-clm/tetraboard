@@ -8,6 +8,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@tetraboard/game-core": "workspace:*"
+  },
   "devDependencies": {
     "typescript": "^6.0.3"
   }
