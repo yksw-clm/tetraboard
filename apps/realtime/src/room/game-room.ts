@@ -117,14 +117,19 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   async alarm(): Promise<void> {
+    const room = this.#room;
+    if (room === null) {
+      this.#setAlarm(null);
+      return;
+    }
     const ctx = decideContext();
-    const decision = passDeadline(this.#room, ctx);
+    const decision = passDeadline(room, ctx);
     this.#save(decision, ctx.now);
     if (decision.ok && decision.value.change === undefined) {
-      const deadline = roomDeadline(this.#room);
+      const deadline = roomDeadline(room);
       if (deadline !== null && ctx.now >= deadline) {
         // ゲームの onDeadline は、期限を過ぎたら期限を先へ進めるか消す出来事を返す前提。
-        console.error("期限を過ぎても出来事がありません", this.#room?.values.gameId, deadline);
+        console.error("期限を過ぎても出来事がありません", room.values.gameId, deadline);
         this.#setAlarm(null);
       } else {
         this.#setAlarm(deadline);
@@ -138,7 +143,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     else void storage.setAlarm(deadline);
   }
 
-  #save<Snapshot>(decision: RoomDecision<Snapshot>, now: number): RoomResult<Snapshot> {
+  #save(decision: RoomDecision, now: number): RoomResult<RoomSnapshot> {
     if (!decision.ok) return decision;
     const { snapshot, change } = decision.value;
     if (change !== undefined) {

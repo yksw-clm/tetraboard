@@ -35,8 +35,8 @@ type Write =
       readonly eventsJson: readonly string[];
     };
 
-export type RoomDecision<Snapshot = RoomSnapshot> = RoomResult<{
-  readonly snapshot: Snapshot;
+export type RoomDecision = RoomResult<{
+  readonly snapshot: RoomSnapshot;
   readonly change?: { readonly room: LoadedRoom; readonly write: Write };
 }>;
 
@@ -120,11 +120,7 @@ export function roomDeadline(room: LoadedRoom | null): number | null {
   return room.game.nextDeadline(room.state);
 }
 
-export function passDeadline(
-  room: LoadedRoom | null,
-  ctx: DecideContext,
-): RoomDecision<RoomSnapshot | null> {
-  if (room === null) return ok({ snapshot: null });
+export function passDeadline(room: LoadedRoom, ctx: DecideContext): RoomDecision {
   const deadline = roomDeadline(room);
   if (deadline === null || ctx.now < deadline) return ok({ snapshot: makeSnapshot(room, null) });
   return withEvents(room, null, room.game.onDeadline(room.state, ctx), room.state);
