@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import type {
   ClientMessage,
@@ -8,11 +8,13 @@ import type {
   ServerMessage,
 } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
-import { assert, expect, onTestFinished, test } from "vitest";
+import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
 
 const hostId = "host";
 const guestId = "guest";
 const upgrade = { Upgrade: "websocket" };
+
+afterEach(() => vi.useRealTimers());
 
 function unwrap<T>(result: RoomResult<T>): T {
   assert(result.ok, JSON.stringify(result));
@@ -260,4 +262,43 @@ test("形の合わないメッセージに invalid_message を返す", async () 
     socket.sendRaw(message);
     expect(await socket.nextMessage()).toEqual(resultMessage(requestId, "invalid_message"));
   }
+});
+
+test("Alarm で足した時間切れの出来事を、つないでいる全員に配る", async () => {
+  // 実時間で Alarm が起きる前に、テストから明示的に起こす。
+  const startedAt = Date.now() + 60_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(startedAt);
+  const name = "alarm-timeout";
+  const stub = exports.GameRoom.getByName(name);
+  const room: GameRoomRpc = stub;
+  const timeControl = { mainMs: 1000, byoyomiMs: 500 };
+  unwrap(await room.create({ gameId: reversi.id, hostId, settings: { timeControl } }));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  const started = unwrap(await room.start({ playerId: hostId }));
+  const [seat] = started.pendingSeats;
+  assert(seat !== undefined);
+
+  const sockets = [
+    await connect(name, room, hostId),
+    await connect(name, room, guestId),
+    await connect(name, room, null),
+  ];
+  for (const socket of sockets) {
+    expect((await socket.nextSnapshot()).status).toBe("playing");
+  }
+
+  vi.setSystemTime(startedAt + timeControl.mainMs + timeControl.byoyomiMs);
+  expect(await runDurableObjectAlarm(stub)).toBe(true);
+  for (const socket of sockets) {
+    const snapshot = await socket.nextSnapshot();
+    expect(snapshot.status).toBe("finished");
+    expect(snapshot.outcome?.placements).toContainEqual({ seat, rank: 2 });
+  }
+  expect(unwrap(await room.record()).events.at(-1)).toMatchObject({
+    type: "forfeited",
+    seat,
+    reason: "timeout",
+  });
 });
