@@ -1,0 +1,52 @@
+import type { ClientMessage, PlayerId, ServerMessage } from "@tetraboard/realtime-api";
+
+export interface RoomAttachment {
+  readonly playerId: PlayerId | null;
+}
+
+export function parseClientMessage(message: string | ArrayBuffer): {
+  readonly requestId: string | null;
+  readonly input?: ClientMessage;
+} {
+  let value: unknown;
+  if (typeof message === "string") {
+    try {
+      value = JSON.parse(message);
+    } catch {
+      return { requestId: null };
+    }
+  }
+
+  if (value === null || typeof value !== "object" || !("requestId" in value)) {
+    return { requestId: null };
+  }
+  const { requestId } = value;
+  if (typeof requestId !== "string") return { requestId: null };
+  if (!("type" in value)) return { requestId };
+
+  const { type } = value;
+  switch (type) {
+    case "join":
+      if (!("seat" in value)) return { requestId, input: { type, requestId } };
+      if (typeof value.seat === "number") {
+        return { requestId, input: { type, requestId, seat: value.seat } };
+      }
+      break;
+    case "start":
+    case "resign":
+      return { requestId, input: { type, requestId } };
+    case "act":
+      if ("action" in value && "version" in value && typeof value.version === "string") {
+        return {
+          requestId,
+          input: { type, requestId, action: value.action, version: value.version },
+        };
+      }
+      break;
+  }
+  return { requestId };
+}
+
+export function sendRoomMessage(ws: WebSocket, message: ServerMessage): void {
+  ws.send(JSON.stringify(message));
+}
