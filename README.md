@@ -31,9 +31,12 @@ bun run dev                           # 開発用のサーバーを起動する
 | -------------------- | ------------------------------- |
 | `apps/web`           | 画面と HTTP の入口（SvelteKit） |
 | `packages/game-core` | ゲームの共通の型（契約）        |
+| `packages/reversi`   | リバーシ                        |
+| `docs/rules/`        | ゲームの規則                    |
 | `docs/adr/`          | 技術上の判断とその理由          |
 
 ## 文書の案内
 
 - 作業の決まり（文書の置き場所、ブランチと PR）: [CLAUDE.md](CLAUDE.md)
 - 技術上の判断: [docs/adr/](docs/adr/)
+- ゲームの規則: [docs/rules/](docs/rules/)

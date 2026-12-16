@@ -173,3 +173,5 @@ export function replay<T extends GameTypes, Id extends string>(
     definition.initialState(record.settings, record.seatCount),
   );
 }
+
+export * from "./clock.ts";
