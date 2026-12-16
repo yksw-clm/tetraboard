@@ -24,7 +24,7 @@ Cloudflare について、次のことを確かめた。
   > Alarms have guaranteed at-least-once execution and are retried automatically when the `alarm()` handler throws.
 - Alarm は 1 つの Durable Object に 1 つだけで、`setAlarm()` は前の Alarm を置き換える（同じページ）。
   > Each Durable Object is able to schedule a single alarm at a time by calling `setAlarm()`.
-- Durable Object の中で、`getByName()` で呼ばれたときの名前（ルームの ID）を `ctx.id.name` で読める（[Durable Object ID の name](https://developers.cloudflare.com/durable-objects/api/id/#name)）。
+- Durable Object の中で、`getByName()` で呼ばれたときの名前（ルームの ID）を `ctx.id.name` で読める（[Durable Object ID の name](https://developers.cloudflare.com/durable-objects/api/id/#name)）。ただし、別の Worker からの binding で入るかは書かれていない。Alarm で起きたときの `ctx.id.name` は、その Alarm を合わせたときの値になる（同じページ）。試したところ、開発で 2 つの Worker を別のプロセスで動かす（0005）と、画面の Worker から dev registry を通して呼んだルームでは取れなかった。
   > The `name` property is also available on `ctx.id` inside the Durable Object when the caller uses `idFromName()` or `getByName()`.
 - ストレージを消し切るには `deleteAll()` しかなく、キーや表を消しても情報が残る。ストレージが空になれば、Durable Object は止まったあとに何も残らない（[Remove a Durable Object's storage](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/#remove-a-durable-objects-storage)）。
   > A Durable Object fully ceases to exist if, when it shuts down, its storage is empty.
@@ -52,8 +52,8 @@ migration `0002_matches.sql` で、次の 3 つの表を足す。どれも `STRI
 | `match_events`  | `match_id` TEXT 主キー（`matches.id`、削除で連鎖）、`events` TEXT（出来事の JSON の配列）                                                                                                                                                                   |
 
 - **対局の ID** は、対局を始めたときにルームが `crypto.randomUUID()` で作る。旧版の対局の ID（UUID）も、そのまま `matches.id` に入る（0009 の決定 1 と同じく、形に頼らない）。
-- **`room_id`** は、ルームの ID（`ctx.id.name`）。旧版から移す対局は、部屋番号を使い回していて目印にならないので NULL にする。
-  - 開発で 2 つの Worker を別のプロセスで動かす（0005）と、画面の Worker から dev registry を通して呼んだルームでは `ctx.id.name` が取れず、`room_id` が NULL になった。同じ workerd の中で呼ぶテストでは入る。本番で入ることは、最初のデプロイで確かめる（「まだ決めていないこと」）。取れないときは NULL のまま書き、保存は止めない。
+- **`room_id`** は、ルームの ID。旧版から移す対局は、部屋番号を使い回していて目印にならないので NULL にする。
+  - ルームは自分の ID を `ctx.id.name` に頼らず、作るときに受け取って保存する（決定 3）。上の「状況」のとおり、`ctx.id.name` は別の Worker からの呼び出しで入るかが文書にない。取れないと、すべての対局の `room_id` が黙って NULL になり、ルームを消したあとは埋め直せない。
 - **結果** は、席ごとの順位とチーム（0002 の `Outcome` の `placements`）を `match_players` の `rank`、`team` に、ゲームごとの終わり方（`detail`）を `matches.outcome_detail` に置く。順位を JSON の中だけに置くと、戦績やランキングを SQL で数えられない。同じ値を 2 か所には置かない。
 - **棋譜** は、0002 の `GameRecord`（ゲーム、規則の版、設定、席の数、出来事の列）が `matches` と `match_events` からそのまま組み立てられる形にする。出来事の列は 1 つの JSON の配列にする。
 - **参加者** は、対局を始めたときの席ごとの参加者（0006 の `match_players`）。
@@ -70,9 +70,10 @@ migration `0002_matches.sql` で、次の 3 つの表を足す。どれも `STRI
 
 | 表      | 足すもの                                                                                                                                                                   |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `room`  | `updated_at` INTEGER（最後にルームの状態が変わった時刻。作成、着席、開始、出来事のたびに書く）                                                                             |
+| `room`  | `room_id` TEXT（ルームの ID。`create` で受け取る。版 1 のルームは NULL）、`updated_at` INTEGER（最後にルームの状態が変わった時刻。作成、着席、開始、出来事のたびに書く）   |
 | `match` | 新しい表。`id` TEXT 主キー（対局の ID）、`started_at`、`ended_at`（NULL 可）、`archived_at`（NULL 可。D1 に書けた時刻）、`archive_retry_at`（NULL 可）、`archive_attempts` |
 
+- `create` の入力（`CreateRoomInput`、0006 の決定 4）に `roomId`（必須）を足す。画面の Worker は、自分で決めて `getByName(roomId)` に渡した ID（0010 の決定 1）を、そのまま `roomId` に入れる。ルームはこれを `room.room_id` に保存し、D1 の `matches.room_id` にはこの列を書く。`ctx.id.name` が取れて `roomId` と違うときは、呼び出し側の誤りとして例外を投げる（0006 の決定 5）。
 - `start` のときに、`match_players` と同じトランザクションで `match` の行を書く。
 - 出来事を足して終局した（`outcome` が NULL でなくなった）ときに、出来事と同じトランザクションで `ended_at` と `archive_retry_at`（今の時刻）を書く。これが保存待ちになる。終局したのに保存待ちがない、という状態は起きない。
 - D1 に書くのは `alarm()` だけにする。終局したら Alarm を今の時刻に合わせ、最初の書き込みも再試行も同じ道を通す。
@@ -153,5 +154,5 @@ migration `0002_matches.sql` で、次の 3 つの表を足す。どれも `STRI
 - **退会と統合:** 記録の内部 ID は書き換えない。読み出すときの引き直しは、それぞれのタスクで作る。
 - **期限切れのセッションを消す定期処理（0009）:** このタスクでは作らず、別のタスクで扱う。realtime の Worker に D1 を足したので、そのタスクでは Cron と文を足すだけで済む。
 - **使われなくなったゲストのアカウント（0009）:** 対局の記録がなく、セッションも切れたアカウントを消すかは、退会のタスクで決める。
-- **本番での D1 の binding:** 最初のデプロイの手順（0005 の「デプロイ」）に、realtime の Worker の D1 を書く。あわせて、本番で `matches.room_id` にルームの ID が入ることを確かめる。
+- **本番での D1 の binding:** 最初のデプロイの手順（0005 の「デプロイ」）に、realtime の Worker の D1 を書く。
 - **D1 に長く書けないときの知らせ:** 今はエラーを記録するだけ。監視を作るときに決める。
