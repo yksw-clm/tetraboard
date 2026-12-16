@@ -54,10 +54,14 @@ function seatOf(room: LoadedRoom, playerId: PlayerId | null): Seat | null {
   return seat === -1 ? null : seat;
 }
 
+function isStarted(room: LoadedRoom): boolean {
+  return room.matchPlayers.length > 0;
+}
+
 function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot {
-  const { values, state, seats, game, events } = room;
+  const { values, state, seats, game } = room;
   const yourSeat = seatOf(room, playerId);
-  const started = events.length > 0;
+  const started = isStarted(room);
   const outcome = started ? game.outcome(state) : null;
   return {
     gameId: values.gameId,
@@ -94,7 +98,8 @@ function withEvents(
   state: unknown,
   kind: "start" | "events" = "events",
 ): RoomDecision {
-  if (events.length === 0) return ok({ snapshot: makeSnapshot(room, playerId) });
+  if (kind === "events" && events.length === 0)
+    return ok({ snapshot: makeSnapshot(room, playerId) });
   const eventsJson = events.map(encodeJson);
   const decoded = eventsJson.map((json): unknown => JSON.parse(json));
   return changed(
@@ -145,7 +150,7 @@ export function joinRoom(
   { playerId, seat }: { readonly playerId: PlayerId; readonly seat?: Seat },
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
-  if (room.events.length > 0) return reject("already_started");
+  if (isStarted(room)) return reject("already_started");
   const seated = seatOf(room, playerId);
   if (seated !== null) {
     if (seat !== undefined && seat !== seated) return reject("already_seated");
@@ -172,7 +177,7 @@ export function startRoom(
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
   if (playerId !== room.values.hostId) return reject("not_host");
-  if (room.events.length > 0) return reject("already_started");
+  if (isStarted(room)) return reject("already_started");
   const matchPlayers = room.seats.filter((player) => player !== null);
   if (matchPlayers.length !== room.values.seatCount) return reject("seats_not_filled");
   const state = room.game.initialState(room.values.settings, room.values.seatCount);
@@ -186,7 +191,7 @@ export function startRoom(
 }
 
 function playingSeat(room: LoadedRoom, playerId: PlayerId): RoomResult<Seat> {
-  if (room.events.length === 0) return reject("not_started");
+  if (!isStarted(room)) return reject("not_started");
   const seat = seatOf(room, playerId);
   if (seat === null) return reject("not_seated");
   if (room.game.outcome(room.state) !== null) return reject("game_finished");
@@ -233,7 +238,7 @@ export function readSnapshot(
 
 export function readRecord(room: LoadedRoom | null): RoomResult<RoomRecord> {
   if (room === null) return reject("room_not_found");
-  if (room.events.length === 0) return reject("not_started");
+  if (!isStarted(room)) return reject("not_started");
   const { gameId, rulesVersion, settings, seatCount } = room.values;
   return ok({
     gameId,
