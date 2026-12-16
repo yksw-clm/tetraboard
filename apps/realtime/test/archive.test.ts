@@ -18,7 +18,7 @@ function unwrap<T>(result: RoomResult<T>): T {
 
 async function start(name: string) {
   const room: Room = exports.GameRoom.getByName(name);
-  unwrap(await room.create(input));
+  unwrap(await room.create({ ...input, roomId: name }));
   unwrap(await room.join({ playerId: "host" }));
   unwrap(await room.join({ playerId: "guest" }));
   const snapshot = unwrap(await room.start({ playerId: "host" }));
@@ -136,8 +136,9 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
 });
 
 test("待機中のルームは期限前に残り、期限後に接続とストレージを片付ける", async () => {
-  const room: Room = exports.GameRoom.getByName("archive-waiting");
-  unwrap(await room.create(input));
+  const name = "archive-waiting";
+  const room: Room = exports.GameRoom.getByName(name);
+  unwrap(await room.create({ ...input, roomId: name }));
   expect(await runDurableObjectAlarm(room)).toBe(true);
   expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("waiting");
 
@@ -154,7 +155,7 @@ test("待機中のルームは期限前に残り、期限後に接続とスト�
   expect(await runDurableObjectAlarm(room)).toBe(true);
   expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
   await expectRemoved(room);
-  expect(unwrap(await room.create(input)).status).toBe("waiting");
+  expect(unwrap(await room.create({ ...input, roomId: name })).status).toBe("waiting");
 });
 
 test("対局中のルームは 24 時間たっても片付けない", async () => {
@@ -216,7 +217,7 @@ test("D1 の失敗後に再試行し、追い出しと再送を経ても対局�
   await ageRoom(room);
   expect(await runDurableObjectAlarm(room)).toBe(true);
   await expectRemoved(room);
-  expect(unwrap(await room.create(input)).status).toBe("waiting");
+  expect(unwrap(await room.create({ ...input, roomId: name })).status).toBe("waiting");
   expect((await archived(name)).results).toEqual(before.results);
   const players = await env.DB.prepare(
     "SELECT COUNT(*) AS count FROM match_players JOIN matches ON match_id = id WHERE room_id = ?",
@@ -236,7 +237,9 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
   const finished = unwrap(await room.resign({ playerId }));
   const createdAt = await runInDurableObject(room, async (_, { storage }) => {
     await storage.deleteAlarm();
-    storage.sql.exec("DROP TABLE match; ALTER TABLE room DROP COLUMN updated_at;");
+    storage.sql.exec(
+      "DROP TABLE match; ALTER TABLE room DROP COLUMN updated_at; ALTER TABLE room DROP COLUMN room_id;",
+    );
     storage.kv.put("schema-version", 1);
     return storage.sql.exec<{ created_at: number }>("SELECT created_at FROM room").one().created_at;
   });
@@ -244,7 +247,11 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
   await evictDurableObject(room);
   expect(unwrap(await room.snapshot({ playerId })).outcome).toEqual(finished.outcome);
   expect(await runDurableObjectAlarm(room)).toBe(true);
-  const { results } = await archived(name);
-  expect(results).toHaveLength(1);
-  expect(results[0]).toMatchObject({ started_at: createdAt });
+  const { id } = await runInDurableObject(room, (_, { storage }) =>
+    storage.sql.exec<{ id: string }>("SELECT id FROM match").one(),
+  );
+  const row = await env.DB.prepare("SELECT room_id, started_at FROM matches WHERE id = ?")
+    .bind(id)
+    .first();
+  expect(row).toEqual({ room_id: null, started_at: createdAt });
 });

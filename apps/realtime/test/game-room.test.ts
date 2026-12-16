@@ -1,4 +1,4 @@
-import { evictDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { replay, type Seat } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomError, RoomResult, RoomSnapshot } from "@tetraboard/realtime-api";
@@ -25,7 +25,6 @@ function roomByName(name: string): RoomStub {
 
 const hostId = "host";
 const guestId = "guest";
-const createInput = { gameId: reversi.id, hostId };
 
 function unwrap<T>(result: RoomResult<T>): T {
   assert(result.ok, JSON.stringify(result));
@@ -38,7 +37,7 @@ function refusal(code: RoomError["code"]) {
 
 async function startGame(name: string) {
   const room = roomByName(name);
-  unwrap(await room.create(createInput));
+  unwrap(await room.create({ roomId: name, gameId: reversi.id, hostId }));
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
   const snapshot = unwrap(await room.start({ playerId: hostId }));
@@ -132,7 +131,9 @@ test("手番、参加者、形、規則に合わない操作を断り、棋譜�
 });
 
 test("ルームの作成、参加、開始の条件を確かめる", async () => {
-  const room = roomByName("lifecycle");
+  const roomId = "lifecycle";
+  const room = roomByName(roomId);
+  const createInput = { roomId, gameId: reversi.id, hostId };
   expect(await room.snapshot({ playerId: null })).toEqual(refusal("room_not_found"));
   expect(await room.record()).toEqual(refusal("room_not_found"));
   expect(await room.join({ playerId: hostId })).toEqual(refusal("room_not_found"));
@@ -202,4 +203,21 @@ test("席の参加者に自分の席を返し、観戦者には null を返す",
   expect(unwrap(await room.snapshot({ playerId: guestId })).yourSeat).toBe(1);
   expect(unwrap(await room.snapshot({ playerId: "spectator" })).yourSeat).toBeNull();
   expect(unwrap(await room.snapshot({ playerId: null })).yourSeat).toBeNull();
+});
+
+test("名前と異なるルーム ID では作成せず、ストレージにも書かない", async () => {
+  const room = roomByName("expected-name");
+  await expect(async () => {
+    await room.create({ roomId: "other-name", gameId: reversi.id, hostId });
+  }).rejects.toThrow("create に渡されたルームの ID が正しくありません");
+  expect(await room.snapshot({ playerId: null })).toEqual(refusal("room_not_found"));
+  expect(
+    await runInDurableObject(room, async (_, { storage }) => ({
+      tables: storage.sql
+        .exec("SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> '_cf_METADATA'")
+        .toArray(),
+      keys: [...storage.kv.list()],
+      alarm: await storage.getAlarm(),
+    })),
+  ).toEqual({ tables: [], keys: [], alarm: null });
 });

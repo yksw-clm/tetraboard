@@ -71,6 +71,8 @@ export type RoomResult<T> =
 
 /** ルームを作るときの指定。 */
 export interface CreateRoomInput {
+  /** 画面の Worker が getByName に渡したのと同じルームの ID。 */
+  readonly roomId: string;
   readonly gameId: string;
   /** 省けばゲームの既定値。 */
   readonly settings?: unknown;

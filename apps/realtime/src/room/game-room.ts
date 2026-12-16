@@ -103,6 +103,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   async create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>> {
+    const name = this.ctx.id.name;
+    if (input.roomId.length === 0 || (name !== undefined && name !== input.roomId)) {
+      throw new Error("create に渡されたルームの ID が正しくありません");
+    }
     return this.#save(createRoom(this.#room, input), decideContext().now);
   }
 
@@ -199,12 +203,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const outcome = room.game.outcome(room.state);
       if (outcome === null) throw new Error("保存待ちの対局が終局していない");
       // 終局後の RPC は対局を変更せず、保存済みになるまで片付けも行わない。
-      const { gameId, rulesVersion, seatCount } = room.values;
+      const { roomId, gameId, rulesVersion, seatCount } = room.values;
       const { settings } = sql.exec<{ settings: string }>("SELECT settings FROM room").one();
       const events = sql.exec<{ event: string }>("SELECT event FROM events ORDER BY seq").toArray();
       await archiveMatch(this.env.DB, {
         id: match.id,
-        roomId: this.ctx.id.name ?? null,
+        roomId,
         gameId,
         rulesVersion,
         seatCount,

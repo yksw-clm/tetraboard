@@ -11,6 +11,7 @@ import { findGame, type AnyGame } from "../games.ts";
 import { gameVersion } from "./version.ts";
 
 export interface RoomValues {
+  readonly roomId: string | null;
   readonly gameId: string;
   readonly rulesVersion: number;
   readonly settings: unknown;
@@ -144,6 +145,7 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
   return changed(
     {
       values: {
+        roomId: input.roomId,
         gameId: game.id,
         rulesVersion: game.rulesVersion,
         settings: JSON.parse(settingsJson),

@@ -4,14 +4,18 @@ import type { RoomValues } from "./room.ts";
 
 export function readRoom(sql: SqlStorage): RoomValues | null {
   const [row] = sql.exec<{
+    room_id: string | null;
     game_id: string;
     rules_version: number;
     settings: string;
     seat_count: number;
     host_id: string;
-  }>("SELECT game_id, rules_version, settings, seat_count, host_id FROM room WHERE id = 1");
+  }>(
+    "SELECT room_id, game_id, rules_version, settings, seat_count, host_id FROM room WHERE id = 1",
+  );
   if (row === undefined) return null;
   return {
+    roomId: row.room_id,
     gameId: row.game_id,
     rulesVersion: row.rules_version,
     settings: JSON.parse(row.settings),
@@ -52,7 +56,8 @@ export function insertRoom(
   now: number,
 ): void {
   sql.exec(
-    "INSERT INTO room (id, game_id, rules_version, settings, seat_count, host_id, created_at) VALUES (1, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO room (id, room_id, game_id, rules_version, settings, seat_count, host_id, created_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?)",
+    room.roomId,
     room.gameId,
     room.rulesVersion,
     settingsJson,

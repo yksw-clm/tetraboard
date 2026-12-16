@@ -26,6 +26,7 @@ async function startGame(name: string) {
   const room: RoomStub = exports.GameRoom.getByName(name);
   unwrap(
     await room.create({
+      roomId: name,
       gameId: reversi.id,
       hostId,
       settings: { timeControl: { mainMs, byoyomiMs } },

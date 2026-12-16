@@ -23,7 +23,8 @@ const migrations = [
     seq INTEGER PRIMARY KEY,
     event TEXT NOT NULL
   );`,
-  `ALTER TABLE room ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+  `ALTER TABLE room ADD COLUMN room_id TEXT;
+  ALTER TABLE room ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
   UPDATE room SET updated_at = created_at;
   CREATE TABLE match (
     id TEXT PRIMARY KEY,
