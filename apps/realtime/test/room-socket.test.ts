@@ -8,12 +8,16 @@ import type {
   ServerMessage,
 } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
-import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 const hostId = "host";
 const guestId = "guest";
 const upgrade = { Upgrade: "websocket" };
+let testNumber = 0;
 
+beforeEach(() => {
+  testNumber += 1;
+});
 afterEach(() => vi.useRealTimers());
 
 function unwrap<T>(result: RoomResult<T>): T {
@@ -28,11 +32,15 @@ async function createRoom(name: string) {
   return { room, stub };
 }
 
+function fetchPath(path: string, headers: HeadersInit = upgrade) {
+  const requestHeaders = new Headers(headers);
+  requestHeaders.set("CF-Connecting-IP", `2001:db8:0:${testNumber.toString(16)}::1`);
+  return exports.default.fetch(`https://example.com${path}`, { headers: requestHeaders });
+}
+
 function fetchSocket(name: string, ticket?: string) {
   const query = ticket === undefined ? "" : `?ticket=${ticket}`;
-  return exports.default.fetch(`https://example.com/ws/rooms/${encodeURIComponent(name)}${query}`, {
-    headers: upgrade,
-  });
+  return fetchPath(`/ws/rooms/${encodeURIComponent(name)}${query}`);
 }
 
 async function openSocket(name: string, ticket: string) {
@@ -191,14 +199,10 @@ test("入室券を一度だけ使え、不正な接続を断る", async () => {
   expect((await fetchSocket(name)).status).toBe(401);
   expect((await fetchSocket(name, "a".repeat(43))).status).toBe(401);
   expect((await fetchSocket(name, "a".repeat(2048))).status).toBe(401);
-  const nonUpgrade = await exports.default.fetch(
-    `https://example.com/ws/rooms/${name}?ticket=${ticket}`,
-  );
+  const nonUpgrade = await fetchPath(`/ws/rooms/${name}?ticket=${ticket}`, {});
   expect(nonUpgrade.status).toBe(426);
   for (const path of ["/other", "/ws/rooms/", "/ws/rooms/ticket/extra"]) {
-    expect(
-      (await exports.default.fetch(`https://example.com${path}`, { headers: upgrade })).status,
-    ).toBe(404);
+    expect((await fetchPath(path)).status).toBe(404);
   }
   const socket = await openSocket(name, ticket);
   expect((await socket.nextSnapshot()).status).toBe("waiting");
