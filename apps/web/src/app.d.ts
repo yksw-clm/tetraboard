@@ -1,5 +1,8 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
+
+import type { GameRoomRpc } from "@tetraboard/realtime-api";
+
 declare global {
   namespace App {
     // interface Error {}
@@ -7,6 +10,12 @@ declare global {
     // interface PageData {}
     // interface PageState {}
     // interface Platform {}
+  }
+  namespace Cloudflare {
+    interface Env {
+      // 別 Worker の binding に RPC の契約から型を付ける（ADR 0005）。
+      GAME_ROOM: DurableObjectNamespace<GameRoomRpc & Rpc.DurableObjectBranded>;
+    }
   }
 }
 

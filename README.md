@@ -10,14 +10,14 @@ TetraBoard は、ブラウザですぐに遊べるオンライン対局サービ
 mise install                          # Bun と Node.js を入れる
 bun install                           # 依存を入れる
 bunx playwright install chromium      # 画面の部品のテストで使うブラウザを入れる（初回だけ）
-bun run dev                           # 開発用のサーバーを起動する
+bun run dev                           # 画面（5173）と realtime（5174）の 2 つの Worker を起動する
 ```
 
 ## よく使うコマンド
 
 | コマンド            | すること                                                      |
 | ------------------- | ------------------------------------------------------------- |
-| `bun run dev`       | 開発用のサーバーを起動する                                    |
+| `bun run dev`       | 画面（5173）と realtime（5174）の 2 つの Worker を起動する    |
 | `bun run check`     | 整形・lint・型・テスト・ビルドをまとめて確かめる（CI と同じ） |
 | `bun run format`    | 整形する                                                      |
 | `bun run lint`      | lint を実行する                                               |
@@ -27,13 +27,15 @@ bun run dev                           # 開発用のサーバーを起動する
 
 ## ディレクトリ
 
-| 場所                 | 中身                            |
-| -------------------- | ------------------------------- |
-| `apps/web`           | 画面と HTTP の入口（SvelteKit） |
-| `packages/game-core` | ゲームの共通の型（契約）        |
-| `packages/reversi`   | リバーシ                        |
-| `docs/rules/`        | ゲームの規則                    |
-| `docs/adr/`          | 技術上の判断とその理由          |
+| 場所                    | 中身                                         |
+| ----------------------- | -------------------------------------------- |
+| `apps/web`              | 画面と HTTP の入口（SvelteKit）              |
+| `apps/realtime`         | 状態を持つ処理（Durable Objects と定期処理） |
+| `packages/game-core`    | ゲームの共通の型（契約）                     |
+| `packages/realtime-api` | 2 つの Worker の間の RPC の契約              |
+| `packages/reversi`      | リバーシ                                     |
+| `docs/rules/`           | ゲームの規則                                 |
+| `docs/adr/`             | 技術上の判断とその理由                       |
 
 ## 文書の案内
 

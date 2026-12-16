@@ -1,6 +1,7 @@
 # 0003 Durable Objects を画面とは別の Worker に置く
 
 - 状態: 採用
+- 名前: `apps/game-server` は [0005](0005-realtime-worker.md) で `apps/realtime` に変更
 - 日付: 2026-12-14
 
 ## 状況

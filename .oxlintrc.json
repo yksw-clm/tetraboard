@@ -8,6 +8,27 @@
   "ignorePatterns": [".svelte-kit/**", ".wrangler/**", "build/**"],
   "overrides": [
     {
+      "files": ["apps/web/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tetraboard/realtime",
+                  "@tetraboard/realtime/**",
+                  "**/apps/realtime/**",
+                  "**/realtime/src/**"
+                ],
+                "message": "realtime の実装は読み込まず、RPC の型は @tetraboard/realtime-api から読み込んでください（ADR 0005）。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.d.ts"],
       "rules": {
         "unicorn/require-module-specifiers": "off"
