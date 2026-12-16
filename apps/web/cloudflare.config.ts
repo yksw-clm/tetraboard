@@ -14,6 +14,15 @@ export default defineConfig(({ mode }) => ({
         namespace: "1002",
         simple: { limit: 20, period: 60 },
       }),
+      // period を変えたら、ルーム API の Retry-After も合わせる。
+      ROOM_CREATE_RATE_LIMITER: bindings.rateLimit({
+        namespace: "1003",
+        simple: { limit: 10, period: 60 },
+      }),
+      ROOM_ACCESS_RATE_LIMITER: bindings.rateLimit({
+        namespace: "1004",
+        simple: { limit: 60, period: 60 },
+      }),
       GAME_ROOM: bindings.durableObject({
         worker: "tetraboard-realtime",
         exportName: "GameRoom",

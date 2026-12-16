@@ -1,0 +1,169 @@
+import { clientAddress } from "@tetraboard/client-address";
+import type { GameRoomRpc, RoomError } from "@tetraboard/realtime-api";
+import type {
+  ApiError,
+  CreateRoomResponse,
+  JoinRoomResponse,
+  TicketResponse,
+} from "../../room-api";
+import type { Session } from "../account/session";
+import { isRoomId } from "./room-id";
+
+interface RoomDeps {
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "create" | "join" | "issueTicket"> };
+}
+
+interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+interface CreateDeps extends RoomDeps {
+  createLimiter: RateLimiter;
+  newRoomId(): string;
+}
+
+interface AccessDeps extends RoomDeps {
+  accessLimiter: RateLimiter;
+}
+
+const MAX_BODY_BYTES = 8192;
+const NO_STORE = { "Cache-Control": "no-store" };
+
+function json(
+  body: ApiError | CreateRoomResponse | JoinRoomResponse | TicketResponse,
+  status: number,
+): Response {
+  return Response.json(body, { status, headers: NO_STORE });
+}
+
+async function readBody(
+  request: Request,
+  allowEmpty: boolean,
+): Promise<Record<string, unknown> | null> {
+  if (request.body === null) return allowEmpty ? {} : null;
+  const isJson = request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json");
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(MAX_BODY_BYTES);
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength === 0) continue;
+      if (!isJson || size + value.byteLength > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+    if (size === 0 && allowEmpty) return {};
+    const body: unknown = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)),
+    );
+    if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+    return body as Record<string, unknown>;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function limited(): Response {
+  return new Response(null, {
+    status: 429,
+    // cloudflare.config.ts の period に合わせる。
+    headers: { ...NO_STORE, "Retry-After": "60" },
+  });
+}
+
+function roomError(error: RoomError): Response {
+  switch (error.code) {
+    case "room_not_found":
+      return json({ error }, 404);
+    case "unknown_game":
+    case "invalid_settings":
+    case "invalid_seat_count":
+    case "invalid_seat":
+      return json({ error }, 400);
+    default:
+      return json({ error }, 409);
+  }
+}
+
+export async function createRoomResponse(
+  request: Request,
+  session: Session | null,
+  { rooms, createLimiter, newRoomId }: CreateDeps,
+): Promise<Response> {
+  const body = await readBody(request, false);
+  if (
+    body === null ||
+    typeof body.gameId !== "string" ||
+    (body.seatCount !== undefined && typeof body.seatCount !== "number") ||
+    (body.seat !== undefined && typeof body.seat !== "number")
+  ) {
+    return json({ error: { code: "invalid_request" } }, 400);
+  }
+  if (session === null) return json({ error: { code: "unauthenticated" } }, 401);
+  const { success } = await createLimiter.limit({
+    key: `room-create:${clientAddress(request) ?? "unknown"}`,
+  });
+  if (!success) return limited();
+
+  const { gameId, settings, seatCount, seat } = body;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const roomId = newRoomId();
+    const room = rooms.getByName(roomId);
+    const created = await room.create({ gameId, settings, seatCount, hostId: session.accountId });
+    if (!created.ok) {
+      if (created.error.code === "room_exists") continue;
+      return roomError(created.error);
+    }
+    const joined = await room.join({ playerId: session.accountId, seat });
+    return joined.ok ? json({ roomId, snapshot: joined.value }, 201) : roomError(joined.error);
+  }
+  return json({ error: { code: "room_id_unavailable" } }, 503);
+}
+
+export async function joinRoomResponse(
+  request: Request,
+  roomId: string,
+  session: Session | null,
+  { rooms, accessLimiter }: AccessDeps,
+): Promise<Response> {
+  if (!isRoomId(roomId)) return roomError({ code: "room_not_found" });
+  const body = await readBody(request, true);
+  if (body === null || (body.seat !== undefined && typeof body.seat !== "number")) {
+    return json({ error: { code: "invalid_request" } }, 400);
+  }
+  if (session === null) return json({ error: { code: "unauthenticated" } }, 401);
+  const { success } = await accessLimiter.limit({
+    key: `room-access:${clientAddress(request) ?? "unknown"}`,
+  });
+  if (!success) return limited();
+
+  const joined = await rooms
+    .getByName(roomId)
+    .join({ playerId: session.accountId, seat: body.seat });
+  return joined.ok ? json({ snapshot: joined.value }, 200) : roomError(joined.error);
+}
+
+export async function ticketResponse(
+  request: Request,
+  roomId: string,
+  session: Session | null,
+  { rooms, accessLimiter }: AccessDeps,
+): Promise<Response> {
+  if (!isRoomId(roomId)) return roomError({ code: "room_not_found" });
+  const { success } = await accessLimiter.limit({
+    key: `room-access:${clientAddress(request) ?? "unknown"}`,
+  });
+  if (!success) return limited();
+
+  const issued = await rooms
+    .getByName(roomId)
+    .issueTicket({ playerId: session?.accountId ?? null });
+  return issued.ok ? json(issued.value, 201) : roomError(issued.error);
+}
