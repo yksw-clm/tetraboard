@@ -30,6 +30,7 @@ import {
   type GameResult,
   type HandPieceKind,
   type MoveError,
+  type MoveRecord,
   type Position,
   type Side,
 } from "./engine/types.ts";
@@ -78,8 +79,9 @@ export type FourShogiEvent =
 
 export type FourShogiRejection = MoveError | "invalid_proposal" | "not_started" | "time_expired";
 
-type PublicState<T> = T extends FourShogiState ? Omit<T, "repetitions"> : never;
+type PublicState<T> = T extends FourShogiState ? Omit<T, "repetitions" | "lastMove"> : never;
 export type FourShogiView = PublicState<FourShogiState> & {
+  readonly lastMove: (Omit<MoveRecord, "action"> & { readonly action: PlayAction }) | null;
   readonly legalActions: readonly PlayAction[];
   readonly forbiddenActions: readonly PlayAction[];
 };
@@ -330,7 +332,11 @@ export const fourShogi = defineGame<
     };
   },
   view: (state) => {
-    const { repetitions: _repetitions, ...publicState } = state;
+    const { repetitions: _repetitions, lastMove, ...rest } = state;
+    const publicState = {
+      ...rest,
+      lastMove: lastMove === null ? null : { ...lastMove, action: fromEngine(lastMove.action) },
+    };
     if (state.sides === null) return { ...publicState, legalActions: [], forbiddenActions: [] };
     const { legalActions, threePlayerAttackForbiddenActions } = getActionAvailability(state);
     return {

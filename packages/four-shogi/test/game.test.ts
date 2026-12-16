@@ -2,6 +2,7 @@ import { createClock, passTurn, replay } from "@tetraboard/game-core";
 import { assert, expect, test } from "vitest";
 import {
   fourShogi as game,
+  type FourShogiAction,
   type FourShogiEvent,
   type FourShogiSettings,
   type FourShogiState,
@@ -227,10 +228,27 @@ test("ダブルスの引分では両チームを1位にする", () => {
   expect(state.clock.running).toBeNull();
 });
 
+test.each([
+  { type: "move", from: position("A9"), to: position("B9"), promote: false },
+  { type: "drop", piece: "gold", to: position("E5") },
+] satisfies FourShogiAction[])("直前の手を公開の操作の形にする（$type）", (action) => {
+  const { state: started } = start();
+  const state: FourShogiState = {
+    ...fixture({ hands: { south: { gold: 1 } } }),
+    sides: started.sides,
+    clock: started.clock,
+  };
+  const decision = game.decide(state, 3, action, ctx(20));
+  assert(decision.ok && decision.events[0]);
+  const played = game.apply(state, decision.events[0]);
+  expect(game.view(played, spectator).lastMove).toEqual({ ...played.lastMove, action });
+});
+
 test("千日手の数え表以外を全員へ公開し、JSON の棋譜から時計も再生する", () => {
   const { started, state } = start();
   const view = game.view(state, spectator);
   expect(view).not.toHaveProperty("repetitions");
+  expect(view.lastMove).toBeNull();
   expect(game.view(state, { kind: "seat", seat: 0 })).toEqual(view);
   const [action] = view.legalActions;
   assert(action !== undefined);
