@@ -25,6 +25,13 @@
 - 本番では、同じドメインの `/ws/*` を `tetraboard-realtime` に向ける（Workers の route）。route の設定は、最初にデプロイするとき（0005 の「デプロイ」）に書く。
 - 開発では、画面の Vite（5173）の `server.proxy` で `/ws` を realtime の Vite（5174）へ回す。ブラウザから見ると、本番と同じく画面と同じ origin になる。
 - 画面の Worker は WebSocket を中継しない。
+- 知らないルーム（`create` していない名前）への接続では、ストレージに何も書かない。公開の道から任意の名前で叩かれても、Durable Object のストレージが残らないようにするため。
+  - そのため、表の移行を当てる時期を変える（[0006](0006-game-room.md) の決定 1 の「起動時に足りない移行を順に当てる」を変える）。表がすでにあれば起動時に足りない移行を当て、まだ無ければ起動時には当てず、`create` のときに初めて当てる。
+  - ルームが無いときの接続、`snapshot`、`issueTicket` などは、今までどおり `room_not_found`（接続は 404 または 401）で断り、ストレージに書かない。
+  - Cloudflare の文書（[Access Durable Objects Storage の「Remove a Durable Object's storage」](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/#remove-a-durable-objects-storage)）に、次のとおりある。ストレージに書かなかった Durable Object は、止まったあとに何も残らず、消す作業も保存の費用も要らない。
+    > A Durable Object fully ceases to exist if, when it shuts down, its storage is empty.
+    > If you never write to a Durable Object's storage at all (including setting alarms), then storage remains empty
+  - 同じ節によれば、一度書いたストレージは、キーや表を消しても情報が残り、`deleteAll()` を呼ぶまで消えない。そのため、書いてから消すのではなく、はじめから書かない形にする。
 
 ### 2. 参加者は、画面の Worker が RPC で発行した「入室券（ticket）」で接続に結びつける
 
