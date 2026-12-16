@@ -43,6 +43,7 @@
   - IPv4 は、そのアドレスにする。
   - IPv6 は、先頭の 64 ビット（/64）にまとめる。1 つの回線に /64 が割り当てられることが多く、アドレスを 1 つずつ変えて上限を逃れられないようにするため。
 - `CF-Connecting-IP` が無いとき（開発の Vite とテスト）は、すべて同じ 1 つのキーにまとめる。本番では Cloudflare が必ず付ける。
+- ゾーンの Pseudo IPv4 の設定が「Overwrite Headers」でないことを前提にする。Overwrite Headers にすると、`CF-Connecting-IP` が IPv6 のアドレスから作った IPv4（`240.x.x.x`）に書き換わり、本当の IPv6 は `CF-Connecting-IPv6` に移る（[Pseudo IPv4](https://developers.cloudflare.com/network/pseudo-ipv4/)）。そのときは /64 のまとめが効かない。既定は Off。最初のデプロイで、tetraboard.net のゾーンの設定を確かめる。
 - キーには、上の値の前に `ws:` を付ける。後で同じ namespace でほかのものを数えることになっても、混ざらないようにするため。
 
 ### 3. 値の根拠
@@ -89,4 +90,5 @@
 - **つなぎ直しの方法:** 画面を作るときに決める。間隔を延ばしながら試し、この上限（60 秒に 60 回）に届かないようにする。
 - **同じ人が多くの接続を同時に開くことの制限:** 0007 のとおり、公開する前に決める。この ADR は、接続を開く回数を数えるだけで、開いたままの数は数えない。
 - **画面の Worker の API（入室券を出す道など）の上限:** その道を作るタスクで決める。
+- **環境ごとの namespace の番号:** 同じアカウントで同じ `namespace_id` を持つ binding は、別の Worker でも、拠点ごとに同じキーの数を分け合う（[Configuration](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#configuration)）。検証用などの環境を同じ `cloudflare.config.ts` から作ると、`"1001"` のままでは本番と数を分け合う。環境を分けるときは、namespace の番号も環境ごとに分ける。番号の割り当てをどこに書くかは、最初のデプロイで決める。
 - **ダッシュボードの規則を足すか:** 本番で量を見てから、plan とあわせて決める。
