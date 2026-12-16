@@ -23,7 +23,7 @@ import {
   type LoadedRoom,
   type RoomDecision,
 } from "./room.ts";
-import { migrate } from "./schema.ts";
+import { hasRoomSchema, migrate } from "./schema.ts";
 import {
   appendEvents,
   insertMatchPlayers,
@@ -67,6 +67,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    if (!hasRoomSchema(ctx.storage)) {
+      this.#room = null;
+      return;
+    }
     migrate(ctx.storage);
     this.#room = loadRoom(ctx.storage.sql);
     this.#setAlarm(roomDeadline(this.#room));
@@ -159,6 +163,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response(null, { status: 426 });
     }
+    if (this.#room === null) return new Response(null, { status: 401 });
     const token = new URL(request.url).searchParams.get("ticket");
     const ticket = token ? consumeRoomTicket(this.ctx.storage.kv, token) : null;
     if (ticket === null) return new Response(null, { status: 401 });
@@ -231,6 +236,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (change !== undefined) {
       const { room, write } = change;
       const { storage } = this.ctx;
+      if (write.kind === "create") migrate(storage);
       storage.transactionSync(() => {
         switch (write.kind) {
           case "create":

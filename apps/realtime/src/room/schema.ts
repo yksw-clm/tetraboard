@@ -1,3 +1,5 @@
+const schemaVersionKey = "schema-version";
+
 const migrations = [
   `CREATE TABLE room (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -23,14 +25,18 @@ const migrations = [
   );`,
 ];
 
+export function hasRoomSchema(storage: DurableObjectStorage): boolean {
+  return storage.kv.get<number>(schemaVersionKey) !== undefined;
+}
+
 /** 足りない移行を順に当て、表の変更と版の更新をまとめて保存する。 */
 export function migrate(storage: DurableObjectStorage): void {
-  const version = storage.kv.get<number>("schema-version") ?? 0;
+  const version = storage.kv.get<number>(schemaVersionKey) ?? 0;
   for (const [index, sql] of migrations.entries()) {
     if (index < version) continue;
     storage.transactionSync(() => {
       storage.sql.exec(sql);
-      storage.kv.put("schema-version", index + 1);
+      storage.kv.put(schemaVersionKey, index + 1);
     });
   }
 }
