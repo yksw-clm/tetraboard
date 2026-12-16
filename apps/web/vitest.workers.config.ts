@@ -9,6 +9,7 @@ export default defineProject({
     cloudflareTest({
       config: true,
       miniflare: {
+        d1Databases: { DB: "00000000-0000-4000-8000-000000000008" },
         // テストだけの service binding。realtime の Worker の /ws/* を呼ぶ。
         serviceBindings: { REALTIME: "tetraboard-realtime" },
         workers: [
@@ -25,6 +26,8 @@ export default defineProject({
               ),
             ),
             compatibilityDate: "2026-12-01",
+            // 画面の Worker と同じ ID の D1 を使う。
+            d1Databases: { DB: "00000000-0000-4000-8000-000000000008" },
             durableObjects: { GameRoom: { className: "GameRoom", useSQLite: true } },
             ratelimits: {
               WS_RATE_LIMITER: { namespace_id: "1001", simple: { limit: 60, period: 60 } },
