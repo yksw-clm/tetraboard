@@ -38,6 +38,7 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 | `packages/client-address` | Rate Limiting に使う接続元の正規化           |
 | `packages/game-core`      | ゲームの共通の型（契約）                     |
 | `packages/realtime-api`   | 2 つの Worker の間の RPC の契約              |
+| `packages/four-shogi`     | 四人将棋                                     |
 | `packages/reversi`        | リバーシ                                     |
 | `docs/rules/`             | ゲームの規則                                 |
 | `docs/adr/`               | 技術上の判断とその理由                       |

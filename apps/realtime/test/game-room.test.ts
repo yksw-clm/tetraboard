@@ -1,5 +1,11 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
+import {
+  fourShogi,
+  type FourShogiEvent,
+  type FourShogiSettings,
+  type FourShogiView,
+} from "@tetraboard/four-shogi";
 import { replay, type Seat } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomError, RoomResult, RoomSnapshot } from "@tetraboard/realtime-api";
 import {
@@ -220,4 +226,35 @@ test("名前と異なるルーム ID では作成せず、ストレージにも�
       alarm: await storage.getAlarm(),
     })),
   ).toEqual({ tables: [], keys: [], alarm: null });
+});
+
+test("四人将棋を4人で始めて着手し、投了後の棋譜から同じ結果を再生できる", async () => {
+  const roomId = "four-shogi-complete";
+  const room = roomByName(roomId);
+  const players = [hostId, guestId, "third", "fourth"];
+  unwrap(await room.create({ roomId, gameId: fourShogi.id, hostId }));
+  for (const playerId of players) unwrap(await room.join({ playerId }));
+  let snapshot = unwrap(await room.start({ playerId: hostId }));
+  const [action] = (snapshot.game as FourShogiView).legalActions;
+  assert(action !== undefined);
+  snapshot = unwrap(await room.act({ playerId: turn(snapshot).playerId, action }));
+  expect((snapshot.game as FourShogiView).moveNumber).toBe(1);
+  for (let count = 0; count < 3; count++) {
+    snapshot = unwrap(await room.resign({ playerId: turn(snapshot).playerId }));
+  }
+  expect(snapshot.status).toBe("finished");
+  expect(snapshot.pendingSeats).toEqual([]);
+
+  const record = unwrap(await room.record());
+  expect(record.players).toEqual(players);
+  assert(record.gameId === fourShogi.id);
+  const state = replay(fourShogi, {
+    ...record,
+    gameId: record.gameId,
+    settings: record.settings as FourShogiSettings,
+    events: record.events as readonly FourShogiEvent[],
+  });
+  const spectator = unwrap(await room.snapshot({ playerId: null }));
+  expect(spectator.game).toEqual(fourShogi.view(state, { kind: "spectator" }));
+  expect(spectator.outcome).toEqual(fourShogi.outcome(state));
 });
