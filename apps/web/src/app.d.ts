@@ -6,7 +6,9 @@ import type { GameRoomRpc } from "@tetraboard/realtime-api";
 declare global {
   namespace App {
     // interface Error {}
-    // interface Locals {}
+    interface Locals {
+      session: { accountId: string } | null;
+    }
     // interface PageData {}
     // interface PageState {}
     // interface Platform {}

@@ -1,6 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
-import { handleRequest, rateLimitKey } from "../src/ws-route.ts";
+import { handleRequest } from "../src/ws-route.ts";
 
 function requestFor(path: string, ip?: string, method = "GET"): Request {
   const headers = new Headers();
@@ -32,7 +32,7 @@ test("上限内のリクエストをルームに渡す", async () => {
   const deps = fakeDeps(true);
   const request = requestFor("/ws/rooms/x", "203.0.113.5");
   expect(await handleRequest(request, deps)).toBe(deps.response);
-  expect(deps.limiter.limit).toHaveBeenCalledExactlyOnceWith({ key: rateLimitKey(request) });
+  expect(deps.limiter.limit).toHaveBeenCalledExactlyOnceWith({ key: "ws:203.0.113.5" });
   expect(deps.rooms.getByName).toHaveBeenCalledExactlyOnceWith("x");
   expect(deps.fetch).toHaveBeenCalledExactlyOnceWith(request);
 });
@@ -53,23 +53,6 @@ test.each([
   expect((await handleRequest(requestFor(path, undefined, method), deps)).status).toBe(404);
   expect(deps.limiter.limit).toHaveBeenCalledOnce();
   expect(deps.rooms.getByName).not.toHaveBeenCalled();
-});
-
-test.each([
-  ["203.0.113.5", "ws:203.0.113.5"],
-  ["2001:db8::1", "ws:2001:db8:0:0::/64"],
-  ["2001:0db8:0000:0000:ffff::2", "ws:2001:db8:0:0::/64"],
-  ["2001:DB8::1", "ws:2001:db8:0:0::/64"],
-  ["2001:db8:0:1::1", "ws:2001:db8:0:1::/64"],
-  ["1.2.3.4", "ws:1.2.3.4"],
-  ["::ffff:1.2.3.4", "ws:1.2.3.4"],
-  ["::ffff:102:304", "ws:1.2.3.4"],
-  ["::ffff:1.2.3.5", "ws:1.2.3.5"],
-  ["2001:::db8", "ws:2001:::db8"],
-  ["", "ws:unknown"],
-  [undefined, "ws:unknown"],
-])("接続元 %s のキーを %s にする", (ip, expected) => {
-  expect(rateLimitKey(requestFor("/", ip))).toBe(expected);
 });
 
 test("Worker の binding が実際に上限をかける", async () => {

@@ -101,13 +101,13 @@ Cloudflare と SvelteKit について、次のことを確かめた。
 ### 8. D1 の migration
 
 - migration は `apps/web/migrations/NNNN_名前.sql` に置く（`cf` の既定の `./migrations`、連番は 4 桁）。表を変えるときは、既存のファイルを書き換えず、新しいファイルを足す。
-- 開発では、`apps/web` の package.json のスクリプトで、開発の状態（`apps/web/.cloudflare/state`）に当てる。手順は README に書く。
+- 開発では、`bun run --filter @tetraboard/web db:migrate` で未適用の migration を当てる。`cf d1 migrations apply` は `--local` でも UUID が要るため、`development` モードでだけ `DB` にローカル用の固定 UUID を渡し、スクリプトとそろえる。`--persist-to .cloudflare/state` で、SvelteKit のアダプタが読む `apps/web/.cloudflare/state/v3` と同じ状態を使う。
 - 本番への当て方（`cf d1 migrations apply <DATABASE_ID>` と、デプロイとの順番）は、最初にデプロイするときに手順を書く（0005 の「デプロイ」）。
 - 今は D1 を使うのは画面の Worker だけ。realtime の Worker から D1 を使うか（対局の保存）は TB-10 で決める。そのときも migration はこの 1 か所に置く。
 
 ### 9. テスト
 
-- 画面の Worker に、`@cloudflare/vitest-plugin` で Workers のランタイムの中で動かすテストの組（`server` の組とは別）を足し、`src/lib/server/**` のテストをそこで動かす。D1 は miniflare が用意し、テストの準備で `readD1Migrations` と `applyD1Migrations` を使って `apps/web/migrations` を当てる。本番と同じ SQL を通すため、D1 を偽物にしない。
+- 画面の Worker に、`@cloudflare/vitest-plugin` で Workers のランタイムの中で動かすテストの組（`server` の組とは別）を足し、`src/lib/server/**` のテストをそこで動かす。D1 は miniflare が用意し、テストの準備で `readD1Migrations` と `applyD1Migrations` を使って `apps/web/migrations` を当てる。本番と同じ SQL を通すため、D1 を偽物にしない。Workers の組は SvelteKit を読み込まない別の設定に置き、`cloudflareTest({ config: true })` で画面の Worker の設定から binding を読む。
 - 受け入れ条件のテスト: ゲストを作った応答の `Set-Cookie` を、次のリクエストの `Cookie` に付けると、同じアカウントと分かる。
 - ほかに確かめること: Cookie なしで D1 を読まない、知らないトークンと期限切れは本人なしで Cookie を消す、延長は 1 日に 1 回、すでに本人がいれば作らない、上限を超えたら `429`、Origin が違えば `403`、旧版の形の ID（UUID と、UUID でない文字列）のアカウントにもセッションが結び付く。
 

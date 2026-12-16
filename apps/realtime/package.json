@@ -9,6 +9,7 @@
     "test": "vitest --run"
   },
   "dependencies": {
+    "@tetraboard/client-address": "workspace:*",
     "@tetraboard/game-core": "workspace:*",
     "@tetraboard/realtime-api": "workspace:*",
     "@tetraboard/reversi": "workspace:*"

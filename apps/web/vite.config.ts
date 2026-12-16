@@ -25,6 +25,7 @@ export default defineConfig({
   test: {
     expect: { requireAssertions: true },
     projects: [
+      "./vitest.workers.config.ts",
       {
         extends: "./vite.config.ts",
         test: {
@@ -45,7 +46,7 @@ export default defineConfig({
           name: "server",
           environment: "node",
           include: ["src/**/*.{test,spec}.{js,ts}"],
-          exclude: ["src/**/*.svelte.{test,spec}.{js,ts}"],
+          exclude: ["src/**/*.svelte.{test,spec}.{js,ts}", "src/lib/server/**"],
         },
       },
     ],
