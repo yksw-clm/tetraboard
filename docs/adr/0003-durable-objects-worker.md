@@ -1,6 +1,7 @@
 # 0003 Durable Objects を画面とは別の Worker に置く
 
 - 状態: 採用
+- 一部を [0005](0005-realtime-worker.md) で変更: Worker の名前（`apps/game-server` → `apps/realtime`）、テストの道具（`@cloudflare/vitest-pool-workers` → `@cloudflare/vitest-plugin`）
 - 日付: 2026-12-14
 
 ## 状況

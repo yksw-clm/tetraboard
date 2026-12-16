@@ -7,7 +7,7 @@
   ],
   "type": "module",
   "scripts": {
-    "dev": "bun run --cwd apps/web dev",
+    "dev": "bun run --filter './apps/*' dev",
     "format": "oxfmt . && prettier --write \"**/*.svelte\"",
     "format:check": "oxfmt --check . && prettier --check \"**/*.svelte\"",
     "lint": "oxlint --deny-warnings .",

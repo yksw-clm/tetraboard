@@ -1,7 +1,13 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
+
+// 起動方法にかかわらず、両 Worker が同じ dev registry を使う（ADR 0005）。
+process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
+  new URL("../../.cloudflare/dev-registry", import.meta.url),
+);
 
 export default defineConfig({
   plugins: [
