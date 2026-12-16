@@ -35,8 +35,8 @@ type Write =
       readonly eventsJson: readonly string[];
     };
 
-export type RoomDecision = RoomResult<{
-  readonly snapshot: RoomSnapshot;
+export type RoomDecision<Snapshot = RoomSnapshot> = RoomResult<{
+  readonly snapshot: Snapshot;
   readonly change?: { readonly room: LoadedRoom; readonly write: Write };
 }>;
 
@@ -81,7 +81,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
   };
 }
 
-function changed(room: LoadedRoom, playerId: PlayerId, write: Write): RoomDecision {
+function changed(room: LoadedRoom, playerId: PlayerId | null, write: Write): RoomDecision {
   return ok({ snapshot: makeSnapshot(room, playerId), change: { room, write } });
 }
 
@@ -93,7 +93,7 @@ function encodeJson(value: unknown): string {
 
 function withEvents(
   room: LoadedRoom,
-  playerId: PlayerId,
+  playerId: PlayerId | null,
   events: readonly unknown[],
   state: unknown,
   kind: "start" | "events" = "events",
@@ -111,6 +111,23 @@ function withEvents(
     playerId,
     { kind, previousCount: room.events.length, eventsJson },
   );
+}
+
+export function roomDeadline(room: LoadedRoom | null): number | null {
+  if (room === null || !isStarted(room) || room.game.outcome(room.state) !== null) {
+    return null;
+  }
+  return room.game.nextDeadline(room.state);
+}
+
+export function passDeadline(
+  room: LoadedRoom | null,
+  ctx: DecideContext,
+): RoomDecision<RoomSnapshot | null> {
+  if (room === null) return ok({ snapshot: null });
+  const deadline = roomDeadline(room);
+  if (deadline === null || ctx.now < deadline) return ok({ snapshot: makeSnapshot(room, null) });
+  return withEvents(room, null, room.game.onDeadline(room.state, ctx), room.state);
 }
 
 export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): RoomDecision {
