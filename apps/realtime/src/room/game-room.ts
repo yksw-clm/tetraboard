@@ -66,6 +66,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     super(ctx, env);
     migrate(ctx.storage);
     this.#room = loadRoom(ctx.storage.sql);
+    this.#setAlarm(roomDeadline(this.#room));
   }
 
   async ping(): Promise<string> {
@@ -123,17 +124,14 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       return;
     }
     const ctx = decideContext();
-    const decision = passDeadline(room, ctx);
-    this.#save(decision, ctx.now);
-    if (decision.ok && decision.value.change === undefined) {
-      const deadline = roomDeadline(room);
-      if (deadline !== null && ctx.now >= deadline) {
-        // ゲームの onDeadline は、期限を過ぎたら期限を先へ進めるか消す出来事を返す前提。
-        console.error("期限を過ぎても出来事がありません", room.values.gameId, deadline);
-        this.#setAlarm(null);
-      } else {
-        this.#setAlarm(deadline);
-      }
+    this.#save(passDeadline(room, ctx), ctx.now);
+    const deadline = roomDeadline(this.#room);
+    if (deadline !== null && deadline <= ctx.now) {
+      // onDeadline の事後条件に反する。同じ期限で起き続けないよう、Alarm を止める。
+      console.error("期限の処理後も過ぎた期限が残っています", room.values.gameId, deadline);
+      this.#setAlarm(null);
+    } else {
+      this.#setAlarm(deadline);
     }
   }
 
@@ -165,7 +163,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         }
       });
       this.#room = room;
-      // ADR 0006。保存と同じ同期処理の中で Alarm を合わせる。
+      // Durable Object の Alarm は 1 つで、今はゲームの期限に合わせる（ADR 0006）。
+      // 切断の猶予や CPU の待ちを足すときは、ここ、コンストラクタ、alarm() で
+      // ゲームとルームの期限のうち最も早いものに合わせ、alarm() で起きた理由を見分ける。
       this.#setAlarm(roomDeadline(room));
     }
     return { ok: true, value: snapshot };

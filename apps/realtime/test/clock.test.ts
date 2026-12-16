@@ -148,3 +148,13 @@ test("追い出したあとも Alarm が起き、復元した対局が時間切�
   vi.setSystemTime(deadline);
   await expectTimeout(room, turn(snapshot).seat, deadline);
 });
+
+test("保存した Alarm が失われてもルームの起動時に期限を合わせ直す", async () => {
+  const { room, deadline } = await startGame("clock-restore-alarm");
+  await runInDurableObject(room, (_, state) => state.storage.deleteAlarm());
+  expect(await readAlarm(room)).toBeNull();
+
+  await evictDurableObject(room);
+  expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("playing");
+  expect(await readAlarm(room)).toBe(deadline);
+});
