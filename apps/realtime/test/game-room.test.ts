@@ -121,7 +121,10 @@ test("手番、参加者、形、規則に合わない操作を断り、棋譜�
   const action = firstMove(unwrap(await room.snapshot({ playerId })));
   const before = unwrap(await room.record());
 
-  expect(await room.act({ playerId: other, action })).toEqual(refusal("not_your_turn"));
+  expect(await room.act({ playerId: other, action })).toEqual({
+    ok: false,
+    error: { code: "rejected", reason: "not_your_turn" },
+  });
   expect(await room.act({ playerId: "spectator", action })).toEqual(refusal("not_seated"));
   expect(await room.act({ playerId, action: { type: "place", x: 3, y: 3 } })).toEqual({
     ok: false,

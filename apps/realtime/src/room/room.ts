@@ -21,17 +21,18 @@ export interface LoadedRoom {
   readonly values: RoomValues;
   readonly game: AnyGame;
   readonly seats: readonly (PlayerId | null)[];
+  readonly matchPlayers: readonly PlayerId[];
   readonly events: readonly unknown[];
   readonly state: unknown;
 }
 
 type Write =
-  | { readonly kind: "create" }
+  | { readonly kind: "create"; readonly settingsJson: string }
   | { readonly kind: "join"; readonly seat: Seat; readonly playerId: PlayerId }
   | {
-      readonly kind: "events";
+      readonly kind: "start" | "events";
       readonly previousCount: number;
-      readonly events: readonly unknown[];
+      readonly eventsJson: readonly string[];
     };
 
 export type RoomDecision = RoomResult<{
@@ -80,21 +81,30 @@ function changed(room: LoadedRoom, playerId: PlayerId, write: Write): RoomDecisi
   return ok({ snapshot: makeSnapshot(room, playerId), change: { room, write } });
 }
 
+function encodeJson(value: unknown): string {
+  const json = JSON.stringify(value);
+  if (json === undefined) throw new Error("ゲームの値を JSON に変換できない");
+  return json;
+}
+
 function withEvents(
   room: LoadedRoom,
   playerId: PlayerId,
   events: readonly unknown[],
   state: unknown,
+  kind: "start" | "events" = "events",
 ): RoomDecision {
   if (events.length === 0) return ok({ snapshot: makeSnapshot(room, playerId) });
+  const eventsJson = events.map(encodeJson);
+  const decoded = eventsJson.map((json): unknown => JSON.parse(json));
   return changed(
     {
       ...room,
-      events: [...room.events, ...events],
-      state: events.reduce((current, event) => room.game.apply(current, event), state),
+      events: [...room.events, ...decoded],
+      state: decoded.reduce((current, event) => room.game.apply(current, event), state),
     },
     playerId,
-    { kind: "events", previousCount: room.events.length, events },
+    { kind, previousCount: room.events.length, eventsJson },
   );
 }
 
@@ -109,22 +119,24 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
   if (!Number.isInteger(seatCount) || seatCount < game.seats.min || seatCount > game.seats.max) {
     return reject("invalid_seat_count");
   }
+  const settingsJson = encodeJson(settings);
   return changed(
     {
       values: {
         gameId: game.id,
         rulesVersion: game.rulesVersion,
-        settings,
+        settings: JSON.parse(settingsJson),
         seatCount,
         hostId: input.hostId,
       },
       game,
       seats: Array.from({ length: seatCount }, () => null),
+      matchPlayers: [],
       events: [],
       state: null,
     },
     input.hostId,
-    { kind: "create" },
+    { kind: "create", settingsJson },
   );
 }
 
@@ -161,9 +173,16 @@ export function startRoom(
   if (room === null) return reject("room_not_found");
   if (playerId !== room.values.hostId) return reject("not_host");
   if (room.events.length > 0) return reject("already_started");
-  if (room.seats.includes(null)) return reject("seats_not_filled");
+  const matchPlayers = room.seats.filter((player) => player !== null);
+  if (matchPlayers.length !== room.values.seatCount) return reject("seats_not_filled");
   const state = room.game.initialState(room.values.settings, room.values.seatCount);
-  return withEvents(room, playerId, room.game.setup(state, ctx), state);
+  return withEvents(
+    { ...room, matchPlayers },
+    playerId,
+    room.game.setup(state, ctx),
+    state,
+    "start",
+  );
 }
 
 function playingSeat(room: LoadedRoom, playerId: PlayerId): RoomResult<Seat> {
@@ -186,7 +205,6 @@ export function actInRoom(
   const { game, state } = room;
   const parsed = game.parseAction(action);
   if (parsed === null) return reject("invalid_action");
-  if (!game.pendingSeats(state).includes(seat.value)) return reject("not_your_turn");
 
   const decision = game.decide(state, seat.value, parsed, ctx);
   if (!decision.ok) return { ok: false, error: { code: "rejected", reason: decision.reason } };
@@ -217,9 +235,12 @@ export function readRecord(room: LoadedRoom | null): RoomResult<RoomRecord> {
   if (room === null) return reject("room_not_found");
   if (room.events.length === 0) return reject("not_started");
   const { gameId, rulesVersion, settings, seatCount } = room.values;
-  const players = room.seats.map((playerId) => {
-    if (playerId === null) throw new Error("始まった対局に空き席がある");
-    return playerId;
+  return ok({
+    gameId,
+    rulesVersion,
+    settings,
+    seatCount,
+    events: room.events,
+    players: room.matchPlayers,
   });
-  return ok({ gameId, rulesVersion, settings, seatCount, events: room.events, players });
 }

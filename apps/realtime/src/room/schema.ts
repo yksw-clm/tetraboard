@@ -13,6 +13,10 @@ const migrations = [
     player_id TEXT NOT NULL UNIQUE,
     joined_at INTEGER NOT NULL
   );
+  CREATE TABLE match_players (
+    seat INTEGER PRIMARY KEY,
+    player_id TEXT NOT NULL
+  );
   CREATE TABLE events (
     seq INTEGER PRIMARY KEY,
     event TEXT NOT NULL

@@ -30,7 +30,7 @@ export interface RoomRecord {
   readonly settings: unknown;
   readonly seatCount: number;
   readonly events: readonly unknown[];
-  /** 席の番号ごとの参加者。 */
+  /** 対局を始めたときの、席の番号ごとの参加者。 */
   readonly players: readonly PlayerId[];
 }
 
@@ -51,7 +51,6 @@ export type RoomErrorCode =
   | "not_started"
   | "not_seated"
   | "game_finished"
-  | "not_your_turn"
   | "invalid_action"
   | "cannot_resign";
 

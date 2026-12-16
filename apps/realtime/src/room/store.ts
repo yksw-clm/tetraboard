@@ -38,12 +38,24 @@ export function readEvents(sql: SqlStorage): readonly unknown[] {
     .map(({ event }): unknown => JSON.parse(event));
 }
 
-export function insertRoom(sql: SqlStorage, room: RoomValues, now: number): void {
+export function readMatchPlayers(sql: SqlStorage): readonly PlayerId[] {
+  return sql
+    .exec<{ player_id: PlayerId }>("SELECT player_id FROM match_players ORDER BY seat")
+    .toArray()
+    .map(({ player_id }) => player_id);
+}
+
+export function insertRoom(
+  sql: SqlStorage,
+  room: RoomValues,
+  settingsJson: string,
+  now: number,
+): void {
   sql.exec(
     "INSERT INTO room (id, game_id, rules_version, settings, seat_count, host_id, created_at) VALUES (1, ?, ?, ?, ?, ?, ?)",
     room.gameId,
     room.rulesVersion,
-    JSON.stringify(room.settings),
+    settingsJson,
     room.seatCount,
     room.hostId,
     now,
@@ -54,16 +66,18 @@ export function insertSeat(sql: SqlStorage, seat: Seat, playerId: PlayerId, now:
   sql.exec("INSERT INTO seats (seat, player_id, joined_at) VALUES (?, ?, ?)", seat, playerId, now);
 }
 
+export function insertMatchPlayers(sql: SqlStorage, players: readonly PlayerId[]): void {
+  for (const [seat, playerId] of players.entries()) {
+    sql.exec("INSERT INTO match_players (seat, player_id) VALUES (?, ?)", seat, playerId);
+  }
+}
+
 export function appendEvents(
   sql: SqlStorage,
   previousCount: number,
-  events: readonly unknown[],
+  eventsJson: readonly string[],
 ): void {
-  for (const [index, event] of events.entries()) {
-    sql.exec(
-      "INSERT INTO events (seq, event) VALUES (?, ?)",
-      previousCount + index + 1,
-      JSON.stringify(event),
-    );
+  for (const [index, eventJson] of eventsJson.entries()) {
+    sql.exec("INSERT INTO events (seq, event) VALUES (?, ?)", previousCount + index + 1, eventJson);
   }
 }

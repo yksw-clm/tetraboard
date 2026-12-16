@@ -21,7 +21,16 @@ import {
   type RoomDecision,
 } from "./room.ts";
 import { migrate } from "./schema.ts";
-import { appendEvents, insertRoom, insertSeat, readEvents, readRoom, readSeats } from "./store.ts";
+import {
+  appendEvents,
+  insertMatchPlayers,
+  insertRoom,
+  insertSeat,
+  readEvents,
+  readMatchPlayers,
+  readRoom,
+  readSeats,
+} from "./store.ts";
 
 function decideContext(): DecideContext {
   return {
@@ -44,7 +53,8 @@ function loadRoom(sql: SqlStorage): LoadedRoom | null {
     game.initialState(values.settings, values.seatCount),
   );
   const seats = readSeats(sql, values.seatCount);
-  return { values, game, seats, events, state };
+  const matchPlayers = readMatchPlayers(sql);
+  return { values, game, seats, matchPlayers, events, state };
 }
 
 export class GameRoom extends DurableObject implements GameRoomRpc {
@@ -113,13 +123,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       storage.transactionSync(() => {
         switch (write.kind) {
           case "create":
-            insertRoom(storage.sql, room.values, now);
+            insertRoom(storage.sql, room.values, write.settingsJson, now);
             break;
           case "join":
             insertSeat(storage.sql, write.seat, write.playerId, now);
             break;
+          case "start":
           case "events":
-            appendEvents(storage.sql, write.previousCount, write.events);
+            if (write.kind === "start") insertMatchPlayers(storage.sql, room.matchPlayers);
+            appendEvents(storage.sql, write.previousCount, write.eventsJson);
             break;
         }
       });
