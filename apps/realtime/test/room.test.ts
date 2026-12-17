@@ -99,7 +99,10 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
       settings: {},
       seatCount: 2,
       events: [],
-      players: ["host", "guest"],
+      players: [
+        { kind: "human", playerId: "host" },
+        { kind: "human", playerId: "guest" },
+      ],
     },
   });
 });

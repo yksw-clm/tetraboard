@@ -6,6 +6,7 @@ import type {
   RoomRecord,
   RoomResult,
   RoomSnapshot,
+  SeatOccupant,
 } from "@tetraboard/realtime-api";
 import { findGame, type AnyGame } from "../games.ts";
 import { gameVersion } from "./version.ts";
@@ -17,20 +18,21 @@ export interface RoomValues {
   readonly settings: unknown;
   readonly seatCount: number;
   readonly hostId: PlayerId;
+  readonly cpuMoveDelayMs: number;
 }
 
 export interface LoadedRoom {
   readonly values: RoomValues;
   readonly game: AnyGame;
-  readonly seats: readonly (PlayerId | null)[];
-  readonly matchPlayers: readonly PlayerId[];
+  readonly seats: readonly (SeatOccupant | null)[];
+  readonly matchPlayers: readonly SeatOccupant[];
   readonly events: readonly unknown[];
   readonly state: unknown;
 }
 
 type Write =
   | { readonly kind: "create"; readonly settingsJson: string }
-  | { readonly kind: "join"; readonly seat: Seat; readonly playerId: PlayerId }
+  | { readonly kind: "seat"; readonly seat: Seat; readonly occupant: SeatOccupant | null }
   | (({ readonly kind: "events" } | { readonly kind: "start"; readonly matchId: string }) & {
       readonly previousCount: number;
       readonly eventsJson: readonly string[];
@@ -51,7 +53,9 @@ function reject(code: RoomErrorCode): RoomResult<never> {
 
 function seatOf(room: LoadedRoom, playerId: PlayerId | null): Seat | null {
   if (playerId === null) return null;
-  const seat = room.seats.indexOf(playerId);
+  const seat = room.seats.findIndex(
+    (occupant) => occupant?.kind === "human" && occupant.playerId === playerId,
+  );
   return seat === -1 ? null : seat;
 }
 
@@ -141,6 +145,10 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
   if (!Number.isInteger(seatCount) || seatCount < game.seats.min || seatCount > game.seats.max) {
     return reject("invalid_seat_count");
   }
+  const cpuMoveDelayMs = input.cpuMoveDelayMs === undefined ? 1000 : input.cpuMoveDelayMs;
+  if (!Number.isInteger(cpuMoveDelayMs) || cpuMoveDelayMs < 0 || cpuMoveDelayMs > 10000) {
+    return reject("invalid_cpu_move_delay");
+  }
   const settingsJson = encodeJson(settings);
   return changed(
     {
@@ -151,6 +159,7 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
         settings: JSON.parse(settingsJson),
         seatCount,
         hostId: input.hostId,
+        cpuMoveDelayMs,
       },
       game,
       seats: Array.from({ length: seatCount }, () => null),
@@ -175,17 +184,84 @@ export function joinRoom(
     return ok({ snapshot: makeSnapshot(room, playerId) });
   }
 
+  const open = openSeat(room, seat);
+  if (!open.ok) return open;
+  return changeSeat(room, playerId, open.value, { kind: "human", playerId });
+}
+
+function openSeat(room: LoadedRoom, seat: Seat | undefined): RoomResult<Seat> {
   if (seat === undefined) {
-    seat = room.seats.indexOf(null);
-    if (seat === -1) return reject("room_full");
-  } else {
-    if (!Number.isInteger(seat) || seat < 0 || seat >= room.values.seatCount) {
-      return reject("invalid_seat");
-    }
-    if (room.seats[seat] !== null) return reject("seat_taken");
+    const first = room.seats.indexOf(null);
+    return first === -1 ? reject("room_full") : ok(first);
   }
-  const seats = room.seats.with(seat, playerId);
-  return changed({ ...room, seats }, playerId, { kind: "join", seat, playerId });
+  if (!Number.isInteger(seat) || seat < 0 || seat >= room.values.seatCount) {
+    return reject("invalid_seat");
+  }
+  return room.seats[seat] === null ? ok(seat) : reject("seat_taken");
+}
+
+function changeSeat(
+  room: LoadedRoom,
+  playerId: PlayerId,
+  seat: Seat,
+  occupant: SeatOccupant | null,
+): RoomDecision {
+  return changed({ ...room, seats: room.seats.with(seat, occupant) }, playerId, {
+    kind: "seat",
+    seat,
+    occupant,
+  });
+}
+
+function waitingHost(room: LoadedRoom | null, playerId: PlayerId): RoomResult<LoadedRoom> {
+  if (room === null) return reject("room_not_found");
+  if (playerId !== room.values.hostId) return reject("not_host");
+  if (isStarted(room)) return reject("already_started");
+  return ok(room);
+}
+
+export function addCpuToRoom(
+  room: LoadedRoom | null,
+  {
+    playerId,
+    seat,
+    level,
+  }: { readonly playerId: PlayerId; readonly seat?: Seat; readonly level: unknown },
+): RoomDecision {
+  const waiting = waitingHost(room, playerId);
+  if (!waiting.ok) return waiting;
+  const { cpu } = waiting.value.game;
+  if (cpu === undefined) return reject("cpu_unavailable");
+  let levelJson: string | undefined;
+  try {
+    levelJson = JSON.stringify(level);
+  } catch {
+    return reject("invalid_cpu_level");
+  }
+  if (
+    levelJson === undefined ||
+    !cpu.levels.some((allowed) => JSON.stringify(allowed) === levelJson)
+  ) {
+    return reject("invalid_cpu_level");
+  }
+  const open = openSeat(waiting.value, seat);
+  if (!open.ok) return open;
+  return changeSeat(waiting.value, playerId, open.value, {
+    kind: "cpu",
+    level: JSON.parse(levelJson),
+  });
+}
+
+export function removeCpuFromRoom(
+  room: LoadedRoom | null,
+  { playerId, seat }: { readonly playerId: PlayerId; readonly seat: Seat },
+): RoomDecision {
+  const waiting = waitingHost(room, playerId);
+  if (!waiting.ok) return waiting;
+  if (!Number.isInteger(seat) || waiting.value.seats[seat]?.kind !== "cpu") {
+    return reject("not_cpu_seat");
+  }
+  return changeSeat(waiting.value, playerId, seat, null);
 }
 
 export function startRoom(
@@ -199,6 +275,7 @@ export function startRoom(
   if (isStarted(room)) return reject("already_started");
   const matchPlayers = room.seats.filter((player) => player !== null);
   if (matchPlayers.length !== room.values.seatCount) return reject("seats_not_filled");
+  if (!matchPlayers.some((player) => player.kind === "human")) return reject("no_humans_seated");
   const state = room.game.initialState(room.values.settings, room.values.seatCount);
   return withEvents(
     { ...room, matchPlayers },
@@ -227,18 +304,37 @@ export function actInRoom(
   if (room === null) return reject("room_not_found");
   const seat = playingSeat(room, playerId);
   if (!seat.ok) return seat;
+  return actAtSeat(room, seat.value, playerId, action, ctx, version);
+}
+
+export function actAsCpu(
+  room: LoadedRoom,
+  seat: Seat,
+  action: unknown,
+  ctx: DecideContext,
+  version: string,
+): RoomDecision {
+  if (room.game.outcome(room.state) !== null) return reject("game_finished");
+  return actAtSeat(room, seat, null, action, ctx, version);
+}
+
+function actAtSeat(
+  room: LoadedRoom,
+  seat: Seat,
+  playerId: PlayerId | null,
+  action: unknown,
+  ctx: DecideContext,
+  version: string | undefined,
+): RoomDecision {
   const { game, state } = room;
   const parsed = game.parseAction(action);
   if (parsed === null) return reject("invalid_action");
 
-  if (
-    version !== undefined &&
-    version !== gameVersion(game.view(state, { kind: "seat", seat: seat.value }))
-  ) {
+  if (version !== undefined && version !== gameVersion(game.view(state, { kind: "seat", seat }))) {
     return reject("stale");
   }
 
-  const decision = game.decide(state, seat.value, parsed, ctx);
+  const decision = game.decide(state, seat, parsed, ctx);
   if (!decision.ok) return { ok: false, error: { code: "rejected", reason: decision.reason } };
   return withEvents(room, playerId, decision.events, state);
 }

@@ -41,8 +41,9 @@ async function startGame(name: string) {
 function turn(snapshot: RoomSnapshot) {
   const [seat] = snapshot.pendingSeats;
   assert(seat !== undefined);
-  const playerId = snapshot.seats[seat];
-  assert(typeof playerId === "string");
+  const occupant = snapshot.seats[seat];
+  assert(occupant?.kind === "human");
+  const { playerId } = occupant;
   return { seat, playerId };
 }
 

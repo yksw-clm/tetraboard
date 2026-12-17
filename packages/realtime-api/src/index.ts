@@ -3,6 +3,11 @@ import type { Outcome, Seat } from "@tetraboard/game-core";
 /** 参加者の ID。画面の Worker が決める。資格ではなく、ほかの参加者に見せてよい値。 */
 export type PlayerId = string;
 
+/** 席に座っている参加者。CPU のレベルはゲームが定める JSON の値。 */
+export type SeatOccupant =
+  | { readonly kind: "human"; readonly playerId: PlayerId }
+  | { readonly kind: "cpu"; readonly level: unknown };
+
 /** ルームの進行状況。 */
 export type RoomStatus = "waiting" | "playing" | "finished";
 
@@ -12,7 +17,7 @@ export interface RoomSnapshot {
   readonly hostId: PlayerId;
   readonly seatCount: number;
   /** 席の番号ごとの参加者。空いている席は null。 */
-  readonly seats: readonly (PlayerId | null)[];
+  readonly seats: readonly (SeatOccupant | null)[];
   readonly status: RoomStatus;
   /** 見ている人の席。席に着いていなければ null（観戦者として見る）。 */
   readonly yourSeat: Seat | null;
@@ -33,7 +38,7 @@ export interface RoomRecord {
   readonly seatCount: number;
   readonly events: readonly unknown[];
   /** 対局を始めたときの、席の番号ごとの参加者。 */
-  readonly players: readonly PlayerId[];
+  readonly players: readonly SeatOccupant[];
 }
 
 /** ルームが操作を断る理由。 */
@@ -47,6 +52,11 @@ export type RoomErrorCode =
   | "seat_taken"
   | "room_full"
   | "already_seated"
+  | "invalid_cpu_level"
+  | "invalid_cpu_move_delay"
+  | "cpu_unavailable"
+  | "not_cpu_seat"
+  | "no_humans_seated"
   | "not_host"
   | "seats_not_filled"
   | "already_started"
@@ -79,6 +89,8 @@ export interface CreateRoomInput {
   /** 省けばゲームの最小の席の数。 */
   readonly seatCount?: number;
   readonly hostId: PlayerId;
+  /** CPU の手番から着手までに待つ時間（0〜10,000 ms、既定 1,000 ms）。 */
+  readonly cpuMoveDelayMs?: number;
 }
 
 /** 対局ルームが RPC で受け付けるメソッド。状態は呼び出した人から見た形で返す。 */
@@ -89,6 +101,17 @@ export interface GameRoomRpc {
   join(input: {
     readonly playerId: PlayerId;
     readonly seat?: Seat;
+  }): Promise<RoomResult<RoomSnapshot>>;
+  /** ホストが対局前に CPU を座らせる。 */
+  addCpu(input: {
+    readonly playerId: PlayerId;
+    readonly seat?: Seat;
+    readonly level: unknown;
+  }): Promise<RoomResult<RoomSnapshot>>;
+  /** ホストが対局前に CPU を外す。 */
+  removeCpu(input: {
+    readonly playerId: PlayerId;
+    readonly seat: Seat;
   }): Promise<RoomResult<RoomSnapshot>>;
   /** ホストが対局を始める。 */
   start(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>>;
@@ -114,6 +137,13 @@ export interface GameRoomRpc {
 /** ブラウザからルームに送る操作。 */
 export type ClientMessage =
   | { readonly type: "join"; readonly requestId: string; readonly seat?: Seat }
+  | {
+      readonly type: "addCpu";
+      readonly requestId: string;
+      readonly seat?: Seat;
+      readonly level: unknown;
+    }
+  | { readonly type: "removeCpu"; readonly requestId: string; readonly seat: Seat }
   | { readonly type: "start"; readonly requestId: string }
   | {
       readonly type: "act";

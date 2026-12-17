@@ -75,15 +75,17 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   if (how === "resign") {
     const [seat] = current.pendingSeats;
     assert(seat !== undefined);
-    const playerId = current.seats[seat];
-    assert(playerId);
+    const occupant = current.seats[seat];
+    assert(occupant?.kind === "human");
+    const { playerId } = occupant;
     current = unwrap(await room.resign({ playerId }));
   } else {
     for (let moves = 0; moves < 60 && current.status === "playing"; moves += 1) {
       const [seat] = current.pendingSeats;
       assert(seat !== undefined);
-      const playerId = current.seats[seat];
-      assert(playerId);
+      const occupant = current.seats[seat];
+      assert(occupant?.kind === "human");
+      const { playerId } = occupant;
       const own = unwrap(await room.snapshot({ playerId }));
       const [square] = (own.game as ReversiView).legalMoves;
       assert(square);
@@ -172,8 +174,9 @@ test("D1 の失敗後に再試行し、追い出しと再送を経ても対局�
   const { room, snapshot } = await start(name);
   const [seat] = snapshot.pendingSeats;
   assert(seat !== undefined);
-  const playerId = snapshot.seats[seat];
-  assert(playerId);
+  const occupant = snapshot.seats[seat];
+  assert(occupant?.kind === "human");
+  const { playerId } = occupant;
   await env.DB.exec("ALTER TABLE match_events RENAME TO unavailable_events");
   try {
     unwrap(await room.resign({ playerId }));
@@ -232,13 +235,25 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
   const { room, snapshot } = await start(name);
   const [seat] = snapshot.pendingSeats;
   assert(seat !== undefined);
-  const playerId = snapshot.seats[seat];
-  assert(playerId);
+  const occupant = snapshot.seats[seat];
+  assert(occupant?.kind === "human");
+  const { playerId } = occupant;
   const finished = unwrap(await room.resign({ playerId }));
   const createdAt = await runInDurableObject(room, async (_, { storage }) => {
     await storage.deleteAlarm();
     storage.sql.exec(
-      "DROP TABLE match; ALTER TABLE room DROP COLUMN updated_at; ALTER TABLE room DROP COLUMN room_id;",
+      `DROP TABLE match;
+      ALTER TABLE room DROP COLUMN updated_at;
+      ALTER TABLE room DROP COLUMN room_id;
+      ALTER TABLE room DROP COLUMN cpu_move_delay_ms;
+      ALTER TABLE seats RENAME TO new_seats;
+      CREATE TABLE seats (seat INTEGER PRIMARY KEY, player_id TEXT NOT NULL UNIQUE, joined_at INTEGER NOT NULL);
+      INSERT INTO seats SELECT seat, player_id, joined_at FROM new_seats;
+      DROP TABLE new_seats;
+      ALTER TABLE match_players RENAME TO new_match_players;
+      CREATE TABLE match_players (seat INTEGER PRIMARY KEY, player_id TEXT NOT NULL);
+      INSERT INTO match_players SELECT seat, player_id FROM new_match_players;
+      DROP TABLE new_match_players;`,
     );
     storage.kv.put("schema-version", 1);
     return storage.sql.exec<{ created_at: number }>("SELECT created_at FROM room").one().created_at;

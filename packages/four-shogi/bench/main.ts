@@ -3,10 +3,13 @@ switch (command) {
   case "match":
     await import("./match.ts");
     break;
+  case "length":
+    await import("./length.ts");
+    break;
   case "timing":
     await import("./timing.ts");
     break;
   default:
-    console.log("Usage: bun run --cwd packages/four-shogi bench <match|timing> [--help]");
+    console.log("Usage: bun run --cwd packages/four-shogi bench <match|timing|length> [--help]");
     if (command && command !== "--help") process.exitCode = 1;
 }

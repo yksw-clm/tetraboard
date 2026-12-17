@@ -1,6 +1,7 @@
 # 0007 ブラウザの WebSocket を realtime の Worker で受け、入室券で参加者を結びつける
 
 - 状態: 採用
+- 一部を [0014](0014-room-cpu-seats.md) で変更: ブラウザから送る操作に `addCpu`、`removeCpu` を足す
 - 日付: 2026-12-16
 
 ## 状況

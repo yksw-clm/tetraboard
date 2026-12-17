@@ -1,5 +1,5 @@
 import type { Outcome } from "@tetraboard/game-core";
-import type { PlayerId } from "@tetraboard/realtime-api";
+import type { SeatOccupant } from "@tetraboard/realtime-api";
 
 interface MatchArchive {
   id: string;
@@ -11,7 +11,7 @@ interface MatchArchive {
   endedAt: number;
   settingsJson: string;
   eventsJson: string;
-  players: readonly PlayerId[];
+  players: readonly SeatOccupant[];
   outcome: Outcome<unknown>;
 }
 
@@ -37,15 +37,23 @@ export function archiveMatch(db: D1Database, match: MatchArchive): Promise<D1Res
         match.endedAt,
         JSON.stringify(match.outcome.detail),
       ),
-    ...match.players.map((playerId, seat) => {
+    ...match.players.map((occupant, seat) => {
       const placement = placements.get(seat);
       if (placement === undefined) throw new Error(`結果に席がない: ${seat}`);
       return db
         .prepare(
-          `INSERT INTO match_players (match_id, seat, kind, account_id, rank, team)
-          VALUES (?, ?, 'human', ?, ?, ?) ON CONFLICT DO NOTHING`,
+          `INSERT INTO match_players (match_id, seat, kind, account_id, rank, team, cpu_level)
+          VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         )
-        .bind(match.id, seat, playerId, placement.rank, placement.team ?? null);
+        .bind(
+          match.id,
+          seat,
+          occupant.kind,
+          occupant.kind === "human" ? occupant.playerId : null,
+          placement.rank,
+          placement.team ?? null,
+          occupant.kind === "cpu" ? JSON.stringify(occupant.level) : null,
+        );
     }),
     db
       .prepare("INSERT INTO match_events (match_id, events) VALUES (?, ?) ON CONFLICT DO NOTHING")

@@ -32,6 +32,20 @@ export function parseClientMessage(message: string | ArrayBuffer): {
         return { requestId, input: { type, requestId, seat: value.seat } };
       }
       break;
+    case "addCpu":
+      if ("level" in value) {
+        if (!("seat" in value))
+          return { requestId, input: { type, requestId, level: value.level } };
+        if (typeof value.seat === "number") {
+          return { requestId, input: { type, requestId, seat: value.seat, level: value.level } };
+        }
+      }
+      break;
+    case "removeCpu":
+      if ("seat" in value && typeof value.seat === "number") {
+        return { requestId, input: { type, requestId, seat: value.seat } };
+      }
+      break;
     case "start":
     case "resign":
       return { requestId, input: { type, requestId } };

@@ -53,8 +53,9 @@ async function startGame(name: string) {
 function turn(snapshot: RoomSnapshot): { seat: Seat; playerId: string } {
   const [seat] = snapshot.pendingSeats;
   assert(seat !== undefined);
-  const playerId = snapshot.seats[seat];
-  assert(typeof playerId === "string");
+  const occupant = snapshot.seats[seat];
+  assert(occupant?.kind === "human");
+  const { playerId } = occupant;
   return { seat, playerId };
 }
 
@@ -84,7 +85,9 @@ test("リバーシを最後まで打ち、棋譜から同じ局面を再生で�
   expect(current.pendingSeats).toEqual([]);
 
   const record = unwrap(await room.record());
-  expect(record.players).toEqual([hostId, guestId]);
+  expect(record.players).toEqual(
+    [hostId, guestId].map((playerId) => ({ kind: "human", playerId })),
+  );
   assert(record.gameId === reversi.id);
   const state = replay(reversi, {
     ...record,
@@ -173,13 +176,15 @@ test("ルームの作成、参加、開始の条件を確かめる", async () =>
     expect(await room.join({ playerId: hostId, seat })).toEqual(refusal("invalid_seat"));
   }
   const joined = unwrap(await room.join({ playerId: guestId, seat: 1 }));
-  expect(joined.seats).toEqual([null, guestId]);
+  expect(joined.seats).toEqual([null, { kind: "human", playerId: guestId }]);
   expect(joined.yourSeat).toBe(1);
   expect(unwrap(await room.join({ playerId: guestId }))).toEqual(joined);
   expect(unwrap(await room.join({ playerId: guestId, seat: 1 }))).toEqual(joined);
   expect(await room.join({ playerId: guestId, seat: 0 })).toEqual(refusal("already_seated"));
   expect(await room.join({ playerId: hostId, seat: 1 })).toEqual(refusal("seat_taken"));
-  expect(unwrap(await room.join({ playerId: hostId })).seats).toEqual([hostId, guestId]);
+  expect(unwrap(await room.join({ playerId: hostId })).seats).toEqual(
+    [hostId, guestId].map((playerId) => ({ kind: "human", playerId })),
+  );
   expect(await room.join({ playerId: "spectator" })).toEqual(refusal("room_full"));
 
   expect(unwrap(await room.start({ playerId: hostId })).status).toBe("playing");
@@ -246,7 +251,7 @@ test("四人将棋を4人で始めて着手し、投了後の棋譜から同じ�
   expect(snapshot.pendingSeats).toEqual([]);
 
   const record = unwrap(await room.record());
-  expect(record.players).toEqual(players);
+  expect(record.players).toEqual(players.map((playerId) => ({ kind: "human", playerId })));
   assert(record.gameId === fourShogi.id);
   const state = replay(fourShogi, {
     ...record,
