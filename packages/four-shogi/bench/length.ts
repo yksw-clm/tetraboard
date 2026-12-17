@@ -82,7 +82,7 @@ function run(seed: number): Result {
 }
 
 function quantiles(values: readonly number[]) {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
   return sorted.length === 0
     ? null
