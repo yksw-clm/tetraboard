@@ -1,6 +1,7 @@
 # 0011 終わった対局を D1 に保存し、ルームを片付ける
 
 - 状態: 採用
+- 一部を [0014](0014-room-cpu-seats.md) で変更: D1 の `match_players` に `cpu_level` を足し、CPU の席を `kind = 'cpu'` で保存する。Alarm で CPU の手も打つ
 - 日付: 2026-12-16
 
 ## 状況

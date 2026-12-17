@@ -3,6 +3,7 @@
 - 状態: 採用
 - 一部を [0007](0007-room-websocket.md) で変更: 表の移行を当てる時期（表がまだ無ければ、起動時ではなく `create` のときに当てる）
 - 一部を [0011](0011-match-archive.md) で変更: ルームのストレージの表（`room.room_id`、`room.updated_at` と `match` の表を足す）、`create` の入力（`roomId` を足す）
+- 一部を [0014](0014-room-cpu-seats.md) で変更: 席と対局の参加者を人間か CPU の形にする（`seats`、`match_players` の表、`RoomSnapshot.seats`、`RoomRecord.players`）、RPC に `addCpu`、`removeCpu` を足す、`create` に `cpuMoveDelayMs` を足す、`start` は人間 0 人では断る
 - 日付: 2026-12-16
 
 ## 状況
