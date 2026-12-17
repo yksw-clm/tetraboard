@@ -37,6 +37,33 @@ const migrations = [
   INSERT INTO match (id, started_at)
     SELECT lower(hex(randomblob(16))), created_at FROM room
     WHERE EXISTS (SELECT 1 FROM match_players);`,
+  `ALTER TABLE room ADD COLUMN cpu_move_delay_ms INTEGER NOT NULL DEFAULT 1000
+    CHECK (cpu_move_delay_ms BETWEEN 0 AND 10000);
+  ALTER TABLE seats RENAME TO old_seats;
+  CREATE TABLE seats (
+    seat INTEGER PRIMARY KEY,
+    player_id TEXT UNIQUE,
+    joined_at INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('human', 'cpu')),
+    cpu_level TEXT,
+    CHECK ((kind = 'human') = (player_id IS NOT NULL)),
+    CHECK ((kind = 'cpu') = (cpu_level IS NOT NULL))
+  );
+  INSERT INTO seats (seat, player_id, joined_at, kind)
+    SELECT seat, player_id, joined_at, 'human' FROM old_seats;
+  DROP TABLE old_seats;
+  ALTER TABLE match_players RENAME TO old_match_players;
+  CREATE TABLE match_players (
+    seat INTEGER PRIMARY KEY,
+    player_id TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('human', 'cpu')),
+    cpu_level TEXT,
+    CHECK ((kind = 'human') = (player_id IS NOT NULL)),
+    CHECK ((kind = 'cpu') = (cpu_level IS NOT NULL))
+  );
+  INSERT INTO match_players (seat, player_id, kind)
+    SELECT seat, player_id, 'human' FROM old_match_players;
+  DROP TABLE old_match_players;`,
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {

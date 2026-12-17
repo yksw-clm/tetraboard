@@ -87,7 +87,7 @@ test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket 
 
   const a = await openSocket(roomId, host, ip);
   const b = await openSocket(roomId, player, ip);
-  const seats = [host.accountId, player.accountId];
+  const seats = [host.accountId, player.accountId].map((playerId) => ({ kind: "human", playerId }));
   for (const [index, connection] of [a, b].entries()) {
     expect(await connection.initial).toMatchObject({
       type: "snapshot",
@@ -129,6 +129,6 @@ test("セッションなしの入室券で観戦できる", async () => {
   const viewer = await openSocket(roomId, null, ip);
   expect(await viewer.initial).toMatchObject({
     type: "snapshot",
-    snapshot: { yourSeat: null, seats: [host.accountId, null] },
+    snapshot: { yourSeat: null, seats: [{ kind: "human", playerId: host.accountId }, null] },
   });
 });

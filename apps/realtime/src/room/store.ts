@@ -1,5 +1,5 @@
 import type { Seat } from "@tetraboard/game-core";
-import type { PlayerId } from "@tetraboard/realtime-api";
+import type { PlayerId, SeatOccupant } from "@tetraboard/realtime-api";
 import type { RoomValues } from "./room.ts";
 
 export function readRoom(sql: SqlStorage): RoomValues | null {
@@ -10,8 +10,9 @@ export function readRoom(sql: SqlStorage): RoomValues | null {
     settings: string;
     seat_count: number;
     host_id: string;
+    cpu_move_delay_ms: number;
   }>(
-    "SELECT room_id, game_id, rules_version, settings, seat_count, host_id FROM room WHERE id = 1",
+    "SELECT room_id, game_id, rules_version, settings, seat_count, host_id, cpu_move_delay_ms FROM room WHERE id = 1",
   );
   if (row === undefined) return null;
   return {
@@ -21,16 +22,33 @@ export function readRoom(sql: SqlStorage): RoomValues | null {
     settings: JSON.parse(row.settings),
     seatCount: row.seat_count,
     hostId: row.host_id,
+    cpuMoveDelayMs: row.cpu_move_delay_ms,
   };
 }
 
-export function readSeats(sql: SqlStorage, seatCount: number): readonly (PlayerId | null)[] {
-  const seats = Array.from<PlayerId | null>({ length: seatCount }).fill(null);
-  for (const row of sql.exec<{ seat: Seat; player_id: PlayerId }>(
-    "SELECT seat, player_id FROM seats",
+type OccupantRow =
+  | { kind: "human"; player_id: PlayerId; cpu_level: null }
+  | { kind: "cpu"; player_id: null; cpu_level: string };
+
+function decodeOccupant(row: OccupantRow): SeatOccupant {
+  return row.kind === "human"
+    ? { kind: "human", playerId: row.player_id }
+    : { kind: "cpu", level: JSON.parse(row.cpu_level) };
+}
+
+function occupantColumns(occupant: SeatOccupant): [string, string | null, string | null] {
+  return occupant.kind === "human"
+    ? [occupant.kind, occupant.playerId, null]
+    : [occupant.kind, null, JSON.stringify(occupant.level)];
+}
+
+export function readSeats(sql: SqlStorage, seatCount: number): readonly (SeatOccupant | null)[] {
+  const seats = Array.from<SeatOccupant | null>({ length: seatCount }).fill(null);
+  for (const row of sql.exec<OccupantRow & { seat: Seat }>(
+    "SELECT seat, kind, player_id, cpu_level FROM seats",
   )) {
     if (seats[row.seat] === undefined) throw new Error(`保存した席の番号が範囲外: ${row.seat}`);
-    seats[row.seat] = row.player_id;
+    seats[row.seat] = decodeOccupant(row);
   }
   return seats;
 }
@@ -42,11 +60,11 @@ export function readEvents(sql: SqlStorage): readonly unknown[] {
     .map(({ event }): unknown => JSON.parse(event));
 }
 
-export function readMatchPlayers(sql: SqlStorage): readonly PlayerId[] {
+export function readMatchPlayers(sql: SqlStorage): readonly SeatOccupant[] {
   return sql
-    .exec<{ player_id: PlayerId }>("SELECT player_id FROM match_players ORDER BY seat")
+    .exec<OccupantRow>("SELECT kind, player_id, cpu_level FROM match_players ORDER BY seat")
     .toArray()
-    .map(({ player_id }) => player_id);
+    .map(decodeOccupant);
 }
 
 export function insertRoom(
@@ -56,7 +74,7 @@ export function insertRoom(
   now: number,
 ): void {
   sql.exec(
-    "INSERT INTO room (id, room_id, game_id, rules_version, settings, seat_count, host_id, created_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO room (id, room_id, game_id, rules_version, settings, seat_count, host_id, created_at, cpu_move_delay_ms) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)",
     room.roomId,
     room.gameId,
     room.rulesVersion,
@@ -64,16 +82,35 @@ export function insertRoom(
     room.seatCount,
     room.hostId,
     now,
+    room.cpuMoveDelayMs,
   );
 }
 
-export function insertSeat(sql: SqlStorage, seat: Seat, playerId: PlayerId, now: number): void {
-  sql.exec("INSERT INTO seats (seat, player_id, joined_at) VALUES (?, ?, ?)", seat, playerId, now);
+export function writeSeat(
+  sql: SqlStorage,
+  seat: Seat,
+  occupant: SeatOccupant | null,
+  now: number,
+): void {
+  if (occupant === null) {
+    sql.exec("DELETE FROM seats WHERE seat = ?", seat);
+    return;
+  }
+  sql.exec(
+    "INSERT INTO seats (seat, joined_at, kind, player_id, cpu_level) VALUES (?, ?, ?, ?, ?)",
+    seat,
+    now,
+    ...occupantColumns(occupant),
+  );
 }
 
-export function insertMatchPlayers(sql: SqlStorage, players: readonly PlayerId[]): void {
-  for (const [seat, playerId] of players.entries()) {
-    sql.exec("INSERT INTO match_players (seat, player_id) VALUES (?, ?)", seat, playerId);
+export function insertMatchPlayers(sql: SqlStorage, players: readonly SeatOccupant[]): void {
+  for (const [seat, occupant] of players.entries()) {
+    sql.exec(
+      "INSERT INTO match_players (seat, kind, player_id, cpu_level) VALUES (?, ?, ?, ?)",
+      seat,
+      ...occupantColumns(occupant),
+    );
   }
 }
 
