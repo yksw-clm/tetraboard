@@ -117,6 +117,7 @@ export const janken = defineGame<
   },
 
   cpu: {
+    levels: [1],
     choose: (_view, _seat, _level, random) => ({ hand: HANDS[Math.floor(random() * 3)] ?? "rock" }),
   },
 });

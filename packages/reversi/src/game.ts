@@ -278,6 +278,7 @@ export const reversi = defineGame<
   }),
 
   cpu: {
+    levels: [1, 2],
     choose: (view, seat, level, random) => {
       if (view.turn !== seat) return null;
       const square = chooseMove(view.board, seat, level, random);

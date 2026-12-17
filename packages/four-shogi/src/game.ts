@@ -24,16 +24,17 @@ import {
   sides,
   teamForSide,
   type Elimination,
-  type FourShogiAction as EngineAction,
   type FourShogiState as EngineState,
   type GameMode,
   type GameResult,
-  type HandPieceKind,
   type MoveError,
   type MoveRecord,
   type Position,
   type Side,
 } from "./engine/types.ts";
+
+import { fromEngine, toEngine, type PlayAction } from "./action.ts";
+import { chooseCpuAction, type CpuLevel } from "./cpu/choose.ts";
 
 const SEAT_COUNT = 4;
 
@@ -47,10 +48,6 @@ export type FourShogiState = EngineState & {
   readonly sides: readonly Side[] | null;
   readonly clock: Clock;
 };
-
-type PlayAction =
-  | Readonly<{ type: "move"; from: Position; to: Position; promote: boolean }>
-  | Readonly<{ type: "drop"; piece: HandPieceKind; to: Position }>;
 
 export type FourShogiAction = PlayAction | Readonly<{ type: "draw"; proposed: boolean }>;
 
@@ -123,18 +120,6 @@ function parseAction(input: unknown): FourShogiAction | null {
     if (piece !== undefined) return { type: "drop", piece, to };
   }
   return null;
-}
-
-function toEngine(action: PlayAction): EngineAction {
-  return action.type === "move"
-    ? { type: "movePiece", from: action.from, to: action.to, promote: action.promote }
-    : { type: "dropPiece", pieceKind: action.piece, to: action.to };
-}
-
-function fromEngine(action: EngineAction): PlayAction {
-  return action.type === "movePiece"
-    ? { type: "move", from: action.from, to: action.to, promote: action.promote }
-    : { type: "drop", piece: action.pieceKind, to: action.to };
 }
 
 function automaticEliminations(
@@ -230,7 +215,7 @@ export const fourShogi = defineGame<
     rejection: FourShogiRejection;
     view: FourShogiView;
     outcomeDetail: FourShogiOutcomeDetail;
-    cpuLevel: never;
+    cpuLevel: CpuLevel;
   },
   "four-shogi"
 >({
@@ -331,6 +316,7 @@ export const fourShogi = defineGame<
       },
     };
   },
+  cpu: { levels: [1, 2, 3], choose: chooseCpuAction },
   view: (state) => {
     const { repetitions: _repetitions, lastMove, ...rest } = state;
     const publicState = {

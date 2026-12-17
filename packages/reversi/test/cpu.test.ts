@@ -5,6 +5,10 @@ import { applyAll, ctx, started } from "./helpers.ts";
 const choose = reversi.cpu!.choose;
 
 describe("CPU", () => {
+  test("選べるレベルは弱い順に 1 と 2", () => {
+    expect(reversi.cpu?.levels).toEqual([1, 2]);
+  });
+
   test("レベル 1 は打てるマスから乱数で選ぶ", () => {
     const view = reversi.view(started(), { kind: "seat", seat: 0 });
     expect(choose(view, 0, 1, () => 0)).toEqual({ type: "place", x: 3, y: 2 });
