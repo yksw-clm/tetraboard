@@ -173,6 +173,8 @@ test(
       expect(deeperWork).toBeLessThanOrEqual(Math.max(0, limit - rootWork));
     }
     expect(rootWork).toBeGreaterThan(150_000);
+    // 仕事の数は判定の部分の呼び出し回数で決まる。変わったら CI の外で強さと時間を測り直す（ADR 0013 の決定 9）。
+    expect(rootWork).toBe(1_061_552);
   },
 );
 
@@ -188,4 +190,14 @@ test("根が軽いときは読みを進めても上限を超えない", { timeou
     expect(readWork()).toBeGreaterThan(rootWork);
     expect(readWork()).toBeLessThanOrEqual(limit);
   }
+});
+
+test("決めた局面で使う仕事の数は変わらない", { timeout: 60_000 }, () => {
+  // 判定の部分を変えて数が動いたら、値を直すだけでなく、CI の外で強さと時間を測り直す（ADR 0013 の決定 9）。
+  const view = fourShogi.view(initial("singles", true), { kind: "seat", seat: 2 });
+  const used = levels.map((level) => {
+    choose(view, 2, level, seededRandom(0));
+    return readWork();
+  });
+  expect(used).toEqual([259, 2_383, 203_151]);
 });

@@ -147,6 +147,7 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
     readonly levels: readonly T["cpuLevel"][];
     /**
      * 時計を使わず、ゲームが決めた処理量の上限で探索を打ち切る。
+     * ただし、1 手目の候補を一通り評価する段は上限の外にしてよい。その段の重さは、ゲームが ADR に書く。
      * 同じ view、席、レベル、乱数列なら同じ手を返す。
      */
     readonly choose: (
