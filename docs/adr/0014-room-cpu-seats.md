@@ -47,6 +47,7 @@ Cloudflare の公式文書では、次のとおりである。
   ```
 
 - `RoomSnapshot.seats` を `readonly (SeatOccupant | null)[]`（空いている席は null）に、`RoomRecord.players` を `readonly SeatOccupant[]` に変える。`yourSeat` は今のまま、人間の `playerId` で探す。
+- `match_players` の `kind`（`RoomRecord.players`、D1 の `match_players.kind`）は、対局を始めたときの参加者を表し、対局中は変えない。戦績で人間を数えるのにも使う。今は、ルームが CPU に打たせる席もこの値で決める。退室や切断のあとに途中で操作する者を替える（人間の席を CPU に打たせる）ときは、`kind` を書き換えず、「今その席を操作する者」を表す別の値を足す。
 - ルームのストレージの表を版 3 にし、`seats` と `match_players` に `kind`（`'human'` か `'cpu'`）と `cpu_level`（JSON）を足す。CPU の行は `player_id` を NULL にする。
 - D1 の `match_players`（0011）に `cpu_level` TEXT（JSON、NULL 可）を足す（migration `0003`）。`kind = 'cpu'` の行は、`account_id` が NULL で `cpu_level` が NULL でない。人間の行は `cpu_level` が NULL。
 - CPU は席の数に数え、`start` の「全部の席が埋まっている」を満たす。人間が 1 人も座っていないルームは始めない（`no_humans_seated`）。
