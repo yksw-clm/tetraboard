@@ -1,3 +1,4 @@
+import { addWork } from "./work.ts";
 import { attacksSquare, isInCheck, pieces } from "./board.ts";
 import { hasOrdinaryMove, type OrdinaryMove } from "./moves.ts";
 import {
@@ -66,6 +67,7 @@ export function classifyAttacks(
   side: Side,
   move: OrdinaryMove,
 ): AttackRelation[] {
+  addWork(4);
   if (!usesAttackRestriction(before) || isInCheck(before, side)) return [];
   if (
     move.captured &&

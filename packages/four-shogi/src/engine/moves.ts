@@ -1,3 +1,4 @@
+import { addWork } from "./work.ts";
 import {
   attacksSquare,
   attackedPositions,
@@ -42,6 +43,7 @@ function validate(
   action: FourShogiAction,
   checkPawnDropMate: boolean,
 ): Validation {
+  addWork(1);
   if (state.status === "finished") return { ok: false, reason: "game_finished" };
   const active = getActiveSides(state);
   if (!active.includes(side)) return { ok: false, reason: "already_eliminated" };

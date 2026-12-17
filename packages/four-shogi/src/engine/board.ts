@@ -1,3 +1,4 @@
+import { addWork } from "./work.ts";
 import {
   areEnemies,
   getActiveSides,
@@ -113,6 +114,7 @@ export function attacksSquare(board: Board, piece: Piece, from: Position, to: Po
 }
 
 export function isInCheck(state: FourShogiState, side: Side): boolean {
+  addWork(1);
   const active = getActiveSides(state);
   if (!active.includes(side)) return false;
   const all = pieces(state.board);

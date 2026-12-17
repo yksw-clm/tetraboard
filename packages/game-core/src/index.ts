@@ -143,6 +143,13 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
 
   /** CPU は、その席から見える状態（view）だけで手を選ぶ。隠れた情報を使わせないため。 */
   readonly cpu?: {
+    /** 選べる強さ。弱い順。 */
+    readonly levels: readonly T["cpuLevel"][];
+    /**
+     * 時計を使わず、ゲームが決めた処理量の上限で探索を打ち切る。
+     * ただし、1 手目の候補を一通り評価する段は上限の外にしてよい。その段の重さは、ゲームが ADR に書く。
+     * 同じ view、席、レベル、乱数列なら同じ手を返す。
+     */
     readonly choose: (
       view: T["view"],
       seat: Seat,
@@ -190,3 +197,5 @@ export function replay<T extends GameTypes, Id extends string>(
 }
 
 export * from "./clock.ts";
+
+export { seededRandom } from "./random.ts";
