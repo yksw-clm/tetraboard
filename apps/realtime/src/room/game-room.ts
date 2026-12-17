@@ -27,6 +27,7 @@ import {
   type LoadedRoom,
   type RoomDecision,
 } from "./room.ts";
+import { roomRandom } from "./random.ts";
 import { hasRoomSchema, migrate } from "./schema.ts";
 import {
   appendEvents,
@@ -66,7 +67,7 @@ function finishMatch(sql: SqlStorage, now: number): void {
 function decideContext(): DecideContext {
   return {
     now: Date.now(),
-    random: () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
+    random: roomRandom,
   };
 }
 

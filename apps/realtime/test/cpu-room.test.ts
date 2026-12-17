@@ -1,9 +1,11 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { fourShogi, type FourShogiView } from "@tetraboard/four-shogi";
+import { fourShogi } from "@tetraboard/four-shogi";
+import { seededRandom } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
 import { afterEach, assert, expect, test, vi } from "vitest";
+import { setRoomRandomForTest } from "../src/room/random.ts";
 
 type Room = DurableObjectStub & GameRoomRpc;
 const hostId = "host";
@@ -27,7 +29,10 @@ function freezeTime() {
   return now;
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  setRoomRandomForTest();
+  vi.useRealTimers();
+});
 
 test("ホストだけが対局前に CPU の席を変更できる", async () => {
   const roomId = "cpu-permissions";
@@ -132,14 +137,18 @@ test("追い出されて起き直したら待ち時間を延ばさず CPU が打
   expect(unwrap(await restored.record()).events).toHaveLength(before.events.length + 1);
 });
 
-test("合意の引分は成立せず、人間の投了後にも CPU が 1 手ずつ進める", async () => {
+test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存する", { timeout: 10_000 }, async () => {
   freezeTime();
-  const roomId = "cpu-only-after-resignation";
+  const random = vi.fn<() => number>(seededRandom(1));
+  setRoomRandomForTest(random);
+  const roomId = "cpu-four-shogi-singles";
   const room: Room = exports.GameRoom.getByName(roomId);
   unwrap(await room.create({ roomId, gameId: fourShogi.id, hostId, cpuMoveDelayMs: 0 }));
   unwrap(await room.join({ playerId: hostId }));
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   let snapshot = unwrap(await room.start({ playerId: hostId }));
+  // 席の抽選がテストと同じモジュールの乱数を使うことを確かめる。
+  expect(random).toHaveBeenCalledTimes(3);
   while (!snapshot.pendingSeats.includes(0)) {
     assert(await runDurableObjectAlarm(room));
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));
@@ -148,58 +157,42 @@ test("合意の引分は成立せず、人間の投了後にも CPU が 1 手ず
     await room.act({ playerId: hostId, action: { type: "draw", proposed: true } }),
   );
   expect(proposed.status).toBe("playing");
-  const resigned = unwrap(await room.resign({ playerId: hostId }));
-  expect(resigned.status).toBe("playing");
-  expect(resigned.pendingSeats).not.toContain(0);
+  snapshot = unwrap(await room.resign({ playerId: hostId }));
+  expect(snapshot.status).toBe("playing");
+
+  expect(snapshot.pendingSeats).not.toContain(0);
   for (let moves = 0; moves < 3; moves++) {
     const before = unwrap(await room.record()).events.length;
-    expect(await runDurableObjectAlarm(room)).toBe(true);
-    const events = unwrap(await room.record()).events.slice(before);
-    expect(events).toEqual([expect.objectContaining({ type: "played" })]);
-  }
-});
-
-test(
-  "人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存する",
-  { timeout: 300_000 },
-  async () => {
-    freezeTime();
-    const roomId = "cpu-four-shogi-singles";
-    const room: Room = exports.GameRoom.getByName(roomId);
-    unwrap(await room.create({ roomId, gameId: fourShogi.id, hostId, cpuMoveDelayMs: 0 }));
-    unwrap(await room.join({ playerId: hostId }));
-    for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
-    let snapshot = unwrap(await room.start({ playerId: hostId }));
-    const cpuDefinition = fourShogi.cpu;
-    assert(cpuDefinition);
-    let seed = 1;
-    const random = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 2 ** 32;
-    };
-    while (snapshot.status === "playing") {
-      if (snapshot.pendingSeats.includes(0)) {
-        const action = cpuDefinition.choose(snapshot.game as FourShogiView, 0, 1, random);
-        assert(action !== null);
-        snapshot = unwrap(await room.act({ playerId: hostId, action, version: snapshot.version }));
-      } else {
-        assert(await runDurableObjectAlarm(room));
-        snapshot = unwrap(await room.snapshot({ playerId: hostId }));
-      }
-    }
-    expect(snapshot.status).toBe("finished");
-    expect(snapshot.outcome?.placements).toHaveLength(4);
-    expect(unwrap(await room.record()).players).toEqual([human, cpu, cpu, cpu]);
-    // 人間の手で終局した場合は保存用の Alarm が残っている。
-    if ((await readAlarm(room)) === Date.now()) assert(await runDurableObjectAlarm(room));
-    const { results } = await env.DB.prepare(
-      "SELECT seat, kind, account_id, cpu_level FROM match_players JOIN matches ON match_id = id WHERE room_id = ? ORDER BY seat",
-    )
-      .bind(roomId)
-      .all();
-    expect(results).toEqual([
-      { seat: 0, kind: "human", account_id: hostId, cpu_level: null },
-      ...[1, 2, 3].map((seat) => ({ seat, kind: "cpu", account_id: null, cpu_level: "1" })),
+    assert(await runDurableObjectAlarm(room));
+    expect(unwrap(await room.record()).events.slice(before)).toEqual([
+      expect.objectContaining({ type: "played" }),
     ]);
-  },
-);
+  }
+  snapshot = unwrap(await room.snapshot({ playerId: hostId }));
+  while (snapshot.status === "playing") {
+    expect(snapshot.pendingSeats).not.toContain(0);
+    assert(await runDurableObjectAlarm(room));
+    snapshot = unwrap(await room.snapshot({ playerId: hostId }));
+  }
+  expect(snapshot.status).toBe("finished");
+  expect(snapshot.outcome?.placements).toHaveLength(4);
+  expect(snapshot.outcome?.detail).toMatchObject({
+    reason: "last_player",
+    eliminations: expect.arrayContaining([
+      expect.objectContaining({ seat: 0, reason: "resigned" }),
+    ]),
+  });
+  const record = unwrap(await room.record());
+  expect(record.players).toEqual([human, cpu, cpu, cpu]);
+  expect(random.mock.calls.length).toBeGreaterThan(3);
+  expect(record.events).toHaveLength(100);
+  const { results } = await env.DB.prepare(
+    "SELECT seat, kind, account_id, cpu_level FROM match_players JOIN matches ON match_id = id WHERE room_id = ? ORDER BY seat",
+  )
+    .bind(roomId)
+    .all();
+  expect(results).toEqual([
+    { seat: 0, kind: "human", account_id: hostId, cpu_level: null },
+    ...[1, 2, 3].map((seat) => ({ seat, kind: "cpu", account_id: null, cpu_level: "1" })),
+  ]);
+});
