@@ -155,7 +155,7 @@ export type ClientMessage =
 
 /** ルームからブラウザに送る状態または操作の結果。 */
 export type ServerMessage =
-  | { readonly type: "snapshot"; readonly snapshot: RoomSnapshot }
+  | { readonly type: "snapshot"; readonly serverNow: number; readonly snapshot: RoomSnapshot }
   | {
       readonly type: "result";
       readonly requestId: string | null;

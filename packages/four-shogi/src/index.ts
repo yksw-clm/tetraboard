@@ -9,4 +9,4 @@ export type {
   FourShogiView,
 } from "./game.ts";
 export type { HandPieceKind, Position, Side } from "./engine/types.ts";
-export type { CpuLevel } from "./cpu/choose.ts";
+export type { CpuLevel, CpuLevels } from "./cpu/choose.ts";

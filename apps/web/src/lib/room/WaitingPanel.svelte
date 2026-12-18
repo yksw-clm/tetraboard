@@ -1,0 +1,227 @@
+<script lang="ts">
+  import Avatar from "@tetraboard/ui/Avatar";
+  import Button from "@tetraboard/ui/Button";
+  import Crown from "@tetraboard/ui/Crown";
+  import FitText from "@tetraboard/ui/FitText";
+  import type { RoomCommand } from "./connection";
+  import { chairName, cpuLabel, type Chair, type CpuOption } from "./presentation";
+  let {
+    chairs,
+    note,
+    options,
+    host,
+    seated,
+    ready,
+    join,
+    send,
+  }: {
+    chairs: readonly Chair[];
+    note: string;
+    options: readonly CpuOption[];
+    host: boolean;
+    seated: boolean;
+    ready: boolean;
+    join: (seat: number) => void;
+    send: (command: RoomCommand) => void;
+  } = $props();
+  let menu = $state<number | null>(null);
+  let copied = $state(false);
+  let copyError = $state(false);
+  const filled = $derived(chairs.filter((chair) => chair.kind !== "empty").length);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      copied = true;
+      copyError = false;
+    } catch {
+      copyError = true;
+    }
+  }
+</script>
+
+<section class="panel" aria-label="対局前の席">
+  <h2>
+    {filled === chairs.length ? "そろいました" : "友達を待っています"}<span>
+      {filled}/{chairs.length}人
+    </span>
+  </h2>
+  <p>{note}</p>
+  {#each chairs as chair, seat (seat)}
+    <div class="row" class:mine={chair.kind === "self"}>
+      <span class="number">席{seat + 1}</span>
+      <Avatar kind={chair.kind === "cpu" ? "cpu" : chair.kind === "empty" ? "empty" : "human"} />
+      <div class="name">
+        <FitText text={chairName(chair)} />
+        {#if chair.kind === "cpu"}<span class="level">{cpuLabel(options, chair.level)}</span>
+        {:else if (chair.kind === "self" || chair.kind === "other") && chair.host}<Crown />{/if}
+      </div>
+      {#if chair.kind === "empty"}
+        {#if !seated}<Button size="small" disabled={!ready} onclick={() => join(seat)}>
+            この席に座る
+          </Button>{/if}
+        {#if host && options.length}
+          <Button
+            size="small"
+            disabled={!ready}
+            aria-expanded={menu === seat}
+            onclick={() => (menu = menu === seat ? null : seat)}
+          >
+            CPU を入れる
+          </Button>
+        {/if}
+      {:else if chair.kind === "cpu"}
+        {#if host}<Button
+            size="small"
+            disabled={!ready}
+            onclick={() => send({ type: "removeCpu", seat })}
+          >
+            外す
+          </Button>{/if}
+      {:else}<span class="tag">着席</span>{/if}
+      {#if menu === seat && chair.kind === "empty" && ready}
+        <div class="menu" role="group" aria-label="CPU の強さ">
+          <span>CPU の強さ</span>
+          {#each options as option, index (index)}
+            <button
+              type="button"
+              onclick={() => {
+                menu = null;
+                send({ type: "addCpu", seat, level: option.level });
+              }}
+            >
+              {option.label}<small>Lv{index + 1}</small>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/each}
+  <div class="actions">
+    <Button onclick={copy}>{copied ? "URL をコピーしました" : "友達を呼ぶ（URL をコピー）"}</Button>
+  </div>
+  {#if copyError}<p role="alert">URL をコピーできませんでした。</p>{/if}
+</section>
+
+<style>
+  .panel {
+    --c-wait: rgb(255 255 255 / 96%);
+    --wait-row: 46px;
+    --row-avatar: 30px;
+    --seat-label: 30px;
+    --cpu-menu: 176px;
+    height: var(--wait-height);
+    background: var(--c-wait);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-overlay);
+    padding: 18px var(--s4) var(--s4);
+    display: flex;
+    flex-direction: column;
+    --avatar-size: var(--row-avatar);
+  }
+  h2 {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--s2);
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: var(--fw-strong);
+  }
+  h2 span {
+    color: var(--c-accent-text);
+    font-size: var(--fs-count);
+    white-space: nowrap;
+  }
+  p {
+    margin: var(--s1) 0 var(--s2);
+    color: var(--c-muted);
+    font-size: var(--fs-label);
+  }
+  .row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    height: var(--wait-row);
+    flex: none;
+    border-bottom: var(--bw) solid var(--c-border);
+  }
+  .mine {
+    margin-inline: calc(-1 * var(--s2));
+    padding-inline: var(--s2);
+    background: var(--c-own);
+    border-radius: var(--r-chip);
+  }
+  .name {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+  }
+  .name :global(.box) {
+    flex: 0 1 auto;
+  }
+  .number {
+    width: var(--seat-label);
+    flex: none;
+    color: var(--c-muted);
+    font-size: var(--fs-label);
+    font-weight: var(--fw-ui);
+  }
+  .tag,
+  .level {
+    white-space: nowrap;
+    padding: var(--s1) var(--s2);
+    border-radius: var(--r-chip);
+    background: var(--c-accent-soft);
+    color: var(--c-accent-text);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-ui);
+  }
+  .level {
+    background: var(--c-row);
+    color: var(--c-direction);
+  }
+  .actions {
+    margin-top: auto;
+    display: grid;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    width: var(--cpu-menu);
+    z-index: 1;
+    display: grid;
+    padding: 6px;
+    background: var(--c-surface);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-overlay);
+  }
+  .menu > span {
+    padding: var(--s1) var(--s2);
+    font-size: var(--fs-small);
+    color: var(--c-muted);
+  }
+  .menu button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: transparent;
+    border: 0;
+    height: var(--control);
+    padding-inline: 10px;
+    border-radius: var(--r-button);
+    cursor: pointer;
+    font-weight: var(--fw-ui);
+  }
+  .menu button:hover,
+  .menu button:focus-visible {
+    background: var(--c-accent-soft);
+  }
+  .menu small {
+    color: var(--c-muted);
+  }
+</style>

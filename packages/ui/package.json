@@ -1,0 +1,54 @@
+{
+  "name": "@tetraboard/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./Button": {
+      "svelte": "./src/Button.svelte",
+      "default": "./src/Button.svelte"
+    },
+    "./Sheet": {
+      "svelte": "./src/Sheet.svelte",
+      "default": "./src/Sheet.svelte"
+    },
+    "./Dialog": {
+      "svelte": "./src/Dialog.svelte",
+      "default": "./src/Dialog.svelte"
+    },
+    "./Avatar": {
+      "svelte": "./src/Avatar.svelte",
+      "default": "./src/Avatar.svelte"
+    },
+    "./DirectionBadge": {
+      "svelte": "./src/DirectionBadge.svelte",
+      "default": "./src/DirectionBadge.svelte"
+    },
+    "./Crown": {
+      "svelte": "./src/Crown.svelte",
+      "default": "./src/Crown.svelte"
+    },
+    "./FitText": {
+      "svelte": "./src/FitText.svelte",
+      "default": "./src/FitText.svelte"
+    },
+    "./PlayerCard": {
+      "svelte": "./src/PlayerCard.svelte",
+      "default": "./src/PlayerCard.svelte"
+    },
+    "./tokens.css": "./src/tokens.css"
+  },
+  "scripts": {
+    "test": "vitest --run"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@vitest/browser-playwright": "^5.1.0",
+    "playwright": "^1.65.1",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0",
+    "vitest-browser-svelte": "^3.1.0"
+  },
+  "peerDependencies": {
+    "svelte": "^5.57.3"
+  }
+}

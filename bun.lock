@@ -7,6 +7,7 @@
       "devDependencies": {
         "oxfmt": "^0.82.0",
         "oxlint": "^1.97.0",
+        "playwright": "^1.65.1",
         "prettier": "^3.10.3",
         "prettier-plugin-svelte": "^4.2.0",
       },
@@ -33,7 +34,10 @@
       "name": "@tetraboard/web",
       "dependencies": {
         "@tetraboard/client-address": "workspace:*",
+        "@tetraboard/four-shogi": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
+        "@tetraboard/shogi-ui": "workspace:*",
+        "@tetraboard/ui": "workspace:*",
       },
       "devDependencies": {
         "@cloudflare/vitest-plugin": "^1.11.3",
@@ -92,6 +96,37 @@
       "devDependencies": {
         "typescript": "^6.0.3",
         "vitest": "^5.1.2",
+      },
+    },
+    "packages/shogi-ui": {
+      "name": "@tetraboard/shogi-ui",
+      "dependencies": {
+        "@tetraboard/ui": "workspace:*",
+      },
+      "devDependencies": {
+        "@sveltejs/vite-plugin-svelte": "^7.3.1",
+        "@vitest/browser-playwright": "^5.1.0",
+        "playwright": "^1.65.1",
+        "vite": "^8.3.8",
+        "vitest": "^5.1.0",
+        "vitest-browser-svelte": "^3.1.0",
+      },
+      "peerDependencies": {
+        "svelte": "^5.57.3",
+      },
+    },
+    "packages/ui": {
+      "name": "@tetraboard/ui",
+      "devDependencies": {
+        "@sveltejs/vite-plugin-svelte": "^7.3.1",
+        "@vitest/browser-playwright": "^5.1.0",
+        "playwright": "^1.65.1",
+        "vite": "^8.3.8",
+        "vitest": "^5.1.0",
+        "vitest-browser-svelte": "^3.1.0",
+      },
+      "peerDependencies": {
+        "svelte": "^5.57.3",
       },
     },
   },
@@ -395,6 +430,10 @@
     "@tetraboard/realtime-api": ["@tetraboard/realtime-api@workspace:packages/realtime-api"],
 
     "@tetraboard/reversi": ["@tetraboard/reversi@workspace:packages/reversi"],
+
+    "@tetraboard/shogi-ui": ["@tetraboard/shogi-ui@workspace:packages/shogi-ui"],
+
+    "@tetraboard/ui": ["@tetraboard/ui@workspace:packages/ui"],
 
     "@tetraboard/web": ["@tetraboard/web@workspace:apps/web"],
 

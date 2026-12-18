@@ -1,0 +1,41 @@
+{
+  "name": "@tetraboard/shogi-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./Board": {
+      "svelte": "./src/Board.svelte",
+      "default": "./src/Board.svelte"
+    },
+    "./Piece": {
+      "svelte": "./src/Piece.svelte",
+      "default": "./src/Piece.svelte"
+    },
+    "./HandStand": {
+      "svelte": "./src/HandStand.svelte",
+      "default": "./src/HandStand.svelte"
+    },
+    "./PromotionDialog": {
+      "svelte": "./src/PromotionDialog.svelte",
+      "default": "./src/PromotionDialog.svelte"
+    },
+    "./assets": "./src/assets.ts"
+  },
+  "scripts": {
+    "test": "vitest --run"
+  },
+  "dependencies": {
+    "@tetraboard/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@vitest/browser-playwright": "^5.1.0",
+    "playwright": "^1.65.1",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0",
+    "vitest-browser-svelte": "^3.1.0"
+  },
+  "peerDependencies": {
+    "svelte": "^5.57.3"
+  }
+}

@@ -380,7 +380,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ playerId } satisfies RoomAttachment);
-    sendRoomMessage(server, { type: "snapshot", snapshot: result.value });
+    sendRoomMessage(server, { type: "snapshot", serverNow: Date.now(), snapshot: result.value });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -436,7 +436,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       try {
         const { playerId } = ws.deserializeAttachment() as RoomAttachment;
         const result = readSnapshot(this.#room, playerId);
-        if (result.ok) sendRoomMessage(ws, { type: "snapshot", snapshot: result.value });
+        if (result.ok)
+          sendRoomMessage(ws, { type: "snapshot", serverNow: Date.now(), snapshot: result.value });
       } catch {
         // 切断された接続に送れなくても、ほかの接続への配信を続ける。
       }

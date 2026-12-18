@@ -15,7 +15,10 @@
   },
   "dependencies": {
     "@tetraboard/client-address": "workspace:*",
-    "@tetraboard/realtime-api": "workspace:*"
+    "@tetraboard/four-shogi": "workspace:*",
+    "@tetraboard/realtime-api": "workspace:*",
+    "@tetraboard/shogi-ui": "workspace:*",
+    "@tetraboard/ui": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",

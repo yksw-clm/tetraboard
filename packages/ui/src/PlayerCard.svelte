@@ -1,0 +1,145 @@
+<script lang="ts">
+  import Avatar from "./Avatar.svelte";
+  import DirectionBadge from "./DirectionBadge.svelte";
+  import Crown from "./Crown.svelte";
+  import FitText from "./FitText.svelte";
+  let {
+    name,
+    cpu,
+    direction,
+    clock,
+    low,
+    turn,
+    elimination,
+    empty,
+    host,
+    mine,
+  }: {
+    name?: string;
+    cpu?: string;
+    direction?: string;
+    clock?: string;
+    low?: boolean;
+    turn?: boolean;
+    elimination?: string;
+    empty?: boolean;
+    host?: boolean;
+    mine?: boolean;
+  } = $props();
+</script>
+
+<div
+  class="card"
+  class:turn={turn && !elimination}
+  class:eliminated={!!elimination}
+  class:empty
+  class:mine
+>
+  {#if name}
+    <Avatar kind={cpu ? "cpu" : empty ? "empty" : "human"}>
+      {#if direction}<DirectionBadge {direction} />{/if}
+    </Avatar>
+    <div class="info">
+      <div class="name">
+        <FitText text={name} />{#if host}<Crown />{/if}
+        {#if cpu}<span class="chip level">{cpu}</span>{/if}
+      </div>
+      {#if clock || turn || elimination}
+        <div class="line">
+          {#if elimination}<span class="chip reason">{elimination}</span>{:else if turn}<span
+              class="chip"
+            >
+              手番
+            </span>{/if}
+          {#if clock}<span class="clock" class:low>{clock}</span>{/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: var(--s1) var(--s3) var(--s1) 6px;
+    height: 100%;
+    background: var(--c-surface);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-panel);
+  }
+  .card.turn {
+    border-color: var(--c-accent);
+    box-shadow:
+      0 0 0 var(--bw) var(--c-accent),
+      var(--shadow-panel);
+  }
+  .mine {
+    background: var(--c-own);
+  }
+  .empty {
+    border-style: dashed;
+    color: var(--c-muted);
+  }
+  .info {
+    flex: 1;
+    min-width: 0;
+  }
+  .name,
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .name {
+    --fit-base: var(--card-name);
+    min-height: var(--card-name-height);
+    line-height: 1.1;
+  }
+  .chip {
+    height: var(--turn-size);
+    padding-inline: var(--s2);
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--r-chip);
+    background: var(--c-accent-soft);
+    color: var(--c-accent-text);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-ui);
+    white-space: nowrap;
+  }
+  .eliminated {
+    opacity: var(--eliminated-opacity);
+  }
+  .name :global(.box) {
+    flex: 0 1 auto;
+  }
+  .level,
+  .reason {
+    background: var(--c-chip);
+    color: var(--c-muted);
+    padding-inline: var(--s1);
+    font-size: var(--fs-compact);
+  }
+  .level {
+    height: auto;
+  }
+  .clock {
+    margin-left: auto;
+    font-size: var(--card-clock);
+    font-weight: var(--fw-strong);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+  .low {
+    color: var(--c-danger);
+  }
+  @media (max-width: 1023px) {
+    .card {
+      padding-inline: var(--s1) var(--s2);
+      gap: var(--s2);
+    }
+  }
+</style>

@@ -1,0 +1,99 @@
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type {
+  CpuLevel,
+  CpuLevels,
+  FourShogiView,
+  Position,
+  Side,
+  FourShogiOutcomeDetail,
+} from "@tetraboard/four-shogi";
+export const sides: readonly Side[] = ["south", "west", "north", "east"];
+export const title = "四人将棋";
+export const directions: Record<Side, string> = {
+  south: "南",
+  west: "西",
+  north: "北",
+  east: "東",
+};
+export const cpuNames: Record<CpuLevel, string> = { 1: "やさしい", 2: "ふつう", 3: "つよい" };
+export const cpuOptions = ([1, 2, 3] satisfies CpuLevels).map((level) => ({
+  level,
+  label: cpuNames[level],
+}));
+export const pieceNames: Record<string, string> = {
+  king: "王",
+  rook: "飛車",
+  gold: "金",
+  silver: "銀",
+  pawn: "歩",
+};
+export function rotate({ x, y }: Position, viewer: Side): Position {
+  switch (viewer) {
+    case "south":
+      return { x, y };
+    case "west":
+      return { x: y, y: 8 - x };
+    case "north":
+      return { x: 8 - x, y: 8 - y };
+    case "east":
+      return { x: 8 - y, y: x };
+  }
+}
+export function unrotate(position: Position, viewer: Side): Position {
+  return rotate(position, sides[(4 - sides.indexOf(viewer)) % 4]!);
+}
+export function pieceAngle(side: Side, viewer: Side) {
+  return ((sides.indexOf(side) - sides.indexOf(viewer) + 4) % 4) * 90;
+}
+export function sameSquare(a: Position, b: Position) {
+  return a.x === b.x && a.y === b.y;
+}
+export type Play = FourShogiView["legalActions"][number];
+export type Selection = { from: Position } | { piece: string };
+export function selectedActions(actions: readonly Play[], selection: Selection | undefined) {
+  if (!selection) return [];
+  return actions.filter((action) =>
+    action.type === "move"
+      ? "from" in selection && sameSquare(selection.from, action.from)
+      : "piece" in selection && selection.piece === action.piece,
+  );
+}
+const reasons: Record<FourShogiOutcomeDetail["reason"], string> = {
+  last_player: "最後の 1 人が決まりました。",
+  no_survivors: "全員が脱落しました。",
+  repetition: "千日手で引き分けです。",
+  agreement: "合意により引き分けです。",
+  team_eliminated: "相手チームが脱落しました。",
+  simultaneous_mate: "両チームが同時に詰みました。",
+};
+export const eliminationCopy: Record<
+  FourShogiOutcomeDetail["eliminations"][number]["reason"],
+  { label: string; message: string }
+> = {
+  resigned: { label: "投了", message: "投了しました" },
+  left: { label: "退出", message: "退出しました" },
+  timeout: { label: "時間切れ", message: "時間切れになりました" },
+  disconnected: { label: "切断", message: "接続が切れました" },
+  checkmate: { label: "詰み", message: "詰みになりました" },
+  no_legal_actions: { label: "合法手なし", message: "合法手がなくなりました" },
+};
+export function describeResult(outcome: NonNullable<RoomSnapshot["outcome"]>) {
+  const detail = outcome.detail as FourShogiOutcomeDetail;
+  const winner =
+    detail.reason === "last_player"
+      ? outcome.placements.find(({ rank }) => rank === 1)?.seat
+      : undefined;
+  return {
+    reason: (seatName: (seat: number) => string | undefined) => {
+      const name = winner === undefined ? undefined : seatName(winner);
+      return name ? `最後の 1 人になったため、${name}さんの勝ちです。` : reasons[detail.reason];
+    },
+    draw:
+      detail.reason === "repetition" ||
+      detail.reason === "agreement" ||
+      detail.reason === "simultaneous_mate",
+    outcomes: new Map(
+      detail.eliminations.map(({ seat, reason }) => [seat, eliminationCopy[reason].label]),
+    ),
+  };
+}

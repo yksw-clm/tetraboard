@@ -39,6 +39,8 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 | `packages/game-core`      | ゲームの共通の型（契約）                     |
 | `packages/realtime-api`   | 2 つの Worker の間の RPC の契約              |
 | `packages/four-shogi`     | 四人将棋                                     |
+| `packages/ui`             | 画面の共有部品とデザイントークン             |
+| `packages/shogi-ui`       | 将棋の盤、駒、駒台の共有部品                 |
 | `packages/reversi`        | リバーシ                                     |
 | `docs/rules/`             | ゲームの規則                                 |
 | `docs/adr/`               | 技術上の判断とその理由                       |
