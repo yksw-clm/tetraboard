@@ -1,6 +1,7 @@
 # 0005 状態を持つ Worker（apps/realtime）の名前と設定、開発で 2 つの Worker を起動する方法
 
 - 状態: 採用
+- 一部を [0016](0016-staging-deploy.md) で変更: Worker の名前（mode ごとに `tetraboard-<環境>-<部品>`。開発とテストは `tetraboard-local-web`、`tetraboard-local-realtime`）
 - 日付: 2026-12-16
 
 ## 状況
