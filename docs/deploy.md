@@ -12,7 +12,7 @@
 4. 手順 1 で作った Environment `staging` の Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`、Variables に `D1_DATABASE_ID` を登録します。
 5. マージ前なら PR のブランチ、マージ後なら `main` を使います。リポジトリのルートで `bun install --frozen-lockfile` を実行し、次の順番で設定を当てます。最初の `cf deploy` で `GameRoom` の Durable Object と `next.tetraboard.net/ws/*` の route を作り、次の `cf deploy` で `next.tetraboard.net` のカスタムドメインを作ります。各 dry run で、Worker の名前、D1 の参照先、route またはカスタムドメインを確かめてから実際に反映します。
 
-   画面（`apps/web`）は、`cf` にビルドを任せられないので、先に `vite build --mode staging` で Build Output を作り、`cf deploy --prebuilt` で上げます（[ADR 0017](adr/0017-web-prebuilt-deploy.md)）。`--prebuilt` でも `--mode staging` は省きません。Build Output を作ったときの mode と違うと、`cf` が止めます。Worker の名前、D1、カスタムドメインは、dry run の表示に出ないものもあるので、`apps/web/.cloudflare/output/v1/workers/default/worker.config.json` の `name`、`env.DB`、`domains`、`workersDev`、`previewUrls` でも確かめます。realtime も同じ場所（`apps/realtime/.cloudflare/output/…`）の `name`、`env.DB`、`triggers` で確かめられます。
+   画面（`apps/web`）は、`cf` にビルドを任せられないので、先に `vite build --mode staging` で Build Output を作り、`cf deploy --prebuilt` で上げます（[ADR 0017](adr/0017-web-prebuilt-deploy.md)）。`--prebuilt` でも `--mode staging` は省きません。Build Output を作ったときの mode と違うと、`cf` が止めます。`--mode` を省くと、この照らし合わせをせずにそのまま上げてしまいます。Worker の名前、D1、カスタムドメインは、dry run の表示に出ないものもあるので、`apps/web/.cloudflare/output/v1/workers/default/worker.config.json` の `name`、`env.DB`、`domains`、`workersDev`、`previewUrls` でも確かめます。realtime も同じ場所（`apps/realtime/.cloudflare/output/…`）の `name`、`env.DB`、`triggers` で確かめられます。
 
    ```sh
    apps/web/node_modules/.bin/cf auth login

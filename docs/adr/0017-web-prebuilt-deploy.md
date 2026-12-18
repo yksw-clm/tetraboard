@@ -29,7 +29,7 @@ The detected command `vite build` does not currently support `--mode`.
 
 - オーナーが手元で当てるとき（0016 の決定 3）は、`apps/web` で `vite build --mode staging` のあと、`cf deploy --prebuilt --mode staging` を実行する。dry run も同じ順で、`--dry-run` を足す。
 - CI（0016 の決定 4）は、`apps/web` で `vite build --mode staging` のあと、`cf workers versions create --prebuilt --mode staging` を実行する。2 つは同じジョブの同じチェックアウトで続けて実行し、`vite build` の段にも `D1_DATABASE_ID` を渡す。
-- `--prebuilt` でも `--mode staging` は省かない。Build Output の mode と違う mode でデプロイしようとすると `cf` が止まるので、取り違えを防げる。
+- `--prebuilt` でも `--mode staging` は省かない。Build Output の mode と違う mode でデプロイしようとすると `cf` が止まるので、取り違えを防げる。`--mode` を省くと、`cf` は Build Output の mode を照らし合わせずにそのまま上げる。
 - 環境を `mode` で選ぶこと（0016 の決定 2）と、名前・D1・ドメインの値は変えない。
 - realtime の Worker は、0016 のとおり `cf` にビルドを任せる。
 - `cf` が SvelteKit 3 系の mode に対応したら、0016 の形に戻すかを考える。
@@ -42,7 +42,7 @@ The detected command `vite build` does not currently support `--mode`.
 ## 理由
 
 - **`vite build` を直接使う理由:** SvelteKit の adapter が `cloudflare.config.ts` を mode 付きで読み、`cf` が読める Build Output を書くので、`cf` の framework の判定を通さずに、同じ設定でデプロイできる。依存を足さず、画面の構成も変えない。
-- **`--prebuilt` でも `--mode` を付ける理由:** Build Output の mode と照らし合わせて、違う環境の Build Output を上げるのを防ぐため。
+- **`--prebuilt` でも `--mode` を付ける理由:** Build Output の mode と照らし合わせて、違う環境の Build Output を上げるのを防ぐため。`--mode` を省くと、この照らし合わせが行われない。
 
 ## 却下した案
 
