@@ -1,0 +1,61 @@
+name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@v5
+      - run: bun install --frozen-lockfile
+      - name: Apply D1 migrations and deploy realtime, then web
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+          CF_SEND_TELEMETRY: "false"
+          NO_COLOR: "1"
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set the staging API token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the staging account ID}"
+          : "${D1_DATABASE_ID:?Set the staging D1 database ID}"
+          apps/web/node_modules/.bin/cf d1 migrations apply "$D1_DATABASE_ID" --dir apps/web/migrations
+
+          for app in realtime web; do
+            worker=$(bun -e 'import { deployConfig } from "./packages/deploy-env/index.ts"; console.log(deployConfig("staging")[process.argv[1] + "Name"]);' "$app")
+            (
+              cd "apps/$app"
+              output=$(mktemp)
+              trap 'rm -f "$output"' EXIT
+
+              # cf 1.1 prints the uploaded ID as "Worker Version ID: <uuid>".
+              node_modules/.bin/cf workers versions create --mode staging 2>&1 | tee "$output"
+              versions=$(jq -Rcse '
+                [split("\n")[] | capture("^\\s*Worker Version ID:\\s+(?<id>[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\\s*$").id]
+                | if length == 1 then [{version_id: .[0], percentage: 100}]
+                  else error("Expected exactly one Worker Version ID") end
+              ' "$output")
+              node_modules/.bin/cf workers deployments create --worker "$worker" --strategy percentage --versions "$versions"
+            )
+          done

@@ -1,0 +1,40 @@
+export const localD1Id = "00000000-0000-4000-8000-000000000008";
+
+const stagingHost = "next.tetraboard.net";
+
+export function deployConfig(mode: string | undefined) {
+  const environment = mode === "staging" ? "staging" : mode === "production" ? "prod" : "local";
+  const staging = environment === "staging";
+  const realtimeName = `tetraboard-${environment}-realtime`;
+  const databaseId = staging
+    ? process.env.D1_DATABASE_ID?.trim()
+    : mode === "development"
+      ? localD1Id
+      : undefined;
+
+  if (staging && !databaseId) {
+    throw new Error(
+      "D1_DATABASE_ID is required in staging mode. Set it to the tetraboard-staging D1 database ID.",
+    );
+  }
+
+  return {
+    webName: `tetraboard-${environment}-web`,
+    realtimeName,
+    gameRoom: { worker: realtimeName, exportName: "GameRoom" },
+    database: {
+      name: environment === "local" ? "tetraboard" : `tetraboard-${environment}`,
+      ...(databaseId ? { id: databaseId } : {}),
+    },
+    rateLimit: {
+      ws: staging ? "2001" : "1001",
+      guest: staging ? "2002" : "1002",
+      roomCreate: staging ? "2003" : "1003",
+      roomAccess: staging ? "2004" : "1004",
+    },
+    exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
+    webDomains: staging ? [stagingHost] : undefined,
+    realtimeRoute: staging ? { pattern: `${stagingHost}/ws/*`, zone: "tetraboard.net" } : undefined,
+    deployEnv: staging ? "staging" : undefined,
+  };
+}
