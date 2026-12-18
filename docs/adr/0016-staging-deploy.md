@@ -46,6 +46,7 @@
   - ステージングのカスタムドメインと route のホスト名が `next.tetraboard.net` だけで、旧版のホスト名を含まない。
   - `production` の mode には、まだカスタムドメインも route もない（切り替えのときに足す）。
 - ステージングの D1 は、オーナーが先に作り、その ID をデプロイの環境変数 `D1_DATABASE_ID` で渡す。`staging` で ID がなければ、設定の読み込みで失敗させる。名前だけで探す・作る動き（`--provision`）に頼らない。
+- `--mode` を省いて `cf deploy` を実行すると `production` になり、既定の `--provision` で Worker の `tetraboard-prod-web`、`tetraboard-prod-realtime` と D1 の `tetraboard-prod` が作られることがある。旧版の資源には触れない。作ってしまった資源は削除する。production でも D1 の ID を必須にするかは、切り替えの ADR で決める。
 - Rate Limiting の namespace は、アカウントの中で数字が共有されるので、ステージングでは別の数字（`2001`〜`2004`）にする。それ以外は今の `1001`〜`1004` のまま。
 - R2 などほかの資源は、まだ使っていないので作らない。使い始めるときに、同じ名前の付け方で足す。
 
