@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
-import FourShogiRoom from "./FourShogiRoom.svelte";
+import RoomView from "#lib/room/RoomView.svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
@@ -67,7 +67,7 @@ test.each([
   "幅 %i の盤と札の位置を読み込み前後で維持する",
   async (viewportWidth, viewportHeight, boardSize) => {
     await page.viewport(viewportWidth, viewportHeight);
-    const screen = await render(FourShogiRoom, { roomId: "abc" });
+    const screen = await render(RoomView, { roomId: "abc" });
     const layout = () =>
       [...screen.container.querySelectorAll("[data-room-board], [data-room-card]")].map(
         (element) => {
@@ -93,7 +93,7 @@ test.each([
 
 test("PC のヘッダーと対局中の札・状態・終局の文を描く", async () => {
   await page.viewport(1440, 900);
-  const screen = await render(FourShogiRoom, { roomId: "abc" });
+  const screen = await render(RoomView, { roomId: "abc" });
   transport.snapshot?.(waiting, 0);
   const header = screen.getByRole("banner");
   await expect.element(header.getByRole("button", { name: "退室" })).toBeVisible();
@@ -166,4 +166,21 @@ test("PC のヘッダーと対局中の札・状態・終局の文を描く", as
         .getByText("最後の 1 人になったため、CPU（ふつう）さんの勝ちです。", { exact: true }),
     )
     .toBeVisible();
+});
+
+test("共通の読み込み画面から登録されたゲームの題と画像に切り替える", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  await expect.element(screen.getByRole("heading", { name: "ルーム", exact: true })).toBeVisible();
+  expect(document.title).toBe("ルーム | TetraBoard");
+  expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(0);
+
+  transport.snapshot?.({ ...waiting, gameId: "unregistered" }, 0);
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent("このルームのゲームは表示できません。");
+
+  transport.snapshot?.(waiting, 0);
+  await expect.element(screen.getByRole("heading", { name: "四人将棋" })).toBeVisible();
+  expect(document.title).toBe("四人将棋 | TetraBoard");
+  expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(2);
 });

@@ -1,0 +1,29 @@
+:where(.shogi-layout, .shogi-board, .shogi-stand) {
+  --c-wood: #e2a62c;
+  --c-wood-dark: #c98a17;
+  --c-wood-line: #3a2a10;
+  --c-wood-border: #c9a058;
+  --c-piece: #f3cf7a;
+  --c-target: var(--c-accent);
+  --c-last-move: rgb(255 240 200 / 45%);
+  --c-selected: rgb(255 246 172 / 65%);
+  --r-board: 6px;
+  --r-stand: 8px;
+  --shadow-board: 0 3px 12px rgb(80 50 0 / 18%);
+  --shadow-stand: inset 0 0 0 1px rgb(90 60 10 / 15%);
+  --default-hand-size: 56px;
+  --piece-count: 20px;
+}
+
+.shogi-layout {
+  --board-size: 560px;
+  --stand-length: 239px;
+  --stand-height: 62px;
+  --stand-vertical: 63px;
+}
+
+@media (max-width: 1023px) {
+  :where(.shogi-layout, .shogi-stand) {
+    --default-hand-size: 40px;
+  }
+}

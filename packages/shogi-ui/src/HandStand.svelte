@@ -1,4 +1,6 @@
 <script lang="ts">
+  // oxlint-disable-next-line import/no-unassigned-import -- 将棋の表示で使う CSS。
+  import "./shogi.css";
   import { wood } from "./assets";
   import Piece from "./Piece.svelte";
   let {
@@ -16,7 +18,7 @@
   } = $props();
 </script>
 
-<div class="stand" class:vertical style:--image={`url("${wood}")`}>
+<div class="stand shogi-stand" class:vertical style:--image={`url("${wood}")`}>
   {#each slots ?? [] as { kind, name, count } (kind)}
     <button
       type="button"
@@ -39,7 +41,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--s1) var(--fl-gap);
+    padding: var(--s1) 6px;
     width: 100%;
     height: 100%;
     background:
@@ -53,8 +55,8 @@
     flex-direction: column;
   }
   button {
-    width: var(--hand-size);
-    height: var(--hand-size);
+    width: var(--hand-size, var(--default-hand-size));
+    height: var(--hand-size, var(--default-hand-size));
     max-width: 25%;
     padding: 0;
     border: 0;

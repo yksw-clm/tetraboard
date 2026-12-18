@@ -37,17 +37,17 @@
     border: var(--bw) solid var(--c-border);
     box-shadow: var(--shadow-overlay);
     border-radius: var(--r-panel);
-    width: min(calc(100% - var(--s4)), var(--mobile-board));
+    width: min(calc(100% - var(--s4)), 370px);
     padding: var(--s4);
   }
   dialog::backdrop {
     background: var(--c-scrim);
   }
   .bottom {
-    width: min(100%, var(--side-width));
+    width: min(100%, 380px);
     max-width: 100%;
     margin: auto auto 0;
-    padding: var(--wait-padding-top) var(--s4) var(--s6);
+    padding: 18px var(--s4) var(--s6);
     border-radius: var(--r-panel) var(--r-panel) 0 0;
     box-shadow: var(--shadow-sheet);
   }

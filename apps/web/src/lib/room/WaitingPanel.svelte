@@ -104,11 +104,16 @@
 
 <style>
   .panel {
+    --c-wait: rgb(255 255 255 / 96%);
+    --wait-row: 46px;
+    --row-avatar: 30px;
+    --seat-label: 30px;
+    --cpu-menu: 176px;
     height: var(--wait-height);
     background: var(--c-wait);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-overlay);
-    padding: var(--wait-padding-top) var(--s4) var(--s4);
+    padding: 18px var(--s4) var(--s4);
     display: flex;
     flex-direction: column;
     --avatar-size: var(--row-avatar);
@@ -189,7 +194,7 @@
     width: var(--cpu-menu);
     z-index: 1;
     display: grid;
-    padding: var(--fl-gap);
+    padding: 6px;
     background: var(--c-surface);
     border: var(--bw) solid var(--c-border);
     border-radius: var(--r-panel);
@@ -207,7 +212,7 @@
     background: transparent;
     border: 0;
     height: var(--control);
-    padding-inline: var(--mock-gap);
+    padding-inline: 10px;
     border-radius: var(--r-button);
     cursor: pointer;
     font-weight: var(--fw-ui);

@@ -13,11 +13,6 @@
   --c-accent-text: #1f7a3a;
   --c-danger: #b3261e;
   --c-danger-border: #e6b7b2;
-  --c-wood: #e2a62c;
-  --c-wood-dark: #c98a17;
-  --c-wood-line: #3a2a10;
-  --c-wood-border: #c9a058;
-  --c-piece: #f3cf7a;
   --c-direction: #2f3a33;
   --c-avatar: #3b3f3c;
   --c-cpu: #6b7a72;
@@ -29,24 +24,15 @@
   --c-chip-text: #4a4f48;
   --eliminated-opacity: 0.55;
   --fs-compact: 11px;
-  --header-chip-height: 30px;
   --c-row: #f3f6f2;
   --c-scrim: rgb(20 30 20 / 38%);
-  --c-wait: rgb(255 255 255 / 96%);
-  --c-target: var(--c-accent);
-  --c-last-move: rgb(255 240 200 / 45%);
-  --c-selected: rgb(255 246 172 / 65%);
   --r-panel: 12px;
   --r-button: 10px;
   --r-chip: 8px;
-  --r-board: 6px;
-  --r-stand: 8px;
   --bw: 1px;
   --bw-strong: 2px;
   --bw-badge: 1.5px;
   --shadow-panel: 0 1px 3px rgb(30 40 30 / 7%), 0 3px 10px rgb(30 40 30 / 5%);
-  --shadow-board: 0 3px 12px rgb(80 50 0 / 18%);
-  --shadow-stand: inset 0 0 0 1px rgb(90 60 10 / 15%);
   --shadow-overlay: 0 6px 24px rgb(30 40 30 / 18%);
   --shadow-sheet: 0 -6px 24px rgb(0 0 0 / 15%);
   --s1: 4px;
@@ -68,9 +54,6 @@
   --fs-body: 15px;
   --fs-heading: 19px;
   --fs-count: 16px;
-  --fl-gap: 6px;
-  --mock-gap: 10px;
-  --grid-size: 40px;
   --avatar-size: 50px;
   --badge-size: 15px;
   --badge-font: 9.5px;
@@ -78,53 +61,8 @@
   --card-clock: 26px;
   --turn-size: 22px;
   --card-name-height: 18px;
-  --board-size: 560px;
   --card-width: 218px;
   --card-height: 62px;
-  --stand-length: 239px;
-  --stand-height: 62px;
-  --stand-vertical: 63px;
-  --hand-size: 56px;
-  --top-height: 56px;
-  --side-width: 380px;
-  --stage-top: 34px;
-  --board-top: 73px;
-  --stand-top-x: 230px;
-  --east-x: 571px;
-  --east-stand-y: 147px;
-  --west-stand-x: -74px;
-  --west-stand-y: 320px;
-  --west-card-x: -229px;
-  --west-card-y: 571px;
-  --south-y: 643px;
-  --south-card-x: 342px;
-  --south-stand-x: 91px;
-  --status-y: 721px;
-  --status-h: 54px;
-  --stage-h: 775px;
-  --mobile-top: 48px;
-  --mobile-card: 52px;
-  --mobile-stand: 46px;
-  --mobile-board: 370px;
-  --mobile-status: 64px;
-  --mobile-wait-status: 104px;
-  --wait-top: 176px;
-  --wait-height: 350px;
-  --wait-row: 46px;
-  --result-row: 44px;
-  --row-avatar: 30px;
-  --seat-label: 30px;
-  --wait-padding-top: 18px;
-  --result-avatar: 28px;
-  --result-rank: 44px;
-  --cpu-menu: 176px;
-  --wait-width: 350px;
-  --mobile-icon: 34px;
-  --mobile-heading: 17px;
-  --result-heading: 22px;
-  --badge-result: 13px;
-  --badge-result-font: 9px;
-  --piece-count: 20px;
 }
 @media (max-width: 1023px) {
   :root {
@@ -134,7 +72,6 @@
     --card-name: 13px;
     --card-clock: 20px;
     --turn-size: 18px;
-    --hand-size: 40px;
   }
 }
 *,

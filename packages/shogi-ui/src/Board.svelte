@@ -1,4 +1,6 @@
 <script lang="ts">
+  // oxlint-disable-next-line import/no-unassigned-import -- 将棋の表示で使う CSS。
+  import "./shogi.css";
   import { wood } from "./assets";
   import Piece from "./Piece.svelte";
   type Square = { x: number; y: number };
@@ -28,7 +30,11 @@
   }));
 </script>
 
-<div class="board" data-room-board style:--grid-inset={`${(padding / boardSize) * 100}%`}>
+<div
+  class="board shogi-board"
+  data-room-board
+  style:--grid-inset={`${(padding / boardSize) * 100}%`}
+>
   <svg viewBox={`0 0 ${boardSize} ${boardSize}`} aria-hidden="true">
     <image href={wood} width={boardSize} height={boardSize} preserveAspectRatio="xMidYMid slice" />
     <g transform={`translate(${padding} ${padding})`}>
@@ -76,7 +82,7 @@
 <style>
   .board {
     position: relative;
-    width: 100%;
+    width: min(100%, var(--board-size, 100%));
     aspect-ratio: 1;
     border-radius: var(--r-board);
     overflow: hidden;

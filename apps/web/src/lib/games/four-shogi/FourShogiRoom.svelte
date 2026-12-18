@@ -1,14 +1,11 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { goto } from "$app/navigation";
-  import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import type { FourShogiView, Position, Side } from "@tetraboard/four-shogi";
   import Board from "@tetraboard/shogi-ui/Board";
   import HandStand from "@tetraboard/shogi-ui/HandStand";
   import PromotionDialog from "@tetraboard/shogi-ui/PromotionDialog";
-  import { connectRoom } from "#lib/room/connection.ts";
-  import RoomFrame from "#lib/room/RoomFrame.svelte";
+  import type { GameView, GameViewProps } from "#lib/room/game-view.ts";
   import {
+    title,
     cpuOptions,
     describeResult,
     eliminationCopy,
@@ -24,19 +21,11 @@
     type Selection,
   } from "./presentation";
 
-  let { roomId }: { roomId: string } = $props();
-  let snapshot = $state<RoomSnapshot>();
-  let ready = $state(false);
-  let error = $state("");
-  let offset = $state(0);
-  let now = $state(0);
-  let connection: ReturnType<typeof connectRoom> | undefined;
+  let { snapshot, ready, selectionEpoch, act: sendAct, children }: GameViewProps = $props();
   let selection = $state<Selection>();
   let promotion = $state<readonly Play[]>();
-  let game = $derived(
-    snapshot?.gameId === "four-shogi" ? (snapshot.game as FourShogiView | null) : null,
-  );
-  let seat = $derived(snapshot?.yourSeat ?? null);
+  const game = $derived(snapshot.game as FourShogiView | null);
+  let seat = $derived(snapshot.yourSeat ?? null);
   let ownSide = $derived(seat === null ? undefined : game?.sides?.[seat]);
   let viewer: Side = $derived(ownSide ?? "south");
   let seatOrder = $derived(
@@ -54,7 +43,7 @@
   );
   let allowResign = $derived(ownSide !== undefined && seat !== null && !eliminations[seat]);
   let playable = $derived(
-    ready && ownSide !== undefined && ownSide === game?.turn && snapshot?.status === "playing",
+    ready && ownSide !== undefined && ownSide === game?.turn && snapshot.status === "playing",
   );
   let legal = $derived(selectedActions(game?.legalActions ?? [], selection));
   let forbidden = $derived(selectedActions(game?.forbiddenActions ?? [], selection));
@@ -92,7 +81,7 @@
               : [],
           ),
         )
-      : snapshot?.status === "waiting"
+      : snapshot.status === "waiting"
         ? preview
         : [],
   );
@@ -117,10 +106,12 @@
         : game?.board[selection.from.y]?.[selection.from.x]?.kind;
     return piece ? `あなたの番です。${pieceNames[piece]}の動ける先を出しています` : undefined;
   });
-  let result = $derived(game && snapshot?.outcome ? describeResult(snapshot.outcome) : undefined);
+  let result = $derived(game && snapshot.outcome ? describeResult(snapshot.outcome) : undefined);
+  const startingTime = 300000;
+  const startingByoyomi = 30000;
   const modeLabel = $derived(game?.mode === "doubles" ? "ダブルス" : "シングルス");
-  const mainMinutes = $derived((game?.clock.timeControl.mainMs ?? 300000) / 60000);
-  const byoyomiSeconds = $derived((game?.clock.timeControl.byoyomiMs ?? 30000) / 1000);
+  const mainMinutes = $derived((game?.clock.timeControl.mainMs ?? startingTime) / 60000);
+  const byoyomiSeconds = $derived((game?.clock.timeControl.byoyomiMs ?? startingByoyomi) / 1000);
   const subtitle = $derived(`${modeLabel}・${mainMinutes}分＋${byoyomiSeconds}秒`);
   const headerChips = $derived([modeLabel, `${mainMinutes}分＋秒読み${byoyomiSeconds}秒`]);
   function clear() {
@@ -128,8 +119,7 @@
     promotion = undefined;
   }
   function act(action: Play) {
-    error = "";
-    connection?.act(action);
+    sendAct(action);
     clear();
   }
   function onSquare(display: Position) {
@@ -161,33 +151,10 @@
     const blocked = marks.find((mark) => sameSquare(mark, display))?.forbidden;
     return `${base}${piece ? ` ${directions[piece.side]}${pieceNames[piece.kind]}` : ""}${blocked ? " 禁止手" : ""}`;
   }
-  onMount(() => {
-    const current = connectRoom(roomId, {
-      snapshot: (value, skew) => {
-        if (snapshot?.version !== value.version) clear();
-        now = Date.now();
-        offset = skew;
-        snapshot = value;
-        if (value.gameId !== "four-shogi") error = "このルームのゲームは表示できません。";
-      },
-      connected: (value) => {
-        ready = value;
-        if (!value) clear();
-      },
-      error: (message) => {
-        error = message;
-      },
-      stale: () => {
-        error = "";
-        clear();
-      },
-    });
-    connection = current;
-    const tick = setInterval(() => (now = Date.now()), 1000);
-    return () => {
-      clearInterval(tick);
-      current.close();
-    };
+  $effect.pre(() => {
+    // A new version, stale response, or disconnect invalidates local input.
+    void selectionEpoch;
+    clear();
   });
 </script>
 
@@ -207,13 +174,11 @@
   <HandStand
     {vertical}
     angle={position * 90}
-    slots={snapshot
-      ? (["rook", "gold", "silver", "pawn"] as const).map((kind) => ({
-          kind,
-          name: pieceNames[kind]!,
-          count: hand?.[kind] ?? 0,
-        }))
-      : undefined}
+    slots={(["rook", "gold", "silver", "pawn"] as const).map((kind) => ({
+      kind,
+      name: pieceNames[kind]!,
+      count: hand?.[kind] ?? 0,
+    }))}
     selected={position === 0 && selection && "piece" in selection ? selection.piece : undefined}
     pick={position === 0 && playable
       ? (piece) =>
@@ -222,48 +187,40 @@
       : undefined}
   />
 {/snippet}
-<RoomFrame
-  {roomId}
-  title="四人将棋"
-  {subtitle}
-  {headerChips}
-  {eliminations}
-  waitingSubtitle="5分＋30秒"
-  waitingNote="方角（南・西・北・東）は始めるときに抽選で決まります。"
-  startingTime={300000}
-  {snapshot}
-  {ready}
-  serverTime={now + offset}
-  directions={badges}
-  {seatOrder}
-  clock={game?.clock}
-  {cpuOptions}
-  {board}
-  {stand}
-  {result}
-  {allowResign}
-  {detail}
-  {error}
-  home={() => {
-    void goto("/");
-  }}
-  join={(chair) => {
-    error = "";
-    void connection?.join(chair);
-  }}
-  send={(command) => {
-    error = "";
-    connection?.send(command);
-  }}
-/>
-{#if promotion && playable}
-  <PromotionDialog
-    close={() => (promotion = undefined)}
-    choose={(promote) => {
-      const action = promotion?.find(
-        (option) => option.type === "move" && option.promote === promote,
-      );
-      if (action) act(action);
-    }}
-  />
-{/if}
+{@render children({
+  title,
+  subtitle,
+  headerChips,
+  eliminations,
+  waitingSubtitle: `${startingTime / 60000}分＋${startingByoyomi / 1000}秒`,
+  waitingNote: "方角（南・西・北・東）は始めるときに抽選で決まります。",
+  waitingReady: "ホストが始めると、方角を決めて対局が始まります",
+  startingTime,
+  directions: badges,
+  seatOrder,
+  seatCount: snapshot.seatCount,
+  clock: game?.clock,
+  cpuOptions,
+  board,
+  stand,
+  result,
+  allowResign,
+  detail,
+  layoutClass: "shogi-layout",
+  iconColors: ["var(--c-wood)", "var(--c-wood-dark)", "var(--c-piece)"],
+  overlay,
+} satisfies GameView)}
+
+{#snippet overlay()}
+  {#if promotion && playable}
+    <PromotionDialog
+      close={() => (promotion = undefined)}
+      choose={(promote) => {
+        const action = promotion?.find(
+          (option) => option.type === "move" && option.promote === promote,
+        );
+        if (action) act(action);
+      }}
+    />
+  {/if}
+{/snippet}

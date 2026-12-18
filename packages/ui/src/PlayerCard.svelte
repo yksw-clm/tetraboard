@@ -62,8 +62,8 @@
   .card {
     display: flex;
     align-items: center;
-    gap: var(--mock-gap);
-    padding: var(--s1) var(--s3) var(--s1) var(--fl-gap);
+    gap: 10px;
+    padding: var(--s1) var(--s3) var(--s1) 6px;
     height: 100%;
     background: var(--c-surface);
     border: var(--bw) solid var(--c-border);
@@ -91,7 +91,7 @@
   .line {
     display: flex;
     align-items: center;
-    gap: var(--fl-gap);
+    gap: 6px;
   }
   .name {
     --fit-base: var(--card-name);

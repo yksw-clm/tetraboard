@@ -8,6 +8,7 @@ import type {
   FourShogiOutcomeDetail,
 } from "@tetraboard/four-shogi";
 export const sides: readonly Side[] = ["south", "west", "north", "east"];
+export const title = "四人将棋";
 export const directions: Record<Side, string> = {
   south: "南",
   west: "西",
@@ -78,16 +79,19 @@ export const eliminationCopy: Record<
 };
 export function describeResult(outcome: NonNullable<RoomSnapshot["outcome"]>) {
   const detail = outcome.detail as FourShogiOutcomeDetail;
+  const winner =
+    detail.reason === "last_player"
+      ? outcome.placements.find(({ rank }) => rank === 1)?.seat
+      : undefined;
   return {
-    reason: reasons[detail.reason],
+    reason: (seatName: (seat: number) => string | undefined) => {
+      const name = winner === undefined ? undefined : seatName(winner);
+      return name ? `最後の 1 人になったため、${name}さんの勝ちです。` : reasons[detail.reason];
+    },
     draw:
       detail.reason === "repetition" ||
       detail.reason === "agreement" ||
       detail.reason === "simultaneous_mate",
-    winner:
-      detail.reason === "last_player"
-        ? outcome.placements.find(({ rank }) => rank === 1)?.seat
-        : undefined,
     outcomes: new Map(
       detail.eliminations.map(({ seat, reason }) => [seat, eliminationCopy[reason].label]),
     ),

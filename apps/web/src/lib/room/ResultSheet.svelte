@@ -66,6 +66,11 @@
 
 <style>
   section {
+    --result-row: 44px;
+    --result-avatar: 28px;
+    --result-rank: 44px;
+    --badge-result: 13px;
+    --badge-result-font: 9px;
     display: grid;
     gap: var(--s3);
   }
@@ -104,7 +109,7 @@
     display: flex;
     align-items: center;
     height: var(--result-row);
-    gap: var(--mock-gap);
+    gap: 10px;
     padding: 0 var(--s3);
     border-bottom: var(--bw) solid var(--c-border);
   }

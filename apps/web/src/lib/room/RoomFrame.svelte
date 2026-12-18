@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
   import WaitingPanel from "./WaitingPanel.svelte";
   import ResultSheet from "./ResultSheet.svelte";
+  import type { GameView } from "./game-view";
   import type { RoomCommand } from "./connection";
   import {
     chairName,
@@ -14,12 +14,30 @@
     readSeats,
     matchName,
     remainingTime,
-    type CpuOption,
-    type DisplayClock,
   } from "./presentation";
 
   let {
     roomId,
+    view,
+    snapshot,
+    ready,
+    serverTime,
+    error,
+    home,
+    join,
+    send,
+  }: {
+    roomId: string;
+    view: GameView;
+    snapshot?: RoomSnapshot;
+    ready: boolean;
+    serverTime: number;
+    error: string;
+    home: () => void;
+    join: (seat: number) => void;
+    send: (command: RoomCommand) => void;
+  } = $props();
+  const {
     title,
     subtitle,
     headerChips,
@@ -27,9 +45,6 @@
     waitingSubtitle,
     waitingNote,
     startingTime,
-    snapshot,
-    ready,
-    serverTime,
     directions,
     seatOrder,
     clock,
@@ -39,46 +54,19 @@
     result,
     allowResign,
     detail,
-    error,
-    home,
-    join,
-    send,
-  }: {
-    roomId: string;
-    title: string;
-    subtitle: string;
-    headerChips: readonly string[];
-    eliminations: readonly ({ label: string; message: string } | undefined)[];
-    waitingSubtitle: string;
-    waitingNote: string;
-    startingTime: number;
-    snapshot?: RoomSnapshot;
-    ready: boolean;
-    serverTime: number;
-    directions: readonly (string | undefined)[];
-    seatOrder: readonly number[];
-    clock?: DisplayClock;
-    cpuOptions: readonly CpuOption[];
-    board: Snippet;
-    stand: Snippet<[number, boolean]>;
-    result?: {
-      reason: string;
-      outcomes: ReadonlyMap<number, string>;
-      draw: boolean;
-      winner?: number;
-    };
-    allowResign: boolean;
-    detail?: string;
-    error: string;
-    home: () => void;
-    join: (seat: number) => void;
-    send: (command: RoomCommand) => void;
-  } = $props();
+    waitingReady,
+    seatCount,
+    iconColors,
+    layoutClass,
+    overlay,
+  } = $derived(view);
   const chairs = $derived(snapshot ? readSeats(snapshot) : []);
   const ownSeat = $derived(snapshot?.yourSeat ?? null);
   const ownChair = $derived(ownSeat === null ? undefined : chairs[ownSeat]);
   const host = $derived(ownChair?.kind === "self" && ownChair.host);
-  const allSeated = $derived(chairs.length > 0 && chairs.every((chair) => chair.kind !== "empty"));
+  const allSeated = $derived(
+    seatCount > 0 && chairs.length === seatCount && chairs.every((chair) => chair.kind !== "empty"),
+  );
   const waiting = $derived(snapshot?.status === "waiting");
   const finished = $derived(snapshot?.status === "finished");
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
@@ -101,7 +89,7 @@
             ? "対局終了"
             : waiting
               ? allSeated
-                ? "ホストが始めると、方角を決めて対局が始まります"
+                ? waitingReady
                 : "空き席に友達か CPU が入ると、ホストが始められます"
               : ownElimination
                 ? `${ownElimination.message}。ほかの人の対局は続いています`
@@ -144,7 +132,7 @@
     <path d="M12 5h6v14h-6M14 12H4m0 0 4-4m-4 4 4 4" />
   </svg>
 {/snippet}
-<header>
+<header class={layoutClass}>
   <div class="desktop exit">
     <Button onclick={home}>{@render exitIcon()}退室</Button>
   </div>
@@ -154,7 +142,15 @@
     </Button>
   </div>
   <span class="desktop divider" aria-hidden="true"></span>
-  <span class="icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  <span
+    class="icon"
+    aria-hidden="true"
+    style:--icon-light={iconColors?.[0]}
+    style:--icon-dark={iconColors?.[1]}
+    style:--icon-cell={iconColors?.[2]}
+  >
+    <i></i><i></i><i></i><i></i>
+  </span>
   <div class="heading">
     <h1>{title}</h1>
     <span class="mobile">{waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle}</span>
@@ -178,17 +174,24 @@
     </Button>
   </div>
 </header>
-<main>
-  <div class="stage">
-    <div class="top-card" data-room-card>{@render card(2)}</div>
-    <div class="right-card" data-room-card>{@render card(3)}</div>
-    <div class="top-stand">{@render stand(2, false)}</div>
-    <div class="right-stand">{@render stand(3, true)}</div>
-    <div class="board" class:waiting>{@render board()}</div>
-    <div class="left-stand">{@render stand(1, true)}</div>
-    <div class="bottom-stand">{@render stand(0, false)}</div>
-    <div class="left-card" data-room-card>{@render card(1)}</div>
-    <div class="bottom-card" data-room-card>{@render card(0)}</div>
+<main class={layoutClass}>
+  <div class="stage" class:loading={!board}>
+    {#if seatCount > 2}<div class="top-card" data-room-card>{@render card(2)}</div>{/if}
+    {#if seatCount > 3}<div class="right-card" data-room-card>{@render card(3)}</div>{/if}
+    {#if seatCount > 2}<div class="top-stand">{@render stand?.(2, false)}</div>{/if}
+    {#if seatCount > 3}<div class="right-stand">{@render stand?.(3, true)}</div>{/if}
+    <div
+      class="board"
+      class:waiting
+      class:placeholder={!board}
+      data-room-board={!board ? "" : undefined}
+    >
+      {@render board?.()}
+    </div>
+    {#if seatCount > 1}<div class="left-stand">{@render stand?.(1, true)}</div>{/if}
+    {#if seatCount > 0}<div class="bottom-stand">{@render stand?.(0, false)}</div>{/if}
+    {#if seatCount > 1}<div class="left-card" data-room-card>{@render card(1)}</div>{/if}
+    {#if seatCount > 0}<div class="bottom-card" data-room-card>{@render card(0)}</div>{/if}
     {#if waiting}
       <div class="lobby">
         <WaitingPanel
@@ -244,9 +247,10 @@
 {#if finished && !hideResult && result && snapshot?.outcome}
   <ResultSheet
     outcome={snapshot.outcome}
-    reason={result.winner !== undefined && chairs[result.winner]
-      ? `最後の 1 人になったため、${matchName(chairs[result.winner]!, cpuOptions)}さんの勝ちです。`
-      : result.reason}
+    reason={result.reason((seat) => {
+      const chair = chairs[seat];
+      return chair && matchName(chair, cpuOptions);
+    })}
     draw={result.draw}
     reasons={result.outcomes}
     {chairs}
@@ -257,12 +261,53 @@
   />
 {/if}
 
+{@render overlay?.()}
+
 <style>
+  header,
+  main,
+  aside {
+    --top-height: 56px;
+    --mobile-top: 48px;
+    --side-width: 380px;
+  }
+  header {
+    --header-chip-height: 30px;
+    --mobile-icon: 34px;
+    --mobile-heading: 17px;
+    --title-size: 22px;
+  }
+  main {
+    --grid-size: 40px;
+    --stage-top: 34px;
+    --board-top: 73px;
+    --stand-top-x: 230px;
+    --right-x: 571px;
+    --right-stand-y: 147px;
+    --left-stand-x: -74px;
+    --left-stand-y: 320px;
+    --left-card-x: -229px;
+    --left-card-y: 571px;
+    --bottom-y: 643px;
+    --bottom-card-x: 342px;
+    --bottom-stand-x: 91px;
+    --status-y: 721px;
+    --status-h: 54px;
+    --stage-h: 775px;
+    --mobile-card: 52px;
+    --mobile-stand: 46px;
+    --mobile-board: 370px;
+    --mobile-status: 64px;
+    --mobile-wait-status: 104px;
+    --wait-top: 176px;
+    --wait-height: 350px;
+    --wait-width: 350px;
+  }
   header {
     height: var(--top-height);
     display: flex;
     align-items: center;
-    gap: var(--mock-gap);
+    gap: 10px;
     padding-inline: var(--s4);
     background: var(--c-surface);
     border-bottom: var(--bw) solid var(--c-border);
@@ -279,7 +324,7 @@
   .exit :global(button) {
     display: flex;
     align-items: center;
-    gap: var(--fl-gap);
+    gap: 6px;
   }
   .header-chip {
     display: inline-flex;
@@ -313,10 +358,14 @@
     height: var(--control);
     flex: none;
     border-radius: var(--r-chip);
-    background: linear-gradient(135deg, var(--c-wood), var(--c-wood-dark));
+    background: linear-gradient(
+      135deg,
+      var(--icon-light, var(--c-border)),
+      var(--icon-dark, var(--c-border))
+    );
   }
   .icon i {
-    background: var(--c-piece);
+    background: var(--icon-cell, var(--c-surface));
     border-radius: var(--bw-strong);
   }
   .heading {
@@ -327,7 +376,7 @@
   }
   .heading h1 {
     margin: 0;
-    font-size: var(--result-heading);
+    font-size: var(--title-size);
     line-height: 1.25;
     white-space: nowrap;
   }
@@ -349,7 +398,7 @@
     position: relative;
     margin-inline: auto;
     top: var(--stage-top);
-    width: var(--board-size);
+    width: var(--board-size, 560px);
     height: var(--stage-h);
   }
   .stage > div {
@@ -364,13 +413,17 @@
   }
   .top-stand,
   .bottom-stand {
-    width: var(--stand-length);
-    height: var(--stand-height);
+    width: var(--stand-length, 239px);
+    height: var(--stand-height, 62px);
   }
   .right-stand,
   .left-stand {
-    width: var(--stand-vertical);
-    height: var(--stand-length);
+    width: var(--stand-vertical, 63px);
+    height: var(--stand-length, 239px);
+  }
+  .loading :is(.top-stand, .right-stand, .left-stand, .bottom-stand) {
+    border-radius: var(--r-chip);
+    background: var(--c-border);
   }
   .top-card {
     top: 0;
@@ -383,35 +436,40 @@
   .board {
     top: var(--board-top);
     left: 0;
-    width: var(--board-size);
-    height: var(--board-size);
+    width: var(--board-size, 560px);
+    height: var(--board-size, 560px);
+  }
+  .board.placeholder {
+    aspect-ratio: 1;
+    border-radius: var(--r-panel);
+    background: var(--c-border);
   }
   .board.waiting {
     opacity: 0.55;
   }
   .right-card {
     top: var(--board-top);
-    left: var(--east-x);
+    left: var(--right-x);
   }
   .right-stand {
-    top: var(--east-stand-y);
-    left: var(--east-x);
+    top: var(--right-stand-y);
+    left: var(--right-x);
   }
   .left-stand {
-    top: var(--west-stand-y);
-    left: var(--west-stand-x);
+    top: var(--left-stand-y);
+    left: var(--left-stand-x);
   }
   .left-card {
-    top: var(--west-card-y);
-    left: var(--west-card-x);
+    top: var(--left-card-y);
+    left: var(--left-card-x);
   }
   .bottom-stand {
-    top: var(--south-y);
-    left: var(--south-stand-x);
+    top: var(--bottom-y);
+    left: var(--bottom-stand-x);
   }
   .bottom-card {
-    top: var(--south-y);
-    left: var(--south-card-x);
+    top: var(--bottom-y);
+    left: var(--bottom-card-x);
   }
   .status {
     top: var(--status-y);
@@ -419,7 +477,7 @@
     height: var(--status-h);
     display: flex;
     align-items: center;
-    gap: var(--mock-gap);
+    gap: 10px;
     padding: 0 var(--s2) 0 var(--s5);
     border: var(--bw) solid var(--c-border);
     border-radius: var(--r-panel);
@@ -437,7 +495,7 @@
     font-weight: var(--fw-text);
   }
   .lobby {
-    top: calc(var(--board-top) + (var(--board-size) - var(--wait-height)) / 2);
+    top: calc(var(--board-top) + (var(--board-size, 560px) - var(--wait-height)) / 2);
     left: 50%;
     transform: translateX(-50%);
     width: var(--wait-width);
@@ -509,7 +567,7 @@
     main {
       min-height: calc(100dvh - var(--mobile-top));
       background-position-y: calc(-1 * var(--mobile-top));
-      padding: var(--s2) var(--mock-gap) var(--mobile-wait-status);
+      padding: var(--s2) 10px var(--mobile-wait-status);
     }
     .stage {
       top: 0;
@@ -518,7 +576,7 @@
       height: auto;
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: var(--fl-gap);
+      gap: 6px;
     }
     .stage > div {
       position: static;
@@ -548,7 +606,7 @@
       bottom: 0;
       height: var(--mobile-status);
       border-radius: 0;
-      padding: 0 var(--mock-gap) 0 var(--s3);
+      padding: 0 10px 0 var(--s3);
     }
     .status span {
       font-size: var(--fs-note);
@@ -561,14 +619,14 @@
       align-content: center;
       justify-items: stretch;
       text-align: center;
-      gap: var(--fl-gap);
-      padding: var(--s2) var(--mock-gap);
+      gap: 6px;
+      padding: var(--s2) 10px;
     }
     .stage .lobby {
       position: absolute;
       top: calc(var(--wait-top) - var(--mobile-top) - var(--s2));
-      left: var(--mock-gap);
-      right: var(--mock-gap);
+      left: 10px;
+      right: 10px;
       transform: none;
     }
   }
