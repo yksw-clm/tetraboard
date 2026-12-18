@@ -91,6 +91,7 @@ test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket 
   for (const [index, connection] of [a, b].entries()) {
     expect(await connection.initial).toMatchObject({
       type: "snapshot",
+      serverNow: expect.any(Number),
       snapshot: { yourSeat: index, seats, status: "waiting" },
     });
   }
@@ -101,6 +102,7 @@ test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket 
   for (const [index, message] of messages.entries()) {
     expect(message).toMatchObject({
       type: "snapshot",
+      serverNow: expect.any(Number),
       snapshot: { yourSeat: index, seats, status: "playing" },
     });
   }
@@ -129,6 +131,7 @@ test("セッションなしの入室券で観戦できる", async () => {
   const viewer = await openSocket(roomId, null, ip);
   expect(await viewer.initial).toMatchObject({
     type: "snapshot",
+    serverNow: expect.any(Number),
     snapshot: { yourSeat: null, seats: [{ kind: "human", playerId: host.accountId }, null] },
   });
 });

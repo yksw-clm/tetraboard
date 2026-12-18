@@ -1,0 +1,169 @@
+import { expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import FourShogiRoom from "./FourShogiRoom.svelte";
+// oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
+import "@tetraboard/ui/tokens.css";
+
+const transport = vi.hoisted(() => ({
+  snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
+}));
+vi.mock("$app/navigation", () => ({ goto: vi.fn<() => void>() }));
+vi.mock("#lib/room/connection.ts", () => ({
+  connectRoom: (
+    _roomId: string,
+    events: { snapshot: typeof transport.snapshot; connected: (ready: boolean) => void },
+  ) => {
+    transport.snapshot = (snapshot, offset) => {
+      events.snapshot?.(snapshot, offset);
+      events.connected(true);
+    };
+    return { close: vi.fn<() => void>() };
+  },
+}));
+const waiting: RoomSnapshot = {
+  gameId: "four-shogi",
+  hostId: "player0000",
+  seatCount: 4,
+  seats: [
+    { kind: "human", playerId: "player0000" },
+    { kind: "cpu", level: 1 },
+    { kind: "cpu", level: 2 },
+    { kind: "cpu", level: 3 },
+  ],
+  status: "waiting",
+  yourSeat: 0,
+  pendingSeats: [],
+  game: null,
+  version: "waiting",
+  outcome: null,
+};
+const playing: RoomSnapshot = {
+  ...waiting,
+  status: "playing",
+  version: "playing",
+  pendingSeats: [0],
+  game: {
+    mode: "singles",
+    sides: ["west", "south", "north", "east"],
+    turn: "west",
+    board: [],
+    eliminations: [],
+    hands: {},
+    legalActions: [],
+    forbiddenActions: [],
+    clock: {
+      timeControl: { mainMs: 300000, byoyomiMs: 30000 },
+      remainingMs: [300000, 300000, 300000, 300000],
+      running: null,
+    },
+  },
+};
+test.each([
+  [1440, 900, 560],
+  [390, 844, 370],
+])(
+  "幅 %i の盤と札の位置を読み込み前後で維持する",
+  async (viewportWidth, viewportHeight, boardSize) => {
+    await page.viewport(viewportWidth, viewportHeight);
+    const screen = await render(FourShogiRoom, { roomId: "abc" });
+    const layout = () =>
+      [...screen.container.querySelectorAll("[data-room-board], [data-room-card]")].map(
+        (element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { x, y, width, height };
+        },
+      );
+    const initial = layout();
+    expect(initial).toHaveLength(5);
+    expect(screen.container.querySelector("[data-room-board]")?.getBoundingClientRect().width).toBe(
+      boardSize,
+    );
+    transport.snapshot?.(waiting, 0);
+    await expect.element(screen.getByRole("heading", { name: "そろいました 4/4人" })).toBeVisible();
+    expect(screen.container.querySelectorAll(".direction")).toHaveLength(0);
+    expect(layout()).toEqual(initial);
+    transport.snapshot?.(playing, 0);
+    await expect.element(screen.getByText("手番", { exact: true })).toBeVisible();
+    expect(screen.container.querySelectorAll(".direction")).toHaveLength(4);
+    expect(layout()).toEqual(initial);
+  },
+);
+
+test("PC のヘッダーと対局中の札・状態・終局の文を描く", async () => {
+  await page.viewport(1440, 900);
+  const screen = await render(FourShogiRoom, { roomId: "abc" });
+  transport.snapshot?.(waiting, 0);
+  const header = screen.getByRole("banner");
+  await expect.element(header.getByRole("button", { name: "退室" })).toBeVisible();
+  await expect.element(header.getByText("5分＋秒読み30秒")).toBeVisible();
+  await expect.element(header.getByText("ルーム abc", { exact: true })).toBeVisible();
+  const ownTurn = {
+    ...playing,
+    game: {
+      ...(playing.game as object),
+      board: [[{ side: "west", kind: "silver", promoted: false }]],
+    },
+  };
+  transport.snapshot?.(ownTurn, 0);
+  await screen.getByRole("button", { name: "A1 西銀", exact: true }).click();
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent("あなたの番です。銀の動ける先を出しています");
+  const cpuCard = screen.container.querySelector(".top-card");
+  const level = () => cpuCard?.querySelector(".name .level")?.getBoundingClientRect().toJSON();
+  expect(cpuCard?.querySelector(".name .level")?.textContent).toBe("つよい");
+  const clockOffset = (selector: string) => {
+    const card = screen.container.querySelector(selector)!;
+    const clock = card.querySelector(".clock")!.getBoundingClientRect();
+    const frame = card.getBoundingClientRect();
+    return { top: clock.top - frame.top, right: frame.right - clock.right };
+  };
+  expect(clockOffset(".top-card")).toEqual(clockOffset(".bottom-card"));
+  const initialLevel = level();
+  transport.snapshot?.({ ...ownTurn, version: "cpu-turn", pendingSeats: [3] }, 0);
+  await expect.element(screen.getByRole("status")).toHaveTextContent("CPU（つよい）さんの番です");
+  expect(level()).toEqual(initialLevel);
+  const elimination = { side: "west", reason: "resigned", seat: 0 };
+  transport.snapshot?.(
+    {
+      ...ownTurn,
+      version: "eliminated",
+      pendingSeats: [3],
+      game: { ...ownTurn.game, eliminations: [elimination] },
+    },
+    0,
+  );
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent("投了しました。ほかの人の対局は続いています");
+  const card = screen.container.querySelector(".bottom-card .card")!;
+  expect(card.querySelector(".line .chip")?.textContent).toBe("投了");
+  expect(getComputedStyle(card).opacity).toBe("0.55");
+  transport.snapshot?.(
+    {
+      ...ownTurn,
+      status: "finished",
+      version: "finished",
+      pendingSeats: [],
+      outcome: {
+        detail: { reason: "last_player", eliminations: [elimination] },
+        placements: [
+          { seat: 0, rank: 4 },
+          { seat: 1, rank: 2 },
+          { seat: 2, rank: 1 },
+          { seat: 3, rank: 3 },
+        ],
+      },
+    },
+    0,
+  );
+  await expect
+    .element(
+      screen
+        .getByRole("dialog")
+        .getByText("最後の 1 人になったため、CPU（ふつう）さんの勝ちです。", { exact: true }),
+    )
+    .toBeVisible();
+});

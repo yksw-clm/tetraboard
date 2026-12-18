@@ -1,0 +1,116 @@
+import { afterEach, expect, test, vi } from "vitest";
+import type { RoomSnapshot, ServerMessage } from "@tetraboard/realtime-api";
+import { connectRoom } from "./connection";
+class Socket extends EventTarget {
+  static OPEN = 1;
+  static instances: Socket[] = [];
+  readyState = 1;
+  send = vi.fn<(data: string) => void>();
+  constructor(readonly url: URL) {
+    super();
+    Socket.instances.push(this);
+  }
+  close() {
+    this.readyState = 3;
+    this.dispatchEvent(new Event("close"));
+  }
+  message(message: ServerMessage) {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) }));
+  }
+}
+const snapshot: RoomSnapshot = {
+  gameId: "four-shogi",
+  hostId: "host",
+  seatCount: 4,
+  seats: [],
+  status: "waiting",
+  yourSeat: null,
+  pendingSeats: [],
+  game: null,
+  version: "latest",
+  outcome: null,
+};
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  Socket.instances = [];
+});
+function setup() {
+  vi.useFakeTimers();
+  vi.stubGlobal("location", new URL("https://example.test/rooms/abc"));
+  vi.stubGlobal("WebSocket", Socket);
+  const events = {
+    snapshot: vi.fn<(value: RoomSnapshot, offset: number) => void>(),
+    connected: vi.fn<(value: boolean) => void>(),
+    error: vi.fn<(message: string) => void>(),
+    stale: vi.fn<() => void>(),
+  };
+  return events;
+}
+test("再接続の間は操作を止め、新しい券と最新の版を使う", async () => {
+  const events = setup();
+  let issued = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ticket: String(++issued) })),
+  );
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const initial = Socket.instances[0]!;
+  expect(String(initial.url)).toBe("wss://example.test/ws/rooms/abc?ticket=1");
+  initial.message({ type: "snapshot", snapshot, serverNow: Date.now() + 500 });
+  expect(events.snapshot).toHaveBeenCalledWith(snapshot, 500);
+  room.act({ type: "move" });
+  expect(JSON.parse(initial.send.mock.calls[0]?.[0] as string)).toMatchObject({
+    type: "act",
+    version: "latest",
+  });
+  initial.message({
+    type: "result",
+    requestId: null,
+    result: { ok: false, error: { code: "stale" } },
+  });
+  expect(events.stale).toHaveBeenCalledOnce();
+  expect(events.error).not.toHaveBeenCalled();
+  initial.close();
+  expect(events.connected).toHaveBeenLastCalledWith(false);
+  room.act({});
+  expect(initial.send).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(999);
+  expect(Socket.instances).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("2");
+  Socket.instances[1]?.close();
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(Socket.instances).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(Socket.instances).toHaveLength(3);
+  room.close();
+});
+test("観戦者が席に着くときにゲストを作り、接続を切り替える", async () => {
+  const events = setup();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "spectator" }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(new Response(null, { status: 201 }))
+    .mockResolvedValueOnce(new Response(null, { status: 200 }))
+    .mockResolvedValueOnce(Response.json({ ticket: "player" }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(request).toHaveBeenCalledOnce();
+  Socket.instances[0]?.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  await room.join(2);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    "/api/rooms/abc/tickets",
+    "/api/rooms/abc/join",
+    "/api/session/guest",
+    "/api/rooms/abc/join",
+    "/api/rooms/abc/tickets",
+  ]);
+  expect(request.mock.calls[3]?.[1]).toMatchObject({ body: '{"seat":2}' });
+  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("player");
+  room.close();
+});

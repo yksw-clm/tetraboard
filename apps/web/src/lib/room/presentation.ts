@@ -1,0 +1,50 @@
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+export type Chair =
+  | { kind: "empty" }
+  | { kind: "cpu"; level: unknown }
+  | {
+      kind: "self" | "other";
+      name: string;
+      host: boolean;
+    };
+export function readSeats(snapshot: RoomSnapshot): Chair[] {
+  return snapshot.seats.map((occupant, seat) => {
+    if (!occupant) return { kind: "empty" };
+    if (occupant.kind === "cpu") return occupant;
+    return {
+      kind: seat === snapshot.yourSeat ? "self" : "other",
+      host: occupant.playerId === snapshot.hostId,
+      name: `ゲスト${occupant.playerId.slice(-4)}`,
+    };
+  });
+}
+export type DisplayClock = {
+  remainingMs: readonly number[];
+  running: { seat: number; since: number } | null;
+  timeControl: { byoyomiMs: number };
+};
+export function remainingTime(clock: DisplayClock, seat: number, serverTime: number): number {
+  const main = clock.remainingMs[seat] ?? 0;
+  if (clock.running?.seat !== seat) return main || clock.timeControl.byoyomiMs;
+  const remaining = main - Math.max(0, serverTime - clock.running.since);
+  return remaining > 0 ? remaining : Math.max(0, clock.timeControl.byoyomiMs + remaining);
+}
+export function formatTime(ms: number): string {
+  const seconds = Math.ceil(ms / 1000);
+  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+export type CpuOption = { level: unknown; label: string };
+export function cpuLabel(options: readonly CpuOption[], level: unknown) {
+  return options.find((option) => option.level === level)?.label;
+}
+export function chairName(chair: Chair) {
+  if (chair.kind === "empty") return "空き席";
+  if (chair.kind === "cpu") return "CPU";
+  return chair.name;
+}
+
+export function matchName(chair: Chair, options: readonly CpuOption[]) {
+  const level = chair.kind === "cpu" ? cpuLabel(options, chair.level) : undefined;
+  const name = chairName(chair);
+  return level ? `${name}（${level}）` : name;
+}

@@ -15,7 +15,8 @@ import {
 import type { FourShogiView } from "../game.ts";
 import { evaluate, pieceValue } from "./evaluate.ts";
 
-export type CpuLevel = 1 | 2 | 3;
+export type CpuLevels = readonly [1, 2, 3];
+export type CpuLevel = CpuLevels[number];
 const settings = {
   1: {
     depth: 1,

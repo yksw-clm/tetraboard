@@ -78,6 +78,9 @@ async function openSocket(name: string, ticket: string) {
     async nextSnapshot(): Promise<RoomSnapshot> {
       const message = await nextMessage();
       assert(message.type === "snapshot", JSON.stringify(message));
+      expect(Number.isSafeInteger(message.serverNow)).toBe(true);
+      expect(message.serverNow).toBeLessThanOrEqual(Date.now());
+      expect(message.snapshot).not.toHaveProperty("serverNow");
       return message.snapshot;
     },
   };
