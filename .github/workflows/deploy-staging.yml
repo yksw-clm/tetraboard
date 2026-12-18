@@ -70,7 +70,13 @@ jobs:
               output=$(mktemp)
               trap 'rm -f "$output"' EXIT
 
-              WRANGLER_OUTPUT_FILE_PATH="$output" node_modules/.bin/cf workers versions create --mode staging
+              upload_args=(--mode staging)
+              if [[ "$app" == web ]]; then
+                # cf は SvelteKit 3 の --mode を扱えないので、先に Build Output を作る（ADR 0017）。
+                node_modules/.bin/vite build --mode staging
+                upload_args+=(--prebuilt)
+              fi
+              WRANGLER_OUTPUT_FILE_PATH="$output" node_modules/.bin/cf workers versions create "${upload_args[@]}"
               versions=$(jq -cse '
                 [ .[] | select(.type == "version-upload") | .version_id ]
                 | if length == 1 and (.[0] | strings | length > 0) then
