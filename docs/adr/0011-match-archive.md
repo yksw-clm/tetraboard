@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0014](0014-room-cpu-seats.md) で変更: D1 の `match_players` に `cpu_level` を足し、CPU の席を `kind = 'cpu'` で保存する。Alarm で CPU の手も打つ
+- 一部を [0016](0016-staging-deploy.md) で変更: 決定 1 の `DB` の D1 の名前（`staging` は `tetraboard-staging`、`production` は `tetraboard-prod`。開発とテストは `tetraboard` のまま）
 - 日付: 2026-12-16
 
 ## 状況

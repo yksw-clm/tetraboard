@@ -1,6 +1,7 @@
 # 0008 `/ws/*` に、接続元ごとのアクセス回数の上限を Workers の Rate Limiting の binding でかける
 
 - 状態: 採用
+- 一部を [0016](0016-staging-deploy.md) で変更: 決定 1 の `WS_RATE_LIMITER` の namespace（ステージングは `2001`、それ以外は `1001`）
 - 日付: 2026-12-16
 
 ## 状況

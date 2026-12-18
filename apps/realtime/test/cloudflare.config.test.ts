@@ -1,0 +1,41 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { localD1Id } from "../../../packages/deploy-env/index.ts";
+import realtimeConfig from "../cloudflare.config.ts";
+
+// Node では cf-worker のエントリーポイントが使う cloudflare:workers を読み込めない。
+vi.mock("../src/index.ts", () => ({}));
+
+afterEach(() => vi.unstubAllEnvs());
+
+const stagingD1Id = "11111111-1111-4111-8111-111111111111";
+
+test.each([
+  { mode: "staging", environment: "staging", dbName: "tetraboard-staging", dbId: stagingD1Id },
+  { mode: "production", environment: "prod", dbName: "tetraboard-prod", dbId: undefined },
+  { mode: "development", environment: "local", dbName: "tetraboard", dbId: localD1Id },
+  { mode: "test", environment: "local", dbName: "tetraboard", dbId: undefined },
+  { mode: undefined, environment: "local", dbName: "tetraboard", dbId: undefined },
+])("$mode の realtime Worker の設定", async ({ mode, environment, dbName, dbId }) => {
+  const staging = mode === "staging";
+  vi.stubEnv("D1_DATABASE_ID", staging ? stagingD1Id : undefined);
+  const { worker } = await realtimeConfig({ mode, isPreview: false });
+  expect(worker.name).toBe(`tetraboard-${environment}-realtime`);
+  const exposed = environment === "local" ? undefined : false;
+  expect(worker.workersDev).toBe(exposed);
+  expect(worker.previewUrls).toBe(exposed);
+  const stagingRoute = expect.objectContaining({
+    pattern: "next.tetraboard.net/ws/*",
+    zone: "tetraboard.net",
+  });
+  expect(worker.triggers).toEqual(staging ? [stagingRoute] : undefined);
+  expect(worker.env.DB.name).toBe(dbName);
+  expect(worker.env.DB.id).toBe(dbId);
+  expect(worker.env.WS_RATE_LIMITER.namespace).toBe(staging ? "2001" : "1001");
+});
+
+test("staging の D1 ID がなければ設定の評価で失敗する", () => {
+  vi.stubEnv("D1_DATABASE_ID", undefined);
+  expect(() => realtimeConfig({ mode: "staging", isPreview: false })).toThrow(
+    /D1_DATABASE_ID.*staging/,
+  );
+});

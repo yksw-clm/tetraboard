@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0011](0011-match-archive.md) で変更: 片付けでは作った印を残さず、ストレージを丸ごと消す
+- 一部を [0016](0016-staging-deploy.md) で変更: 決定 7 の Vitest の auxiliary Worker の名前（`tetraboard-realtime` → `tetraboard-local-realtime`）
 - 日付: 2026-12-16
 
 ## 状況

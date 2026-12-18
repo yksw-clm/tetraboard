@@ -1,0 +1,67 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { deployConfig, localD1Id } from "../../../packages/deploy-env/index.ts";
+import webConfig from "../cloudflare.config.ts";
+
+const legacyNames = [
+  "tetraboard-web",
+  "tetraboard-2026",
+  "tetraboard-dev",
+  "tetraboard-web-dev",
+  "tetraboard-web-local",
+  "tetraboard-worker",
+  "tetraboard-ai-prod",
+  "tetraboard-ai-dev",
+  "tetraboard-ai-validation",
+  "tetraboard-2026-prod-db",
+  "tetraboard-dev-db",
+  "tetraboard-lobby-local",
+];
+const legacyHosts = ["tetraboard.net", "www.tetraboard.net", "dev.tetraboard.net"];
+
+afterEach(() => vi.unstubAllEnvs());
+
+test.each([
+  { mode: "staging", environment: "staging", dbName: "tetraboard-staging" },
+  { mode: "production", environment: "prod", dbName: "tetraboard-prod" },
+  { mode: "development", environment: "local", dbName: "tetraboard" },
+  { mode: "test", environment: "local", dbName: "tetraboard" },
+  { mode: undefined, environment: "local", dbName: "tetraboard" },
+])("$mode の Worker と D1 の設定", async ({ mode, environment, dbName }) => {
+  const staging = environment === "staging";
+  vi.stubEnv("D1_DATABASE_ID", staging ? "11111111-1111-4111-8111-111111111111" : undefined);
+  const config = deployConfig(mode);
+  const { worker } = await webConfig({ mode, isPreview: false });
+  expect(worker.name).toBe(`tetraboard-${environment}-web`);
+  expect(config.realtimeName).toBe(`tetraboard-${environment}-realtime`);
+  expect(config.database.name).toBe(dbName);
+  expect(worker.env.DB.name).toBe(dbName);
+  for (const name of [worker.name, config.realtimeName, worker.env.DB.name]) {
+    expect(legacyNames).not.toContain(name);
+    expect(name).not.toMatch(/^tetraboard-ai-/);
+  }
+  expect(worker.env.GAME_ROOM.worker).toBe(config.realtimeName);
+  expect(worker.env.DEPLOY_ENV?.value).toBe(staging ? "staging" : undefined);
+  expect(worker.env.DB.id).toBe(
+    staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
+  );
+  expect(Object.values(config.rateLimit)).toEqual(
+    staging ? ["2001", "2002", "2003", "2004"] : ["1001", "1002", "1003", "1004"],
+  );
+  const exposed = environment === "local" ? undefined : false;
+  expect(worker.workersDev).toBe(exposed);
+  expect(worker.previewUrls).toBe(exposed);
+  expect(worker.domains).toEqual(staging ? ["next.tetraboard.net"] : undefined);
+  expect(config.realtimeRoute).toEqual(
+    staging ? { pattern: "next.tetraboard.net/ws/*", zone: "tetraboard.net" } : undefined,
+  );
+  const hosts = [
+    ...(worker.domains ?? []),
+    ...(config.realtimeRoute ? [config.realtimeRoute.pattern.split("/")[0]] : []),
+  ];
+  expect(hosts.filter((host) => legacyHosts.includes(host!))).toEqual([]);
+});
+
+test("staging の D1 ID がなければ設定の評価で失敗する", () => {
+  vi.stubEnv("D1_DATABASE_ID", undefined);
+  expect(() => webConfig({ mode: "staging", isPreview: false })).toThrow(/D1_DATABASE_ID.*staging/);
+});

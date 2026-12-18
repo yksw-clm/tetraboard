@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 // 起動方法にかかわらず、両 Worker が同じ dev registry を使う（ADR 0005）。
 process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
@@ -21,6 +21,7 @@ export default defineConfig({
   ],
   server: { port: 5174 },
   test: {
+    exclude: [...configDefaults.exclude, "test/cloudflare.config.test.ts"],
     setupFiles: ["./test/workers-setup.ts"],
     provide: { migrations },
     expect: { requireAssertions: true },

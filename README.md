@@ -15,6 +15,7 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 ```
 
 初回の起動前と migration が増えたときに `db:migrate` を実行します。画面と realtime の Worker は、同じ開発用の D1 を使います。開発用の D1 は `apps/web/.cloudflare/state/v3` にあります。
+開発時の Worker 名は `tetraboard-local-web` と `tetraboard-local-realtime` です。2 つの Worker は `.cloudflare/dev-registry` を通じてつながります。
 
 ## よく使うコマンド
 
@@ -49,4 +50,5 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 
 - 作業の決まり（文書の置き場所、ブランチと PR）: [CLAUDE.md](CLAUDE.md)
 - 技術上の判断: [docs/adr/](docs/adr/)
+- ステージングへのデプロイ: [docs/deploy.md](docs/deploy.md)
 - ゲームの規則: [docs/rules/](docs/rules/)

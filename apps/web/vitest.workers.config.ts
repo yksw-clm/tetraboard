@@ -1,21 +1,23 @@
 import { fileURLToPath } from "node:url";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineProject } from "vitest/config";
+import { deployConfig, localD1Id } from "../../packages/deploy-env/index.ts";
 
 const migrations = await readD1Migrations(fileURLToPath(new URL("./migrations", import.meta.url)));
+const { realtimeName, rateLimit } = deployConfig("test");
 
 export default defineProject({
   plugins: [
     cloudflareTest({
       config: true,
       miniflare: {
-        d1Databases: { DB: "00000000-0000-4000-8000-000000000008" },
+        d1Databases: { DB: localD1Id },
         // テストだけの service binding。realtime の Worker の /ws/* を呼ぶ。
-        serviceBindings: { REALTIME: "tetraboard-realtime" },
+        serviceBindings: { REALTIME: realtimeName },
         workers: [
           {
             // auxiliary Worker は cloudflare.config.ts を読めないので、apps/realtime/cloudflare.config.ts と揃える。
-            name: "tetraboard-realtime",
+            name: realtimeName,
             modules: true,
             // scriptPath がテストの作業ディレクトリの外を指すので、リポジトリのルートをモジュールの根にする。
             modulesRoot: fileURLToPath(new URL("../..", import.meta.url)),
@@ -27,10 +29,10 @@ export default defineProject({
             ),
             compatibilityDate: "2026-12-01",
             // 画面の Worker と同じ ID の D1 を使う。
-            d1Databases: { DB: "00000000-0000-4000-8000-000000000008" },
+            d1Databases: { DB: localD1Id },
             durableObjects: { GameRoom: { className: "GameRoom", useSQLite: true } },
             ratelimits: {
-              WS_RATE_LIMITER: { namespace_id: "1001", simple: { limit: 60, period: 60 } },
+              WS_RATE_LIMITER: { namespace_id: rateLimit.ws, simple: { limit: 60, period: 60 } },
             },
           },
         ],

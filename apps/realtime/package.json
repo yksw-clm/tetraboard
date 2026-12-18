@@ -6,7 +6,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "typecheck": "cf workers types && tsc --noEmit",
-    "test": "vitest --run"
+    "test": "vitest --run && vitest --run --config vitest.config.node.ts"
   },
   "dependencies": {
     "@tetraboard/client-address": "workspace:*",
