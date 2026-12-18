@@ -1,6 +1,6 @@
 # 0017 画面の Worker は、`vite build` で作った Build Output を `--prebuilt` でデプロイする
 
-- 状態: 提案
+- 状態: 採用
 - 日付: 2026-12-18
 
 ## 状況
