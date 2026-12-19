@@ -13,3 +13,4 @@ export type {
   FourReversiView,
 } from "./game.ts";
 export { SIZE, legalMoves, type Board, type Cell, type Square } from "./board.ts";
+export type { CpuLevel, CpuLevels } from "./cpu/choose.ts";
