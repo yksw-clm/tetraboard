@@ -16,29 +16,30 @@ test("木目と駒を SVG で描き、マスの操作を座標で届ける", asy
   await screen.getByRole("button", { name: "2, 3", exact: true }).click();
   expect(square).toHaveBeenCalledWith({ x: 1, y: 2 });
 });
-test("0 枚の駒を描かず、持ち駒が増えてもほかの駒の位置を保つ", async () => {
+test("持っている種類だけを、渡された順に詰めて並べる", async () => {
   const slots = [
-    { kind: "rook", name: "飛車", count: 0 },
-    { kind: "gold", name: "金", count: 0 },
+    { kind: "pawn", name: "歩", count: 0 },
     { kind: "silver", name: "銀", count: 0 },
-    { kind: "pawn", name: "歩", count: 2 },
+    { kind: "gold", name: "金", count: 0 },
+    { kind: "rook", name: "飛車", count: 2 },
   ];
   const pick = vi.fn<(kind: string) => void>();
   // 駒台は渡された箱いっぱいに描くので、PC の上の駒台と同じ大きさの箱に入れる。
   const screen = await render(HandStand, { slots, pick });
   screen.container.style.width = "240px";
   screen.container.style.height = "62px";
-  expect(screen.container.querySelectorAll("svg image")).toHaveLength(1);
-  const pawn = screen.getByRole("button", { name: "歩 2枚" });
-  const initial = pawn.element().getBoundingClientRect().toJSON();
+  const order = () =>
+    [...screen.container.querySelectorAll("button")]
+      .toSorted((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+      .map((button) => button.getAttribute("aria-label"));
+  expect(order()).toEqual(["飛車 2枚"]);
   await screen.rerender({
-    slots: slots.map((slot) => (slot.kind === "gold" ? { ...slot, count: 1 } : slot)),
+    slots: slots.map((slot) => (slot.kind === "silver" ? { ...slot, count: 1 } : slot)),
     pick,
   });
-  expect(screen.container.querySelectorAll("svg image")).toHaveLength(2);
-  expect(pawn.element().getBoundingClientRect().toJSON()).toEqual(initial);
-  await pawn.click();
-  expect(pick).toHaveBeenCalledWith("pawn");
+  expect(order()).toEqual(["銀 1枚", "飛車 2枚"]);
+  await screen.getByRole("button", { name: "飛車 2枚" }).click();
+  expect(pick).toHaveBeenCalledWith("rook");
 });
 test.each([
   [240, 62, "row", 56],

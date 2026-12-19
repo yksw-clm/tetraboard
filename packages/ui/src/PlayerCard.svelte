@@ -51,7 +51,7 @@
             >
               手番
             </span>{/if}
-          {#if clock}<span class="clock" class:low>{clock}</span>{/if}
+          {#if clock}<span class="clock" class:low><FitText text={clock} /></span>{/if}
         </div>
       {/if}
     </div>
@@ -126,10 +126,12 @@
   .level {
     height: auto;
   }
+  /* 時計は札の右に寄せ、手番の印と並んで入らないときだけ文字を小さくする */
   .clock {
-    margin-left: auto;
-    font-size: var(--card-clock);
-    font-weight: var(--fw-strong);
+    --fit-base: var(--card-clock);
+    flex: 1;
+    min-width: 0;
+    text-align: right;
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
   }

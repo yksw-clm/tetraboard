@@ -17,20 +17,21 @@
 </script>
 
 <div class="box shogi-stand">
-  <div class="stand" style:--image={`url("${wood}")`}>
-    {#each slots ?? [] as { kind, name, count } (kind)}
+  <div
+    class="stand"
+    style:--image={`url("${wood}")`}
+    style:--slots={Math.max(slots?.length ?? 1, 1)}
+  >
+    {#each (slots ?? []).filter(({ count }) => count > 0) as { kind, name, count } (kind)}
       <button
         type="button"
-        hidden={count === 0}
         class:chosen={kind === selected}
-        disabled={!pick || count === 0}
+        disabled={!pick}
         aria-label={`${name} ${count}枚`}
         onclick={() => pick?.(kind)}
       >
-        {#if count > 0}
-          <svg viewBox="0 0 1 1" aria-hidden="true"><Piece {kind} {angle} /></svg>
-          <span>{count}</span>
-        {/if}
+        <svg viewBox="0 0 1 1" aria-hidden="true"><Piece {kind} {angle} /></svg>
+        <span>{count}</span>
       </button>
     {/each}
   </div>
@@ -40,6 +41,11 @@
   /*
    * 駒台は、渡された箱の大きさだけから向きと駒の大きさを決める（ADR 0018）。
    * 縦長の箱では縦に、横長の箱では横に並べ、駒は箱の短い辺に合わせる。
+   * 置く側は --hand-size で駒の大きさを抑えられる。種類が多くて長さに入りきらないときは、
+   * 1 枠を「長さ ÷ 種類の数」に縮める（ADR 0020）。
+   * 持っている種類だけを、渡された順に始まりの側へ詰めて並べる。間は、すべての種類を
+   * 持つときに長さいっぱいになる幅にする。始まりの側は書字方向に従う（横の駒台は
+   * direction: rtl なら右から）。縦の駒台はいつも上から。
    */
   .box {
     container-type: size;
@@ -48,11 +54,15 @@
   }
   .stand {
     --default-hand-size: calc(100cqmin - 6px);
+    /* 長い辺から内側の余白（6px × 2）と枠（1px × 2）を引き、種類の数で割る */
+    --slot-size: calc((100cqmax - 14px) / var(--slots));
+    --size: min(var(--hand-size, var(--default-hand-size)), var(--slot-size));
     --default-piece-count: clamp(14px, 32cqmin, 20px);
     --default-piece-count-font: clamp(9px, 20cqmin, 12px);
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: calc((100cqmax - 14px - var(--slots) * var(--size)) / max(var(--slots) - 1, 1));
     padding: var(--s1) 6px;
     width: 100%;
     height: 100%;
@@ -64,9 +74,9 @@
     box-shadow: var(--shadow-stand);
   }
   button {
-    width: var(--hand-size, var(--default-hand-size));
-    height: var(--hand-size, var(--default-hand-size));
-    max-width: 25%;
+    flex: none;
+    width: var(--size);
+    height: var(--size);
     padding: 0;
     border: 0;
     position: relative;
@@ -81,17 +91,9 @@
       flex-direction: column;
       padding: 6px var(--s1);
     }
-    button {
-      max-width: 100%;
-      max-height: 25%;
-    }
   }
   .chosen {
     background: var(--c-selected);
-  }
-  button[hidden] {
-    display: block;
-    visibility: hidden;
   }
   svg {
     display: block;
