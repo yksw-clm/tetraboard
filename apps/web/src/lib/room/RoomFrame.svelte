@@ -299,6 +299,15 @@
   }
   main {
     --grid-size: 40px;
+    /*
+     * 駒台の太さは「盤 × --room-stand-ratio ＋ --room-stand-base」以上、長さは
+     * --room-stand-length にする（ADR 0020）。ゲームが自分のクラスで決める。
+     * ここの既定は、ゲームが分かる前（読み込み中）に使う。読み込みの前後で盤が動かないよう、
+     * 今あるゲーム（四人将棋）と同じ値にしている。駒台のないゲームを足すときに見直す。
+     */
+    --stand-ratio: var(--room-stand-ratio, calc(0.88 / 9.44));
+    --stand-base: var(--room-stand-base, 6px);
+    --stand-length: var(--room-stand-length, calc(var(--board-size) * 4 / 9.44 + 14px));
     --wait-height: 350px;
     --wait-width: 350px;
   }
@@ -459,30 +468,49 @@
   }
 
   /*
-   * PC: 盤の上下左右の各辺を、札と駒台の 1 組ですき間なく埋める。駒台は盤の辺から
-   * 札と間を引いた長さにのびる。盤は、上下の札の段と下の帯を入れて 1 画面に収まる
-   * 大きさと、左右の札の列と右の列を入れて収まる大きさの、小さいほうにする。
+   * PC: 盤の上下左右の各辺に、札と駒台を 1 組ずつすき間なく並べる（ADR 0020）。
+   * 上下の段の高さ（左右では列の中の駒台の幅）は、札の高さと駒台の太さの大きいほう。
+   * 駒台の長さはゲームが決め（--room-stand-length）、辺の残りより長くはしない。
+   * 盤は、上下の段と下の帯を入れて 1 画面に収まる大きさと、左右の札の列と右の列を
+   * 入れて収まる大きさの、小さいほうにする。駒台の太さは盤に比例するので、
+   * 「段 ＝ 盤 × 比 ＋ 決まった分」を入れた式を解いた大きさも比べる。
    */
   @media (min-width: 1024px) {
     main {
       --pad: var(--s3);
       --gap: var(--s2);
       --side: var(--card-width);
-      --row: var(--card-height);
       --status-h: 48px;
       --board-by-height: calc(
-        100dvh - var(--top-height) - 2 * var(--pad) - 2 * (var(--row) + var(--gap)) -
+        100dvh - var(--top-height) - 2 * var(--pad) - 2 * (var(--card-height) + var(--gap)) -
           var(--status-h) - var(--gap)
+      );
+      --board-by-stand: calc(
+        (
+            100dvh - var(--top-height) - 2 * var(--pad) - 2 * (var(--stand-base) + var(--gap)) -
+              var(--status-h) - var(--gap)
+          ) /
+          (1 + 2 * var(--stand-ratio))
       );
       --board-by-width: calc(
         100vw - var(--side-width) - 2 * var(--pad) - 2 * (var(--side) + var(--gap))
       );
-      --board-size: max(
-        var(--room-board-min, 360px),
-        min(var(--board-by-height), var(--board-by-width), var(--room-board-max, 820px))
+      --board-size: round(
+        down,
+        max(
+          var(--room-board-min, 360px),
+          min(
+            var(--board-by-height),
+            var(--board-by-stand),
+            var(--board-by-width),
+            var(--room-board-max, 820px)
+          )
+        ),
+        1px
       );
-      --stand-across: calc(var(--board-size) - var(--side) - var(--gap));
-      --stand-down: calc(var(--board-size) - var(--row) - var(--gap));
+      --row: max(var(--card-height), var(--board-size) * var(--stand-ratio) + var(--stand-base));
+      --stand-across: min(var(--stand-length), var(--board-size) - var(--side) - var(--gap));
+      --stand-down: min(var(--stand-length), var(--board-size) - var(--card-height) - var(--gap));
       height: calc(100dvh - var(--top-height));
       margin-right: var(--side-width);
       overflow: auto;
@@ -501,15 +529,18 @@
     .left-card,
     .bottom-card {
       width: var(--side);
-      height: var(--row);
+      height: var(--card-height);
     }
+    /* 札と駒台は盤の側にそろえ、駒台は札のすぐ隣に置く */
     .top-card {
       grid-area: 1 / 2;
       justify-self: start;
+      align-self: end;
     }
     .top-stand {
       grid-area: 1 / 2;
-      justify-self: end;
+      justify-self: start;
+      margin-left: calc(var(--side) + var(--gap));
       width: var(--stand-across);
       height: var(--row);
     }
@@ -519,14 +550,16 @@
     }
     .right-stand {
       grid-area: 2 / 3;
-      align-self: end;
+      align-self: start;
+      margin-top: calc(var(--card-height) + var(--gap));
       width: var(--row);
       height: var(--stand-down);
     }
     .left-stand {
       grid-area: 2 / 1;
-      align-self: start;
+      align-self: end;
       justify-self: end;
+      margin-bottom: calc(var(--card-height) + var(--gap));
       width: var(--row);
       height: var(--stand-down);
     }
@@ -544,13 +577,15 @@
     }
     .bottom-stand {
       grid-area: 3 / 2;
-      justify-self: start;
+      justify-self: end;
+      margin-right: calc(var(--side) + var(--gap));
       width: var(--stand-across);
       height: var(--row);
     }
     .bottom-card {
       grid-area: 3 / 2;
       justify-self: end;
+      align-self: start;
     }
     .status {
       grid-area: 4 / 2;
@@ -630,7 +665,7 @@
       --pad: 6px;
       --gap: var(--s1);
       --card-h: 40px;
-      --stand-h: 32px;
+      --stand-min: 32px;
       --status-h: 52px;
       --avatar-size: 30px;
       --badge-size: 14px;
@@ -638,11 +673,22 @@
       --card-name: 12px;
       --card-clock: 17px;
       --turn-size: 16px;
-      --board-size: min(
-        100vw - 2 * var(--pad),
-        100dvh - var(--top-height) - var(--status-h) - 2 * (var(--card-h) + var(--stand-h)) - 6 *
-          var(--gap)
+      /* 駒台の段は「32px」と「盤 × 比 ＋ 決まった分」の大きいほう（ADR 0020） */
+      --board-size: round(
+        down,
+        min(
+          100vw - 2 * var(--pad),
+          100dvh - var(--top-height) - var(--status-h) - 2 * (var(--card-h) + var(--stand-min)) -
+            6 * var(--gap),
+          (
+              100dvh - var(--top-height) - var(--status-h) - 2 *
+                (var(--card-h) + var(--stand-base)) - 6 * var(--gap)
+            ) /
+            (1 + 2 * var(--stand-ratio))
+        ),
+        1px
       );
+      --stand-h: max(var(--stand-min), var(--board-size) * var(--stand-ratio) + var(--stand-base));
       min-height: calc(100dvh - var(--top-height));
       padding: var(--gap) var(--pad) var(--status-h);
     }

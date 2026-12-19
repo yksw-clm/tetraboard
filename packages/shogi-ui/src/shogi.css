@@ -12,3 +12,17 @@
   --shadow-board: 0 3px 12px rgb(80 50 0 / 18%);
   --shadow-stand: inset 0 0 0 1px rgb(90 60 10 / 15%);
 }
+
+/*
+ * ルームの枠に渡す駒台の大きさ（ADR 0020）。駒台の駒は盤上の駒と同じ大きさにする。
+ * 盤上の駒の一辺は「盤 × 0.88 / 9.44」（Board: 9 マス＋縁 0.22×2、駒は 0.88 マス）。
+ * 駒台の駒は「駒台の短い辺 − 6px」なので、駒台の太さは「盤 × 0.88 / 9.44 ＋ 6px」以上にする。
+ * 長さは持ち駒 4 種類（四人将棋）がちょうど入る 4 マス分と、駒台の内側の余白と枠（14px）。
+ */
+:where(.shogi-layout) {
+  --room-stand-ratio: calc(0.88 / 9.44);
+  --room-stand-base: 6px;
+  --room-stand-length: calc(var(--board-size) * 4 / 9.44 + 14px);
+  /* 段が札に合わせて太いときも、駒は盤上の駒より大きくしない */
+  --hand-size: min(100cqmin - 6px, var(--board-size) * 0.88 / 9.44);
+}
