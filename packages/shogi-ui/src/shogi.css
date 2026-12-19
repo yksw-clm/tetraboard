@@ -13,17 +13,13 @@
   --shadow-stand: inset 0 0 0 1px rgb(90 60 10 / 15%);
   --default-hand-size: 56px;
   --piece-count: 20px;
-}
-
-.shogi-layout {
-  --board-size: 560px;
-  --stand-length: 239px;
-  --stand-height: 62px;
-  --stand-vertical: 63px;
+  --piece-count-font: var(--fs-small);
 }
 
 @media (max-width: 1023px) {
   :where(.shogi-layout, .shogi-stand) {
-    --default-hand-size: 40px;
+    --default-hand-size: 28px;
+    --piece-count: 14px;
+    --piece-count-font: 9px;
   }
 }

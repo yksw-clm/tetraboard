@@ -95,7 +95,7 @@
     border: var(--bw-strong) solid var(--c-wood);
     background: var(--c-text);
     color: var(--c-surface);
-    font-size: var(--fs-small);
+    font-size: var(--piece-count-font);
     font-weight: var(--fw-strong);
   }
   @media (max-width: 1023px) {

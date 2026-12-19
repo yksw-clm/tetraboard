@@ -108,8 +108,9 @@
     --wait-row: 46px;
     --row-avatar: 30px;
     --seat-label: 30px;
+    --wait-row-min: 36px;
     --cpu-menu: 176px;
-    height: var(--wait-height);
+    height: 100%;
     background: var(--c-wait);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-overlay);
@@ -142,8 +143,8 @@
     display: flex;
     align-items: center;
     gap: var(--s2);
-    height: var(--wait-row);
-    flex: none;
+    flex: 0 1 var(--wait-row);
+    min-height: var(--wait-row-min);
     border-bottom: var(--bw) solid var(--c-border);
   }
   .mine {

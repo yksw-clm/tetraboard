@@ -35,7 +35,11 @@
       "svelte": "./src/PlayerCard.svelte",
       "default": "./src/PlayerCard.svelte"
     },
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./Tabs": {
+      "svelte": "./src/Tabs.svelte",
+      "default": "./src/Tabs.svelte"
+    }
   },
   "scripts": {
     "test": "vitest --run"

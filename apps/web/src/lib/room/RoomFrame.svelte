@@ -3,6 +3,7 @@
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
+  import Tabs from "@tetraboard/ui/Tabs";
   import WaitingPanel from "./WaitingPanel.svelte";
   import ResultSheet from "./ResultSheet.svelte";
   import type { GameView } from "./game-view";
@@ -174,7 +175,7 @@
     </Button>
   </div>
 </header>
-<main class={layoutClass}>
+<main class={layoutClass} class:waiting>
   <div class="stage" class:loading={!board}>
     {#if seatCount > 2}<div class="top-card" data-room-card>{@render card(2)}</div>{/if}
     {#if seatCount > 3}<div class="right-card" data-room-card>{@render card(3)}</div>{/if}
@@ -226,7 +227,22 @@
     </div>
   </div>
 </main>
-<aside>チャットは準備中です</aside>
+{#snippet preparing(name: string)}
+  <p class="preparing">{name}は準備中です</p>
+{/snippet}
+<aside>
+  <Tabs
+    label="ルームの情報"
+    tabs={[
+      { label: "チャット", panel: chatPanel },
+      { label: "棋譜", panel: recordPanel },
+      { label: "ルーム", panel: roomPanel },
+    ]}
+  />
+</aside>
+{#snippet chatPanel()}{@render preparing("チャット")}{/snippet}
+{#snippet recordPanel()}{@render preparing("棋譜")}{/snippet}
+{#snippet roomPanel()}{@render preparing("ルームの情報")}{/snippet}
 {#if resign && allowResign && myTurn && !finished}
   <Dialog label="投了しますか？" close={() => (resign = false)}>
     <h2>投了しますか？</h2>
@@ -264,60 +280,45 @@
 {@render overlay?.()}
 
 <style>
+  /*
+   * 盤の大きさは画面の大きさから決める（ADR 0018）。ゲームは px を渡さず、
+   * 上限を変えたいときだけ自分のクラスで --room-board-max を上書きする。
+   */
   header,
   main,
   aside {
-    --top-height: 56px;
-    --mobile-top: 48px;
-    --side-width: 380px;
+    --top-height: 48px;
+    --side-width: 300px;
   }
   header {
-    --header-chip-height: 30px;
+    --header-chip-height: 22px;
+    --header-icon: 28px;
     --mobile-icon: 34px;
     --mobile-heading: 17px;
-    --title-size: 22px;
+    --title-size: 16px;
   }
   main {
     --grid-size: 40px;
-    --stage-top: 34px;
-    --board-top: 73px;
-    --stand-top-x: 230px;
-    --right-x: 571px;
-    --right-stand-y: 147px;
-    --left-stand-x: -74px;
-    --left-stand-y: 320px;
-    --left-card-x: -229px;
-    --left-card-y: 571px;
-    --bottom-y: 643px;
-    --bottom-card-x: 342px;
-    --bottom-stand-x: 91px;
-    --status-y: 721px;
-    --status-h: 54px;
-    --stage-h: 775px;
-    --mobile-card: 52px;
-    --mobile-stand: 46px;
-    --mobile-board: 370px;
-    --mobile-status: 64px;
-    --mobile-wait-status: 104px;
-    --wait-top: 176px;
     --wait-height: 350px;
     --wait-width: 350px;
   }
   header {
+    --control: var(--control-sm);
     height: var(--top-height);
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding-inline: var(--s4);
+    gap: var(--s2);
+    padding-inline: var(--s3);
     background: var(--c-surface);
     border-bottom: var(--bw) solid var(--c-border);
+    font-size: var(--fs-label);
   }
   .mobile {
     display: none;
   }
   .divider {
     width: var(--bw);
-    height: var(--control-sm);
+    height: var(--s5);
     background: var(--c-border);
     margin-inline: var(--s1);
   }
@@ -330,19 +331,21 @@
     display: inline-flex;
     align-items: center;
     height: var(--header-chip-height);
-    padding-inline: var(--s3);
-    border-radius: var(--r-chip);
+    padding-inline: var(--s2);
+    border-radius: 6px;
     background: var(--c-chip);
     color: var(--c-chip-text);
-    font-size: var(--fs-note);
+    font-size: var(--fs-small);
     font-weight: var(--fw-ui);
+    white-space: nowrap;
   }
   .room-number {
     margin-left: auto;
+    white-space: nowrap;
   }
   .header-icon {
-    width: var(--s6);
-    height: var(--s6);
+    width: 18px;
+    height: 18px;
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
@@ -353,9 +356,9 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--bw-strong);
-    padding: var(--s1);
-    width: var(--control);
-    height: var(--control);
+    padding: 3px;
+    width: var(--header-icon);
+    height: var(--header-icon);
     flex: none;
     border-radius: var(--r-chip);
     background: linear-gradient(
@@ -371,7 +374,7 @@
   .heading {
     display: flex;
     align-items: center;
-    gap: var(--s4);
+    gap: var(--s2);
     min-width: 0;
   }
   .heading h1 {
@@ -382,12 +385,10 @@
   }
   .heading span,
   .room-number {
-    font-size: var(--fs-body);
     color: var(--c-muted);
   }
   main {
     position: relative;
-    min-height: calc(100dvh - var(--top-height));
     background-image:
       linear-gradient(var(--c-grid) var(--bw), transparent var(--bw)),
       linear-gradient(90deg, var(--c-grid) var(--bw), transparent var(--bw));
@@ -396,85 +397,29 @@
   }
   .stage {
     position: relative;
-    margin-inline: auto;
-    top: var(--stage-top);
-    width: var(--board-size, 560px);
-    height: var(--stage-h);
-  }
-  .stage > div {
-    position: absolute;
-  }
-  .top-card,
-  .right-card,
-  .left-card,
-  .bottom-card {
-    width: var(--card-width);
-    height: var(--card-height);
-  }
-  .top-stand,
-  .bottom-stand {
-    width: var(--stand-length, 239px);
-    height: var(--stand-height, 62px);
-  }
-  .right-stand,
-  .left-stand {
-    width: var(--stand-vertical, 63px);
-    height: var(--stand-length, 239px);
-  }
-  .loading :is(.top-stand, .right-stand, .left-stand, .bottom-stand) {
-    border-radius: var(--r-chip);
-    background: var(--c-border);
-  }
-  .top-card {
-    top: 0;
-    left: 0;
-  }
-  .top-stand {
-    top: 0;
-    left: var(--stand-top-x);
+    display: grid;
   }
   .board {
-    top: var(--board-top);
-    left: 0;
-    width: var(--board-size, 560px);
-    height: var(--board-size, 560px);
+    width: var(--board-size);
+    height: var(--board-size);
   }
   .board.placeholder {
-    aspect-ratio: 1;
     border-radius: var(--r-panel);
     background: var(--c-border);
   }
   .board.waiting {
     opacity: 0.55;
   }
-  .right-card {
-    top: var(--board-top);
-    left: var(--right-x);
+  .loading :is(.top-stand, .right-stand, .left-stand, .bottom-stand) {
+    border-radius: var(--r-chip);
+    background: var(--c-border);
   }
-  .right-stand {
-    top: var(--right-stand-y);
-    left: var(--right-x);
-  }
-  .left-stand {
-    top: var(--left-stand-y);
-    left: var(--left-stand-x);
-  }
-  .left-card {
-    top: var(--left-card-y);
-    left: var(--left-card-x);
-  }
-  .bottom-stand {
-    top: var(--bottom-y);
-    left: var(--bottom-stand-x);
-  }
-  .bottom-card {
-    top: var(--bottom-y);
-    left: var(--bottom-card-x);
+  .lobby {
+    z-index: 1;
+    width: var(--wait-width);
+    height: min(var(--wait-height), 100%);
   }
   .status {
-    top: var(--status-y);
-    width: 100%;
-    height: var(--status-h);
     display: flex;
     align-items: center;
     gap: 10px;
@@ -494,14 +439,14 @@
     font-size: var(--fs-label);
     font-weight: var(--fw-text);
   }
-  .lobby {
-    top: calc(var(--board-top) + (var(--board-size, 560px) - var(--wait-height)) / 2);
-    left: 50%;
-    transform: translateX(-50%);
-    width: var(--wait-width);
-  }
   aside {
     display: none;
+  }
+  .preparing {
+    margin: 0;
+    padding: var(--s4);
+    font-size: var(--fs-note);
+    color: var(--c-muted);
   }
   h2 {
     margin: 0 0 var(--s4);
@@ -512,33 +457,134 @@
     gap: var(--s2);
     justify-content: flex-end;
   }
-  @media (min-width: 1400px) {
+
+  /*
+   * PC: 盤の上下左右の各辺を、札と駒台の 1 組ですき間なく埋める。駒台は盤の辺から
+   * 札と間を引いた長さにのびる。盤は、上下の札の段と下の帯を入れて 1 画面に収まる
+   * 大きさと、左右の札の列と右の列を入れて収まる大きさの、小さいほうにする。
+   */
+  @media (min-width: 1024px) {
     main {
+      --pad: var(--s3);
+      --gap: var(--s2);
+      --side: var(--card-width);
+      --row: var(--card-height);
+      --status-h: 48px;
+      --board-by-height: calc(
+        100dvh - var(--top-height) - 2 * var(--pad) - 2 * (var(--row) + var(--gap)) -
+          var(--status-h) - var(--gap)
+      );
+      --board-by-width: calc(
+        100vw - var(--side-width) - 2 * var(--pad) - 2 * (var(--side) + var(--gap))
+      );
+      --board-size: max(
+        var(--room-board-min, 360px),
+        min(var(--board-by-height), var(--board-by-width), var(--room-board-max, 820px))
+      );
+      --stand-across: calc(var(--board-size) - var(--side) - var(--gap));
+      --stand-down: calc(var(--board-size) - var(--row) - var(--gap));
+      height: calc(100dvh - var(--top-height));
       margin-right: var(--side-width);
+      overflow: auto;
+    }
+    .stage {
+      min-height: 100%;
+      padding: var(--pad);
+      grid-template-columns: var(--side) var(--board-size) var(--side);
+      grid-template-rows: var(--row) var(--board-size) var(--row) var(--status-h);
+      gap: var(--gap);
+      justify-content: safe center;
+      align-content: safe center;
+    }
+    .top-card,
+    .right-card,
+    .left-card,
+    .bottom-card {
+      width: var(--side);
+      height: var(--row);
+    }
+    .top-card {
+      grid-area: 1 / 2;
+      justify-self: start;
+    }
+    .top-stand {
+      grid-area: 1 / 2;
+      justify-self: end;
+      width: var(--stand-across);
+      height: var(--row);
+    }
+    .right-card {
+      grid-area: 2 / 3;
+      align-self: start;
+    }
+    .right-stand {
+      grid-area: 2 / 3;
+      align-self: end;
+      width: var(--row);
+      height: var(--stand-down);
+    }
+    .left-stand {
+      grid-area: 2 / 1;
+      align-self: start;
+      justify-self: end;
+      width: var(--row);
+      height: var(--stand-down);
+    }
+    .left-card {
+      grid-area: 2 / 1;
+      align-self: end;
+    }
+    .board {
+      grid-area: 2 / 2;
+    }
+    .lobby {
+      grid-area: 2 / 2;
+      align-self: center;
+      justify-self: center;
+    }
+    .bottom-stand {
+      grid-area: 3 / 2;
+      justify-self: start;
+      width: var(--stand-across);
+      height: var(--row);
+    }
+    .bottom-card {
+      grid-area: 3 / 2;
+      justify-self: end;
+    }
+    .status {
+      grid-area: 4 / 2;
     }
     aside {
       display: block;
-      position: absolute;
+      position: fixed;
       right: 0;
       top: var(--top-height);
       bottom: 0;
       width: var(--side-width);
       background: var(--c-surface);
       border-left: var(--bw) solid var(--c-border);
-      padding: var(--s4);
-      font-size: var(--fs-note);
-      color: var(--c-muted);
     }
   }
+
+  /*
+   * スマホ: 盤は幅いっぱいにし、高さが足りないときは盤を縮めて、札・駒台・盤・下の帯を
+   * 1 画面に収める。札と駒台は盤の幅を 2 等分した列に並べる。
+   */
   @media (max-width: 1023px) {
     header {
-      height: var(--mobile-top);
+      --control: unset;
       padding-inline: var(--s2);
-      gap: var(--s2);
+      font-size: var(--fs-body);
     }
     .icon {
       width: var(--mobile-icon);
       height: var(--mobile-icon);
+      padding: var(--s1);
+    }
+    .header-icon {
+      width: var(--s6);
+      height: var(--s6);
     }
     .desktop {
       display: none;
@@ -561,50 +607,92 @@
       text-overflow: ellipsis;
       font-size: var(--fs-small);
     }
-    .room-number {
-      display: none;
-    }
     main {
-      min-height: calc(100dvh - var(--mobile-top));
-      background-position-y: calc(-1 * var(--mobile-top));
-      padding: var(--s2) 10px var(--mobile-wait-status);
+      --pad: 6px;
+      --gap: var(--s1);
+      --card-h: 40px;
+      --stand-h: 32px;
+      --status-h: 52px;
+      --avatar-size: 30px;
+      --card-name: 12px;
+      --card-clock: 17px;
+      --turn-size: 16px;
+      --board-size: min(
+        100vw - 2 * var(--pad),
+        100dvh - var(--top-height) - var(--status-h) - 2 * (var(--card-h) + var(--stand-h)) - 6 *
+          var(--gap)
+      );
+      min-height: calc(100dvh - var(--top-height));
+      padding: var(--gap) var(--pad) var(--status-h);
+    }
+    main.waiting {
+      --status-h: 88px;
     }
     .stage {
-      top: 0;
-      width: 100%;
-      max-width: var(--mobile-board);
-      height: auto;
-      display: grid;
+      width: var(--board-size);
+      margin-inline: auto;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 6px;
+      grid-template-areas:
+        "tc rc"
+        "ts rs"
+        "bd bd"
+        "ls bs"
+        "lc bc";
+      gap: var(--gap);
     }
-    .stage > div {
-      position: static;
-      width: auto;
-      height: auto;
+    .top-card,
+    .right-card,
+    .left-card,
+    .bottom-card {
+      height: var(--card-h);
     }
-    .stage .top-card,
-    .stage .right-card,
-    .stage .left-card,
-    .stage .bottom-card {
-      height: var(--mobile-card);
+    .top-stand,
+    .right-stand,
+    .left-stand,
+    .bottom-stand {
+      height: var(--stand-h);
     }
-    .stage .top-stand,
-    .stage .right-stand,
-    .stage .left-stand,
-    .stage .bottom-stand {
-      height: var(--mobile-stand);
+    .top-card {
+      grid-area: tc;
+    }
+    .right-card {
+      grid-area: rc;
+    }
+    .top-stand {
+      grid-area: ts;
+    }
+    .right-stand {
+      grid-area: rs;
     }
     .board {
-      grid-column: 1 / -1;
+      grid-area: bd;
     }
-    .stage .status {
+    .left-stand {
+      grid-area: ls;
+    }
+    .bottom-stand {
+      grid-area: bs;
+    }
+    .left-card {
+      grid-area: lc;
+    }
+    .bottom-card {
+      grid-area: bc;
+    }
+    /* 盤が板より小さくなることがあるので、板は舞台の真ん中に重ね、舞台の高さに収める */
+    .lobby {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(100vw - 2 * var(--s3), var(--wait-width));
+      transform: translate(-50%, -50%);
+    }
+    .status {
       position: fixed;
       z-index: 2;
-      top: auto;
       inset-inline: 0;
       bottom: 0;
-      height: var(--mobile-status);
+      height: var(--status-h);
       border-radius: 0;
       padding: 0 10px 0 var(--s3);
     }
@@ -612,22 +700,13 @@
       font-size: var(--fs-note);
       line-height: 1.4;
     }
-    .stage .status.waiting {
-      --control: var(--control-lg);
-      height: var(--mobile-wait-status);
+    .status.waiting {
       display: grid;
       align-content: center;
       justify-items: stretch;
       text-align: center;
       gap: 6px;
       padding: var(--s2) 10px;
-    }
-    .stage .lobby {
-      position: absolute;
-      top: calc(var(--wait-top) - var(--mobile-top) - var(--s2));
-      left: 10px;
-      right: 10px;
-      transform: none;
     }
   }
 </style>

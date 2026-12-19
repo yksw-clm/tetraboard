@@ -61,8 +61,8 @@ const playing: RoomSnapshot = {
   },
 };
 test.each([
-  [1440, 900, 560],
-  [390, 844, 370],
+  [1440, 900, 632],
+  [390, 844, 378],
 ])(
   "幅 %i の盤と札の位置を読み込み前後で維持する",
   async (viewportWidth, viewportHeight, boardSize) => {
@@ -90,6 +90,41 @@ test.each([
     expect(layout()).toEqual(initial);
   },
 );
+
+test.each([
+  [1280, 720],
+  [1920, 1080],
+  [390, 664],
+  [375, 548],
+  [360, 740],
+])("%ix%i で札・駒台・盤・状態の帯と開始前の板を 1 画面に収める", async (width, height) => {
+  await page.viewport(width, height);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const inside = () => {
+    const status = screen.container.querySelector(".status")!.getBoundingClientRect();
+    const parts = [
+      ...screen.container.querySelectorAll(
+        "[data-room-board], [data-room-card], .stage > [class$='-stand'], .lobby",
+      ),
+    ].map((element) => element.getBoundingClientRect());
+    return {
+      scroll: document.documentElement.scrollHeight - innerHeight,
+      status: status.bottom <= innerHeight,
+      parts: parts.every(
+        (rect) =>
+          rect.top >= 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= status.top,
+      ),
+    };
+  };
+  transport.snapshot?.({ ...waiting, seats: [waiting.seats[0]!, null, null, null] }, 0);
+  await expect
+    .element(screen.getByRole("heading", { name: "友達を待っています 1/4人" }))
+    .toBeVisible();
+  expect(inside()).toEqual({ scroll: 0, status: true, parts: true });
+  transport.snapshot?.(playing, 0);
+  await expect.element(screen.getByText("手番", { exact: true })).toBeVisible();
+  expect(inside()).toEqual({ scroll: 0, status: true, parts: true });
+});
 
 test("PC のヘッダーと対局中の札・状態・終局の文を描く", async () => {
   await page.viewport(1440, 900);

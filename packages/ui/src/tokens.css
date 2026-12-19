@@ -63,6 +63,7 @@
   --card-name-height: 18px;
   --card-width: 218px;
   --card-height: 62px;
+  --dialog-width: 380px;
 }
 @media (max-width: 1023px) {
   :root {
