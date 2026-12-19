@@ -22,7 +22,8 @@
     "./assets": "./src/assets.ts"
   },
   "scripts": {
-    "test": "vitest --run"
+    "test": "vitest --run",
+    "test:webkit": "TEST_BROWSER=webkit vitest --run --project '*webkit*' --passWithNoTests"
   },
   "dependencies": {
     "@tetraboard/ui": "workspace:*"

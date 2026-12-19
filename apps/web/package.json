@@ -11,7 +11,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "cf workers types && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "test": "svelte-kit sync && vitest --run"
+    "test": "svelte-kit sync && vitest --run",
+    "test:webkit": "svelte-kit sync && TEST_BROWSER=webkit vitest --run --project '*webkit*' --passWithNoTests"
   },
   "dependencies": {
     "@tetraboard/client-address": "workspace:*",
