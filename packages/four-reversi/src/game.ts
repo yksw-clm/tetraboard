@@ -24,13 +24,19 @@ import {
   type PlaceError,
   type Square,
 } from "./board.ts";
+import { chooseCpuAction, type CpuLevel, type CpuLevels } from "./cpu/choose.ts";
+import {
+  activeSeats,
+  colors,
+  nextSeat,
+  resolveTurn,
+  seats,
+  teamForColor,
+  type Color,
+} from "./turn.ts";
 
-const colors = ["black", "white", "red", "blue"] as const;
-const seats = [0, 1, 2, 3] as const;
 const SEAT_COUNT = seats.length;
-const teamForColor = { black: 0, white: 1, red: 0, blue: 1 } as const;
-
-export type Color = (typeof colors)[number];
+export type { Color } from "./turn.ts";
 
 export interface FourReversiSettings {
   readonly mode: "singles" | "doubles";
@@ -88,19 +94,6 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
 const isSeat = (seat: Seat): boolean => Number.isInteger(seat) && seat >= 0 && seat < SEAT_COUNT;
-
-const activeSeats = (state: FourReversiState): readonly Seat[] =>
-  seats.filter((seat) => !state.eliminated.some((entry) => entry.seat === seat));
-
-function nextSeat(assigned: readonly Color[], current: Seat, active: readonly Seat[]): Seat {
-  const order = colors.map((color) => assigned.indexOf(color));
-  const start = order.indexOf(current);
-  for (let step = 1; step <= SEAT_COUNT; step++) {
-    const seat = order[(start + step) % SEAT_COUNT]!;
-    if (active.includes(seat)) return seat;
-  }
-  throw new Error("継続中の席がありません");
-}
 
 function invalid(event: FourReversiEvent, why: string): never {
   throw new Error(`四人リバーシの出来事が規則に合いません（${why}）: ${JSON.stringify(event)}`);
@@ -203,14 +196,16 @@ function apply(state: FourReversiState, event: FourReversiEvent): FourReversiSta
 
 /** 自動パスは原因になった出来事と同じ時刻で記録する。 */
 function withPasses(state: FourReversiState, first: FourReversiEvent): readonly FourReversiEvent[] {
-  const events = [first];
-  let next = apply(state, first);
-  while (next.turn !== null && legalMoves(next.board, next.turn, activeSeats(next)).length === 0) {
-    const pass: FourReversiEvent = { type: "passed", at: first.at, seat: next.turn };
-    events.push(pass);
-    next = apply(next, pass);
-  }
-  return events;
+  const next = apply(state, first);
+  if (next.turn === null) return [first];
+  const { passed } = resolveTurn(
+    next.board,
+    next.colors!,
+    activeSeats(next),
+    next.turn,
+    next.passed.length,
+  );
+  return [first, ...passed.map((seat) => ({ type: "passed" as const, seat, at: first.at }))];
 }
 
 function placements(
@@ -249,7 +244,7 @@ export const fourReversi = defineGame<
     rejection: FourReversiRejection;
     view: FourReversiView;
     outcomeDetail: FourReversiOutcomeDetail;
-    cpuLevel: never;
+    cpuLevel: CpuLevel;
   },
   "four-reversi"
 >({
@@ -257,6 +252,7 @@ export const fourReversi = defineGame<
   rulesVersion: 1,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "skill",
+  cpu: { levels: [1, 2, 3] satisfies CpuLevels, choose: chooseCpuAction },
   defaultSettings: {
     mode: "singles",
     timeControl: { mainMs: 5 * 60_000, byoyomiMs: 30_000 },

@@ -1,5 +1,6 @@
 // 四人リバーシの盤の計算。規則の本文は docs/rules/four-reversi.md にある。
 import type { Seat } from "@tetraboard/game-core";
+import { addWork } from "./work.ts";
 
 export const SIZE = 8;
 
@@ -53,30 +54,29 @@ export function countStones(board: Board): number[] {
   return counts;
 }
 
-/** 自分以外の石が続き、その先に自分の石がある方向をすべて返す。 */
-function capturedBy(board: Board, seat: Seat, square: Square): Square[] {
-  const flipped: Square[] = [];
-  for (const direction of directions) {
-    const line: Square[] = [];
+const squares = Array.from({ length: SIZE * SIZE }, (_, cell) => ({
+  x: cell % SIZE,
+  y: Math.floor(cell / SIZE),
+}));
+
+const rays = squares.map((square) =>
+  directions.map((direction) => {
+    const ray: number[] = [];
     let x = square.x + direction.x;
     let y = square.y + direction.y;
-    while (isOnBoard({ x, y })) {
-      const cell = board[index({ x, y })];
-      if (cell === null) break;
-      if (cell === seat) {
-        flipped.push(...line);
-        break;
-      }
-      line.push({ x, y });
+    while (x >= 0 && x < SIZE && y >= 0 && y < SIZE) {
+      ray.push(y * SIZE + x);
       x += direction.x;
       y += direction.y;
     }
-  }
-  return flipped;
-}
+    return ray;
+  }),
+);
+
+export const neighbors = rays.map((lines) => lines.flatMap((line) => line.slice(0, 1)));
 
 type CaptureCheck =
-  | { readonly ok: true; readonly flipped: readonly Square[] }
+  | { readonly ok: true; readonly flipped: readonly number[] }
   | { readonly ok: false; readonly reason: PlaceError };
 
 function checkCapture(
@@ -88,12 +88,23 @@ function checkCapture(
 ): CaptureCheck {
   if (!isOnBoard(square)) return { ok: false, reason: "out_of_bounds" };
   if (board[index(square)] !== null) return { ok: false, reason: "occupied" };
-  const flipped = capturedBy(board, seat, square);
+  addWork(1);
+  const flipped: number[] = [];
+  for (const ray of rays[index(square)]!) {
+    for (const [offset, cellIndex] of ray.entries()) {
+      const cell = board[cellIndex];
+      if (cell === null) break;
+      if (cell === seat) {
+        for (let i = 0; i < offset; i++) flipped.push(ray[i]!);
+        break;
+      }
+    }
+  }
   if (flipped.length === 0) return { ok: false, reason: "no_capture" };
 
   const remaining = [...counts];
   for (const stone of flipped) {
-    const owner = board[index(stone)]!;
+    const owner = board[stone]!;
     remaining[owner] = remaining[owner]! - 1;
   }
   if (active.some((other) => other !== seat && remaining[other] === 0)) {
@@ -114,19 +125,20 @@ export function placeStone(
   if (!capture.ok) return capture;
   const next = [...board];
   next[index(square)] = seat;
-  for (const stone of capture.flipped) next[index(stone)] = seat;
-  return { ok: true, board: next, flipped: capture.flipped };
+  for (const stone of capture.flipped) next[stone] = seat;
+  return {
+    ok: true,
+    board: next,
+    flipped: capture.flipped.map((stone) => ({ ...squares[stone]! })),
+  };
 }
 
 /** 打てるマスを上の行から、行の中は左から並べる。 */
 export function legalMoves(board: Board, seat: Seat, active: readonly Seat[]): Square[] {
   const counts = countStones(board);
   const moves: Square[] = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const square = { x, y };
-      if (checkCapture(board, seat, square, active, counts).ok) moves.push(square);
-    }
+  for (const square of squares) {
+    if (checkCapture(board, seat, square, active, counts).ok) moves.push({ ...square });
   }
   return moves;
 }
