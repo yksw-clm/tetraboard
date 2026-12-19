@@ -1,0 +1,38 @@
+{
+  "name": "@tetraboard/stone-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./CellBoard": {
+      "svelte": "./src/CellBoard.svelte",
+      "default": "./src/CellBoard.svelte"
+    },
+    "./Stone": {
+      "svelte": "./src/Stone.svelte",
+      "default": "./src/Stone.svelte"
+    },
+    "./StoneBadge": {
+      "svelte": "./src/StoneBadge.svelte",
+      "default": "./src/StoneBadge.svelte"
+    },
+    "./colors": "./src/types.ts"
+  },
+  "scripts": {
+    "test": "vitest --run",
+    "test:webkit": "TEST_BROWSER=webkit vitest --run --project '*webkit*' --passWithNoTests"
+  },
+  "dependencies": {
+    "@tetraboard/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@vitest/browser-playwright": "^5.1.0",
+    "playwright": "^1.65.1",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0",
+    "vitest-browser-svelte": "^3.1.0"
+  },
+  "peerDependencies": {
+    "svelte": "^5.57.3"
+  }
+}

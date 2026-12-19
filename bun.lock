@@ -16,6 +16,7 @@
       "name": "@tetraboard/realtime",
       "dependencies": {
         "@tetraboard/client-address": "workspace:*",
+        "@tetraboard/four-reversi": "workspace:*",
         "@tetraboard/four-shogi": "workspace:*",
         "@tetraboard/game-core": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
@@ -34,10 +35,12 @@
       "name": "@tetraboard/web",
       "dependencies": {
         "@tetraboard/client-address": "workspace:*",
+        "@tetraboard/four-reversi": "workspace:*",
         "@tetraboard/four-shogi": "workspace:*",
         "@tetraboard/game-core": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
         "@tetraboard/shogi-ui": "workspace:*",
+        "@tetraboard/stone-ui": "workspace:*",
         "@tetraboard/ui": "workspace:*",
       },
       "devDependencies": {
@@ -142,6 +145,23 @@
     },
     "packages/shogi-ui": {
       "name": "@tetraboard/shogi-ui",
+      "dependencies": {
+        "@tetraboard/ui": "workspace:*",
+      },
+      "devDependencies": {
+        "@sveltejs/vite-plugin-svelte": "^7.3.1",
+        "@vitest/browser-playwright": "^5.1.0",
+        "playwright": "^1.65.1",
+        "vite": "^8.3.8",
+        "vitest": "^5.1.0",
+        "vitest-browser-svelte": "^3.1.0",
+      },
+      "peerDependencies": {
+        "svelte": "^5.57.3",
+      },
+    },
+    "packages/stone-ui": {
+      "name": "@tetraboard/stone-ui",
       "dependencies": {
         "@tetraboard/ui": "workspace:*",
       },
@@ -482,6 +502,8 @@
     "@tetraboard/shogi": ["@tetraboard/shogi@workspace:packages/shogi"],
 
     "@tetraboard/shogi-ui": ["@tetraboard/shogi-ui@workspace:packages/shogi-ui"],
+
+    "@tetraboard/stone-ui": ["@tetraboard/stone-ui@workspace:packages/stone-ui"],
 
     "@tetraboard/ui": ["@tetraboard/ui@workspace:packages/ui"],
 

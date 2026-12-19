@@ -75,7 +75,7 @@
     {#if own}
       <div class="rank">
         {#if own.team !== undefined && groups.has(own.team)}
-          {own.rank === 1 ? "勝ち" : "負け"}
+          {draw ? "引き分け" : own.rank === 1 ? "勝ち" : "負け"}
         {:else}
           {own.rank}<small>位</small>
         {/if}
@@ -88,7 +88,7 @@
         <li class="team" class:mine={own?.team === team}>
           <strong>{info?.label ?? team} チーム</strong>
           {#if info?.stat !== undefined}<strong class="stat">{info.stat}</strong>{/if}
-          <span>{members[0]?.rank === 1 ? "勝ち" : "負け"}</span>
+          <span>{draw ? "引き分け" : members[0]?.rank === 1 ? "勝ち" : "負け"}</span>
         </li>
         {#each members as member (member.seat)}
           {@render row(member, true)}
