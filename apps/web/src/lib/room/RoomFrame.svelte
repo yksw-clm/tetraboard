@@ -179,8 +179,8 @@
   <div class="stage" class:loading={!board}>
     {#if seatCount > 2}<div class="top-card" data-room-card>{@render card(2)}</div>{/if}
     {#if seatCount > 3}<div class="right-card" data-room-card>{@render card(3)}</div>{/if}
-    {#if seatCount > 2}<div class="top-stand">{@render stand?.(2, false)}</div>{/if}
-    {#if seatCount > 3}<div class="right-stand">{@render stand?.(3, true)}</div>{/if}
+    {#if seatCount > 2}<div class="top-stand">{@render stand?.(2)}</div>{/if}
+    {#if seatCount > 3}<div class="right-stand">{@render stand?.(3)}</div>{/if}
     <div
       class="board"
       class:waiting
@@ -189,8 +189,8 @@
     >
       {@render board?.()}
     </div>
-    {#if seatCount > 1}<div class="left-stand">{@render stand?.(1, true)}</div>{/if}
-    {#if seatCount > 0}<div class="bottom-stand">{@render stand?.(0, false)}</div>{/if}
+    {#if seatCount > 1}<div class="left-stand">{@render stand?.(1)}</div>{/if}
+    {#if seatCount > 0}<div class="bottom-stand">{@render stand?.(0)}</div>{/if}
     {#if seatCount > 1}<div class="left-card" data-room-card>{@render card(1)}</div>{/if}
     {#if seatCount > 0}<div class="bottom-card" data-room-card>{@render card(0)}</div>{/if}
     {#if waiting}
@@ -332,7 +332,7 @@
     align-items: center;
     height: var(--header-chip-height);
     padding-inline: var(--s2);
-    border-radius: 6px;
+    border-radius: var(--r-chip);
     background: var(--c-chip);
     color: var(--c-chip-text);
     font-size: var(--fs-small);
@@ -633,6 +633,8 @@
       --stand-h: 32px;
       --status-h: 52px;
       --avatar-size: 30px;
+      --badge-size: 14px;
+      --badge-font: 9px;
       --card-name: 12px;
       --card-clock: 17px;
       --turn-size: 16px;

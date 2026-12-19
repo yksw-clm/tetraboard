@@ -65,16 +65,6 @@
   --card-height: 62px;
   --dialog-width: 380px;
 }
-@media (max-width: 1023px) {
-  :root {
-    --avatar-size: 44px;
-    --badge-size: 14px;
-    --badge-font: 9px;
-    --card-name: 13px;
-    --card-clock: 20px;
-    --turn-size: 18px;
-  }
-}
 *,
 *::before,
 *::after {
