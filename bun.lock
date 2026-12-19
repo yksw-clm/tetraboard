@@ -118,6 +118,16 @@
         "vitest": "^5.1.2",
       },
     },
+    "packages/shogi": {
+      "name": "@tetraboard/shogi",
+      "dependencies": {
+        "@tetraboard/game-core": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
+      },
+    },
     "packages/shogi-ui": {
       "name": "@tetraboard/shogi-ui",
       "dependencies": {
@@ -454,6 +464,8 @@
     "@tetraboard/realtime-api": ["@tetraboard/realtime-api@workspace:packages/realtime-api"],
 
     "@tetraboard/reversi": ["@tetraboard/reversi@workspace:packages/reversi"],
+
+    "@tetraboard/shogi": ["@tetraboard/shogi@workspace:packages/shogi"],
 
     "@tetraboard/shogi-ui": ["@tetraboard/shogi-ui@workspace:packages/shogi-ui"],
 
