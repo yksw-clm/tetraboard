@@ -568,6 +568,25 @@
   }
 
   /*
+   * 幅 1024〜1279px の PC: 右の列と左右の札を細くし、盤を下限（360px）より小さくせずに
+   * 横のスクロールを出さない。右の列も札も隠さない。
+   */
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    header,
+    main,
+    aside {
+      --side-width: 240px;
+    }
+    main {
+      --side: 184px;
+      --avatar-size: 40px;
+      --card-name: 14px;
+      --card-clock: 22px;
+      --turn-size: 18px;
+    }
+  }
+
+  /*
    * スマホ: 盤は幅いっぱいにし、高さが足りないときは盤を縮めて、札・駒台・盤・下の帯を
    * 1 画面に収める。札と駒台は盤の幅を 2 等分した列に並べる。
    */

@@ -92,6 +92,8 @@ test.each([
 );
 
 test.each([
+  [1024, 768],
+  [1112, 834],
   [1280, 720],
   [1920, 1080],
   [390, 664],
@@ -101,6 +103,7 @@ test.each([
   await page.viewport(width, height);
   const screen = await render(RoomView, { roomId: "abc" });
   const inside = () => {
+    const main = screen.container.querySelector("main")!;
     const status = screen.container.querySelector(".status")!.getBoundingClientRect();
     const parts = [
       ...screen.container.querySelectorAll(
@@ -108,7 +111,12 @@ test.each([
       ),
     ].map((element) => element.getBoundingClientRect());
     return {
-      scroll: document.documentElement.scrollHeight - innerHeight,
+      scroll: [
+        document.documentElement.scrollHeight - innerHeight,
+        document.documentElement.scrollWidth - innerWidth,
+        main.scrollHeight - main.clientHeight,
+        main.scrollWidth - main.clientWidth,
+      ],
       status: status.bottom <= innerHeight,
       parts: parts.every(
         (rect) =>
@@ -120,10 +128,10 @@ test.each([
   await expect
     .element(screen.getByRole("heading", { name: "友達を待っています 1/4人" }))
     .toBeVisible();
-  expect(inside()).toEqual({ scroll: 0, status: true, parts: true });
+  expect(inside()).toEqual({ scroll: [0, 0, 0, 0], status: true, parts: true });
   transport.snapshot?.(playing, 0);
   await expect.element(screen.getByText("手番", { exact: true })).toBeVisible();
-  expect(inside()).toEqual({ scroll: 0, status: true, parts: true });
+  expect(inside()).toEqual({ scroll: [0, 0, 0, 0], status: true, parts: true });
 });
 
 test("PC のヘッダーと対局中の札・状態・終局の文を描く", async () => {
