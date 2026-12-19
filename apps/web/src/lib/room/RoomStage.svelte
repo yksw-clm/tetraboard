@@ -1,0 +1,415 @@
+<script lang="ts">
+  import type { RoomSnapshot } from "@tetraboard/realtime-api";
+  import PlayerCard from "@tetraboard/ui/PlayerCard";
+  import type { Snippet } from "svelte";
+  import type { GameView } from "./game-view";
+  import { chairName, cpuLabel, formatTime, remainingTime, type Chair } from "./presentation";
+
+  let {
+    view,
+    chairs,
+    snapshot,
+    serverTime,
+    lobby,
+    status,
+  }: {
+    view: GameView;
+    chairs: readonly Chair[];
+    snapshot?: RoomSnapshot;
+    serverTime: number;
+    lobby?: Snippet;
+    status: Snippet;
+  } = $props();
+  const { seats, board, cpuOptions } = $derived(view);
+  const { render, panel, layoutClass } = $derived(board);
+  const waiting = $derived(snapshot?.status === "waiting");
+  const twoSeats = $derived(view.seatCount === 2);
+  const top = $derived(twoSeats ? 1 : 2);
+</script>
+
+{#snippet card(position: number)}
+  {@const seat = seats.order[position] ?? position}
+  {@const chair = chairs[seat]}
+  {@const ms = seats.clock
+    ? remainingTime(seats.clock, seat, serverTime)
+    : waiting
+      ? view.waiting.startingTime
+      : undefined}
+  {@const note = seats.notes[seat]}
+  {#snippet badge()}{@render seats.badge?.(seat)}{/snippet}
+  <PlayerCard
+    name={chair && chairName(chair)}
+    cpu={chair?.kind === "cpu" ? cpuLabel(cpuOptions, chair.level) : undefined}
+    elimination={note?.kind === "out" ? note.label : undefined}
+    note={note?.kind === "info" ? note.label : undefined}
+    badge={snapshot && !waiting && seats.badge ? badge : undefined}
+    clock={chair?.kind === "empty" || ms === undefined ? undefined : formatTime(ms)}
+    low={ms !== undefined && ms <= 30000}
+    turn={!!snapshot?.pendingSeats.includes(seat)}
+    host={chair?.kind === "self" || chair?.kind === "other" ? chair.host : false}
+    mine={chair?.kind === "self" && waiting}
+    empty={chair?.kind === "empty"}
+  />
+{/snippet}
+
+<main class={layoutClass} class:waiting class:two-seats={twoSeats} class:no-panel={!panel}>
+  <div class="stage" class:loading={!render}>
+    {#if view.seatCount > top}<div class="top-card" data-room-card>{@render card(top)}</div>{/if}
+    {#if !twoSeats && view.seatCount > 3}<div class="right-card" data-room-card>
+        {@render card(3)}
+      </div>{/if}
+    {#if panel && view.seatCount > top}<div class="top-stand" data-room-panel>
+        {@render panel(top)}
+      </div>{/if}
+    {#if panel && !twoSeats && view.seatCount > 3}<div class="right-stand" data-room-panel>
+        {@render panel(3)}
+      </div>{/if}
+    <div
+      class="board"
+      class:waiting
+      class:placeholder={!render}
+      data-room-board={!render ? "" : undefined}
+    >
+      {@render render?.()}
+    </div>
+    {#if panel && !twoSeats && view.seatCount > 1}<div class="left-stand" data-room-panel>
+        {@render panel(1)}
+      </div>{/if}
+    {#if panel && view.seatCount > 0}<div class="bottom-stand" data-room-panel>
+        {@render panel(0)}
+      </div>{/if}
+    {#if !twoSeats && view.seatCount > 1}<div class="left-card" data-room-card>
+        {@render card(1)}
+      </div>{/if}
+    {#if view.seatCount > 0}<div class="bottom-card" data-room-card>{@render card(0)}</div>{/if}
+    {#if lobby}<div class="lobby">{@render lobby()}</div>{/if}
+    {@render status()}
+  </div>
+</main>
+
+<style>
+  main {
+    --grid-size: 40px;
+    /*
+     * 駒台の太さは「盤 × --room-stand-ratio ＋ --room-stand-base」以上、長さは
+     * --room-stand-length にする（ADR 0020）。ゲームが自分のクラスで決める。
+     * ここの既定は、ゲームが分かる前（読み込み中）に使う。読み込みの前後で盤が動かないよう、
+     * 今あるゲーム（四人将棋）と同じ値にしている。
+     */
+    --stand-ratio: var(--room-stand-ratio, calc(0.88 / 9.44));
+    --stand-base: var(--room-stand-base, 6px);
+    --stand-length: var(--room-stand-length, calc(var(--board-size) * 4 / 9.44 + 14px));
+    --wait-height: 350px;
+    --wait-width: 350px;
+  }
+  main {
+    position: relative;
+    background-image:
+      linear-gradient(var(--c-grid) var(--bw), transparent var(--bw)),
+      linear-gradient(90deg, var(--c-grid) var(--bw), transparent var(--bw));
+    background-size: var(--grid-size) var(--grid-size);
+    background-position-y: calc(-1 * var(--top-height));
+  }
+  .stage {
+    position: relative;
+    display: grid;
+  }
+  .board {
+    width: var(--board-size);
+    height: var(--board-size);
+  }
+  .board.placeholder {
+    border-radius: var(--r-panel);
+    background: var(--c-border);
+  }
+  .board.waiting {
+    opacity: 0.55;
+  }
+  /*
+   * 駒台の駒は、ゲームが渡した順に、手前の側から詰めて並べる（ADR 0020）。
+   * 対面側（PC の上、スマホの上の段）の横の駒台は、持ち主から見た順になるよう右から並べる。
+   * 縦の駒台（PC の左右）は、書字方向によらず上から並ぶ。
+   */
+  .top-stand,
+  .right-stand {
+    direction: rtl;
+  }
+  .loading :is(.top-stand, .right-stand, .left-stand, .bottom-stand) {
+    border-radius: var(--r-chip);
+    background: var(--c-border);
+  }
+  .lobby {
+    z-index: 1;
+    width: var(--wait-width);
+    height: min(var(--wait-height), 100%);
+  }
+  /*
+   * PC: 盤の上下左右の各辺に、札と駒台を 1 組ずつすき間なく並べる（ADR 0020）。
+   * 上下の段の高さ（左右では列の中の駒台の幅）は、札の高さと駒台の太さの大きいほう。
+   * 駒台の長さはゲームが決め（--room-stand-length）、辺の残りより長くはしない。
+   * 盤は、上下の段と下の帯を入れて 1 画面に収まる大きさと、左右の札の列と右の列を
+   * 入れて収まる大きさの、小さいほうにする。駒台の太さは盤に比例するので、
+   * 「段 ＝ 盤 × 比 ＋ 決まった分」を入れた式を解いた大きさも比べる。
+   */
+  @media (min-width: 1024px) {
+    main {
+      --pad: var(--s3);
+      --gap: var(--s2);
+      --side: var(--card-width);
+      --board-column: 2;
+      --side-columns: 2 * (var(--side) + var(--gap));
+      --status-h: 48px;
+      --board-by-height: calc(
+        100dvh - var(--top-height) - 2 * var(--pad) - 2 * (var(--card-height) + var(--gap)) -
+          var(--status-h) - var(--gap)
+      );
+      --board-by-stand: calc(
+        (
+            100dvh - var(--top-height) - 2 * var(--pad) - 2 * (var(--stand-base) + var(--gap)) -
+              var(--status-h) - var(--gap)
+          ) /
+          (1 + 2 * var(--stand-ratio))
+      );
+      --board-by-height-and-panel: min(var(--board-by-height), var(--board-by-stand));
+      --board-by-width: calc(100vw - var(--side-width) - 2 * var(--pad) - var(--side-columns));
+      --board-size: round(
+        down,
+        max(
+          var(--room-board-min, 360px),
+          min(var(--board-by-height-and-panel), var(--board-by-width), var(--room-board-max, 820px))
+        ),
+        1px
+      );
+      --row: max(var(--card-height), var(--board-size) * var(--stand-ratio) + var(--stand-base));
+      --stand-across: min(var(--stand-length), var(--board-size) - var(--side) - var(--gap));
+      --stand-down: min(var(--stand-length), var(--board-size) - var(--card-height) - var(--gap));
+      height: calc(100dvh - var(--top-height));
+      margin-right: var(--side-width);
+      overflow: auto;
+    }
+    .stage {
+      min-height: 100%;
+      padding: var(--pad);
+      grid-template-columns: var(--side) var(--board-size) var(--side);
+      grid-template-rows: var(--row) var(--board-size) var(--row) var(--status-h);
+      gap: var(--gap);
+      justify-content: safe center;
+      align-content: safe center;
+    }
+    .top-card,
+    .right-card,
+    .left-card,
+    .bottom-card {
+      width: var(--side);
+      height: var(--card-height);
+    }
+    /* 札と駒台は盤の側にそろえ、駒台は札のすぐ隣に置く */
+    .top-card {
+      grid-area: 1 / var(--board-column);
+      justify-self: start;
+      align-self: end;
+    }
+    .top-stand {
+      grid-area: 1 / var(--board-column);
+      justify-self: start;
+      margin-left: calc(var(--side) + var(--gap));
+      width: var(--stand-across);
+      height: var(--row);
+    }
+    .right-card {
+      grid-area: 2 / 3;
+      align-self: start;
+    }
+    .right-stand {
+      grid-area: 2 / 3;
+      align-self: start;
+      margin-top: calc(var(--card-height) + var(--gap));
+      width: var(--row);
+      height: var(--stand-down);
+    }
+    .left-stand {
+      grid-area: 2 / 1;
+      align-self: end;
+      justify-self: end;
+      margin-bottom: calc(var(--card-height) + var(--gap));
+      width: var(--row);
+      height: var(--stand-down);
+    }
+    .left-card {
+      grid-area: 2 / 1;
+      align-self: end;
+    }
+    .board {
+      grid-area: 2 / var(--board-column);
+    }
+    .lobby {
+      grid-area: 2 / var(--board-column);
+      align-self: center;
+      justify-self: center;
+    }
+    .bottom-stand {
+      grid-area: 3 / var(--board-column);
+      justify-self: end;
+      margin-right: calc(var(--side) + var(--gap));
+      width: var(--stand-across);
+      height: var(--row);
+    }
+    .bottom-card {
+      grid-area: 3 / var(--board-column);
+      justify-self: end;
+      align-self: start;
+    }
+    main.two-seats {
+      --board-column: 1;
+      --side-columns: 0px;
+    }
+    main.no-panel {
+      --board-by-height-and-panel: var(--board-by-height);
+      --row: var(--card-height);
+    }
+    .two-seats .stage {
+      grid-template-columns: var(--board-size);
+    }
+    .stage > :global(.status) {
+      grid-area: 4 / var(--board-column);
+    }
+  }
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    main {
+      --side: 184px;
+      --avatar-size: 40px;
+      --seat-badge-size: 20px;
+      --card-name: 14px;
+      --card-clock: 22px;
+      --turn-size: 18px;
+    }
+  }
+  /*
+   * スマホ: 盤は幅いっぱいにし、高さが足りないときは盤を縮めて、札・駒台・盤・下の帯を
+   * 1 画面に収める。札と駒台は盤の幅を 2 等分した列に並べる。
+   */
+  @media (max-width: 1023px) {
+    main {
+      --pad: 6px;
+      --gap: var(--s1);
+      --card-h: 40px;
+      --stand-min: 32px;
+      --status-h: 52px;
+      --avatar-size: 30px;
+      --seat-badge-size: 18px;
+      --card-name: 12px;
+      --card-clock: 17px;
+      --turn-size: 16px;
+      /* 駒台の段は「32px」と「盤 × 比 ＋ 決まった分」の大きいほう（ADR 0020） */
+      --board-size: round(
+        down,
+        min(
+          100vw - 2 * var(--pad),
+          100dvh - var(--top-height) - var(--status-h) - 2 * (var(--card-h) + var(--stand-min)) -
+            6 * var(--gap),
+          (
+              100dvh - var(--top-height) - var(--status-h) - 2 *
+                (var(--card-h) + var(--stand-base)) - 6 * var(--gap)
+            ) /
+            (1 + 2 * var(--stand-ratio))
+        ),
+        1px
+      );
+      --stand-h: max(var(--stand-min), var(--board-size) * var(--stand-ratio) + var(--stand-base));
+      min-height: calc(100dvh - var(--top-height));
+      padding: var(--gap) var(--pad) var(--status-h);
+    }
+    main.waiting {
+      --status-h: 88px;
+    }
+    .stage {
+      width: var(--board-size);
+      margin-inline: auto;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas:
+        "tc rc"
+        "ts rs"
+        "bd bd"
+        "ls bs"
+        "lc bc";
+      gap: var(--gap);
+    }
+    .top-card,
+    .right-card,
+    .left-card,
+    .bottom-card {
+      height: var(--card-h);
+    }
+    .top-stand,
+    .right-stand,
+    .left-stand,
+    .bottom-stand {
+      height: var(--stand-h);
+    }
+    .top-card {
+      grid-area: tc;
+    }
+    .right-card {
+      grid-area: rc;
+    }
+    .top-stand {
+      grid-area: ts;
+    }
+    .right-stand {
+      grid-area: rs;
+    }
+    .board {
+      grid-area: bd;
+    }
+    .left-stand {
+      grid-area: ls;
+    }
+    .bottom-stand {
+      grid-area: bs;
+    }
+    .left-card {
+      grid-area: lc;
+    }
+    .bottom-card {
+      grid-area: bc;
+    }
+    /* 盤が板より小さくなることがあるので、板は舞台の真ん中に重ね、舞台の高さに収める */
+    .lobby {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(100vw - 2 * var(--s3), var(--wait-width));
+      transform: translate(-50%, -50%);
+    }
+    .stage > :global(.status) {
+      position: fixed;
+      z-index: 2;
+      inset-inline: 0;
+      bottom: 0;
+      height: var(--status-h);
+    }
+    main.no-panel {
+      --board-size: round(
+        down,
+        min(
+          100vw - 2 * var(--pad),
+          100dvh - var(--top-height) - var(--status-h) - 2 * var(--card-h) - 4 * var(--gap)
+        ),
+        1px
+      );
+    }
+    .no-panel .stage {
+      grid-template-areas:
+        "tc rc"
+        "bd bd"
+        "lc bc";
+    }
+    .two-seats .stage {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "tc" "ts" "bd" "bs" "bc";
+    }
+    .two-seats.no-panel .stage {
+      grid-template-areas: "tc" "bd" "bc";
+    }
+  }
+</style>

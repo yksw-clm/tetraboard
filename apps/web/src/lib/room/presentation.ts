@@ -1,4 +1,5 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { SeatNote } from "./game-view";
 export type Chair =
   | { kind: "empty" }
   | { kind: "cpu"; level: unknown }
@@ -47,4 +48,39 @@ export function matchName(chair: Chair, options: readonly CpuOption[]) {
   const level = chair.kind === "cpu" ? cpuLabel(options, chair.level) : undefined;
   const name = chairName(chair);
   return level ? `${name}（${level}）` : name;
+}
+
+export function statusText({
+  error,
+  copyError,
+  ready,
+  snapshotStatus,
+  allSeated,
+  waitingReady,
+  ownOut,
+  myTurn,
+  detail,
+  currentName,
+}: {
+  error: string;
+  copyError: boolean;
+  ready: boolean;
+  snapshotStatus?: RoomSnapshot["status"];
+  allSeated: boolean;
+  waitingReady: string;
+  ownOut?: Extract<SeatNote, { kind: "out" }>;
+  myTurn: boolean;
+  detail?: string;
+  currentName?: string;
+}): string {
+  if (error) return error;
+  if (copyError) return "URL をコピーできませんでした。";
+  if (!ready) return snapshotStatus ? "再接続中" : "";
+  if (snapshotStatus === "finished") return "対局終了";
+  if (snapshotStatus === "waiting") {
+    return allSeated ? waitingReady : "空き席に友達か CPU が入ると、ホストが始められます";
+  }
+  if (ownOut) return `${ownOut.message}。ほかの人の対局は続いています`;
+  if (myTurn) return detail || "あなたの番です";
+  return currentName ? `${currentName}さんの番です` : "";
 }

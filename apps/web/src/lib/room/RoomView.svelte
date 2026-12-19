@@ -7,7 +7,10 @@
   import type { GameView } from "./game-view";
   import RoomFrame from "./RoomFrame.svelte";
 
-  let { roomId }: { roomId: string } = $props();
+  let {
+    roomId,
+    shape = null,
+  }: { roomId: string; shape?: Pick<RoomSnapshot, "gameId" | "seatCount"> | null } = $props();
   let snapshot = $state<RoomSnapshot>();
   let ready = $state(false);
   let error = $state("");
@@ -15,24 +18,27 @@
   let now = $state(0);
   let selectionEpoch = $state(0);
   let connection: ReturnType<typeof connectRoom> | undefined;
-  const entry = $derived(snapshot && gameEntry(snapshot.gameId));
+  const gameId = $derived(snapshot?.gameId ?? shape?.gameId);
+  const entry = $derived(gameId === undefined ? undefined : gameEntry(gameId));
   const Game = $derived(entry?.component);
   const serverTime = $derived(now + offset);
-  const placeholder: GameView = {
-    title: "ルーム",
-    subtitle: "",
-    headerChips: [],
-    eliminations: [],
-    waitingSubtitle: "",
-    waitingNote: "",
-    waitingReady: "",
-    startingTime: 0,
-    directions: [],
-    seatOrder: [],
-    seatCount: 4,
+  const placeholder: GameView = $derived({
+    header: {
+      title: entry?.shape.title ?? "ルーム",
+      subtitle: "",
+      chips: [],
+      icon: entry?.shape.icon,
+    },
+    waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+    seats: { order: [], notes: [] },
+    seatCount: entry ? (shape?.seatCount ?? entry.shape.seatCount) : 4,
     cpuOptions: [],
-    allowResign: false,
-  };
+    board: {
+      panel: (entry?.shape.panel ?? true) ? emptyPanel : undefined,
+      layoutClass: entry?.shape.layoutClass,
+    },
+    play: { allowResign: false },
+  });
 
   onMount(() => {
     const current = connectRoom(roomId, {
@@ -82,8 +88,10 @@
   }
 </script>
 
+{#snippet emptyPanel()}{/snippet}
+
 <svelte:head>
-  <title>{entry?.title ?? placeholder.title} | TetraBoard</title>
+  <title>{placeholder.header.title} | TetraBoard</title>
   {#each entry?.preload ?? [] as href (href)}
     <link rel="preload" as="image" {href} />
   {/each}

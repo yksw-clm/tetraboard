@@ -1,12 +1,14 @@
 <script lang="ts">
   import Avatar from "./Avatar.svelte";
-  import DirectionBadge from "./DirectionBadge.svelte";
+  import type { Snippet } from "svelte";
+  import SeatBadge from "./SeatBadge.svelte";
   import Crown from "./Crown.svelte";
   import FitText from "./FitText.svelte";
   let {
     name,
     cpu,
-    direction,
+    badge,
+    note,
     clock,
     low,
     turn,
@@ -17,7 +19,8 @@
   }: {
     name?: string;
     cpu?: string;
-    direction?: string;
+    badge?: Snippet;
+    note?: string;
     clock?: string;
     low?: boolean;
     turn?: boolean;
@@ -37,20 +40,20 @@
 >
   {#if name}
     <Avatar kind={cpu ? "cpu" : empty ? "empty" : "human"}>
-      {#if direction}<DirectionBadge {direction} />{/if}
+      {#if badge}<SeatBadge>{@render badge()}</SeatBadge>{/if}
     </Avatar>
     <div class="info">
       <div class="name">
         <FitText text={name} />{#if host}<Crown />{/if}
         {#if cpu}<span class="chip level">{cpu}</span>{/if}
       </div>
-      {#if clock || turn || elimination}
+      {#if clock || turn || elimination || note}
         <div class="line">
-          {#if elimination}<span class="chip reason">{elimination}</span>{:else if turn}<span
-              class="chip"
+          {#if elimination}<span class="chip reason">{elimination}</span>{:else if note}<span
+              class="chip note"
             >
-              手番
-            </span>{/if}
+              {note}
+            </span>{:else if turn}<span class="chip"> 手番 </span>{/if}
           {#if clock}<span class="clock" class:low><FitText text={clock} /></span>{/if}
         </div>
       {/if}
@@ -109,6 +112,10 @@
     font-size: var(--fs-small);
     font-weight: var(--fw-ui);
     white-space: nowrap;
+  }
+  .note {
+    background: var(--c-note-bg);
+    color: var(--c-note-text);
   }
   .eliminated {
     opacity: var(--eliminated-opacity);

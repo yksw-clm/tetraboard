@@ -20,6 +20,8 @@
   --c-crown: #e0a92a;
   --c-gold-text: #a06a00;
   --c-own: #e9f3e6;
+  --c-note-bg: #fff1d6;
+  --c-note-text: #8a5a00;
   --c-chip: #eceeea;
   --c-chip-text: #4a4f48;
   --eliminated-opacity: 0.55;
@@ -55,8 +57,7 @@
   --fs-heading: 19px;
   --fs-count: 16px;
   --avatar-size: 50px;
-  --badge-size: 15px;
-  --badge-font: 9.5px;
+  --seat-badge-size: 22px;
   --card-name: 15px;
   --card-clock: 26px;
   --turn-size: 22px;

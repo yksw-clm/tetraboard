@@ -19,6 +19,10 @@
       "svelte": "./src/Avatar.svelte",
       "default": "./src/Avatar.svelte"
     },
+    "./SeatBadge": {
+      "svelte": "./src/SeatBadge.svelte",
+      "default": "./src/SeatBadge.svelte"
+    },
     "./DirectionBadge": {
       "svelte": "./src/DirectionBadge.svelte",
       "default": "./src/DirectionBadge.svelte"

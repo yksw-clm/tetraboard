@@ -60,14 +60,18 @@ const playing: RoomSnapshot = {
     },
   },
 };
+const shogiShape = { gameId: "four-shogi", seatCount: 4 };
+
 test.each([
-  [1440, 900, 627],
-  [390, 844, 378],
+  { width: 1440, height: 900, boardSize: 627, shape: null },
+  { width: 390, height: 844, boardSize: 378, shape: null },
+  { width: 1440, height: 900, boardSize: 627, shape: shogiShape },
+  { width: 390, height: 844, boardSize: 378, shape: shogiShape },
 ])(
-  "幅 %i の盤と札の位置を読み込み前後で維持する",
-  async (viewportWidth, viewportHeight, boardSize) => {
+  "$width px の盤と札の位置を読み込み前後で維持する（形 $shape）",
+  async ({ width: viewportWidth, height: viewportHeight, boardSize, shape }) => {
     await page.viewport(viewportWidth, viewportHeight);
-    const screen = await render(RoomView, { roomId: "abc" });
+    const screen = await render(RoomView, { roomId: "abc", shape });
     const layout = () =>
       [...screen.container.querySelectorAll("[data-room-board], [data-room-card]")].map(
         (element) => {
@@ -223,6 +227,13 @@ test("共通の読み込み画面から登録されたゲームの題と画像�
     .toHaveTextContent("このルームのゲームは表示できません。");
 
   transport.snapshot?.(waiting, 0);
+  await expect.element(screen.getByRole("heading", { name: "四人将棋" })).toBeVisible();
+  expect(document.title).toBe("四人将棋 | TetraBoard");
+  expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(2);
+});
+
+test("読み込んだ形のゲームの題と画像を局面が届く前に使う", async () => {
+  const screen = await render(RoomView, { roomId: "abc", shape: shogiShape });
   await expect.element(screen.getByRole("heading", { name: "四人将棋" })).toBeVisible();
   expect(document.title).toBe("四人将棋 | TetraBoard");
   expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(2);

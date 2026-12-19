@@ -1,25 +1,29 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type {
-  CpuLevel,
   CpuLevels,
   FourShogiView,
   Position,
   Side,
   FourShogiOutcomeDetail,
 } from "@tetraboard/four-shogi";
+import type { GameEntry } from "#lib/room/game-view.ts";
+import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
+
 export const sides: readonly Side[] = ["south", "west", "north", "east"];
-export const title = "四人将棋";
+export const shape = {
+  title: "四人将棋",
+  seatCount: 4,
+  panel: true,
+  layoutClass: "shogi-layout",
+  icon: ["var(--c-wood)", "var(--c-wood-dark)", "var(--c-piece)"],
+} satisfies GameEntry["shape"];
 export const directions: Record<Side, string> = {
   south: "南",
   west: "西",
   north: "北",
   east: "東",
 };
-export const cpuNames: Record<CpuLevel, string> = { 1: "やさしい", 2: "ふつう", 3: "つよい" };
-export const cpuOptions = ([1, 2, 3] satisfies CpuLevels).map((level) => ({
-  level,
-  label: cpuNames[level],
-}));
+export const cpuOptions = optionsForLevels([1, 2, 3] satisfies CpuLevels);
 export const pieceNames: Record<string, string> = {
   king: "王",
   rook: "飛車",
@@ -70,10 +74,7 @@ export const eliminationCopy: Record<
   FourShogiOutcomeDetail["eliminations"][number]["reason"],
   { label: string; message: string }
 > = {
-  resigned: { label: "投了", message: "投了しました" },
-  left: { label: "退出", message: "退出しました" },
-  timeout: { label: "時間切れ", message: "時間切れになりました" },
-  disconnected: { label: "切断", message: "接続が切れました" },
+  ...forfeitCopy,
   checkmate: { label: "詰み", message: "詰みになりました" },
   no_legal_actions: { label: "合法手なし", message: "合法手がなくなりました" },
 };
@@ -92,7 +93,7 @@ export function describeResult(outcome: NonNullable<RoomSnapshot["outcome"]>) {
       detail.reason === "repetition" ||
       detail.reason === "agreement" ||
       detail.reason === "simultaneous_mate",
-    outcomes: new Map(
+    notes: new Map(
       detail.eliminations.map(({ seat, reason }) => [seat, eliminationCopy[reason].label]),
     ),
   };

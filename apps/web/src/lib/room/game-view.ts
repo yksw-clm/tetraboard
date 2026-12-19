@@ -2,32 +2,42 @@ import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { Component, Snippet } from "svelte";
 import type { CpuOption, DisplayClock } from "./presentation";
 
+export type SeatNote =
+  | { kind: "out"; label: string; message: string }
+  | { kind: "info"; label: string };
+
 export type GameView = {
-  title: string;
-  subtitle: string;
-  headerChips: readonly string[];
-  eliminations: readonly ({ label: string; message: string } | undefined)[];
-  waitingSubtitle: string;
-  waitingNote: string;
-  startingTime: number;
-  directions: readonly (string | undefined)[];
-  seatOrder: readonly number[];
-  clock?: DisplayClock;
+  seatCount: number;
+  header: {
+    title: string;
+    subtitle: string;
+    chips: readonly string[];
+    icon?: readonly [string, string, string];
+  };
+  waiting: { subtitle: string; note: string; ready: string; startingTime: number };
+  seats: {
+    /** 場所（0 が手前）ごとの席。 */
+    order: readonly number[];
+    badge?: Snippet<[seat: number]>;
+    resultBadge?: Snippet<[seat: number]>;
+    notes: readonly (SeatNote | undefined)[];
+    clock?: DisplayClock;
+  };
+  board: {
+    render?: Snippet;
+    panel?: Snippet<[position: number]>;
+    layoutClass?: string;
+    overlay?: Snippet;
+  };
+  play: { allowResign: boolean; detail?: string };
   cpuOptions: readonly CpuOption[];
-  board?: Snippet;
-  stand?: Snippet<[number]>;
   result?: {
     reason: (seatName: (seat: number) => string | undefined) => string;
-    outcomes: ReadonlyMap<number, string>;
+    notes: ReadonlyMap<number, string>;
+    stats?: ReadonlyMap<number, string>;
+    teams?: ReadonlyMap<number, { label: string; stat?: string }>;
     draw: boolean;
   };
-  allowResign: boolean;
-  detail?: string;
-  waitingReady: string;
-  seatCount: number;
-  layoutClass?: string;
-  iconColors?: readonly [string, string, string];
-  overlay?: Snippet;
 };
 
 export type GameViewProps = {
@@ -40,7 +50,13 @@ export type GameViewProps = {
 };
 
 export type GameEntry = {
-  title: string;
+  shape: {
+    title: string;
+    seatCount: number;
+    panel: boolean;
+    layoutClass?: string;
+    icon?: readonly [string, string, string];
+  };
   preload: readonly string[];
   component: Component<GameViewProps>;
 };

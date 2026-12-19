@@ -6,19 +6,15 @@
 
 <style>
   .direction {
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    transform: translate(-50%, 16%);
-    width: var(--badge-size);
-    height: var(--badge-size);
+    width: 100%;
+    height: 100%;
     display: grid;
     place-items: center;
     border: var(--bw-badge) solid var(--c-surface);
     border-radius: 50%;
     color: var(--c-surface);
     background: var(--c-direction);
-    font-size: var(--badge-font);
+    font-size: var(--seat-badge-font);
     font-weight: var(--fw-text);
     line-height: 1;
   }
