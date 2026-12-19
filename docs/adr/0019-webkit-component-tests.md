@@ -18,6 +18,7 @@ iPhone の Safari で、四人将棋の盤と駒台の駒が、持ち主の向�
    - 印は、ファイル名の `.svelte.test.ts` の前に `.webkit` を入れることでつける（例: `Piece.webkit.svelte.test.ts`）。置き場所は各パッケージの `src` か `test` の下。
    - 印のついたテストは、Chromium（`bun run test`）と WebKit（`bun run test:webkit`）の両方で走る。印のないテストは Chromium だけで走る。
    - 仕組みはルートの `vitest.browser.ts` にまとめ、画面の部品のテストを持つパッケージ（`apps/web`、`packages/ui`、`packages/shogi-ui`）の設定がこれを使う。`TEST_BROWSER=webkit` のときだけ、WebKit で印のついたテストを走らせる。新しく画面の部品のテストを持つパッケージを足すときも、同じものを使い、`test:webkit` のスクリプトを足す。
+   - 印のついたテストが WebKit で黙って漏れないよう、`bun run test:webkit` は最初に `scripts/check-webkit-tests.ts` で、印（名前に `.webkit.` を含む）のついたファイルの名前が上の形に合っていることと、そのファイルを持つパッケージに `test:webkit` があることを確かめ、合わなければ失敗にする。
 3. **印をつける基準:** ブラウザで描き方が分かれやすい見た目を、描いた結果で確かめるテストにつける。例えば、SVG の回転・変形、新しめの CSS（container queries など）の効き方。操作の結果や文言、属性の値を確かめるテストにはつけない。ブラウザの差を見るテストなので、属性の文字列ではなく、描いた結果（大きさ、位置、向き）で確かめる。
 4. **CI:** `check`（整形・lint・型・Chromium のテスト・ビルド。Chromium だけを入れる）と `webkit`（印のついたテスト。WebKit だけを入れる）の 2 つのジョブを同時に走らせる。どちらも PR のマージに必須のチェックにする。
 5. **PR の CI の待ち時間の上限は 2 分にする。** PR を開いてから（または push してから）全ジョブが終わるまでの壁時計の時間が 2 分を超えるようになったら、ジョブの分け方、キャッシュ、印のつけ方を見直す。
