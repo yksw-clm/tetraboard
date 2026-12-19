@@ -89,6 +89,16 @@
         "vitest": "^5.1.2",
       },
     },
+    "packages/gomoku": {
+      "name": "@tetraboard/gomoku",
+      "dependencies": {
+        "@tetraboard/game-core": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
+      },
+    },
     "packages/realtime-api": {
       "name": "@tetraboard/realtime-api",
       "dependencies": {
@@ -436,6 +446,8 @@
     "@tetraboard/four-shogi": ["@tetraboard/four-shogi@workspace:packages/four-shogi"],
 
     "@tetraboard/game-core": ["@tetraboard/game-core@workspace:packages/game-core"],
+
+    "@tetraboard/gomoku": ["@tetraboard/gomoku@workspace:packages/gomoku"],
 
     "@tetraboard/realtime": ["@tetraboard/realtime@workspace:apps/realtime"],
 
