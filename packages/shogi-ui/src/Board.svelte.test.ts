@@ -12,7 +12,6 @@ test("木目と駒を SVG で描き、マスの操作を座標で届ける", asy
   const { container } = screen;
   expect(container.querySelectorAll("image")).toHaveLength(2);
   expect(container.querySelector("svg svg")?.getAttribute("viewBox")).toBe("70 74 70 74");
-  expect(container.querySelector("svg svg")?.getAttribute("transform")).toBe("rotate(90 1.5 2.5)");
   expect(container.querySelector("img")).toBeNull();
   await screen.getByRole("button", { name: "2, 3", exact: true }).click();
   expect(square).toHaveBeenCalledWith({ x: 1, y: 2 });

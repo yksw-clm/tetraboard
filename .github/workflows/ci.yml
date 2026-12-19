@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 整形・lint・型・テスト（Chromium）・ビルド。
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -22,3 +23,13 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: bun run check
+  # ファイル名に `.webkit` の印がついたテストだけを WebKit で走らせる（ADR 0019）。
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps webkit
+      - run: bun run test:webkit

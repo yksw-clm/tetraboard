@@ -9,7 +9,7 @@ TetraBoard は、ブラウザですぐに遊べるオンライン対局サービ
 ```sh
 mise install                          # Bun と Node.js を入れる
 bun install                           # 依存を入れる
-bunx playwright install chromium      # 画面の部品のテストで使うブラウザを入れる（初回だけ）
+bunx playwright install chromium webkit  # 画面の部品のテストで使うブラウザを入れる（初回だけ）
 bun run --filter @tetraboard/web db:migrate  # 開発用の D1 に migration を当てる
 bun run dev                           # 画面（5173）と realtime（5174）の 2 つの Worker を起動する
 ```
@@ -19,16 +19,21 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 
 ## よく使うコマンド
 
-| コマンド                                      | すること                                                      |
-| --------------------------------------------- | ------------------------------------------------------------- |
-| `bun run dev`                                 | 画面（5173）と realtime（5174）の 2 つの Worker を起動する    |
-| `bun run --filter @tetraboard/web db:migrate` | 開発用の D1 に未適用の migration を当てる                     |
-| `bun run check`                               | 整形・lint・型・テスト・ビルドをまとめて確かめる（CI と同じ） |
-| `bun run format`                              | 整形する                                                      |
-| `bun run lint`                                | lint を実行する                                               |
-| `bun run typecheck`                           | 型を確かめる                                                  |
-| `bun run test`                                | テストを実行する                                              |
-| `bun run build`                               | ビルドする                                                    |
+| コマンド                                      | すること                                                          |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| `bun run dev`                                 | 画面（5173）と realtime（5174）の 2 つの Worker を起動する        |
+| `bun run --filter @tetraboard/web db:migrate` | 開発用の D1 に未適用の migration を当てる                         |
+| `bun run check`                               | 整形・lint・型・テスト・ビルドをまとめて確かめる（CI の `check`） |
+| `bun run format`                              | 整形する                                                          |
+| `bun run lint`                                | lint を実行する                                                   |
+| `bun run typecheck`                           | 型を確かめる                                                      |
+| `bun run test`                                | テストを実行する                                                  |
+| `bun run test:webkit`                         | `.webkit` の印がついたテストを WebKit で実行する                  |
+| `bun run build`                               | ビルドする                                                        |
+
+## テストを書くときの決まり
+
+ブラウザで描き方が分かれやすい見た目を確かめるテストは、ファイル名に `.webkit` の印をつけて WebKit でも走らせます。基準と仕組みは [ADR 0019](docs/adr/0019-webkit-component-tests.md) にあります。
 
 ## ディレクトリ
 

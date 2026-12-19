@@ -46,7 +46,7 @@
 - 長く残すブランチは `main` だけです。`develop` のようなブランチは作りません。
 - 作業ごとに `main` から短いブランチを切ります。名前は `種類/TB-123-short-name` の形にします（例: `feat/TB-123-room-chat`）。タスクがない作業では、ID を省いて `種類/short-name` にします。
   - 種類は `feat`、`fix`、`docs`、`refactor`、`test`、`chore` から選びます。
-- `main` へは PR を通してだけ入れます。`main` への直接の push、force push、`main` の削除は、GitHub のルールセットで禁止しています。CI（`.github/workflows/ci.yml` の `check`）が通らない PR はマージできません。
+- `main` へは PR を通してだけ入れます。`main` への直接の push、force push、`main` の削除は、GitHub のルールセットで禁止しています。CI（`.github/workflows/ci.yml` の `check` と `webkit`）が通らない PR はマージできません。
 - マージは squash merge だけです。1 つの PR が `main` の 1 コミットになり、PR のタイトルがコミットメッセージになります。PR のタイトルは `種類: 内容（TB-123）` の形にします。
 - マージしたブランチは GitHub が自動で消します。
 

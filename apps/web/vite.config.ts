@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
+import { browserInstances } from "../../vitest.browser.ts";
 
 // 起動方法にかかわらず、両 Worker が同じ dev registry を使う（ADR 0005）。
 process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
@@ -33,7 +34,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             provider: playwright(),
-            instances: [{ browser: "chromium", headless: true }],
+            instances: browserInstances(),
           },
           include: ["src/**/*.svelte.{test,spec}.{js,ts}"],
           exclude: ["src/lib/server/**"],
