@@ -419,6 +419,15 @@
   .board.waiting {
     opacity: 0.55;
   }
+  /*
+   * 駒台の駒は、ゲームが渡した順に、手前の側から詰めて並べる（ADR 0020）。
+   * 対面側（PC の上、スマホの上の段）の横の駒台は、持ち主から見た順になるよう右から並べる。
+   * 縦の駒台（PC の左右）は、書字方向によらず上から並ぶ。
+   */
+  .top-stand,
+  .right-stand {
+    direction: rtl;
+  }
   .loading :is(.top-stand, .right-stand, .left-stand, .bottom-stand) {
     border-radius: var(--r-chip);
     background: var(--c-border);

@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 import HandStand from "./HandStand.svelte";
+// oxlint-disable-next-line import/no-unassigned-import -- 駒台の余白と枠に、実際の画面と同じトークンを使う。
+import "@tetraboard/ui/tokens.css";
 
 // 駒台の駒の大きさは、コンテナクエリの単位（cqmin、cqmax）で決まる（ADR 0018、0020）。
 // ブラウザで効き方が分かれやすいので、描いた大きさで確かめる。
@@ -48,3 +50,34 @@ test.each([
   // 長さ 200px から内側の余白 12px と枠 2px を引き、7 種類で割る。
   expect(await draw(width, height, 7)).toEqual({ sizes: [26.6], inside: true });
 });
+
+test.each([
+  ["横長", 280, 62, "ltr", "left"],
+  ["横長", 280, 62, "rtl", "right"],
+  ["縦長", 62, 280, "rtl", "top"],
+])(
+  "%s の駒台（%i×%i、%s）で、最初の種類を %s の端に置く",
+  async (_, width, height, direction, edge) => {
+    const screen = await render(HandStand, {
+      slots: [
+        { kind: "pawn", name: "歩", count: 1 },
+        { kind: "rook", name: "飛車", count: 0 },
+        { kind: "gold", name: "金", count: 1 },
+      ],
+    });
+    Object.assign(screen.container.style, {
+      width: `${width}px`,
+      height: `${height}px`,
+      direction,
+    });
+    const box = screen.container.querySelector(".box")!.getBoundingClientRect();
+    const first = screen.getByRole("button", { name: "歩 1枚" }).element().getBoundingClientRect();
+    const gap = {
+      left: first.left - box.left,
+      right: box.right - first.right,
+      top: first.top - box.top,
+    };
+    // 内側の余白 6px と枠 1px の中に、最初の種類を置く
+    expect(gap[edge as keyof typeof gap]).toBeCloseTo(7, 0);
+  },
+);

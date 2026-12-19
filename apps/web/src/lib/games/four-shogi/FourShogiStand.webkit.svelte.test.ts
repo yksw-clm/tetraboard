@@ -46,7 +46,8 @@ const playing: RoomSnapshot = {
     turn: "south",
     board: [],
     eliminations: [],
-    hands: { south: hand, west: hand, north: hand, east: hand },
+    // 北は金を持っていない（詰めて並べる）
+    hands: { south: hand, west: hand, north: { ...hand, gold: 0 }, east: hand },
     legalActions: [],
     forbiddenActions: [],
     clock: {
@@ -82,6 +83,41 @@ test.each([
     }
   }
   expect(document.documentElement.scrollWidth).toBe(innerWidth);
+  // 時計は札の中に収める（手番の印と並んで入らないときは文字を小さくする）
+  for (const card of screen.container.querySelectorAll(".card")) {
+    const range = document.createRange();
+    range.selectNodeContents(card.querySelector(".clock .label")!);
+    expect(range.getBoundingClientRect().right).toBeLessThan(
+      card.getBoundingClientRect().right - 4,
+    );
+  }
+});
+
+// 駒台の駒は歩・銀・金・飛の順に、持っていない種類を詰めて、持ち主の手前の側から並べる。
+const all = ["歩 3枚", "銀 1枚", "金 2枚", "飛車 1枚"];
+const north = ["歩 3枚", "銀 1枚", "飛車 1枚"];
+test.each([
+  [1440, 900, { bottom: "left", left: "top", top: "right", right: "top" }],
+  [375, 548, { bottom: "left", left: "left", top: "right", right: "right" }],
+] as const)("%ix%i で駒台の駒を決まった順と向きに並べる", async (width, height, edges) => {
+  await page.viewport(width, height);
+  const screen = await render(RoomView, { roomId: "abc" });
+  transport.snapshot?.(playing, 0);
+  await expect.element(screen.getByRole("button", { name: "歩 3枚" }).first()).toBeVisible();
+  const order = (position: keyof typeof edges) => {
+    const edge = edges[position];
+    const place = (button: Element) => {
+      const rect = button.getBoundingClientRect();
+      return edge === "right" ? -rect.right : rect[edge];
+    };
+    return [...screen.container.querySelectorAll(`.${position}-stand button`)]
+      .toSorted((a, b) => place(a) - place(b))
+      .map((button) => button.getAttribute("aria-label"));
+  };
+  expect(order("bottom")).toEqual(all);
+  expect(order("left")).toEqual(all);
+  expect(order("top")).toEqual(north);
+  expect(order("right")).toEqual(all);
 });
 
 test("PC では駒台を持ち駒 4 種類が入る長さにし、札のすぐ隣に置く", async () => {

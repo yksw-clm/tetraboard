@@ -22,6 +22,8 @@
   } from "./presentation";
 
   let { snapshot, ready, selectionEpoch, act: sendAct, children }: GameViewProps = $props();
+  // 駒台の駒の並び順（ADR 0020）。持っていない種類は詰め、向きはルームの枠が駒台の位置で決める。
+  const handOrder = ["pawn", "silver", "gold", "rook"] as const;
   let selection = $state<Selection>();
   let promotion = $state<readonly Play[]>();
   const game = $derived(snapshot.game as FourShogiView | null);
@@ -173,7 +175,7 @@
   {@const hand = game?.discardedHands?.[playerSide] ?? game?.hands[playerSide]}
   <HandStand
     angle={position * 90}
-    slots={(["rook", "gold", "silver", "pawn"] as const).map((kind) => ({
+    slots={handOrder.map((kind) => ({
       kind,
       name: pieceNames[kind]!,
       count: hand?.[kind] ?? 0,
