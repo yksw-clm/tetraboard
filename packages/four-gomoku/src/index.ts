@@ -1,0 +1,19 @@
+export {
+  fourGomoku,
+  legalMoves,
+  colors,
+  teamForColor,
+  activeSeats,
+  type Color,
+  type EndReason,
+  type StandingReason,
+  type Standing,
+  type FourGomokuAction,
+  type FourGomokuSettings,
+  type FourGomokuState,
+  type FourGomokuEvent,
+  type FourGomokuRejection,
+  type FourGomokuView,
+  type FourGomokuOutcomeDetail,
+} from "./game.ts";
+export type { Board, Square } from "@tetraboard/gomoku";
