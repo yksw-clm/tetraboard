@@ -17,7 +17,10 @@ export function recordPosition(state: ShogiState): ShogiState {
   };
   const next: ShogiState = { ...state, repetitions: { ...state.repetitions, [key]: entry } };
   if (entry.count < 4) return next;
-  const perpetual = sides.find((s) => state.nonChecks[s] === entry.nonChecks[s]);
+  // 一方だけが王手を続けたときに、その側を負けにする。両者とも王手を続けたときは、
+  // 本来の規則に定めがないので、どちらも負けにせず普通の千日手にする（旧版は先手の負け。ADR 0023）。
+  const perpetuals = sides.filter((s) => state.nonChecks[s] === entry.nonChecks[s]);
+  const perpetual = perpetuals.length === 1 ? perpetuals[0] : undefined;
   return perpetual
     ? defeat(next, perpetual, "perpetual_check")
     : finish(next, { winner: null, reason: "repetition" });

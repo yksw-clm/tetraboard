@@ -52,7 +52,7 @@ test("王手中と王手解除後の両方の起点で、連続王手した側�
     cycle(free, [move(5, 2, 4, 2), move(4, 0, 5, 0), move(4, 2, 5, 2), move(5, 0, 4, 0)]).result,
   ).toEqual({ winner: "north", reason: "perpetual_check" });
 });
-test("両者とも連続王手なら4回目の出現で先手が負ける", () => {
+test("両者とも連続王手なら4回目の出現で普通の千日手（引分）にする", () => {
   const nonChecks = { south: 5, north: 7 };
   const state = { ...position(), nonChecks };
   const key = positionKey(state);
@@ -61,7 +61,8 @@ test("両者とも連続王手なら4回目の出現で先手が負ける", () =
     repetitions: { [key]: { count: 3, nonChecks: { ...nonChecks } } },
   });
   expect(settled.repetitions[key]).toEqual({ count: 4, nonChecks });
-  expect(settled.result).toEqual({ winner: "north", reason: "perpetual_check" });
+  expect(settled.result).toEqual({ winner: null, reason: "repetition" });
+  expect(settled.eliminations).toEqual([]);
 });
 test("入玉宣言は23/24/30/31点、9/10枚、499/500手の境界で裁定", () => {
   for (const [points, expected] of [
