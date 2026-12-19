@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0005](0005-realtime-worker.md) で変更: テストの道具（`@cloudflare/vitest-pool-workers` → `@cloudflare/vitest-plugin`）
+- 一部を [0019](0019-webkit-component-tests.md) で変更: `packages/shogi-ui` のテストは WebKit でも走らせる
 - 日付: 2026-12-14
 
 ## 状況

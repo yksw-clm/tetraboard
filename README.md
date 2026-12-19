@@ -9,7 +9,7 @@ TetraBoard は、ブラウザですぐに遊べるオンライン対局サービ
 ```sh
 mise install                          # Bun と Node.js を入れる
 bun install                           # 依存を入れる
-bunx playwright install chromium      # 画面の部品のテストで使うブラウザを入れる（初回だけ）
+bunx playwright install chromium webkit  # 画面の部品のテストで使うブラウザを入れる（初回だけ）
 bun run --filter @tetraboard/web db:migrate  # 開発用の D1 に migration を当てる
 bun run dev                           # 画面（5173）と realtime（5174）の 2 つの Worker を起動する
 ```

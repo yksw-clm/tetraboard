@@ -7,7 +7,11 @@ export default defineConfig({
     browser: {
       enabled: true,
       provider: playwright(),
-      instances: [{ browser: "chromium", headless: true }],
+      instances: [
+        { browser: "chromium", headless: true },
+        // Safari だけで崩れる描画があるので、WebKit でも確かめる（TB-19）。
+        { browser: "webkit", headless: true },
+      ],
     },
   },
 });
