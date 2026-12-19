@@ -1,4 +1,11 @@
-import type { Color, EndReason, FourReversiOutcomeDetail } from "@tetraboard/four-reversi";
+import {
+  colors as colorOrder,
+  teamForColor,
+  type Color,
+  type EndReason,
+  type FourReversiOutcomeDetail,
+} from "@tetraboard/four-reversi";
+import { colorNames } from "@tetraboard/stone-ui/colors";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
 import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
@@ -12,14 +19,20 @@ export const shape = {
 
 export const cpuOptions = optionsForLevels([1, 2, 3]);
 
-const colorOrder = ["black", "white", "red", "blue"] as const;
-
 export function orderSeats(colors: readonly Color[] | null, ownSeat: number | null) {
   const start = colorOrder.indexOf(colors?.[ownSeat ?? -1] ?? "black");
   return colorOrder.map((_, offset) =>
     colors ? colors.indexOf(colorOrder[(start + offset) % colorOrder.length]!) : offset,
   );
 }
+
+// チームの番号と見出し（ダブルスで組む色の名前を手番の順に並べる）は、規則の teamForColor から作る。
+const teamIds = [...new Set(colorOrder.map((color) => teamForColor[color]))];
+const teamLabel = (team: number) =>
+  colorOrder
+    .filter((color) => teamForColor[color] === team)
+    .map((color) => colorNames[color])
+    .join("・");
 
 const reasons: Record<EndReason, string> = {
   board_full: "盤が埋まりました。",
@@ -39,7 +52,8 @@ export function describeResult(
   const teams =
     mode === "doubles"
       ? new Map(
-          ["黒・赤", "白・青"].map((label, id) => {
+          teamIds.map((id) => {
+            const label = teamLabel(id);
             const total = outcome.placements
               .filter(({ team }) => team === id)
               .reduce((sum, { seat }) => sum + (stones[seat] ?? 0), 0);

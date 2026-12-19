@@ -1,5 +1,12 @@
 <script lang="ts">
-  import type { Color, FourReversiView, Square } from "@tetraboard/four-reversi";
+  import {
+    SIZE as size,
+    colors as colorOrder,
+    initialBoard,
+    type Color,
+    type FourReversiView,
+    type Square,
+  } from "@tetraboard/four-reversi";
   import CellBoard from "@tetraboard/stone-ui/CellBoard";
   import StoneBadge from "@tetraboard/stone-ui/StoneBadge";
   import { colorNames } from "@tetraboard/stone-ui/colors";
@@ -9,18 +16,8 @@
 
   let { snapshot, ready, act, children }: GameViewProps = $props();
 
-  const size = 8;
-  // 待合せでは規則の初期配置だけを見せる。席と色の対応は開始時に届く。
-  const preview: readonly (Square & { color: Color })[] = [
-    { x: 3, y: 2, color: "black" },
-    { x: 4, y: 3, color: "black" },
-    { x: 3, y: 4, color: "white" },
-    { x: 4, y: 5, color: "white" },
-    { x: 3, y: 3, color: "red" },
-    { x: 2, y: 4, color: "red" },
-    { x: 5, y: 3, color: "blue" },
-    { x: 4, y: 4, color: "blue" },
-  ];
+  // 待合せでは規則の初期配置だけを見せる。席と色の対応は開始時に届くので、仮に席の番号の順に色を当てる。
+  const preview = { board: initialBoard(0, 1, 2, 3), colors: colorOrder };
   const waitingTime = { mainMs: 300000, byoyomiMs: 30000 };
 
   const game = $derived(snapshot.game as FourReversiView | null);
@@ -40,15 +37,16 @@
     ready && snapshot.status === "playing" && allowResign && game?.turn === ownSeat,
   );
   const marks = $derived(playable ? (game?.legalMoves ?? []) : []);
+  const shown = $derived(
+    colors && game ? { board: game.board, colors } : snapshot.status === "waiting" ? preview : null,
+  );
   const stones = $derived(
-    colors && game
-      ? game.board.flatMap((seat, index) => {
-          const color = seat === null ? undefined : colors[seat];
+    shown
+      ? shown.board.flatMap((seat, index) => {
+          const color = seat === null ? undefined : shown.colors[seat];
           return color ? [{ x: index % size, y: Math.floor(index / size), color }] : [];
         })
-      : snapshot.status === "waiting"
-        ? preview
-        : [],
+      : [],
   );
   const counts = $derived.by(() => {
     const totals: Record<Color, number> = { black: 0, white: 0, red: 0, blue: 0 };
