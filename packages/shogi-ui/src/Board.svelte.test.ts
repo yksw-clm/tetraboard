@@ -25,7 +25,10 @@ test("0 枚の駒を描かず、持ち駒が増えてもほかの駒の位置を
     { kind: "pawn", name: "歩", count: 2 },
   ];
   const pick = vi.fn<(kind: string) => void>();
+  // 駒台は渡された箱いっぱいに描くので、PC の上の駒台と同じ大きさの箱に入れる。
   const screen = await render(HandStand, { slots, pick });
+  screen.container.style.width = "240px";
+  screen.container.style.height = "62px";
   expect(screen.container.querySelectorAll("svg image")).toHaveLength(1);
   const pawn = screen.getByRole("button", { name: "歩 2枚" });
   const initial = pawn.element().getBoundingClientRect().toJSON();
@@ -38,3 +41,28 @@ test("0 枚の駒を描かず、持ち駒が増えてもほかの駒の位置を
   await pawn.click();
   expect(pick).toHaveBeenCalledWith("pawn");
 });
+test.each([
+  [240, 62, "row", 56],
+  [62, 240, "column", 56],
+  [180, 32, "row", 26],
+])(
+  "駒台は渡された箱（%ix%i）の向きと短い辺から、並べ方と駒の大きさを決める",
+  async (width, height, direction, size) => {
+    const target = document.createElement("div");
+    target.style.width = `${width}px`;
+    target.style.height = `${height}px`;
+    document.body.append(target);
+    try {
+      const { container } = await render(HandStand, {
+        slots: [{ kind: "pawn", name: "歩", count: 1 }],
+      });
+      container.style.height = "100%";
+      target.append(container);
+      const stand = target.querySelector(".stand")!;
+      expect(getComputedStyle(stand).flexDirection).toBe(direction);
+      expect(stand.querySelector("button")!.getBoundingClientRect().width).toBe(size);
+    } finally {
+      target.remove();
+    }
+  },
+);

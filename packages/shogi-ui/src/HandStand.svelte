@@ -6,38 +6,50 @@
   let {
     slots,
     angle = 0,
-    vertical = false,
     selected,
     pick,
   }: {
     slots?: readonly { kind: string; name: string; count: number }[];
     angle?: number;
-    vertical?: boolean;
     selected?: string;
     pick?: (kind: string) => void;
   } = $props();
 </script>
 
-<div class="stand shogi-stand" class:vertical style:--image={`url("${wood}")`}>
-  {#each slots ?? [] as { kind, name, count } (kind)}
-    <button
-      type="button"
-      hidden={count === 0}
-      class:chosen={kind === selected}
-      disabled={!pick || count === 0}
-      aria-label={`${name} ${count}枚`}
-      onclick={() => pick?.(kind)}
-    >
-      {#if count > 0}
-        <svg viewBox="0 0 1 1" aria-hidden="true"><Piece {kind} {angle} /></svg>
-        <span>{count}</span>
-      {/if}
-    </button>
-  {/each}
+<div class="box shogi-stand">
+  <div class="stand" style:--image={`url("${wood}")`}>
+    {#each slots ?? [] as { kind, name, count } (kind)}
+      <button
+        type="button"
+        hidden={count === 0}
+        class:chosen={kind === selected}
+        disabled={!pick || count === 0}
+        aria-label={`${name} ${count}枚`}
+        onclick={() => pick?.(kind)}
+      >
+        {#if count > 0}
+          <svg viewBox="0 0 1 1" aria-hidden="true"><Piece {kind} {angle} /></svg>
+          <span>{count}</span>
+        {/if}
+      </button>
+    {/each}
+  </div>
 </div>
 
 <style>
+  /*
+   * 駒台は、渡された箱の大きさだけから向きと駒の大きさを決める（ADR 0018）。
+   * 縦長の箱では縦に、横長の箱では横に並べ、駒は箱の短い辺に合わせる。
+   */
+  .box {
+    container-type: size;
+    width: 100%;
+    height: 100%;
+  }
   .stand {
+    --default-hand-size: calc(100cqmin - 6px);
+    --default-piece-count: clamp(14px, 32cqmin, 20px);
+    --default-piece-count-font: clamp(9px, 20cqmin, 12px);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -50,9 +62,6 @@
     border-radius: var(--r-stand);
     border: var(--bw) solid var(--c-wood-border);
     box-shadow: var(--shadow-stand);
-  }
-  .vertical {
-    flex-direction: column;
   }
   button {
     width: var(--hand-size, var(--default-hand-size));
@@ -67,9 +76,15 @@
   button:not(:disabled) {
     cursor: pointer;
   }
-  .vertical button {
-    max-width: 100%;
-    max-height: 25%;
+  @container (aspect-ratio < 1) {
+    .stand {
+      flex-direction: column;
+      padding: 6px var(--s1);
+    }
+    button {
+      max-width: 100%;
+      max-height: 25%;
+    }
   }
   .chosen {
     background: var(--c-selected);
@@ -87,24 +102,15 @@
     position: absolute;
     right: 0;
     bottom: 0;
-    width: var(--piece-count);
-    height: var(--piece-count);
+    width: var(--piece-count, var(--default-piece-count));
+    height: var(--piece-count, var(--default-piece-count));
     display: grid;
     place-items: center;
     border-radius: 50%;
     border: var(--bw-strong) solid var(--c-wood);
     background: var(--c-text);
     color: var(--c-surface);
-    font-size: var(--fs-small);
+    font-size: var(--piece-count-font, var(--default-piece-count-font));
     font-weight: var(--fw-strong);
-  }
-  @media (max-width: 1023px) {
-    .vertical {
-      flex-direction: row;
-    }
-    .vertical button {
-      max-width: 25%;
-      max-height: 100%;
-    }
   }
 </style>

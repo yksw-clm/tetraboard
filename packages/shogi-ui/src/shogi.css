@@ -11,19 +11,4 @@
   --r-stand: 8px;
   --shadow-board: 0 3px 12px rgb(80 50 0 / 18%);
   --shadow-stand: inset 0 0 0 1px rgb(90 60 10 / 15%);
-  --default-hand-size: 56px;
-  --piece-count: 20px;
-}
-
-.shogi-layout {
-  --board-size: 560px;
-  --stand-length: 239px;
-  --stand-height: 62px;
-  --stand-vertical: 63px;
-}
-
-@media (max-width: 1023px) {
-  :where(.shogi-layout, .shogi-stand) {
-    --default-hand-size: 40px;
-  }
 }

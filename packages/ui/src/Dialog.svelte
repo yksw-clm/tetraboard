@@ -37,14 +37,14 @@
     border: var(--bw) solid var(--c-border);
     box-shadow: var(--shadow-overlay);
     border-radius: var(--r-panel);
-    width: min(calc(100% - var(--s4)), 370px);
+    width: min(calc(100% - var(--s4)), var(--dialog-width));
     padding: var(--s4);
   }
   dialog::backdrop {
     background: var(--c-scrim);
   }
   .bottom {
-    width: min(100%, 380px);
+    width: min(100%, var(--dialog-width));
     max-width: 100%;
     margin: auto auto 0;
     padding: 18px var(--s4) var(--s6);

@@ -15,7 +15,7 @@ export type GameView = {
   clock?: DisplayClock;
   cpuOptions: readonly CpuOption[];
   board?: Snippet;
-  stand?: Snippet<[number, boolean]>;
+  stand?: Snippet<[number]>;
   result?: {
     reason: (seatName: (seat: number) => string | undefined) => string;
     outcomes: ReadonlyMap<number, string>;
