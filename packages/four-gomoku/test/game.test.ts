@@ -65,8 +65,7 @@ function checkRanks(state: FourGomokuState, ranks: readonly number[]) {
   expect(outcome?.detail).toEqual({
     mode: state.mode,
     reason: state.end?.reason,
-    standings: state.standings,
-    eliminations: state.eliminated,
+    seatReasons: ranks.map((_, seat) => state.standings.find((s) => s.seat === seat)!.reason),
     lines: state.lines,
   });
 }
@@ -318,7 +317,9 @@ test.each(eliminationCases)("ダブルスの席 %s の脱落 %s でチーム敗�
       rank: teamForColor[color] === teamForColor[assigned[seat]!] ? 2 : 1,
     })),
   );
-  expect(game.outcome(state)?.detail.eliminations).toEqual([{ seat, reason }]);
+  expect(game.outcome(state)?.detail.seatReasons).toEqual(
+    assigned.map((_, index) => (index === seat ? reason : null)),
+  );
 });
 
 test("ダブルスは満盤で引分、最後の空点での完成は優先", () => {

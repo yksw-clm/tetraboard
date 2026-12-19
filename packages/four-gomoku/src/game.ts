@@ -78,8 +78,11 @@ export type FourGomokuView = FourGomokuState;
 export interface FourGomokuOutcomeDetail {
   readonly mode: FourGomokuSettings["mode"];
   readonly reason: EndReason;
-  readonly standings: readonly Standing[];
-  readonly eliminations: FourGomokuState["eliminated"];
+  /**
+   * 席ごとの、順位が決まった理由（席の順）。順位そのものは placements だけに置く（ADR 0011）。
+   * ダブルスは脱落した席だけに理由を入れ、ほかの席は null。
+   */
+  readonly seatReasons: readonly (StandingReason | null)[];
   readonly lines: FourGomokuState["lines"];
 }
 
@@ -367,8 +370,12 @@ export const fourGomoku = defineGame<
       detail: {
         mode: state.mode,
         reason,
-        standings: state.standings,
-        eliminations: state.eliminated,
+        seatReasons: seats.map(
+          (seat) =>
+            state.standings.find((entry) => entry.seat === seat)?.reason ??
+            state.eliminated.find((entry) => entry.seat === seat)?.reason ??
+            null,
+        ),
         lines: state.lines,
       },
     };
