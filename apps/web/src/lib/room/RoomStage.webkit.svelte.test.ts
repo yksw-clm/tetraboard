@@ -1,0 +1,59 @@
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+import RoomFrame from "./RoomFrame.svelte";
+import type { GameView } from "./game-view";
+// oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
+import "@tetraboard/ui/tokens.css";
+
+const view: GameView = {
+  seatCount: 4,
+  header: { title: "対局", subtitle: "", chips: [] },
+  waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+  seats: { order: [], notes: [] },
+  board: {},
+  play: { allowResign: false },
+  cpuOptions: [],
+};
+const props = {
+  roomId: "abc",
+  ready: false,
+  serverTime: 0,
+  error: "",
+  home: () => {},
+  join: () => {},
+  send: () => {},
+};
+
+// calc() と round() の結果を描いた盤の大きさで確かめる（ADR 0019）。
+test.each([
+  [375, 548, 352],
+  [390, 664, 378],
+  [1440, 900, 632],
+  [1280, 800, 504],
+])("%ix%i で箱のない 4 席の盤を %ipx にする", async (width, height, boardSize) => {
+  await page.viewport(width, height);
+  const screen = await render(RoomFrame, { ...props, view });
+  expect(screen.container.querySelector(".board")?.getBoundingClientRect().width).toBe(boardSize);
+});
+
+test.each([
+  [375, 548, 352],
+  [1024, 900, 632],
+])("%ix%i で上下の札を盤の列に置く", async (width, height, boardSize) => {
+  await page.viewport(width, height);
+  const screen = await render(RoomFrame, { ...props, view: { ...view, seatCount: 2 } });
+  const rect = (selector: string) =>
+    screen.container.querySelector(selector)!.getBoundingClientRect();
+  const board = rect(".board");
+  expect(board.width).toBe(boardSize);
+  const top = rect(".top-card");
+  const bottom = rect(".bottom-card");
+  expect(top.left).toBe(board.left);
+  expect(top.bottom).toBeLessThan(board.top);
+  expect(bottom.right).toBe(board.right);
+  expect(bottom.top).toBeGreaterThan(board.bottom);
+  const cardWidth = width < 1024 ? boardSize : 184;
+  expect(top.width).toBe(cardWidth);
+  expect(bottom.width).toBe(cardWidth);
+});

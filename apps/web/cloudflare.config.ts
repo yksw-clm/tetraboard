@@ -25,6 +25,11 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.roomAccess,
           simple: { limit: 60, period: 60 },
         }),
+        // 読み込み用の形の取得は、入室券の上限を使わないよう別に数える（ADR 0026）。
+        ROOM_SHAPE_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.roomShape,
+          simple: { limit: 60, period: 60 },
+        }),
         GAME_ROOM: bindings.durableObject(config.gameRoom),
       },
     },

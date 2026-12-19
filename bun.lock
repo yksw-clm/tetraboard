@@ -35,6 +35,7 @@
       "dependencies": {
         "@tetraboard/client-address": "workspace:*",
         "@tetraboard/four-shogi": "workspace:*",
+        "@tetraboard/game-core": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
         "@tetraboard/shogi-ui": "workspace:*",
         "@tetraboard/ui": "workspace:*",

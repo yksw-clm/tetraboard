@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
-import { formatTime, readSeats, remainingTime } from "./presentation";
+import { formatTime, readSeats, remainingTime, statusText } from "./presentation";
 
 test("席を空き、自分、ほかの人、CPU に分類する", () => {
   const snapshot: RoomSnapshot = {
@@ -44,4 +44,43 @@ test("持ち時間から秒読みに切り替え、0 で止める", () => {
   expect(remainingTime(clock, 0, 151000)).toBe(0);
   expect(remainingTime(clock, 1, 110000)).toBe(30000);
   expect(formatTime(29699)).toBe("00:30");
+});
+
+const statusDefaults = {
+  error: "",
+  copyError: false,
+  ready: true,
+  snapshotStatus: "playing",
+  allSeated: false,
+  waitingReady: "準備完了",
+  myTurn: false,
+} satisfies Parameters<typeof statusText>[0];
+
+test.each([
+  ["読み込み中", { ready: false, snapshotStatus: undefined }, ""],
+  ["再接続中", { ready: false }, "再接続中"],
+  [
+    "空き席あり",
+    { snapshotStatus: "waiting" },
+    "空き席に友達か CPU が入ると、ホストが始められます",
+  ],
+  ["全員着席", { snapshotStatus: "waiting", allSeated: true }, "準備完了"],
+  ["終局", { snapshotStatus: "finished", myTurn: true }, "対局終了"],
+  [
+    "脱落",
+    { ownOut: { kind: "out", label: "投了", message: "投了しました" }, myTurn: true },
+    "投了しました。ほかの人の対局は続いています",
+  ],
+  ["自分の番", { myTurn: true }, "あなたの番です"],
+  ["自分の番の詳細", { myTurn: true, detail: "動ける先を表示中" }, "動ける先を表示中"],
+  [
+    "ほかの人の番",
+    { currentName: "CPU（ふつう）", detail: "動ける先を表示中" },
+    "CPU（ふつう）さんの番です",
+  ],
+  ["手番なし", {}, ""],
+  ["コピー失敗を優先", { copyError: true, ready: false }, "URL をコピーできませんでした。"],
+  ["エラーを最優先", { error: "接続できません", copyError: true, ready: false }, "接続できません"],
+] as const)("状態の文 %s", (_case, input, expected) => {
+  expect(statusText({ ...statusDefaults, ...input })).toBe(expected);
 });

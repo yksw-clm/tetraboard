@@ -45,7 +45,7 @@ test.each([
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
   expect(Object.values(config.rateLimit)).toEqual(
-    staging ? ["2001", "2002", "2003", "2004"] : ["1001", "1002", "1003", "1004"],
+    staging ? ["2001", "2002", "2003", "2004", "2005"] : ["1001", "1002", "1003", "1004", "1005"],
   );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);

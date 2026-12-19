@@ -1,0 +1,75 @@
+<script lang="ts">
+  import Button from "@tetraboard/ui/Button";
+
+  let {
+    status,
+    waiting,
+    ready,
+    allSeated,
+    start,
+    showResult,
+    resign,
+    myTurn,
+  }: {
+    status: string;
+    waiting: boolean;
+    ready: boolean;
+    allSeated: boolean;
+    start?: () => void;
+    showResult?: () => void;
+    resign?: () => void;
+    myTurn: boolean;
+  } = $props();
+</script>
+
+<div class="status" class:waiting>
+  <span role="status">{status}</span>
+  {#if start}
+    <Button variant="primary" disabled={!ready || !allSeated} onclick={start}>対局を始める</Button>
+  {:else if showResult}
+    <Button onclick={showResult}>結果を見る</Button>
+  {:else if resign}
+    <Button variant="danger" disabled={!ready || !myTurn} onclick={resign}>投了</Button>
+  {/if}
+</div>
+
+<style>
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 var(--s2) 0 var(--s5);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-panel);
+    background: var(--c-surface);
+    box-shadow: var(--shadow-panel);
+  }
+  .status span {
+    flex: 1;
+    color: var(--c-accent-text);
+    font-weight: var(--fw-strong);
+  }
+  .status.waiting span {
+    color: var(--c-muted);
+    font-size: var(--fs-label);
+    font-weight: var(--fw-text);
+  }
+  @media (max-width: 1023px) {
+    .status {
+      border-radius: 0;
+      padding: 0 10px 0 var(--s3);
+    }
+    .status span {
+      font-size: var(--fs-note);
+      line-height: 1.4;
+    }
+    .status.waiting {
+      display: grid;
+      align-content: center;
+      justify-items: stretch;
+      text-align: center;
+      gap: 6px;
+      padding: var(--s2) 10px;
+    }
+  }
+</style>

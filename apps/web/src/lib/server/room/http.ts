@@ -1,5 +1,5 @@
 import { clientAddress } from "@tetraboard/client-address";
-import type { GameRoomRpc, RoomError } from "@tetraboard/realtime-api";
+import type { GameRoomRpc, RoomError, RoomSnapshot } from "@tetraboard/realtime-api";
 import type {
   ApiError,
   CreateRoomResponse,
@@ -10,7 +10,9 @@ import type { Session } from "../account/session";
 import { isRoomId } from "./room-id";
 
 interface RoomDeps {
-  rooms: { getByName(name: string): Pick<GameRoomRpc, "create" | "join" | "issueTicket"> };
+  rooms: {
+    getByName(name: string): Pick<GameRoomRpc, "create" | "join" | "issueTicket" | "snapshot">;
+  };
 }
 
 interface RateLimiter {
@@ -24,6 +26,10 @@ interface CreateDeps extends RoomDeps {
 
 interface AccessDeps extends RoomDeps {
   accessLimiter: RateLimiter;
+}
+
+function roomAccessKey(request: Request): string {
+  return `room-access:${clientAddress(request) ?? "unknown"}`;
 }
 
 const MAX_BODY_BYTES = 8192;
@@ -146,7 +152,7 @@ export async function joinRoomResponse(
   }
   if (session === null) return json({ error: { code: "unauthenticated" } }, 401);
   const { success } = await accessLimiter.limit({
-    key: `room-access:${clientAddress(request) ?? "unknown"}`,
+    key: roomAccessKey(request),
   });
   if (!success) return limited();
 
@@ -164,7 +170,7 @@ export async function ticketResponse(
 ): Promise<Response> {
   if (!isRoomId(roomId)) return roomError({ code: "room_not_found" });
   const { success } = await accessLimiter.limit({
-    key: `room-access:${clientAddress(request) ?? "unknown"}`,
+    key: roomAccessKey(request),
   });
   if (!success) return limited();
 
@@ -172,4 +178,29 @@ export async function ticketResponse(
     .getByName(roomId)
     .issueTicket({ playerId: session?.accountId ?? null });
   return issued.ok ? json(issued.value, 201) : roomError(issued.error);
+}
+
+/**
+ * 読み込み用の形（ADR 0026 の決定 6）。入室券の上限（ROOM_ACCESS_RATE_LIMITER）を使わず、
+ * 別の上限（ROOM_SHAPE_RATE_LIMITER）で数える。同じ上限で数えると 1 回の表示で 2 回数え、
+ * 接続の上限より先に券の上限で断られる（ADR 0010 の決定 4）。
+ */
+export async function roomShape(
+  request: Request,
+  roomId: string,
+  { rooms, shapeLimiter }: RoomDeps & { shapeLimiter: RateLimiter },
+): Promise<Pick<RoomSnapshot, "gameId" | "seatCount"> | null> {
+  if (!isRoomId(roomId)) return null;
+  try {
+    const { success } = await shapeLimiter.limit({
+      key: `room-shape:${clientAddress(request) ?? "unknown"}`,
+    });
+    if (!success) return null;
+    const snapshot = await rooms.getByName(roomId).snapshot({ playerId: null });
+    if (!snapshot.ok) return null;
+    const { gameId, seatCount } = snapshot.value;
+    return { gameId, seatCount };
+  } catch {
+    return null;
+  }
 }

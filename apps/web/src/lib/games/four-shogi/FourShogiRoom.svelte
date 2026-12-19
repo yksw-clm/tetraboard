@@ -3,9 +3,11 @@
   import Board from "@tetraboard/shogi-ui/Board";
   import HandStand from "@tetraboard/shogi-ui/HandStand";
   import PromotionDialog from "@tetraboard/shogi-ui/PromotionDialog";
-  import type { GameView, GameViewProps } from "#lib/room/game-view.ts";
+  import DirectionBadge from "@tetraboard/ui/DirectionBadge";
+  import { timeControlLabels } from "../shared/presentation";
+  import type { GameView, GameViewProps, SeatNote } from "#lib/room/game-view.ts";
   import {
-    title,
+    shape,
     cpuOptions,
     describeResult,
     eliminationCopy,
@@ -36,14 +38,13 @@
       return game?.sides?.indexOf(direction) ?? index;
     }),
   );
-  let badges = $derived(game?.sides?.map((side) => directions[side]) ?? []);
-  const eliminations = $derived(
+  const notes: readonly (SeatNote | undefined)[] = $derived(
     game?.sides?.map((side) => {
       const entry = game?.eliminations.find((item) => item.side === side);
-      return entry ? eliminationCopy[entry.reason] : undefined;
+      return entry ? { kind: "out", ...eliminationCopy[entry.reason] } : undefined;
     }) ?? [],
   );
-  let allowResign = $derived(ownSide !== undefined && seat !== null && !eliminations[seat]);
+  let allowResign = $derived(ownSide !== undefined && seat !== null && !notes[seat]);
   let playable = $derived(
     ready && ownSide !== undefined && ownSide === game?.turn && snapshot.status === "playing",
   );
@@ -109,13 +110,11 @@
     return piece ? `あなたの番です。${pieceNames[piece]}の動ける先を出しています` : undefined;
   });
   let result = $derived(game && snapshot.outcome ? describeResult(snapshot.outcome) : undefined);
-  const startingTime = 300000;
-  const startingByoyomi = 30000;
-  const modeLabel = $derived(game?.mode === "doubles" ? "ダブルス" : "シングルス");
-  const mainMinutes = $derived((game?.clock.timeControl.mainMs ?? startingTime) / 60000);
-  const byoyomiSeconds = $derived((game?.clock.timeControl.byoyomiMs ?? startingByoyomi) / 1000);
-  const subtitle = $derived(`${modeLabel}・${mainMinutes}分＋${byoyomiSeconds}秒`);
-  const headerChips = $derived([modeLabel, `${mainMinutes}分＋秒読み${byoyomiSeconds}秒`]);
+  const waitingTime = { mainMs: 300000, byoyomiMs: 30000 };
+  const waitingLabels = timeControlLabels("singles", waitingTime);
+  const labels = $derived(
+    timeControlLabels(game?.mode ?? "singles", game?.clock.timeControl ?? waitingTime),
+  );
   function clear() {
     selection = undefined;
     promotion = undefined;
@@ -170,11 +169,12 @@
     onSquare={playable ? onSquare : undefined}
   />
 {/snippet}
-{#snippet stand(position: number)}
+{#snippet stand(angle: number)}
+  {@const position = angle / 90}
   {@const playerSide = sides[(sides.indexOf(viewer) + position) % 4]!}
   {@const hand = game?.discardedHands?.[playerSide] ?? game?.hands[playerSide]}
   <HandStand
-    angle={position * 90}
+    {angle}
     slots={handOrder.map((kind) => ({
       kind,
       name: pieceNames[kind]!,
@@ -188,28 +188,24 @@
       : undefined}
   />
 {/snippet}
+{#snippet badge(seat: number)}
+  {@const playerSide = game?.sides?.[seat]}
+  {#if playerSide}<DirectionBadge direction={directions[playerSide]} />{/if}
+{/snippet}
 {@render children({
-  title,
-  subtitle,
-  headerChips,
-  eliminations,
-  waitingSubtitle: `${startingTime / 60000}分＋${startingByoyomi / 1000}秒`,
-  waitingNote: "方角（南・西・北・東）は始めるときに抽選で決まります。",
-  waitingReady: "ホストが始めると、方角を決めて対局が始まります",
-  startingTime,
-  directions: badges,
-  seatOrder,
+  header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
+  waiting: {
+    subtitle: waitingLabels.waitingSubtitle,
+    note: "方角（南・西・北・東）は始めるときに抽選で決まります。",
+    ready: "ホストが始めると、方角を決めて対局が始まります",
+    startingTime: waitingTime.mainMs,
+  },
+  seats: { order: seatOrder, notes, badge, clock: game?.clock },
   seatCount: snapshot.seatCount,
-  clock: game?.clock,
   cpuOptions,
-  board,
-  stand,
+  board: { render: board, panel: stand, layoutClass: shape.layoutClass, overlay },
   result,
-  allowResign,
-  detail,
-  layoutClass: "shogi-layout",
-  iconColors: ["var(--c-wood)", "var(--c-wood-dark)", "var(--c-piece)"],
-  overlay,
+  play: { allowResign, detail },
 } satisfies GameView)}
 
 {#snippet overlay()}
