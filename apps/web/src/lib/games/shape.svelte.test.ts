@@ -1,0 +1,89 @@
+// 読み込み中の形（GameEntry.shape）と、局面が届いたあとの GameView が食い違うと、
+// 読み込みの前後で盤と札が動く（ADR 0015 の決定 5、ADR 0026 の決定 6）。
+// 表のすべてのゲームについて、待合せ・対局中・終局の局面で形がそろうことを確かめる。
+import { fourShogi } from "@tetraboard/four-shogi";
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { createRawSnippet } from "svelte";
+import { expect, test } from "vitest";
+import { render } from "vitest-browser-svelte";
+import type { GameView } from "#lib/room/game-view.ts";
+import { gameEntry, gameIds } from "./index";
+
+function fourShogiSamples(): RoomSnapshot[] {
+  const ctx = { now: 1_000_000, random: () => 0.5 };
+  let state = fourShogi.initialState(fourShogi.defaultSettings, 4);
+  for (const event of fourShogi.setup(state, ctx)) state = fourShogi.apply(state, event);
+  const base = {
+    gameId: "four-shogi",
+    hostId: "host",
+    seatCount: 4,
+    seats: [0, 1, 2, 3].map(() => ({ kind: "cpu" as const, level: 1 })),
+    yourSeat: null,
+    version: "v",
+    outcome: null,
+  };
+  let finished = state;
+  for (const seat of [1, 2, 3])
+    for (const event of fourShogi.forfeit(finished, seat, "timeout", ctx))
+      finished = fourShogi.apply(finished, event);
+  return [
+    { ...base, status: "waiting", pendingSeats: [], game: null },
+    {
+      ...base,
+      status: "playing",
+      pendingSeats: [...fourShogi.pendingSeats(state)],
+      game: fourShogi.view(state, { kind: "spectator" }),
+    },
+    {
+      ...base,
+      status: "finished",
+      pendingSeats: [],
+      game: fourShogi.view(finished, { kind: "spectator" }),
+      outcome: fourShogi.outcome(finished),
+    },
+  ];
+}
+
+// 表にゲームを足したら、ここにも局面を足す。
+const samples: Record<string, () => RoomSnapshot[]> = { "four-shogi": fourShogiSamples };
+
+test("表のすべてのゲームに確かめる局面がある", () => {
+  expect(gameIds().filter((id) => !samples[id])).toEqual([]);
+});
+
+test.each(gameIds())("%s の局面が届いたあとの形は、読み込み中の形と同じ", async (gameId) => {
+  const entry = gameEntry(gameId)!;
+  const Game = entry.component;
+  for (const snapshot of samples[gameId]!()) {
+    expect(snapshot.seatCount).toBe(entry.shape.seatCount);
+    let view: GameView | undefined;
+    const children = createRawSnippet((get: () => GameView) => ({
+      render: () => {
+        view = get();
+        return "<span></span>";
+      },
+    }));
+    const screen = await render(Game, {
+      snapshot,
+      ready: true,
+      serverTime: 1_000_000,
+      selectionEpoch: 0,
+      act: () => {},
+      children,
+    });
+    expect({
+      status: snapshot.status,
+      seatCount: view?.seatCount,
+      panel: view?.board.panel !== undefined,
+      layoutClass: view?.board.layoutClass,
+      title: view?.header.title,
+    }).toEqual({
+      status: snapshot.status,
+      seatCount: entry.shape.seatCount,
+      panel: entry.shape.panel,
+      layoutClass: entry.shape.layoutClass,
+      title: entry.shape.title,
+    });
+    await screen.unmount();
+  }
+});

@@ -46,6 +46,9 @@ function fakeDeps(success = true) {
   const limit = vi.fn<(options: { key: string }) => Promise<{ success: boolean }>>(async () => ({
     success,
   }));
+  const shapeLimit = vi.fn<(options: { key: string }) => Promise<{ success: boolean }>>(
+    async () => ({ success }),
+  );
   const generateId = vi
     .fn<() => string>()
     .mockReturnValueOnce(ids[0]!)
@@ -55,6 +58,7 @@ function fakeDeps(success = true) {
     rooms: { getByName },
     createLimiter: { limit },
     accessLimiter: { limit },
+    shapeLimiter: { limit: shapeLimit },
     newRoomId: generateId,
     stub,
   };
@@ -236,9 +240,11 @@ test("参加は空の本文を許し、数以外の席を断る", async () => {
 test("読み込み用の形には観戦者の局面からゲーム ID と席数だけを返す", async () => {
   const deps = fakeDeps();
   expect(await roomShape(request(), roomId, deps)).toEqual({ gameId: "reversi", seatCount: 2 });
-  expect(deps.accessLimiter.limit).toHaveBeenCalledWith({ key: "room-access:192.0.2.1" });
+  expect(deps.shapeLimiter.limit).toHaveBeenCalledWith({ key: "room-shape:192.0.2.1" });
   expect(deps.rooms.getByName).toHaveBeenCalledWith(roomId);
   expect(deps.stub.snapshot).toHaveBeenCalledWith({ playerId: null });
+  // 入室券の上限は数えない（ADR 0010 の決定 4、ADR 0026 の決定 6）。
+  expect(deps.accessLimiter.limit).not.toHaveBeenCalled();
 });
 
 test("読み込み用の形はルームがなければ null", async () => {
@@ -250,15 +256,15 @@ test("読み込み用の形はルームがなければ null", async () => {
 test("回数制限に達したら形を読まず、不正な ID は制限の回数にも入れない", async () => {
   const deps = fakeDeps(false);
   expect(await roomShape(request(), "invalid", deps)).toBeNull();
-  expect(deps.accessLimiter.limit).not.toHaveBeenCalled();
+  expect(deps.shapeLimiter.limit).not.toHaveBeenCalled();
   expect(await roomShape(request(), roomId, deps)).toBeNull();
-  expect(deps.accessLimiter.limit).toHaveBeenCalledTimes(1);
+  expect(deps.shapeLimiter.limit).toHaveBeenCalledTimes(1);
   expect(deps.rooms.getByName).not.toHaveBeenCalled();
 });
 
 test("形の読み込みに失敗しても null を返す", async () => {
   const deps = fakeDeps();
-  deps.accessLimiter.limit.mockRejectedValueOnce(new Error("limiter"));
+  deps.shapeLimiter.limit.mockRejectedValueOnce(new Error("limiter"));
   expect(await roomShape(request(), roomId, deps)).toBeNull();
   expect(deps.rooms.getByName).not.toHaveBeenCalled();
   deps.stub.snapshot.mockRejectedValueOnce(new Error("snapshot"));

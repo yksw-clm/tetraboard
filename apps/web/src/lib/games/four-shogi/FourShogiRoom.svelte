@@ -169,11 +169,12 @@
     onSquare={playable ? onSquare : undefined}
   />
 {/snippet}
-{#snippet stand(position: number)}
+{#snippet stand(angle: number)}
+  {@const position = angle / 90}
   {@const playerSide = sides[(sides.indexOf(viewer) + position) % 4]!}
   {@const hand = game?.discardedHands?.[playerSide] ?? game?.hands[playerSide]}
   <HandStand
-    angle={position * 90}
+    {angle}
     slots={handOrder.map((kind) => ({
       kind,
       name: pieceNames[kind]!,

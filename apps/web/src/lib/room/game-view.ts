@@ -16,7 +16,7 @@ export type GameView = {
   };
   waiting: { subtitle: string; note: string; ready: string; startingTime: number };
   seats: {
-    /** 場所（0 が手前）ごとの席。 */
+    /** 場所ごとの席。4 席は手前・左・対面・右、2 席は手前・対面の順に並べる。 */
     order: readonly number[];
     badge?: Snippet<[seat: number]>;
     resultBadge?: Snippet<[seat: number]>;
@@ -25,7 +25,12 @@ export type GameView = {
   };
   board: {
     render?: Snippet;
-    panel?: Snippet<[position: number]>;
+    /**
+     * 札の隣の箱（駒台など）。引数は箱を置く辺の、手前から時計回りの角度
+     * （0 手前、90 左、180 対面、270 右）。2 席では 0 と 180 だけ。
+     * ないゲームでは、枠は箱の段を作らない。
+     */
+    panel?: Snippet<[angle: 0 | 90 | 180 | 270]>;
     layoutClass?: string;
     overlay?: Snippet;
   };

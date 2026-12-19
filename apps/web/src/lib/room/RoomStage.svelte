@@ -59,10 +59,10 @@
         {@render card(3)}
       </div>{/if}
     {#if panel && view.seatCount > top}<div class="top-stand" data-room-panel>
-        {@render panel(top)}
+        {@render panel(180)}
       </div>{/if}
     {#if panel && !twoSeats && view.seatCount > 3}<div class="right-stand" data-room-panel>
-        {@render panel(3)}
+        {@render panel(270)}
       </div>{/if}
     <div
       class="board"
@@ -73,7 +73,7 @@
       {@render render?.()}
     </div>
     {#if panel && !twoSeats && view.seatCount > 1}<div class="left-stand" data-room-panel>
-        {@render panel(1)}
+        {@render panel(90)}
       </div>{/if}
     {#if panel && view.seatCount > 0}<div class="bottom-stand" data-room-panel>
         {@render panel(0)}

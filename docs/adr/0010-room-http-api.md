@@ -3,6 +3,7 @@
 - 状態: 採用
 - 一部を [0011](0011-match-archive.md) で変更: 片付けでは作った印を残さず、ストレージを丸ごと消す
 - 一部を [0016](0016-staging-deploy.md) で変更: 決定 7 の Vitest の auxiliary Worker の名前（`tetraboard-realtime` → `tetraboard-local-realtime`）
+- 一部を [0026](0026-room-game-slots.md) で変更: 決定 4 の上限の表に、読み込み用の形の取得の上限（`ROOM_SHAPE_RATE_LIMITER`、`room-shape:<接続元>`）を足す。参加と券の上限（`ROOM_ACCESS_RATE_LIMITER`）では数えない
 - 日付: 2026-12-16
 
 ## 状況
