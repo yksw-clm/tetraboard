@@ -1,9 +1,12 @@
 import { pieces, wood } from "@tetraboard/shogi-ui/assets";
 import type { GameEntry } from "#lib/room/game-view.ts";
+import FourReversiRoom from "./four-reversi/FourReversiRoom.svelte";
+import { shape as fourReversiShape } from "./four-reversi/presentation";
 import FourShogiRoom from "./four-shogi/FourShogiRoom.svelte";
 import { shape } from "./four-shogi/presentation";
 
 const games = new Map<string, GameEntry>([
+  ["four-reversi", { shape: fourReversiShape, preload: [], component: FourReversiRoom }],
   ["four-shogi", { shape, preload: [wood, pieces], component: FourShogiRoom }],
 ]);
 

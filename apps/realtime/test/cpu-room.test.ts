@@ -1,5 +1,6 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
+import { fourReversi } from "@tetraboard/four-reversi";
 import { fourShogi } from "@tetraboard/four-shogi";
 import { seededRandom } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
@@ -195,4 +196,102 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
     { seat: 0, kind: "human", account_id: hostId, cpu_level: null },
     ...[1, 2, 3].map((seat) => ({ seat, kind: "cpu", account_id: null, cpu_level: "1" })),
   ]);
+});
+
+test("人間 1 人と CPU Lv1 3 席で四人リバーシのダブルスを終局し、D1 に保存する", async () => {
+  freezeTime();
+  setRoomRandomForTest(seededRandom(1));
+  const roomId = "cpu-four-reversi-doubles";
+  const room: Room = exports.GameRoom.getByName(roomId);
+  unwrap(
+    await room.create({
+      roomId,
+      gameId: fourReversi.id,
+      hostId,
+      cpuMoveDelayMs: 0,
+      settings: { ...fourReversi.defaultSettings, mode: "doubles" },
+    }),
+  );
+  unwrap(await room.join({ playerId: hostId }));
+  for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
+  let snapshot = unwrap(await room.start({ playerId: hostId }));
+  // この抽選では黒・白・赤が CPU で、青の人間の手番までに全 CPU が打つ。
+  for (const seat of [2, 1, 3]) {
+    expect(snapshot.pendingSeats).toEqual([seat]);
+    assert(await runDurableObjectAlarm(room));
+    snapshot = unwrap(await room.snapshot({ playerId: hostId }));
+  }
+  expect(snapshot.pendingSeats).toEqual([0]);
+  const finished = unwrap(await room.resign({ playerId: hostId }));
+  expect(finished.status).toBe("finished");
+  expect(finished.outcome?.detail).toMatchObject({
+    reason: "team_eliminated",
+    mode: "doubles",
+    eliminations: [{ seat: 0, reason: "resigned" }],
+  });
+  expect(finished.outcome?.placements).toEqual([
+    { seat: 0, team: 1, rank: 2 },
+    { seat: 1, team: 1, rank: 2 },
+    { seat: 2, team: 0, rank: 1 },
+    { seat: 3, team: 0, rank: 1 },
+  ]);
+  const record = unwrap(await room.record());
+  expect(record.players).toEqual([human, cpu, cpu, cpu]);
+  expect(record.events).toMatchObject([
+    { type: "started" },
+    { type: "placed", seat: 2 },
+    { type: "placed", seat: 1 },
+    { type: "placed", seat: 3 },
+    { type: "forfeited", seat: 0, reason: "resigned" },
+  ]);
+  assert(await runDurableObjectAlarm(room));
+  const match = await env.DB.prepare(
+    "SELECT game_id, outcome_detail FROM matches WHERE room_id = ?",
+  )
+    .bind(roomId)
+    .first<{ game_id: string; outcome_detail: string }>();
+  assert(match);
+  expect(match.game_id).toBe(fourReversi.id);
+  expect(JSON.parse(match.outcome_detail)).toEqual(finished.outcome?.detail);
+  const { results } = await env.DB.prepare(
+    "SELECT seat, kind, team, rank, cpu_level FROM match_players JOIN matches ON match_id = id WHERE room_id = ? ORDER BY seat",
+  )
+    .bind(roomId)
+    .all();
+  expect(results).toEqual([
+    { seat: 0, kind: "human", team: 1, rank: 2, cpu_level: null },
+    { seat: 1, kind: "cpu", team: 1, rank: 2, cpu_level: "1" },
+    { seat: 2, kind: "cpu", team: 0, rank: 1, cpu_level: "1" },
+    { seat: 3, kind: "cpu", team: 0, rank: 1, cpu_level: "1" },
+  ]);
+});
+
+test("人間が投了したあと、CPU Lv1 3 席が四人リバーシのシングルスを終局まで打つ", async () => {
+  freezeTime();
+  setRoomRandomForTest(seededRandom(1));
+  const roomId = "cpu-four-reversi-singles";
+  const room: Room = exports.GameRoom.getByName(roomId);
+  unwrap(await room.create({ roomId, gameId: fourReversi.id, hostId, cpuMoveDelayMs: 0 }));
+  unwrap(await room.join({ playerId: hostId }));
+  for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
+  let snapshot = unwrap(await room.start({ playerId: hostId }));
+  while (!snapshot.pendingSeats.includes(0)) {
+    assert(await runDurableObjectAlarm(room));
+    snapshot = unwrap(await room.snapshot({ playerId: hostId }));
+  }
+  snapshot = unwrap(await room.resign({ playerId: hostId }));
+  expect(snapshot.status).toBe("playing");
+  while (snapshot.status === "playing") {
+    expect(snapshot.pendingSeats).not.toContain(0);
+    assert(await runDurableObjectAlarm(room));
+    snapshot = unwrap(await room.snapshot({ playerId: hostId }));
+  }
+  expect(snapshot.outcome?.detail).toMatchObject({
+    mode: "singles",
+    eliminations: [{ seat: 0, reason: "resigned" }],
+  });
+  expect(snapshot.outcome?.placements.find(({ seat }) => seat === 0)?.rank).toBe(4);
+  const events = unwrap(await room.record()).events as { type: string; seat?: number }[];
+  expect(events.filter(({ type, seat }) => type === "placed" && seat === 0)).toEqual([]);
+  expect(events.filter(({ type }) => type === "placed").length).toBeGreaterThan(10);
 });

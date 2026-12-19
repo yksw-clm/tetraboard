@@ -1,0 +1,161 @@
+import { fourReversi, type FourReversiView } from "@tetraboard/four-reversi";
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { expect, test, vi } from "vitest";
+import { render } from "vitest-browser-svelte";
+import RoomView from "#lib/room/RoomView.svelte";
+// oxlint-disable-next-line import/no-unassigned-import -- 実際のルームと同じトークンを使う。
+import "@tetraboard/ui/tokens.css";
+
+const transport = vi.hoisted(() => ({
+  snapshot: undefined as ((value: RoomSnapshot, offset: number) => void) | undefined,
+  ready: undefined as ((value: boolean) => void) | undefined,
+  act: vi.fn<(action: unknown) => void>(),
+}));
+vi.mock("$app/navigation", () => ({ goto: vi.fn<() => void>() }));
+vi.mock("#lib/room/connection.ts", () => ({
+  connectRoom: (
+    _id: string,
+    events: {
+      snapshot: typeof transport.snapshot;
+      connected: typeof transport.ready;
+    },
+  ) => {
+    transport.snapshot = events.snapshot;
+    transport.ready = events.connected;
+    return { act: transport.act, close: vi.fn<() => void>() };
+  },
+}));
+
+const waiting: RoomSnapshot = {
+  gameId: fourReversi.id,
+  hostId: "player0000",
+  seatCount: 4,
+  seats: [
+    { kind: "human", playerId: "player0000" },
+    { kind: "cpu", level: 1 },
+    { kind: "cpu", level: 2 },
+    { kind: "cpu", level: 3 },
+  ],
+  status: "waiting",
+  yourSeat: 0,
+  pendingSeats: [],
+  game: null,
+  version: "waiting",
+  outcome: null,
+};
+function start(mode: "singles" | "doubles") {
+  return fourReversi.apply(fourReversi.initialState({ ...fourReversi.defaultSettings, mode }, 4), {
+    type: "started",
+    at: Date.now(),
+    colors: ["white", "red", "black", "blue"],
+  });
+}
+function playing(game: FourReversiView, yourSeat = game.turn): RoomSnapshot {
+  return {
+    ...waiting,
+    status: "playing",
+    yourSeat,
+    game,
+    version: "playing",
+    pendingSeats: game.turn === null ? [] : [game.turn],
+  };
+}
+function receive(snapshot: RoomSnapshot) {
+  transport.snapshot?.(snapshot, 0);
+  transport.ready?.(true);
+}
+
+test("待合せに初期配置を出し、自分の手番でだけ候補を描いて着手を送る", async () => {
+  transport.act.mockClear();
+  const screen = await render(RoomView, { roomId: "abc" });
+  receive(waiting);
+  await expect.element(screen.getByRole("heading", { name: "そろいました 4/4人" })).toBeVisible();
+  expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(8);
+  expect(
+    screen.container.querySelectorAll("[data-room-board] button, [data-room-panel], .dot"),
+  ).toHaveLength(0);
+
+  const game = fourReversi.view(start("singles"), { kind: "seat", seat: 2 });
+  receive(playing(game, 0));
+  await expect.element(screen.getByText("手番", { exact: true })).toBeVisible();
+  expect(
+    screen.container.querySelector(".bottom-card .stone-badge")?.getAttribute("aria-label"),
+  ).toBe("白 2 石");
+  expect(screen.container.querySelectorAll("[data-room-board] button, .dot")).toHaveLength(0);
+
+  receive(playing(game));
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent(`あなたの番です。置ける場所は ${game.legalMoves.length} か所です`);
+  expect(screen.container.querySelectorAll(".dot")).toHaveLength(game.legalMoves.length);
+  await screen.getByRole("button", { name: "D3 黒", exact: true }).click();
+  expect(transport.act).not.toHaveBeenCalled();
+  const square = game.legalMoves[0]!;
+  const coord = `${String.fromCharCode(65 + square.x)}${square.y + 1}`;
+  await screen.getByRole("button", { name: `${coord} 置ける` }).click();
+  expect(transport.act).toHaveBeenCalledExactlyOnceWith({ type: "place", ...square });
+
+  transport.ready?.(false);
+  await expect.element(screen.getByRole("status")).toHaveTextContent("再接続中");
+  expect(screen.container.querySelectorAll("[data-room-board] button, .dot")).toHaveLength(0);
+});
+
+test("パスと脱落を札に出し、脱落しても石の見た目と数を維持する", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const started = start("singles");
+  const game = fourReversi.view(started, { kind: "spectator" });
+  receive(playing({ ...game, passed: [3, 0], eliminated: [{ seat: 0, reason: "timeout" }] }, 0));
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent("時間切れになりました。ほかの人の対局は続いています");
+  expect(screen.container.querySelector(".bottom-card")?.textContent).toContain("時間切れ");
+  expect(screen.container.querySelector(".top-card")?.textContent).toContain("パス");
+  expect(screen.container.querySelector(".bottom-card")?.textContent).not.toContain("パス");
+  await expect.element(screen.getByRole("img", { name: "白 2 石" })).toBeVisible();
+  const whiteStones = [
+    ...screen.container.querySelectorAll<SVGCircleElement>(".stone-disc"),
+  ].filter((stone) => stone.style.fill.includes("white"));
+  expect(whiteStones).toHaveLength(2);
+  expect(whiteStones.map((stone) => getComputedStyle(stone).opacity)).toEqual(["1", "1"]);
+  await expect.element(screen.getByRole("button", { name: "投了" })).not.toBeInTheDocument();
+});
+
+test("ダブルスの結果にチームと石数を表示し、結果の席の印には色だけを使う", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const now = Date.now();
+  let state = start("doubles");
+  for (const event of fourReversi.forfeit(state, 2, "resigned", { now, random: () => 0.5 })) {
+    state = fourReversi.apply(state, event);
+  }
+  receive({
+    ...playing(fourReversi.view(state, { kind: "spectator" }), 2),
+    status: "finished",
+    outcome: fourReversi.outcome(state),
+  });
+  const dialog = screen.getByRole("dialog");
+  await expect.element(dialog.getByText("相手チームが脱落しました。")).toBeVisible();
+  await expect.element(dialog.getByText("白・青 チーム")).toBeVisible();
+  await expect.element(dialog.getByText("4 石", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByRole("img", { name: "黒", exact: true })).toBeVisible();
+  await expect.element(dialog.getByRole("img", { name: "黒 2 石" })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText("投了", { exact: true })).toBeVisible();
+});
+
+test("同点のダブルスは結果の見出しと両チームに引き分けを表示する", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const state = { ...start("doubles"), turn: null, end: { reason: "all_passed" as const } };
+  receive({
+    ...playing(fourReversi.view(state, { kind: "spectator" }), 2),
+    status: "finished",
+    outcome: fourReversi.outcome(state),
+  });
+  const dialog = screen.getByRole("dialog");
+  await expect
+    .element(dialog.getByText("全員が置けなくなりました。チームの石の合計で勝ち負けが決まります。"))
+    .toBeVisible();
+  expect(
+    [...screen.container.querySelectorAll("dialog .rank, dialog .team > span")].map((node) =>
+      node.textContent?.trim(),
+    ),
+  ).toEqual(["引き分け", "引き分け", "引き分け"]);
+});

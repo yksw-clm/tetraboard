@@ -1,0 +1,70 @@
+import type { Color, FourReversiOutcomeDetail } from "@tetraboard/four-reversi";
+import { expect, test } from "vitest";
+import { describeResult, orderSeats } from "./presentation";
+
+test("自分か黒の席を手前にして黒・白・赤・青の順に並べる", () => {
+  const colors: Color[] = ["red", "blue", "white", "black"];
+  expect(orderSeats(colors, 0)).toEqual([0, 1, 3, 2]);
+  expect(orderSeats(colors, 1)).toEqual([1, 3, 2, 0]);
+  expect(orderSeats(colors, null)).toEqual([3, 2, 0, 1]);
+  expect(orderSeats(null, 2)).toEqual([0, 1, 2, 3]);
+});
+
+const ranks = [
+  { seat: 0, rank: 1 },
+  { seat: 1, rank: 4 },
+  { seat: 2, rank: 2 },
+  { seat: 3, rank: 3 },
+];
+const detail: FourReversiOutcomeDetail = {
+  mode: "singles",
+  reason: "board_full",
+  stones: [24, null, 20, 15],
+  eliminations: [{ seat: 1, reason: "timeout" }],
+};
+
+test.each([
+  ["board_full", "盤が埋まりました。石の多い順に順位が決まります。"],
+  ["all_passed", "全員が置けなくなりました。石の多い順に順位が決まります。"],
+  ["last_player", "最後の 1 人になったため、ゲストさんの勝ちです。"],
+] as const)("シングルスの終局理由 %s と石の数を表示する", (reason, message) => {
+  const result = describeResult({ placements: ranks, detail: { ...detail, reason } });
+  expect(result.reason(() => "ゲスト")).toBe(message);
+  expect(result.notes).toEqual(new Map([[1, "時間切れ"]]));
+  expect(result.stats).toEqual(
+    new Map([
+      [0, "24 石"],
+      [2, "20 石"],
+      [3, "15 石"],
+    ]),
+  );
+  expect(result.teams).toBeUndefined();
+  expect(result.draw).toBe(false);
+});
+
+test.each([
+  ["board_full", "盤が埋まりました。チームの石の合計で勝ち負けが決まります。"],
+  ["all_passed", "全員が置けなくなりました。チームの石の合計で勝ち負けが決まります。"],
+  ["team_eliminated", "相手チームが脱落しました。"],
+] as const)("ダブルスの終局理由 %s とチームの合計を表示する", (reason, message) => {
+  const result = describeResult({
+    detail: { ...detail, mode: "doubles", reason },
+    placements: ranks.map(({ seat }) => ({ seat, team: seat % 2, rank: (seat % 2) + 1 })),
+  });
+  expect(result.reason(() => undefined)).toBe(message);
+  expect(result.teams).toEqual(
+    new Map([
+      [0, { label: "黒・赤", stat: "44 石" }],
+      [1, { label: "白・青", stat: "15 石" }],
+    ]),
+  );
+  expect(result.draw).toBe(false);
+});
+
+test("全員が同じ順位なら引分とする", () => {
+  const result = describeResult({
+    detail: { ...detail, stones: [16, 16, 16, 16], eliminations: [] },
+    placements: ranks.map(({ seat }) => ({ seat, rank: 1 })),
+  });
+  expect(result.draw).toBe(true);
+});
