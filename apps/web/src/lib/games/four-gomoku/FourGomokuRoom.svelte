@@ -1,7 +1,7 @@
 <script lang="ts">
   import * as rules from "@tetraboard/four-gomoku/settings";
   import type { FourGomokuView, Square } from "@tetraboard/four-gomoku";
-  import { SIZE as size } from "@tetraboard/gomoku";
+  import { SIZE as size } from "@tetraboard/gomoku/board";
   import GoBoard from "@tetraboard/stone-ui/GoBoard";
   import StoneBadge from "@tetraboard/stone-ui/StoneBadge";
   import { colorNames } from "@tetraboard/stone-ui/colors";

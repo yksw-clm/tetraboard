@@ -30,6 +30,7 @@ import {
   type Board,
   type Square,
 } from "./board.ts";
+import { chooseCpuAction, type CpuLevel } from "./cpu/choose.ts";
 import { forbiddenReasons, type ForbiddenReason } from "./forbidden.ts";
 import { defaultSettings, parseSettings, type GomokuSettings } from "./settings.ts";
 
@@ -221,7 +222,7 @@ export const gomoku = defineGame<
     rejection: GomokuRejection;
     view: GomokuView;
     outcomeDetail: GomokuOutcomeDetail;
-    cpuLevel: never;
+    cpuLevel: CpuLevel;
   },
   "gomoku"
 >({
@@ -229,6 +230,7 @@ export const gomoku = defineGame<
   rulesVersion: 1,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "none",
+  cpu: { levels: [1, 2, 3], choose: chooseCpuAction },
   defaultSettings,
   parseSettings,
   parseAction: (input) => {

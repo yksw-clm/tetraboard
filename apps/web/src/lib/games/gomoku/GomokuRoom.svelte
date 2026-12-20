@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { SIZE as size, type GomokuView, type Square } from "@tetraboard/gomoku";
+  import type { GomokuView, Square } from "@tetraboard/gomoku";
+  import { SIZE as size } from "@tetraboard/gomoku/board";
   import { forbiddenReasons, type ForbiddenReason } from "@tetraboard/gomoku/forbidden";
   import { defaultSettings, parseSettings } from "@tetraboard/gomoku/settings";
   import GoBoard from "@tetraboard/stone-ui/GoBoard";
