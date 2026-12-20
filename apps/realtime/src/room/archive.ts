@@ -1,6 +1,8 @@
 import type { Outcome } from "@tetraboard/game-core";
 import type { SeatOccupant } from "@tetraboard/realtime-api";
 
+import { newShortId } from "@tetraboard/short-id";
+
 interface MatchArchive {
   id: string;
   roomId: string | null;
@@ -15,7 +17,11 @@ interface MatchArchive {
   outcome: Outcome<unknown>;
 }
 
-export function archiveMatch(db: D1Database, match: MatchArchive): Promise<D1Result[]> {
+export function archiveMatch(
+  db: D1Database,
+  match: MatchArchive,
+  publicId = newShortId,
+): Promise<D1Result[]> {
   const placements = new Map(
     match.outcome.placements.map((placement) => [placement.seat, placement]),
   );
@@ -23,11 +29,12 @@ export function archiveMatch(db: D1Database, match: MatchArchive): Promise<D1Res
     db
       .prepare(
         `INSERT INTO matches
-        (id, room_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+        (id, public_id, room_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
       )
       .bind(
         match.id,
+        publicId(),
         match.roomId,
         match.gameId,
         match.rulesVersion,

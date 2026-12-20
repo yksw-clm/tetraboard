@@ -23,6 +23,7 @@
     "@tetraboard/gomoku": "workspace:*",
     "@tetraboard/realtime-api": "workspace:*",
     "@tetraboard/shogi-ui": "workspace:*",
+    "@tetraboard/short-id": "workspace:*",
     "@tetraboard/stone-ui": "workspace:*",
     "@tetraboard/ui": "workspace:*"
   },

@@ -54,6 +54,7 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 | `apps/web`                | 画面と HTTP の入口（SvelteKit）              |
 | `apps/realtime`           | 状態を持つ処理（Durable Objects と定期処理） |
 | `packages/client-address` | Rate Limiting に使う接続元の正規化           |
+| `packages/short-id`       | ルームと対局の公開 ID                        |
 | `packages/game-core`      | ゲームの共通の型（契約）                     |
 | `packages/realtime-api`   | 2 つの Worker の間の RPC の契約              |
 | `packages/four-shogi`     | 四人将棋                                     |
