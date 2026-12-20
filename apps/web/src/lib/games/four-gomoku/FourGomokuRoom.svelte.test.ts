@@ -75,9 +75,12 @@ test("待合せは空の盤を表示し、自分の手番にだけ着手でき�
   receive({ ...waiting, seats: [waiting.seats[0]!, null, null, null] });
   await expect.element(screen.getByRole("heading", { name: "ルーム 1/4人" })).toBeVisible();
   expect(screen.container.querySelectorAll("[data-room-board] .stone-disc")).toHaveLength(0);
+  await expect.element(screen.getByRole("button", { name: "CPU を入れる" }).first()).toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: "CPU を入れる" }))
-    .not.toBeInTheDocument();
+    .element(
+      screen.getByRole("status").getByText("空き席に友達か CPU が入ると、ホストが始められます"),
+    )
+    .toBeVisible();
 
   const started = start("singles");
   const game = fourGomoku.apply(started, { type: "placed", at: Date.now(), seat: 2, x: 7, y: 7 });

@@ -6,12 +6,20 @@ import { reversi } from "@tetraboard/reversi";
 import { shogi } from "@tetraboard/shogi";
 import { describe, expect, it } from "vitest";
 import { gameIds } from "#lib/games/index.ts";
+import { cpuOptions as fourGomokuOptions } from "#lib/games/four-gomoku/presentation.ts";
+import { cpuOptions as fourReversiOptions } from "#lib/games/four-reversi/presentation.ts";
+import { cpuOptions as fourShogiOptions } from "#lib/games/four-shogi/presentation.ts";
+import { cpuOptions as gomokuOptions } from "#lib/games/gomoku/presentation.ts";
+import { cpuOptions as reversiOptions } from "#lib/games/reversi/presentation.ts";
+import { cpuOptions as shogiOptions } from "#lib/games/shogi/presentation.ts";
 import { parseSavedSettings } from "#lib/server/lobby/rules.ts";
 import { lobbyGame, lobbyGames, lobbySettings } from "./catalog";
 
 // ルームの部品の表（lib/games）と同じく、ブラウザのテストの組で回す。
 const definitions = [fourShogi, fourReversi, gomoku, shogi, reversi, fourGomoku];
-const rules = new Map(definitions.map((game) => [game.id, game] as const));
+const rules = new Map<string, (typeof definitions)[number]>(
+  definitions.map((game) => [game.id, game] as const),
+);
 const roomGames: readonly string[] = gameIds();
 // 規則に CPU があっても、ルームで提供を見送っているゲーム。
 const cpuDisabledInRooms: readonly string[] = ["reversi"];
@@ -43,6 +51,21 @@ describe("ロビーのゲームの一覧", () => {
           !cpuDisabledInRooms.includes(id) &&
           rules.get(id)?.cpu !== undefined,
       );
+    }
+  });
+
+  it("ルームの画面と規則で CPU の強さの一覧が一致する", () => {
+    const options = new Map([
+      ["four-gomoku", fourGomokuOptions],
+      ["four-reversi", fourReversiOptions],
+      ["four-shogi", fourShogiOptions],
+      ["gomoku", gomokuOptions],
+      ["reversi", reversiOptions],
+      ["shogi", shogiOptions],
+    ]);
+    for (const id of gameIds()) {
+      const levels = cpuDisabledInRooms.includes(id) ? [] : (rules.get(id)?.cpu?.levels ?? []);
+      expect({ id, levels: options.get(id)?.map(({ level }) => level) }).toEqual({ id, levels });
     }
   });
 

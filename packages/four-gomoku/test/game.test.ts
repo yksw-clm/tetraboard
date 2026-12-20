@@ -77,7 +77,6 @@ test("設定、操作の読み取り、色の抽選と色順の手番", () => {
     seats: { min: 4, max: 4 },
     rating: "none",
   });
-  expect(game.cpu).toBeUndefined();
   expect(settings).toEqual({
     mode: "singles",
     timeControl: { mainMs: 300_000, byoyomiMs: 30_000 },
