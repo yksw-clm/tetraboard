@@ -7,6 +7,10 @@
       "svelte": "./src/CellBoard.svelte",
       "default": "./src/CellBoard.svelte"
     },
+    "./GoBoard": {
+      "svelte": "./src/GoBoard.svelte",
+      "default": "./src/GoBoard.svelte"
+    },
     "./GridBoard": {
       "svelte": "./src/GridBoard.svelte",
       "default": "./src/GridBoard.svelte"

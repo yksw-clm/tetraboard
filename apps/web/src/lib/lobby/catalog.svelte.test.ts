@@ -10,12 +10,9 @@ import { parseSavedSettings } from "#lib/server/lobby/rules.ts";
 import { lobbyGame, lobbyGames, lobbySettings } from "./catalog";
 
 // ルームの部品の表（lib/games）と同じく、ブラウザのテストの組で回す。
-const rules = new Map<string, (input: unknown) => unknown>(
-  [fourShogi, fourReversi, gomoku, shogi, reversi, fourGomoku].map((game) => [
-    game.id,
-    (input) => game.parseSettings(input),
-  ]),
-);
+const definitions = [fourShogi, fourReversi, gomoku, shogi, reversi, fourGomoku];
+const rules = new Map(definitions.map((game) => [game.id, game] as const));
+const roomGames: readonly string[] = gameIds();
 const timeControl = { mainMs: 300_000, byoyomiMs: 30_000 };
 
 describe("ロビーのゲームの一覧", () => {
@@ -32,9 +29,15 @@ describe("ロビーのゲームの一覧", () => {
       cases.map(({ game, mode, settings }) => ({
         game,
         mode,
-        parsed: rules.get(game)?.(settings),
+        parsed: rules.get(game)?.parseSettings(settings),
       })),
     ).toEqual(cases.map(({ game, mode, settings }) => ({ game, mode, parsed: settings })));
+  });
+
+  it("対局画面があり、規則に CPU があるゲームだけ CPU 席を案内する", () => {
+    for (const { id, canAddCpu } of lobbyGames) {
+      expect(canAddCpu).toBe(roomGames.includes(id) && rules.get(id)?.cpu !== undefined);
+    }
   });
 
   it("五目並べは禁手を有効にし、四人将棋は三人攻撃禁止を有効にする", () => {

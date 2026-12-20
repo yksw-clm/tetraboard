@@ -1,3 +1,4 @@
+import { fourGomoku } from "@tetraboard/four-gomoku";
 import { fourReversi } from "@tetraboard/four-reversi";
 // 読み込み中の形（GameEntry.shape）と、局面が届いたあとの GameView が食い違うと、
 // 読み込みの前後で盤と札が動く（ADR 0015 の決定 5、ADR 0026 の決定 6）。
@@ -79,10 +80,48 @@ function fourReversiSamples(): RoomSnapshot[] {
   });
 }
 
+function fourGomokuSamples(): RoomSnapshot[] {
+  const ctx = { now: 1_000_000, random: () => 0.5 };
+  return (["singles", "doubles"] as const).flatMap((mode) => {
+    const settings = { ...fourGomoku.defaultSettings, mode };
+    const base = {
+      ...fourShogiSamples()[0]!,
+      gameId: fourGomoku.id,
+      settings,
+      seats: [0, 1, 2, 3].map((seat) => ({ kind: "human" as const, playerId: `player${seat}` })),
+    };
+    let state = fourGomoku.initialState(settings, 4);
+    for (const event of fourGomoku.setup(state, ctx)) state = fourGomoku.apply(state, event);
+    let finished = state;
+    for (const seat of mode === "singles" ? [1, 2, 3] : [1]) {
+      for (const event of fourGomoku.forfeit(finished, seat, "timeout", ctx)) {
+        finished = fourGomoku.apply(finished, event);
+      }
+    }
+    return [
+      base,
+      {
+        ...base,
+        status: "playing",
+        pendingSeats: [...fourGomoku.pendingSeats(state)],
+        game: fourGomoku.view(state, { kind: "spectator" }),
+      },
+      {
+        ...base,
+        status: "finished",
+        pendingSeats: [],
+        game: fourGomoku.view(finished, { kind: "spectator" }),
+        outcome: fourGomoku.outcome(finished),
+      },
+    ];
+  });
+}
+
 // 表にゲームを足したら、ここにも局面を足す。
 const samples: Record<string, () => RoomSnapshot[]> = {
   "four-shogi": fourShogiSamples,
   "four-reversi": fourReversiSamples,
+  "four-gomoku": fourGomokuSamples,
 };
 
 test("表のすべてのゲームに確かめる局面がある", () => {

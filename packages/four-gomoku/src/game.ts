@@ -10,16 +10,16 @@ import {
   createClock,
   defineGame,
   isTimeUp,
-  parseTimeControl,
   passTurn,
   stopClock,
   type Clock,
   type ForfeitReason,
   type Placement,
   type Seat,
-  type TimeControl,
 } from "@tetraboard/game-core";
 import { SIZE, winningLines, type Board, type Cell, type Square } from "@tetraboard/gomoku";
+
+import { defaultSettings, parseSettings, type FourGomokuSettings } from "./settings.ts";
 
 export const colors = ["black", "white", "red", "blue"] as const;
 const seats = [0, 1, 2, 3] as const;
@@ -34,11 +34,6 @@ export interface Standing {
   readonly seat: Seat;
   readonly rank: number;
   readonly reason: StandingReason;
-}
-
-export interface FourGomokuSettings {
-  readonly mode: "singles" | "doubles";
-  readonly timeControl: TimeControl;
 }
 
 export interface FourGomokuState {
@@ -298,18 +293,8 @@ export const fourGomoku = defineGame<
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "none",
 
-  defaultSettings: {
-    mode: "singles",
-    timeControl: { mainMs: 5 * 60_000, byoyomiMs: 30_000 },
-  },
-
-  parseSettings: (input) => {
-    if (!isObject(input)) return null;
-    const { mode } = input;
-    if (mode !== "singles" && mode !== "doubles") return null;
-    const timeControl = parseTimeControl(input.timeControl);
-    return timeControl === null ? null : { mode, timeControl };
-  },
+  defaultSettings,
+  parseSettings,
   parseAction: (input) => {
     if (!isObject(input) || input.type !== "place") return null;
     const { x, y } = input;

@@ -1,0 +1,27 @@
+import { expect, test, vi } from "vitest";
+import { render } from "vitest-browser-svelte";
+import GoBoard from "./GoBoard.svelte";
+
+test("石と五連の輪、最後の手の印を描き、交点の座標を渡す", async () => {
+  const onSquare = vi.fn<(square: { x: number; y: number }) => void>();
+  const screen = await render(GoBoard, {
+    size: 15,
+    stones: [{ x: 7, y: 7, color: "black" }],
+    highlights: [
+      { x: 7, y: 7 },
+      { x: 7, y: 7 },
+    ],
+    lastMove: { x: 7, y: 7 },
+    label: ({ x, y }) => `${String.fromCharCode(65 + x)}${y + 1}`,
+    onSquare,
+  });
+  expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(1);
+  expect(screen.container.querySelectorAll(".highlight")).toHaveLength(1);
+  expect(screen.container.querySelectorAll(".last")).toHaveLength(1);
+  await expect.element(screen.getByRole("button")).toHaveLength(225);
+  await screen.getByRole("button", { name: "H8", exact: true }).click();
+  expect(onSquare).toHaveBeenCalledExactlyOnceWith({ x: 7, y: 7 });
+
+  await screen.rerender({ onSquare: undefined });
+  await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
+});
