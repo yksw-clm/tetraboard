@@ -46,7 +46,9 @@ test.each(levels)("Lv%i は手番の状態を守り、唯一の合法手を返�
 describe.each(modes)("%s", (mode) => {
   const settings = { ...fourReversi.defaultSettings, mode };
 
-  test.each(levels)("Lv%i は合法手で終局まで打てる", (level) => {
+  // 終局まで打つのは軽い Lv1 と Lv2 だけにする。Lv3 の合法手は決めた局面のテストで確かめ、
+  // Lv3 の対局は CI の外の `bench match` で回す（ADR 0054）。
+  test.each([1, 2] as const)("Lv%i は合法手で終局まで打てる", { timeout: 15_000 }, (level) => {
     const random = seededRandom(942 + level);
     const context = { now: 0, random };
     let state = started(settings);
@@ -160,12 +162,45 @@ test("初期局面と合法手の多い中盤で仕事を数え、次の深さ�
     const view = fourReversi.view(state, spectator);
     expect(view.legalMoves).toHaveLength(expectedMoves);
     for (const [index, level] of levels.entries()) {
-      cpu.choose(view, view.turn!, level, seededRandom(9));
+      const action = cpu.choose(view, view.turn!, level, seededRandom(9));
+      expect(view.legalMoves).toContainEqual({ x: action!.x, y: action!.y });
       expect(readWork()).toBe(expectedWork[index]);
       expect(readWork()).toBeLessThanOrEqual([Infinity, 40_000, 600_000][index]!);
       fourReversi.view(state, spectator);
       expect(readWork()).toBe(expectedWork[index]);
     }
+  }
+});
+
+// Lv3 だけが通る読み（ダブルスで味方を最大化する道、空き 8 以下の終盤の読み）を、ダブルスでも一度は通す（ADR 0054）。
+test("ダブルスの初期局面と終盤で、Lv3 は味方の手番まで読み、合法手を選ぶ", () => {
+  const doubles = { ...fourReversi.defaultSettings, mode: "doubles" as const };
+  const endgame = withBoard(
+    board([
+      "KKKK.BW.",
+      "KKK.KB..",
+      "KKRRWBWW",
+      "KKKWKBBW",
+      "KKWBKBRW",
+      "KWWWBBRW",
+      ".RRRRBRW",
+      "RRRW.B.W",
+    ]),
+    0,
+    doubles,
+  );
+  for (const [state, endgameProgress] of [
+    [started(doubles), "not_attempted"],
+    [endgame, "complete"],
+  ] as const) {
+    const view = fourReversi.view(state, spectator);
+    const action = cpu.choose(view, view.turn!, 3, seededRandom(9));
+    expect(view.legalMoves).toContainEqual({ x: action!.x, y: action!.y });
+    // 席は順に回るので、深さ 3 まで読めば味方（向かいの席）の手番を通る。
+    expect(readSearchProgress().depth).toBeGreaterThanOrEqual(3);
+    expect(readSearchProgress().endgame).toBe(endgameProgress);
+    expect(readSearchProgress().shortcut).toBeNull();
+    expect(readWork()).toBeLessThanOrEqual(600_000);
   }
 });
 
