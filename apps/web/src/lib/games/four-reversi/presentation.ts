@@ -48,15 +48,19 @@ export function describeResult(
   outcome: NonNullable<RoomSnapshot["outcome"]>,
 ): NonNullable<GameView["result"]> {
   const { mode, reason, stones, eliminations } = outcome.detail as FourReversiOutcomeDetail;
-  const stats = new Map<number, string>();
-  for (const [seat, count] of stones.entries()) {
-    if (count !== null) stats.set(seat, `${count} 石`);
+  const showStoneCounts = mode !== "doubles" || reason !== "team_eliminated";
+  const stats = showStoneCounts ? new Map<number, string>() : undefined;
+  if (stats) {
+    for (const [seat, count] of stones.entries()) {
+      if (count !== null) stats.set(seat, `${count} 石`);
+    }
   }
   const teams =
     mode === "doubles"
       ? new Map(
           teamIds.map((id) => {
             const label = teamLabel(id);
+            if (!showStoneCounts) return [id, { label }];
             const total = outcome.placements
               .filter(({ team }) => team === id)
               .reduce((sum, { seat }) => sum + (stones[seat] ?? 0), 0);

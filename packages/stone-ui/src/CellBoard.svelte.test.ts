@@ -19,9 +19,23 @@ test("石と目印を描き、押したマスの座標を渡す", async () => {
   expect(screen.container.querySelectorAll(".dot")).toHaveLength(1);
   expect(screen.container.querySelectorAll(".last")).toHaveLength(1);
   expect(screen.container.querySelectorAll(".star")).toHaveLength(4);
+  await expect.element(screen.getByRole("group", { name: "盤" })).toBeInTheDocument();
   await expect.element(screen.getByRole("button")).toHaveLength(64);
   await screen.getByRole("button", { name: "D3", exact: true }).click();
   expect(onSquare).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 2 });
+  const pressed = screen.getByRole("button", { name: "D3", exact: true }).element() as HTMLElement;
+  pressed.focus();
   await screen.rerender({ onSquare: undefined });
+  // 置いて番が移っても、押したマスからフォーカスが外れない。
+  expect(document.activeElement).toBe(pressed);
+  await expect.element(screen.getByRole("button")).toHaveLength(64);
+  const disabledButtons = screen.container.querySelectorAll<HTMLButtonElement>(
+    'button[aria-disabled="true"][tabindex="-1"][aria-label]',
+  );
+  expect(disabledButtons).toHaveLength(64);
+  for (const button of disabledButtons) button.click();
+  expect(onSquare).toHaveBeenCalledTimes(1);
+
+  await screen.rerender({ label: undefined });
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
 });
