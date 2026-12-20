@@ -5,13 +5,16 @@
   import Board from "@tetraboard/shogi-ui/Board";
   import HandStand from "@tetraboard/shogi-ui/HandStand";
   import PromotionDialog from "@tetraboard/shogi-ui/PromotionDialog";
+  import DirectionBadge from "@tetraboard/ui/DirectionBadge";
   import type { GameView, GameViewProps } from "#lib/room/game-view.ts";
   import { timeControlLabels } from "../shared/presentation";
+  import DeclarationDialog from "./DeclarationDialog.svelte";
   import {
     cpuOptions,
     describeResult,
     handOrder,
     orderSeats,
+    pieceName,
     pieceNames,
     rotate,
     sameSquare,
@@ -23,17 +26,17 @@
   const preview = createInitialBoard().board;
   let selection = $state<{ from: Position } | { piece: HandPieceKind }>();
   let promotion = $state<readonly PlayAction[]>();
+  let declaring = $state(false);
 
   const waiting = $derived(snapshot.status === "waiting");
+  const playing = $derived(snapshot.status === "playing");
   const game = $derived(waiting ? null : (snapshot.game as ShogiView | null));
   const ownSeat = $derived(snapshot.yourSeat ?? null);
   const ownSide = $derived(ownSeat === null ? undefined : game?.sides?.[ownSeat]);
   const viewer: Side = $derived(ownSide ?? "south");
   const order = $derived(orderSeats(game?.sides ?? null, ownSeat));
   const notes = $derived(seatNotes(game));
-  const allowResign = $derived(
-    snapshot.status === "playing" && ownSide !== undefined && game?.turn === ownSide,
-  );
+  const allowResign = $derived(playing && ownSide !== undefined && game?.turn === ownSide);
   const playable = $derived(ready && allowResign);
   const board = $derived(waiting ? preview : (game?.board ?? []));
   const pieces = $derived(
@@ -45,6 +48,8 @@
                 ...rotate({ x, y }, viewer),
                 kind: piece.kind,
                 promoted: piece.promoted,
+                variant:
+                  piece.kind === "king" && piece.side === "south" ? ("jewel" as const) : undefined,
                 angle: piece.side === viewer ? 0 : 180,
               },
             ]
@@ -52,6 +57,14 @@
       ),
     ),
   );
+  const check = $derived.by(() => {
+    if (!game) return undefined;
+    for (const [y, row] of game.board.entries()) {
+      const x = row.findIndex((piece) => piece?.kind === "king" && game.checks[piece.side]);
+      if (x !== -1) return rotate({ x, y }, viewer);
+    }
+    return undefined;
+  });
   const legal = $derived.by(() => {
     const selected = selection;
     if (!playable || !game || !selected) return [];
@@ -73,8 +86,10 @@
   );
   const detail = $derived(
     selectedPiece
-      ? `あなたの番です。${pieceNames[selectedPiece]}の動ける先を出しています`
-      : undefined,
+      ? `あなたの番です。${pieceName(selectedPiece, ownSide)}の動ける先を出しています`
+      : allowResign && ownSide && game?.checks[ownSide]
+        ? "王手されています。あなたの番です"
+        : undefined,
   );
   const timeControl = $derived(
     parseSettings(snapshot.settings)?.timeControl ??
@@ -82,9 +97,27 @@
       defaultSettings.timeControl,
   );
   const labels = $derived(timeControlLabels(null, timeControl));
-  const result = $derived(
-    snapshot.outcome && game?.result ? describeResult(game.result, notes) : undefined,
+  const result = $derived(snapshot.outcome && game ? describeResult(game, notes) : undefined);
+  const declaration = $derived(
+    allowResign && game?.declaration?.kingInZone ? game.declaration : null,
   );
+  const actions = $derived.by(() => {
+    const buttons: NonNullable<GameView["play"]["actions"]>[number][] = [];
+    if (!playing || !game || ownSide === undefined) return buttons;
+    if (game.impasseAvailable) {
+      const proposed = game.drawProposals.includes(ownSide);
+      buttons.push({
+        label: proposed
+          ? "提案を取り消す"
+          : game.drawProposals.length
+            ? "持将棋に同意"
+            : "持将棋を提案",
+        onclick: () => sendAct({ type: "draw", proposed: !proposed }),
+      });
+    }
+    if (declaration) buttons.push({ label: "入玉宣言", onclick: () => (declaring = true) });
+    return buttons;
+  });
 
   function clear() {
     selection = undefined;
@@ -103,13 +136,13 @@
   function onSquare(display: Position) {
     if (!playable) return;
     const position = rotate(display, viewer);
-    const actions = legal.filter(({ to }) => sameSquare(to, position));
-    if (actions.length > 1) {
-      promotion = actions;
+    const moves = legal.filter(({ to }) => sameSquare(to, position));
+    if (moves.length > 1) {
+      promotion = moves;
       return;
     }
-    if (actions[0]) {
-      act(actions[0]);
+    if (moves[0]) {
+      act(moves[0]);
       return;
     }
     const piece = board[position.y]?.[position.x];
@@ -125,12 +158,15 @@
     const { x, y } = rotate(display, viewer);
     const piece = board[y]?.[x];
     const base = `${String.fromCharCode(65 + x)}${y + 1}`;
-    return piece ? `${base} ${pieceNames[piece.kind]}` : base;
+    if (!piece) return base;
+    const side = piece.side === "south" ? "先手" : "後手";
+    return `${base} ${side}の${pieceName(piece.kind, piece.side)}`;
   }
   $effect.pre(() => {
     // 局面の更新や切断に合わせて選択を解く。
     void selectionEpoch;
     clear();
+    declaring = false;
   });
 </script>
 
@@ -138,6 +174,7 @@
   <Board
     {pieces}
     {marks}
+    {check}
     lastMove={game?.lastMove ? rotate(game.lastMove.action.to, viewer) : undefined}
     selected={playable && selection && "from" in selection
       ? rotate(selection.from, viewer)
@@ -161,6 +198,10 @@
     pick={angle === 0 && playable ? pickHand : undefined}
   />
 {/snippet}
+{#snippet badge(seat: number)}
+  {@const side = game?.sides?.[seat]}
+  {#if side}<DirectionBadge direction={side === "south" ? "先" : "後"} />{/if}
+{/snippet}
 {#snippet overlay()}
   {#if promotion && playable}
     <PromotionDialog
@@ -170,6 +211,17 @@
           (option) => option.type === "move" && option.promote === promote,
         );
         if (action) act(action);
+      }}
+    />
+  {:else if declaring && declaration}
+    <DeclarationDialog
+      {ready}
+      count={declaration.count}
+      points={declaration.points}
+      close={() => (declaring = false)}
+      confirm={() => {
+        declaring = false;
+        sendAct({ type: "declare" });
       }}
     />
   {/if}
@@ -183,10 +235,10 @@
     ready: "ホストが始めると、先手・後手を決めて対局が始まります",
     startingTime: timeControl.mainMs,
   },
-  seats: { order, notes, clock: game?.clock },
+  seats: { order, notes, badge, clock: game?.clock },
   seatCount: snapshot.seatCount,
   cpuOptions,
   board: { render: boardView, panel: stand, layoutClass: shape.layoutClass, overlay },
   result,
-  play: { allowResign, detail },
+  play: { allowResign, detail, actions },
 } satisfies GameView)}

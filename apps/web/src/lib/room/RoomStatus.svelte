@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
+  import type { GameView } from "./game-view";
 
   let {
     status,
@@ -10,6 +11,7 @@
     showResult,
     resign,
     myTurn,
+    actions,
   }: {
     status: string;
     waiting: boolean;
@@ -19,15 +21,27 @@
     showResult?: (event: MouseEvent) => void;
     resign?: () => void;
     myTurn: boolean;
+    actions?: GameView["play"]["actions"];
   } = $props();
 </script>
 
-<div class="status" class:waiting>
+<div class="status" class:waiting class:with-actions={!!actions?.length}>
   <span role="status">{status}</span>
   {#if start}
     <Button variant="primary" disabled={!ready || !allSeated} onclick={start}>対局を始める</Button>
   {:else if showResult}
     <Button onclick={showResult}>結果を見る</Button>
+  {:else if actions?.length}
+    <div class="actions">
+      {#each actions as { label, onclick, disabled } (label)}
+        <Button size="small" disabled={!ready || disabled} {onclick}>{label}</Button>
+      {/each}
+      {#if resign}
+        <Button size="small" variant="danger" disabled={!ready || !myTurn} onclick={resign}>
+          投了
+        </Button>
+      {/if}
+    </div>
   {:else if resign}
     <Button variant="danger" disabled={!ready || !myTurn} onclick={resign}>投了</Button>
   {/if}
@@ -48,6 +62,24 @@
     flex: 1;
     color: var(--c-accent-text);
     font-weight: var(--fw-strong);
+  }
+  .actions {
+    display: flex;
+    gap: var(--s1);
+  }
+  /* ボタンの数にかかわらず、手番の文に帯の横幅を使う。 */
+  .status.with-actions {
+    display: grid;
+    align-content: center;
+    gap: 2px;
+  }
+  .status.with-actions span {
+    font-size: 12px;
+    line-height: 14px;
+  }
+  .with-actions .actions {
+    --control-sm: 28px;
+    justify-content: end;
   }
   .status.waiting span {
     color: var(--c-muted);
@@ -70,6 +102,12 @@
       text-align: center;
       gap: 6px;
       padding: var(--s2) 10px;
+    }
+    .with-actions .actions {
+      --control-sm: 24px;
+    }
+    .status.with-actions span {
+      line-height: 1;
     }
   }
 </style>

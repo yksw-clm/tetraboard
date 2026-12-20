@@ -4,12 +4,12 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import RoomView from "#lib/room/RoomView.svelte";
-import { snapshotOf, start, waiting } from "./test-fixtures";
+import { enteringKing, inCheck, snapshotOf, start, waiting } from "./test-fixtures";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のルームと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
 const transport = vi.hoisted(() => ({
-  receive: undefined as ((snapshot: RoomSnapshot) => void) | undefined,
+  receive: undefined as ((snapshot: RoomSnapshot, ready?: boolean) => void) | undefined,
   act: vi.fn<(action: unknown) => void>(),
   send: vi.fn<(command: unknown) => void>(),
 }));
@@ -22,9 +22,9 @@ vi.mock("#lib/room/connection.ts", () => ({
       connected: (ready: boolean) => void;
     },
   ) => {
-    transport.receive = (value) => {
+    transport.receive = (value, ready = true) => {
       events.snapshot(value, 0);
-      events.connected(true);
+      events.connected(ready);
     };
     return { act: transport.act, send: transport.send, close: vi.fn<() => void>() };
   },
@@ -82,7 +82,7 @@ test("自分の手番だけ駒の選択、着手、投了ができる", async ()
   transport.send.mockClear();
   const screen = await render(RoomView, { roomId: "abc" });
   const state = start();
-  const pawn = screen.getByRole("button", { name: "E7 歩" });
+  const pawn = screen.getByRole("button", { name: "E7 先手の歩" });
   const resign = screen.getByRole("button", { name: "投了", exact: true });
   const status = screen.getByRole("status");
   transport.receive?.(snapshotOf(state, 0));
@@ -138,7 +138,7 @@ test.each([
   board[6]![3] = null;
   board[y - 1]![3] = null;
   transport.receive?.(snapshotOf({ ...state, board }));
-  await screen.getByRole("button", { name: `D${y + 1} 歩` }).click();
+  await screen.getByRole("button", { name: `D${y + 1} 先手の歩` }).click();
   await screen.getByRole("button", { name: `D${y}`, exact: true }).click();
   const dialog = screen.getByRole("dialog", { name: "成りますか？" });
   expect(transport.act).toHaveBeenCalledTimes(button ? 0 : 1);
@@ -188,7 +188,100 @@ test("終局の文と負けた側の印を表示する", async () => {
   });
   transport.receive?.(snapshotOf(finished));
   const dialog = screen.getByRole("dialog", { name: "対局終了" });
-  await expect.element(dialog.getByText("投了しました。")).toBeVisible();
+  await expect.element(dialog.getByText("相手の投了で、ゲスト0000さんの勝ちです。")).toBeVisible();
   await expect.element(dialog.getByText("投了", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText("先", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText("後", { exact: true })).toBeVisible();
   expect(screen.container.querySelector(".bottom-card")?.textContent).toContain("投了");
+});
+
+test("王手は玉の升と状態の帯に出し、駒の選択中は行き先の文を優先する", async () => {
+  await page.viewport(390, 664);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const state = inCheck();
+  transport.receive?.(snapshotOf(state));
+  const status = screen.getByRole("status");
+  await expect.element(status).toHaveTextContent("王手されています。あなたの番です");
+  await expect.element(screen.getByText("先", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("後", { exact: true })).toBeVisible();
+  expect(screen.container.querySelector(".bottom-card .direction")?.textContent).toBe("先");
+  expect(screen.container.querySelector(".top-card .direction")?.textContent).toBe("後");
+  const check = () => screen.container.querySelector(".shogi-board rect.check");
+  expect(Number(check()?.getAttribute("x"))).toBeCloseTo(4.04);
+  expect(Number(check()?.getAttribute("y"))).toBeCloseTo(8.04);
+  const king = screen.getByRole("button", { name: "E9 先手の玉" });
+  await expect.element(screen.getByRole("button", { name: "A1 後手の香" })).toBeVisible();
+  expect(
+    screen.container
+      .querySelector('.shogi-board g[transform="rotate(0 4.5 8.5)"] svg')
+      ?.getAttribute("viewBox"),
+  ).toBe("0 74 70 74");
+  await king.click();
+  await expect.element(status).toHaveTextContent("あなたの番です。玉の動ける先を出しています");
+  transport.receive?.(snapshotOf(state, null));
+  await expect.element(king).not.toBeInTheDocument();
+  expect(Number(check()?.getAttribute("y"))).toBeCloseTo(8.04);
+  transport.receive?.(snapshotOf(state, 0));
+  await vi.waitFor(() => expect(Number(check()?.getAttribute("y"))).toBeCloseTo(0.04));
+});
+
+test("手番にかかわらず持将棋を提案・取消・同意でき、提案者の札に印を出す", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const state = enteringKing();
+  transport.act.mockClear();
+  transport.receive?.(snapshotOf(state, 0));
+  await screen.getByRole("button", { name: "持将棋を提案" }).click();
+  await expect
+    .element(screen.getByRole("button", { name: "投了", exact: true }))
+    .not.toBeInTheDocument();
+
+  transport.receive?.(snapshotOf({ ...state, drawProposals: ["north"] }, 0));
+  await expect.element(screen.getByText("持将棋を提案", { exact: true })).toBeVisible();
+  expect(screen.container.querySelector(".bottom-card .note")?.textContent).toBe("持将棋を提案");
+  await screen.getByRole("button", { name: "提案を取り消す" }).click();
+
+  transport.receive?.(snapshotOf({ ...state, drawProposals: ["south"] }, 0));
+  await screen.getByRole("button", { name: "持将棋に同意" }).click();
+  expect(screen.container.querySelector(".top-card .note")?.textContent).toBe("持将棋を提案");
+  expect(transport.act.mock.calls).toEqual([
+    [{ type: "draw", proposed: true }],
+    [{ type: "draw", proposed: false }],
+    [{ type: "draw", proposed: true }],
+  ]);
+});
+
+test("入玉宣言の確認に条件と現在の数を出し、宣言か取消を選べる", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const entering = enteringKing();
+  transport.act.mockClear();
+  transport.receive?.(snapshotOf(entering));
+  const declare = screen.getByRole("button", { name: "入玉宣言" });
+  const dialog = screen.getByRole("dialog", { name: "入玉を宣言しますか？" });
+  await declare.click();
+  await expect.element(dialog.getByText("敵陣の駒 0 枚、点数 0 点")).toBeVisible();
+  await expect
+    .element(dialog.getByText(/31\s*点以上なら勝ち、24〜30\s*点なら引き分け/))
+    .toBeVisible();
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  expect(transport.act).not.toHaveBeenCalled();
+  await declare.click();
+  await dialog.getByRole("button", { name: "宣言する" }).click();
+  expect(transport.act).toHaveBeenCalledExactlyOnceWith({ type: "declare" });
+  await expect.element(dialog).not.toBeInTheDocument();
+});
+
+test("通常の局面と観戦中は裁定のボタンを隠し、再接続中は無効にする", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const draw = screen.getByRole("button", { name: "持将棋を提案" });
+  const declare = screen.getByRole("button", { name: "入玉宣言" });
+  transport.receive?.(snapshotOf(start()));
+  await expect.element(screen.getByRole("status")).toHaveTextContent("あなたの番です");
+  await expect.element(draw).not.toBeInTheDocument();
+  await expect.element(declare).not.toBeInTheDocument();
+  transport.receive?.(snapshotOf(enteringKing()), false);
+  await expect.element(draw).toBeDisabled();
+  await expect.element(declare).toBeDisabled();
+  transport.receive?.(snapshotOf(enteringKing(), null));
+  await expect.element(draw).not.toBeInTheDocument();
+  await expect.element(declare).not.toBeInTheDocument();
 });

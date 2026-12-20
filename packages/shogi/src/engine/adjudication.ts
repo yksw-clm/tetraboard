@@ -11,7 +11,7 @@ import {
 function piecePoints(kind: PieceKind): number {
   return kind === "king" ? 0 : kind === "rook" || kind === "bishop" ? 5 : 1;
 }
-function impassePoints(
+export function impassePoints(
   state: Pick<ShogiState, "board" | "hands">,
   side: Side,
   enemyOnly = false,

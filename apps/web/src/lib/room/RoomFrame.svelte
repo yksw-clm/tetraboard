@@ -91,6 +91,7 @@
     {ready}
     {allSeated}
     {myTurn}
+    actions={snapshot?.status === "playing" ? play.actions : undefined}
     start={waiting && host ? () => send({ type: "start" }) : undefined}
     showResult={finished && hideResult && result ? showResult : undefined}
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}

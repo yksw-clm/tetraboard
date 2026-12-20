@@ -1,6 +1,9 @@
-import type { ShogiView } from "@tetraboard/shogi";
+import { shogi, type ShogiView } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
 import { describeResult, orderSeats } from "./presentation";
+import { enteringKing, start } from "./test-fixtures";
+
+const seatName = (seat: number) => ["後手太郎", "先手花子"][seat];
 
 test("待合せは席 0、対局者は自席、観戦者は先手を手前にする", () => {
   const sides = ["north", "south"] as const;
@@ -27,7 +30,25 @@ const results: ReadonlyArray<[NonNullable<ShogiView["result"]>["reason"], boolea
   ["disconnected", false, "接続が切れました"],
 ];
 test.each(results)("%s の終わり方を表示する（引き分け: %s）", (reason, draw, copy) => {
-  const result = describeResult({ reason, winner: draw ? null : "south" }, []);
+  const state = start();
+  const game = shogi.view(
+    { ...state, status: "finished", turn: null, result: { reason, winner: draw ? null : "south" } },
+    { kind: "spectator" },
+  );
+  const result = describeResult(game, [])!;
   expect(result.reason(() => undefined)).toContain(copy);
   expect(result.draw).toBe(draw);
+  expect(result.reason(seatName).includes("先手花子さんの勝ちです。")).toBe(!draw);
+  expect(result.reason(draw ? seatName : () => undefined)).toContain(copy);
+});
+
+test.each([
+  ["impasse", ["26 点", "27 点"]],
+  ["declaration", ["0 点", "0 点"]],
+] as const)("%s で裁定に使う点数を席ごとに表示する", (reason, points) => {
+  const game = shogi.view(
+    { ...enteringKing(), status: "finished", turn: null, result: { reason, winner: "south" } },
+    { kind: "spectator" },
+  );
+  expect([...describeResult(game, [])!.stats!.values()]).toEqual(points);
 });

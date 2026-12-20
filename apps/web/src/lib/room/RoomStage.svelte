@@ -110,10 +110,6 @@
     background-size: var(--grid-size) var(--grid-size);
     background-position-y: calc(-1 * var(--top-height));
   }
-  main:global(.shogi-pair-layout) {
-    --room-stand-length: calc(var(--board-size) * 7 / 9.44 + 14px);
-    --hand-gap: 2px;
-  }
   .stage {
     position: relative;
     display: grid;

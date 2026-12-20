@@ -27,6 +27,22 @@ export function start() {
   });
 }
 
+export function enteringKing() {
+  const state = start();
+  const board = state.board.map((row) => [...row]);
+  board[2]![4] = board[8]![4]!;
+  board[8]![4] = null;
+  return { ...state, board };
+}
+
+export function inCheck() {
+  const state = start();
+  const board = state.board.map((row) => [...row]);
+  board[7]![4] = board[1]![1]!;
+  board[1]![1] = null;
+  return { ...state, board };
+}
+
 export function snapshotOf(state: ShogiState, yourSeat: number | null = 1): RoomSnapshot {
   return {
     ...waiting,

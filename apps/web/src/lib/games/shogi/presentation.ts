@@ -1,4 +1,5 @@
 import type { Position, ShogiView, Side } from "@tetraboard/shogi";
+import { impassePoints } from "@tetraboard/shogi/adjudication";
 import type { GameEntry, GameView, SeatNote } from "#lib/room/game-view.ts";
 import { forfeitCopy } from "../shared/presentation";
 
@@ -22,6 +23,10 @@ export const pieceNames = {
   bishop: "角",
   rook: "飛車",
 };
+
+export function pieceName(kind: keyof typeof pieceNames, side: Side | undefined) {
+  return kind === "king" && side === "south" ? "玉" : pieceNames[kind];
+}
 
 export function orderSeats(sides: readonly Side[] | null, ownSeat: number | null) {
   const near = sides ? (ownSeat ?? sides.indexOf("south")) : 0;
@@ -50,17 +55,22 @@ export function seatNotes(game: ShogiView | null): readonly (SeatNote | undefine
   return (
     game?.sides?.map((side) => {
       const entry = game.eliminations.find((item) => item.side === side);
-      return entry && { kind: "out", ...eliminationCopy[entry.reason] };
+      if (entry) return { kind: "out", ...eliminationCopy[entry.reason] };
+      if (game.status === "playing" && game.drawProposals.includes(side))
+        return { kind: "info", label: "持将棋を提案" };
+      return undefined;
     }) ?? []
   );
 }
 
 export function describeResult(
-  result: NonNullable<ShogiView["result"]>,
+  game: ShogiView,
   notes: readonly (SeatNote | undefined)[],
-): NonNullable<GameView["result"]> {
-  const draw = result.winner === null;
-  const { reason } = result;
+): GameView["result"] {
+  if (!game.result) return undefined;
+  const { reason, winner } = game.result;
+  const draw = winner === null;
+  const winnerSeat = winner === null ? -1 : (game.sides?.indexOf(winner) ?? -1);
   const reasons: Record<typeof reason, string> = {
     resigned: forfeitCopy.resigned.message + "。",
     timeout: forfeitCopy.timeout.message + "。",
@@ -75,9 +85,39 @@ export function describeResult(
     invalid_declaration: "入玉宣言の条件を満たさなかった側の負けです。",
     move_limit: "500 手に達したため、引き分けです。",
   };
+  const winCauses: Record<typeof reason, string | undefined> = {
+    resigned: "相手の投了で",
+    timeout: "相手の時間切れで",
+    left: "相手の退出で",
+    disconnected: "相手の切断で",
+    checkmate: "詰みで",
+    no_legal_actions: "相手の合法手がなくなったため",
+    perpetual_check: "連続王手の千日手で",
+    repetition: undefined,
+    impasse: "持将棋の点数差で",
+    declaration: "入玉宣言で",
+    invalid_declaration: "相手の入玉宣言が条件を満たさなかったため",
+    move_limit: undefined,
+  };
+  const stats =
+    !draw && game.sides && (reason === "impasse" || reason === "declaration")
+      ? new Map(
+          game.sides.map((side, seat) => [
+            seat,
+            `${impassePoints(game, side, reason === "declaration")} 点`,
+          ]),
+        )
+      : undefined;
   return {
-    reason: () => reasons[reason],
+    reason: (seatName) => {
+      const name = winnerSeat < 0 ? undefined : seatName(winnerSeat);
+      const cause = winCauses[reason];
+      return name && cause ? `${cause}、${name}さんの勝ちです。` : reasons[reason];
+    },
     draw,
-    notes: new Map(notes.flatMap((note, seat) => (note ? [[seat, note.label]] : []))),
+    notes: new Map(
+      notes.flatMap((note, seat) => (note?.kind === "out" ? [[seat, note.label]] : [])),
+    ),
+    stats,
   };
 }

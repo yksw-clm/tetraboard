@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import RoomView from "#lib/room/RoomView.svelte";
-import { snapshotOf, start } from "./test-fixtures";
+import { enteringKing, snapshotOf, start } from "./test-fixtures";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のルームと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
@@ -29,6 +29,42 @@ vi.mock("#lib/room/connection.ts", () => ({
 
 const fullHand = { pawn: 10, lance: 1, knight: 1, silver: 1, gold: 1, bishop: 1, rook: 1 };
 const fullOrder = ["歩 10枚", "香 1枚", "桂 1枚", "銀 1枚", "金 1枚", "角 1枚", "飛車 1枚"];
+
+test.each([
+  [375, 548],
+  [1280, 800],
+])("%ix%i で裁定と投了のボタンを出しても帯が画面に収まる", async (width, height) => {
+  await page.viewport(width, height);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const state = enteringKing();
+  transport.receive?.(snapshotOf({ ...state, drawProposals: ["south"] }));
+  await screen.getByRole("button", { name: "H8 先手の飛車" }).click();
+  const status = screen.getByRole("status");
+  await expect.element(status).toHaveTextContent("あなたの番です。飛車の動ける先を出しています");
+  const bar = status.element().parentElement!.getBoundingClientRect();
+  const buttons = ["提案を取り消す", "入玉宣言", "投了"].map((name) =>
+    screen.getByRole("button", { name, exact: true }).element().getBoundingClientRect(),
+  );
+  expect(bar.bottom).toBeLessThanOrEqual(height);
+  expect(
+    screen.container.querySelector(".bottom-card")!.getBoundingClientRect().bottom,
+  ).toBeLessThanOrEqual(bar.top);
+  for (const [index, button] of buttons.entries()) {
+    expect(button.left).toBeGreaterThanOrEqual(buttons[index - 1]?.right ?? bar.left);
+    expect(button.right).toBeLessThanOrEqual(bar.right);
+    expect(button.top).toBeGreaterThanOrEqual(bar.top);
+    expect(button.bottom).toBeLessThanOrEqual(bar.bottom);
+  }
+  const range = document.createRange();
+  range.selectNodeContents(status.element());
+  const lines = [...range.getClientRects()];
+  expect(new Set(lines.map(({ top }) => top)).size).toBeLessThanOrEqual(2);
+  for (const line of lines) {
+    expect(line.top).toBeGreaterThanOrEqual(bar.top);
+    expect(line.bottom).toBeLessThanOrEqual(bar.bottom);
+  }
+  expect(document.documentElement.scrollHeight).toBe(height);
+});
 
 test.each([
   [1024, 768, 397, 37],
