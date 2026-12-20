@@ -15,13 +15,21 @@ export const lobbyGames = [
     name: "四人将棋",
     seats: 4,
     modes: both,
+    canAddCpu: true,
     fixed: { threePlayerAttackProhibited: true },
   },
-  { id: "four-reversi", name: "四人リバーシ", seats: 4, modes: both, fixed: {} },
-  { id: "gomoku", name: "五目並べ", seats: 2, modes: singles, fixed: { forbiddenRules: true } },
-  { id: "shogi", name: "将棋", seats: 2, modes: singles, fixed: {} },
-  { id: "reversi", name: "リバーシ", seats: 2, modes: singles, fixed: {} },
-  { id: "four-gomoku", name: "四人五目並べ", seats: 4, modes: both, fixed: {} },
+  { id: "four-reversi", name: "四人リバーシ", seats: 4, modes: both, canAddCpu: true, fixed: {} },
+  {
+    id: "gomoku",
+    name: "五目並べ",
+    seats: 2,
+    modes: singles,
+    canAddCpu: false,
+    fixed: { forbiddenRules: true },
+  },
+  { id: "shogi", name: "将棋", seats: 2, modes: singles, canAddCpu: false, fixed: {} },
+  { id: "reversi", name: "リバーシ", seats: 2, modes: singles, canAddCpu: false, fixed: {} },
+  { id: "four-gomoku", name: "四人五目並べ", seats: 4, modes: both, canAddCpu: false, fixed: {} },
 ] as const;
 
 export type LobbyGame = (typeof lobbyGames)[number];

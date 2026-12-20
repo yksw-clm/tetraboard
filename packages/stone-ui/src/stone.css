@@ -12,7 +12,7 @@
   --c-felt-line: #1a5737;
 }
 
-:where(.grid-board) {
+:where(.grid-board, .go-board) {
   --c-grid-board: #e7c48c;
   --c-grid-board-line: #72502e;
 }

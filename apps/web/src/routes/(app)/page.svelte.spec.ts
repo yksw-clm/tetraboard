@@ -75,7 +75,7 @@ test.each([true, false])("前回の設定で作成する（CPU を引き継ぐ: 
 test("準備中のゲームも人数で絞り込み、押せるカードにはしない", async () => {
   const screen = await lobby({ state: "none" });
   await expect.element(screen.getByRole("listitem")).toHaveLength(6);
-  await expect.element(screen.getByText("準備中", { exact: true })).toHaveLength(4);
+  await expect.element(screen.getByText("準備中", { exact: true })).toHaveLength(3);
   const filters = screen.getByRole("group", { name: "人数で絞り込む" });
   await filters.getByRole("button", { name: "2人", exact: true }).click();
   await expect
@@ -86,11 +86,14 @@ test("準備中のゲームも人数で絞り込み、押せるカードには�
   await expect.element(screen.getByRole("list").getByRole("link")).not.toBeInTheDocument();
   await filters.getByRole("button", { name: "4人", exact: true }).click();
   await expect.element(screen.getByRole("listitem")).toHaveLength(3);
-  await expect.element(screen.getByRole("list").getByRole("link")).toHaveLength(2);
+  await expect.element(screen.getByRole("list").getByRole("link")).toHaveLength(3);
   await expect
     .element(screen.getByRole("link", { name: /四人将棋/ }))
     .toHaveAttribute("href", "/games/four-shogi");
   await expect
     .element(screen.getByRole("link", { name: /四人リバーシ/ }))
     .toHaveAttribute("href", "/games/four-reversi");
+  await expect
+    .element(screen.getByRole("link", { name: /四人五目並べ/ }))
+    .toHaveAttribute("href", "/games/four-gomoku");
 });

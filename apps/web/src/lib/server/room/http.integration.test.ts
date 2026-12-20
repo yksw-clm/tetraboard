@@ -168,3 +168,20 @@ test("ルーム作成時に本人の席と CPU の席・強さを指定できる
     { kind: "cpu", level: 1 },
   ]);
 });
+
+test("四人五目並べのルームを CPU 席つきで作ろうとすると 409 を返す", async () => {
+  const ip = "192.0.2.23";
+  const host = await guest(ip);
+  const response = await createRoomResponse(
+    post("rooms", ip, { gameId: "four-gomoku", cpus: [{ seat: 1, level: 1 }] }),
+    host,
+    {
+      rooms: env.GAME_ROOM,
+      createLimiter: env.ROOM_CREATE_RATE_LIMITER,
+      accountState: async () => "guest",
+      newRoomId,
+    },
+  );
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: { code: "cpu_unavailable" } });
+});

@@ -9,7 +9,6 @@ export {
   type StandingReason,
   type Standing,
   type FourGomokuAction,
-  type FourGomokuSettings,
   type FourGomokuState,
   type FourGomokuEvent,
   type FourGomokuRejection,
@@ -17,3 +16,4 @@ export {
   type FourGomokuOutcomeDetail,
 } from "./game.ts";
 export type { Board, Square } from "@tetraboard/gomoku";
+export type { FourGomokuSettings } from "./settings.ts";

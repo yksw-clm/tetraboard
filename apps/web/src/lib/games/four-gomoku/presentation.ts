@@ -1,0 +1,81 @@
+import {
+  colors as colorOrder,
+  teamForColor,
+  type Color,
+  type EndReason,
+  type FourGomokuOutcomeDetail,
+} from "@tetraboard/four-gomoku";
+import { colorNames } from "@tetraboard/stone-ui/colors";
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { GameView } from "#lib/room/game-view.ts";
+import { forfeitCopy } from "../shared/presentation";
+
+export const shape = {
+  title: "四人五目並べ",
+  seatCount: 4,
+  panel: false,
+  icon: ["#6d28d9", "#5b21b6", "#fbfbf7"],
+} as const;
+
+export const cpuOptions: GameView["cpuOptions"] = [];
+
+export function orderSeats(colors: readonly Color[] | null, ownSeat: number | null) {
+  const start = colorOrder.indexOf(colors?.[ownSeat ?? -1] ?? "black");
+  return colorOrder.map((_, offset) =>
+    colors ? colors.indexOf(colorOrder[(start + offset) % colorOrder.length]!) : offset,
+  );
+}
+
+const teams = new Map(
+  [...new Set(colorOrder.map((color) => teamForColor[color]))].map((id) => [
+    id,
+    {
+      label: colorOrder
+        .filter((color) => teamForColor[color] === id)
+        .map((color) => colorNames[color])
+        .join("・"),
+    },
+  ]),
+);
+
+const reasons: Record<EndReason, string> = {
+  ranked: "順位がすべて決まりました。",
+  last_player: "最後の 1 人が決まりました。",
+  board_full: "盤が埋まりました。",
+  five: "5 つ並びました。",
+  team_eliminated: "相手チームが脱落しました。",
+};
+
+export function describeResult(
+  outcome: NonNullable<RoomSnapshot["outcome"]>,
+): NonNullable<GameView["result"]> {
+  const { mode, reason, seatReasons } = outcome.detail as FourGomokuOutcomeDetail;
+  const draw =
+    reason === "board_full" &&
+    outcome.placements.every(({ rank }) => rank === outcome.placements[0]?.rank);
+  const notes = new Map<number, string>();
+  for (const [seat, r] of seatReasons.entries()) {
+    if (r === "five") notes.set(seat, "五連");
+    else if (r === "board_full" && !draw) notes.set(seat, "引き分け");
+    else if (r && r !== "last_player" && r !== "board_full") notes.set(seat, forfeitCopy[r].label);
+  }
+  return {
+    reason: (seatName) => {
+      if (reason === "last_player") {
+        const winner = outcome.placements.find(({ rank }) => rank === 1);
+        if (winner) {
+          const name = seatName(winner.seat);
+          if (name) {
+            return seatReasons[winner.seat] === "last_player"
+              ? `最後の 1 人になったため、${name}さんの勝ちです。`
+              : `最後の 1 人が決まりました。${name}さんの勝ちです。`;
+          }
+        }
+      }
+      return reasons[reason];
+    },
+    notes,
+    teams: mode === "doubles" ? teams : undefined,
+    draw,
+  };
+}

@@ -60,7 +60,7 @@
       <div class="art"><GameArt game={game.id} /></div>
       <div>
         <h2>{game.name}</h2>
-        <span>{game.seats}人・CPU も入れられます</span>
+        <span>{game.seats}人{game.canAddCpu ? "・CPU も入れられます" : ""}</span>
       </div>
     </div>
     <label class="room-name">
