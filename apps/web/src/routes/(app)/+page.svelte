@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { openedByKeyboard } from "@tetraboard/ui/keyboard";
+  import { onMount } from "svelte";
   import FitText from "@tetraboard/ui/FitText";
-  import { goto } from "$app/navigation";
   import { gameEntry } from "#lib/games/index.ts";
-  import { lobbyGame, lobbyGames, type LobbyGame } from "#lib/lobby/catalog.ts";
+  import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
   import ContinueCard from "#lib/lobby/ContinueCard.svelte";
-  import CreateRoom from "#lib/lobby/CreateRoom.svelte";
   import GameCard from "#lib/lobby/GameCard.svelte";
   import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
-  import { post } from "#lib/room/connection.ts";
-  import type { CreateRoomResponse } from "#lib/room-api.ts";
+  import RoomList from "#lib/lobby/RoomList.svelte";
+  import { createRoom } from "#lib/lobby/create-room.ts";
+  import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
+  import { displayName } from "#lib/lobby/room-name.ts";
   import type { PageProps } from "./$types";
 
   let { data }: Pick<PageProps, "data"> = $props();
-  let selection = $state<{ game: LobbyGame; keyboard: boolean }>();
+  onMount(refreshOpenRooms);
   let filter = $state<0 | 2 | 4>(0);
   let busy = $state(false);
   let previousError = $state("");
@@ -25,38 +25,20 @@
   const games = $derived(lobbyGames.filter((game) => filter === 0 || filter === game.seats));
   const previousGame = $derived(data.previous && lobbyGame(data.previous.gameId));
 
-  async function createRoom(body: {
-    gameId: string;
-    settings: unknown;
-    seat?: number;
-    cpus?: PreviousMatch["cpus"];
-  }) {
+  async function repeat(previous: PreviousMatch, withCpus: boolean) {
     if (busy) return;
     busy = true;
-    try {
-      if (data.account.state === "none") {
-        const guest = await post("/api/session/guest");
-        if (!guest.ok) throw new Error("guest");
-      }
-      const response = await post("/api/rooms", body);
-      if (!response.ok) throw new Error("create");
-      const { roomId } = (await response.json()) as CreateRoomResponse;
-      await goto(`/rooms/${roomId}`);
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function repeat(previous: PreviousMatch, withCpus: boolean) {
     previousError = "";
     try {
-      await createRoom({
+      await createRoom(data.account, {
         gameId: previous.gameId,
         settings: previous.settings,
         ...(withCpus ? { seat: previous.seat, cpus: previous.cpus } : {}),
       });
     } catch {
       previousError = "ルームを作れませんでした。";
+    } finally {
+      busy = false;
     }
   }
 </script>
@@ -71,9 +53,7 @@
         <p>登録しなくても、すぐに遊べます。人数がそろわなくても CPU が入ります。</p>
       {:else}
         <h1 class="greeting">
-          <FitText
-            text={`おかえりなさい、${data.account.state === "guest" ? "ゲスト" : "プレイヤー"}さん`}
-          />
+          <FitText text={`おかえりなさい、${displayName(data.account.state)}さん`} />
         </h1>
         {#if data.previous && previousGame}
           {@const previous = data.previous}
@@ -89,6 +69,15 @@
     </div>
   </div>
 
+  {#if data.rooms.length}
+    <section class="rooms" aria-labelledby="lobby-rooms">
+      <div class="room-heading">
+        <h2 id="lobby-rooms">参加できるルーム</h2>
+        <span>{data.rooms.length}件</span>
+      </div>
+      <RoomList rooms={data.rooms} showGame />
+    </section>
+  {/if}
   <section class="games" aria-labelledby="lobby-games">
     <h2 id="lobby-games">ゲーム</h2>
     <div class="filters" role="group" aria-label="人数で絞り込む">
@@ -101,28 +90,12 @@
     <ul class="grid" role="list">
       {#each games as game (game.id)}
         <li>
-          <GameCard
-            {game}
-            open={gameEntry(game.id)
-              ? (event) => (selection = { game, keyboard: openedByKeyboard(event) })
-              : undefined}
-          />
+          <GameCard {game} href={gameEntry(game.id) ? `/games/${game.id}` : undefined} />
         </li>
       {/each}
     </ul>
   </section>
 </main>
-
-{#if selection}
-  {@const game = selection.game}
-  <CreateRoom
-    {game}
-    keyboard={selection.keyboard}
-    {busy}
-    close={() => (selection = undefined)}
-    create={(settings) => createRoom({ gameId: game.id, settings })}
-  />
-{/if}
 
 <style>
   .hero {
@@ -138,7 +111,8 @@
     padding: var(--s5) var(--s4) var(--s6);
   }
   .hero-body,
-  .games {
+  .games,
+  .rooms {
     max-width: var(--app-lobby-width);
     margin-inline: auto;
   }
@@ -163,6 +137,18 @@
   }
   h2 {
     margin-bottom: var(--s3);
+  }
+  .rooms {
+    padding: var(--s5) var(--s4) 0;
+  }
+  .room-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .room-heading span {
+    color: var(--c-muted);
+    font-size: var(--fs-note);
   }
   .filters {
     display: flex;

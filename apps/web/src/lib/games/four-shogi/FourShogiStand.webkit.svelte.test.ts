@@ -26,6 +26,7 @@ vi.mock("#lib/room/connection.ts", () => ({
 }));
 const hand = { rook: 1, gold: 2, silver: 1, pawn: 3 };
 const playing: RoomSnapshot = {
+  name: "ルーム",
   gameId: "four-shogi",
   settings: null,
   hostId: "player0000",

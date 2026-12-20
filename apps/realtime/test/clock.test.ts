@@ -26,6 +26,7 @@ async function startGame(name: string) {
   const room: RoomStub = exports.GameRoom.getByName(name);
   unwrap(
     await room.create({
+      name: "ルーム",
       roomId: name,
       gameId: reversi.id,
       hostId,
@@ -35,6 +36,7 @@ async function startGame(name: string) {
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
   const snapshot = unwrap(await room.start({ playerId: hostId }));
+  await runDurableObjectAlarm(room);
   return { room, snapshot, startedAt, deadline: startedAt + mainMs + byoyomiMs };
 }
 

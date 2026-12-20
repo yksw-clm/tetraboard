@@ -19,6 +19,7 @@ class Socket extends EventTarget {
   }
 }
 const snapshot: RoomSnapshot = {
+  name: "ルーム",
   gameId: "four-shogi",
   settings: null,
   hostId: "host",

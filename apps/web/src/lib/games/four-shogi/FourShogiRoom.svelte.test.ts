@@ -23,6 +23,7 @@ vi.mock("#lib/room/connection.ts", () => ({
   },
 }));
 const waiting: RoomSnapshot = {
+  name: "ルーム",
   gameId: "four-shogi",
   settings: null,
   hostId: "player0000",
@@ -109,7 +110,7 @@ test.each([
       boardSize,
     );
     transport.snapshot?.(waiting, 0);
-    await expect.element(screen.getByRole("heading", { name: "そろいました 4/4人" })).toBeVisible();
+    await expect.element(screen.getByRole("heading", { name: "ルーム 4/4人" })).toBeVisible();
     expect(screen.container.querySelectorAll(".direction")).toHaveLength(0);
     expect(layout()).toEqual(initial);
     transport.snapshot?.(playing, 0);
@@ -153,9 +154,7 @@ test.each([
     };
   };
   transport.snapshot?.({ ...waiting, seats: [waiting.seats[0]!, null, null, null] }, 0);
-  await expect
-    .element(screen.getByRole("heading", { name: "友達を待っています 1/4人" }))
-    .toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "ルーム 1/4人" })).toBeVisible();
   expect(inside()).toEqual({ scroll: [0, 0, 0, 0], status: true, parts: true });
   transport.snapshot?.(playing, 0);
   await expect.element(screen.getByText("手番", { exact: true })).toBeVisible();
@@ -251,7 +250,9 @@ test("共通の読み込み画面から登録されたゲームの題と画像�
     .toHaveTextContent("このルームのゲームは表示できません。");
 
   transport.snapshot?.(waiting, 0);
-  await expect.element(screen.getByRole("heading", { name: "四人将棋" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("banner").getByRole("heading", { name: waiting.name }))
+    .toBeVisible();
   expect(document.title).toBe("四人将棋 | TetraBoard");
   expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(2);
 });

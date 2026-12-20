@@ -1,7 +1,15 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  let { kind = "human", children }: { kind?: "human" | "cpu" | "empty"; children?: Snippet } =
-    $props();
+  import Crown from "./Crown.svelte";
+  let {
+    kind = "human",
+    host = false,
+    children,
+  }: {
+    kind?: "human" | "cpu" | "empty";
+    host?: boolean;
+    children?: Snippet;
+  } = $props();
 </script>
 
 <span class="avatar" class:cpu={kind === "cpu"} class:empty={kind === "empty"}>
@@ -27,6 +35,7 @@
       />
     {/if}
   </svg>
+  {#if host}<span class="crown"><Crown /></span>{/if}
   {@render children?.()}
 </span>
 
@@ -39,16 +48,23 @@
     height: var(--avatar-size);
     color: var(--c-surface);
   }
-  svg {
+  .crown {
+    position: absolute;
+    display: flex;
+    inset: 0 auto auto 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .avatar > svg {
     width: 100%;
     height: 100%;
     border-radius: 50%;
     background: var(--c-avatar);
   }
-  .cpu svg {
+  .cpu > svg {
     background: var(--c-cpu);
   }
-  .empty svg {
+  .empty > svg {
     background: var(--c-empty);
   }
   .eye {

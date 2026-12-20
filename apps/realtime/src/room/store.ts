@@ -4,6 +4,7 @@ import type { RoomValues } from "./room.ts";
 
 export function readRoom(sql: SqlStorage): RoomValues | null {
   const [row] = sql.exec<{
+    name: string;
     room_id: string | null;
     game_id: string;
     rules_version: number;
@@ -12,10 +13,11 @@ export function readRoom(sql: SqlStorage): RoomValues | null {
     host_id: string;
     cpu_move_delay_ms: number;
   }>(
-    "SELECT room_id, game_id, rules_version, settings, seat_count, host_id, cpu_move_delay_ms FROM room WHERE id = 1",
+    "SELECT name, room_id, game_id, rules_version, settings, seat_count, host_id, cpu_move_delay_ms FROM room WHERE id = 1",
   );
   if (row === undefined) return null;
   return {
+    name: row.name,
     roomId: row.room_id,
     gameId: row.game_id,
     rulesVersion: row.rules_version,
@@ -74,7 +76,7 @@ export function insertRoom(
   now: number,
 ): void {
   sql.exec(
-    "INSERT INTO room (id, room_id, game_id, rules_version, settings, seat_count, host_id, created_at, cpu_move_delay_ms) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO room (id, room_id, game_id, rules_version, settings, seat_count, host_id, created_at, cpu_move_delay_ms, name) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     room.roomId,
     room.gameId,
     room.rulesVersion,
@@ -83,6 +85,7 @@ export function insertRoom(
     room.hostId,
     now,
     room.cpuMoveDelayMs,
+    room.name,
   );
 }
 

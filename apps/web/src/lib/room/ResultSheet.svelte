@@ -61,7 +61,10 @@
   {#if chair}
     <li class:mine={seat === ownSeat}>
       {#if !grouped}<b class:first={rank === 1}>{rank}</b>{/if}
-      <Avatar kind={chair.kind === "cpu" ? "cpu" : "human"}>
+      <Avatar
+        host={(chair.kind === "self" || chair.kind === "other") && chair.host}
+        kind={chair.kind === "cpu" ? "cpu" : "human"}
+      >
         {#if badge}<SeatBadge>{@render badge(seat)}</SeatBadge>{/if}
       </Avatar>
       <FitText text={chairName(chair)} />

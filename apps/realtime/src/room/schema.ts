@@ -64,6 +64,11 @@ const migrations = [
   INSERT INTO match_players (seat, player_id, kind)
     SELECT seat, player_id, 'human' FROM old_match_players;
   DROP TABLE old_match_players;`,
+  `ALTER TABLE room ADD COLUMN name TEXT NOT NULL DEFAULT 'ルーム';
+  ALTER TABLE room ADD COLUMN index_listed INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE room ADD COLUMN index_retry_at INTEGER;
+  ALTER TABLE room ADD COLUMN index_attempts INTEGER NOT NULL DEFAULT 0;
+  UPDATE room SET index_retry_at = created_at;`,
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {

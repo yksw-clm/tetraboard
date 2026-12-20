@@ -51,7 +51,7 @@ test("CPU がないゲームでは CPU を座らせられない", async () => {
   const roomId = "cpu-unavailable";
   const room: DurableObjectStub & GameRoomRpc = exports.GameRoom.getByName(roomId);
   const playerId = "host";
-  unwrap(await room.create({ roomId, gameId: "without-cpu", hostId: playerId }));
+  unwrap(await room.create({ name: "ルーム", roomId, gameId: "without-cpu", hostId: playerId }));
   expect(await room.addCpu({ playerId, level: 1 })).toEqual({
     ok: false,
     error: { code: "cpu_unavailable" },
@@ -66,7 +66,15 @@ test("CPU が null を返した版では再実行せず、局面が変わると�
   const roomId = "null-cpu";
   const playerId = "host";
   const room: DurableObjectStub & GameRoomRpc = exports.GameRoom.getByName(roomId);
-  unwrap(await room.create({ roomId, gameId: "null-cpu", hostId: playerId, cpuMoveDelayMs: 0 }));
+  unwrap(
+    await room.create({
+      name: "ルーム",
+      roomId,
+      gameId: "null-cpu",
+      hostId: playerId,
+      cpuMoveDelayMs: 0,
+    }),
+  );
   const level = { depth: 1 };
   unwrap(await room.addCpu({ playerId, level }));
   unwrap(await room.join({ playerId }));

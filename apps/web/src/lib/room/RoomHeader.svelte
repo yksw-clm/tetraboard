@@ -1,9 +1,11 @@
 <script lang="ts">
+  import FitText from "@tetraboard/ui/FitText";
   import Button from "@tetraboard/ui/Button";
   import type { GameView } from "./game-view";
 
   let {
     header,
+    roomName,
     roomId,
     waiting,
     waitingSubtitle,
@@ -11,6 +13,7 @@
     home,
     copyError = $bindable(),
   }: {
+    roomName?: string;
     header: GameView["header"];
     roomId: string;
     waiting: boolean;
@@ -57,7 +60,8 @@
     <i></i><i></i><i></i><i></i>
   </span>
   <div class="heading">
-    <h1>{title}</h1>
+    <h1><FitText text={roomName ?? title} minimum={0} /></h1>
+    {#if roomName}<span class="desktop game-title">{title}</span>{/if}
     <span class="mobile">{waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle}</span>
   </div>
   {#each chips as chip (chip)}
@@ -163,7 +167,13 @@
     gap: var(--s2);
     min-width: 0;
   }
+  .game-title {
+    flex: none;
+    white-space: nowrap;
+  }
   .heading h1 {
+    min-width: 0;
+    --fit-base: var(--title-size);
     margin: 0;
     font-size: var(--title-size);
     line-height: 1.25;
@@ -200,9 +210,10 @@
       line-height: 1.25;
     }
     .heading h1 {
+      --fit-base: var(--mobile-heading);
       font-size: var(--mobile-heading);
     }
-    .heading span {
+    .heading > .mobile {
       display: block;
       white-space: nowrap;
       overflow: hidden;

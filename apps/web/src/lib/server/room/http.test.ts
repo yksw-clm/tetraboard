@@ -7,6 +7,7 @@ const roomId = "0000000001";
 const ids = [roomId, "0000000002", "0000000003"];
 const session = { accountId: "account" };
 const snapshot: RoomSnapshot = {
+  name: "ルーム",
   gameId: "reversi",
   settings: null,
   hostId: session.accountId,
@@ -62,6 +63,7 @@ function fakeDeps(success = true) {
     accessLimiter: { limit },
     shapeLimiter: { limit: shapeLimit },
     newRoomId: generateId,
+    accountState: vi.fn<() => Promise<"guest" | "member">>().mockResolvedValue("guest"),
     stub,
   };
 }
@@ -152,6 +154,7 @@ test("ID が 2 回ぶつかったら 3 回目のルームで本人を座らせ�
     deps.rooms.getByName.mock.calls.map(([name]) => [
       {
         roomId: name,
+        name: "ゲストの部屋",
         gameId: "reversi",
         settings: { clock: null },
         seatCount: 2,
@@ -334,5 +337,34 @@ test.each(["invalid_seat", "invalid_cpu_level"] as const)(
     await expectError(await createRoomResponse(body, session, deps), 400, { code });
     expect(deps.stub.create).toHaveBeenCalledTimes(1);
     expect(deps.stub.addCpu).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each([
+  ["guest", undefined, "ゲストの部屋"],
+  ["member", "　 ", "プレイヤーの部屋"],
+  ["guest", "　仲間と対局 ", "仲間と対局"],
+] as const)("アカウント %s と入力 %j に合わせてルーム名を渡す", async (state, input, name) => {
+  const deps = fakeDeps();
+  deps.accountState.mockResolvedValue(state);
+  const response = await createRoomResponse(
+    request(JSON.stringify({ gameId: "reversi", name: input })),
+    session,
+    deps,
+  );
+  expect(response.status).toBe(201);
+  expect(deps.stub.create).toHaveBeenCalledWith(expect.objectContaining({ name }));
+});
+
+test.each([null, 20, "仲間\nと対局", "example.jp", "対".repeat(21)])(
+  "不正なルーム名 %j のときはルームを作らない",
+  async (name) => {
+    const deps = fakeDeps();
+    await expectError(
+      await createRoomResponse(request(JSON.stringify({ gameId: "reversi", name })), session, deps),
+      400,
+      { code: "invalid_room_name" },
+    );
+    expect(deps.rooms.getByName).not.toHaveBeenCalled();
   },
 );

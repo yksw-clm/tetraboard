@@ -92,6 +92,9 @@
   --fs-lobby-game: 17px;
   --lobby-resume-art: 96px;
   --lobby-dialog-art: 72px;
+  --lobby-room-art: 48px;
+  --lobby-room-avatar: 26px;
+  --lobby-room-action: 88px;
   --lobby-resume-actions: 320px;
   --lobby-dot-radius: 1.2px;
   --lobby-dot-edge: 1.4px;

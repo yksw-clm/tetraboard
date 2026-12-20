@@ -1,5 +1,20 @@
 import type { Outcome, Seat } from "@tetraboard/game-core";
 
+const roomNameSegmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
+
+export function parseRoomName(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  // トリムで消える改行や制御文字も受け付けない。
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(input)) return null;
+  const name = input.trim();
+  if (name === "" || /http|www\.|[a-z0-9]\.[a-z]{2,}/i.test(name)) return null;
+  let length = 0;
+  for (const _ of roomNameSegmenter.segment(name)) {
+    if (++length > 20) return null;
+  }
+  return name;
+}
+
 /** 参加者の ID。画面の Worker が決める。資格ではなく、ほかの参加者に見せてよい値。 */
 export type PlayerId = string;
 
@@ -13,6 +28,7 @@ export type RoomStatus = "waiting" | "playing" | "finished";
 
 /** 見る人ごとのルームの状態。 */
 export interface RoomSnapshot {
+  readonly name: string;
   readonly gameId: string;
   /** ルームの設定。規則の parseSettings を通した値で、作ったあと変わらない。中身はゲームごとに違う。 */
   readonly settings: unknown;
@@ -49,6 +65,7 @@ export type RoomErrorCode =
   | "room_exists"
   | "unknown_game"
   | "invalid_settings"
+  | "invalid_room_name"
   | "invalid_seat_count"
   | "invalid_seat"
   | "seat_taken"
@@ -83,6 +100,7 @@ export type RoomResult<T> =
 
 /** ルームを作るときの指定。 */
 export interface CreateRoomInput {
+  readonly name: string;
   /** 画面の Worker が getByName に渡したのと同じルームの ID。 */
   readonly roomId: string;
   readonly gameId: string;

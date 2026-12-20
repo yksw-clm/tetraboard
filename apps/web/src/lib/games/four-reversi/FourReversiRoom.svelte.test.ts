@@ -28,6 +28,7 @@ vi.mock("#lib/room/connection.ts", () => ({
 }));
 
 const waiting: RoomSnapshot = {
+  name: "ルーム",
   gameId: fourReversi.id,
   settings: null,
   hostId: "player0000",
@@ -88,7 +89,7 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
   transport.act.mockClear();
   const screen = await render(RoomView, { roomId: "abc" });
   receive(waiting);
-  await expect.element(screen.getByRole("heading", { name: "そろいました 4/4人" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "ルーム 4/4人" })).toBeVisible();
   expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(8);
   expect(
     screen.container.querySelectorAll("[data-room-board] button, [data-room-panel], .dot"),

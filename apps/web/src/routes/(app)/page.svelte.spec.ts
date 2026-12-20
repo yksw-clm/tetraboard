@@ -1,4 +1,3 @@
-import { page, userEvent } from "vitest/browser";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
@@ -8,7 +7,10 @@ import type { Account } from "#lib/auth.ts";
 import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
 import Page from "./+page.svelte";
 
-vi.mock("$app/navigation", () => ({ goto: vi.fn<() => Promise<void>>() }));
+vi.mock("$app/navigation", () => ({
+  goto: vi.fn<() => Promise<void>>(),
+  invalidate: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+}));
 
 const guest = { state: "guest", id: "guest" } satisfies Account;
 const member = { state: "member", id: "member", providers: ["google"] } satisfies Account;
@@ -26,7 +28,7 @@ const previous: PreviousMatch = {
 };
 
 function lobby(account: Account, match: PreviousMatch | null = null) {
-  return render(Page, { data: { account, previous: match, availableProviders: [] } });
+  return render(Page, { data: { account, previous: match, rooms: [], availableProviders: [] } });
 }
 
 afterEach(() => {
@@ -81,76 +83,14 @@ test("準備中のゲームも人数で絞り込み、押せるカードには�
     .toHaveAttribute("aria-pressed", "true");
   await expect.element(screen.getByRole("listitem")).toHaveLength(3);
   await expect.element(screen.getByText("五目並べ", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("list").getByRole("button")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("list").getByRole("link")).not.toBeInTheDocument();
   await filters.getByRole("button", { name: "4人", exact: true }).click();
   await expect.element(screen.getByRole("listitem")).toHaveLength(3);
-  await expect.element(screen.getByRole("list").getByRole("button")).toHaveLength(2);
-});
-
-test("キーボードでシートを開き、既定値から両方なしは選べない", async () => {
-  await page.viewport(375, 548);
-  const screen = await lobby(guest);
-  (screen.getByRole("button", { name: /四人将棋/ }).element() as HTMLElement).focus();
-  await userEvent.keyboard("{Enter}");
-  const dialog = page.getByRole("dialog", { name: "ルームを作る" });
-  await expect.element(dialog).toBeVisible();
-  const sheet = dialog.element();
-  expect(sheet.getBoundingClientRect().bottom).toBe(548);
-  expect(sheet.scrollHeight).toBeLessThanOrEqual(sheet.clientHeight);
-  const mode = dialog.getByRole("radio", { name: "シングルス" });
-  await expect.element(mode).toHaveFocus();
-  await expect.element(mode).toBeChecked();
-  await expect.element(dialog.getByRole("radio", { name: "5分" })).toBeChecked();
-  await expect.element(dialog.getByRole("radio", { name: "30秒" })).toBeChecked();
-  const noMain = dialog
-    .getByRole("group", { name: "持ち時間" })
-    .getByRole("radio", { name: "なし" });
-  const noByoyomi = dialog
-    .getByRole("group", { name: "秒読み" })
-    .getByRole("radio", { name: "なし" });
-  await noMain.click();
-  await expect.element(noByoyomi).toBeDisabled();
-  await dialog.getByRole("radio", { name: "1分" }).click();
-  await noByoyomi.click();
-  await expect.element(noMain).toBeDisabled();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(dialog).not.toBeInTheDocument();
-});
-
-test("ダブルスでゲストを作成してからルームに入る", async () => {
-  await page.viewport(1280, 800);
-  const fetchMock = vi
-    .fn<typeof fetch>()
-    .mockResolvedValueOnce(new Response(null, { status: 201 }))
-    .mockResolvedValueOnce(Response.json({ roomId: "room" }));
-  vi.stubGlobal("fetch", fetchMock);
-  const screen = await lobby({ state: "none" });
-  await screen.getByRole("button", { name: /四人将棋/ }).click();
-  const dialog = page.getByRole("dialog", { name: "ルームを作る" });
-  await expect.element(dialog).toBeVisible();
-  expect(dialog.element().getBoundingClientRect().bottom).toBeLessThan(800);
-  await dialog.getByRole("radio", { name: "ダブルス" }).click();
-  await expect.element(dialog.getByText("2 人ずつのチームで戦います。")).toBeVisible();
-  await dialog.getByRole("button", { name: "ルームを作る" }).click();
-  await vi.waitFor(() => expect(goto).toHaveBeenCalledWith("/rooms/room"));
-  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/api/session/guest", "/api/rooms"]);
-  expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
-    gameId: "four-shogi",
-    settings: {
-      mode: "doubles",
-      timeControl: { mainMs: 300_000, byoyomiMs: 30_000 },
-      threePlayerAttackProhibited: true,
-    },
-  });
-});
-
-test("作成に失敗したときはシートに文を出す", async () => {
-  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 429 }));
-  vi.stubGlobal("fetch", fetchMock);
-  const screen = await lobby(guest);
-  await screen.getByRole("button", { name: /四人リバーシ/ }).click();
-  const dialog = page.getByRole("dialog", { name: "ルームを作る" });
-  await dialog.getByRole("button", { name: "ルームを作る" }).click();
-  await expect.element(dialog.getByRole("alert")).toHaveTextContent("ルームを作れませんでした。");
-  await expect.element(dialog.getByRole("button", { name: "ルームを作る" })).toBeEnabled();
+  await expect.element(screen.getByRole("list").getByRole("link")).toHaveLength(2);
+  await expect
+    .element(screen.getByRole("link", { name: /四人将棋/ }))
+    .toHaveAttribute("href", "/games/four-shogi");
+  await expect
+    .element(screen.getByRole("link", { name: /四人リバーシ/ }))
+    .toHaveAttribute("href", "/games/four-reversi");
 });

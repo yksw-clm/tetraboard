@@ -38,7 +38,7 @@ afterEach(() => {
 test("ホストだけが対局前に CPU の席を変更できる", async () => {
   const roomId = "cpu-permissions";
   const room: Room = exports.GameRoom.getByName(roomId);
-  const input = { roomId, gameId: reversi.id, hostId };
+  const input = { name: "ルーム", roomId, gameId: reversi.id, hostId };
   for (const cpuMoveDelayMs of [-1, 10001, 0.5]) {
     expect(await room.create({ ...input, cpuMoveDelayMs })).toEqual(
       refusal("invalid_cpu_move_delay"),
@@ -75,6 +75,7 @@ async function startReversi(roomId: string, cpuMoveDelayMs?: number) {
   const room: Room = exports.GameRoom.getByName(roomId);
   unwrap(
     await room.create({
+      name: "ルーム",
       roomId,
       gameId: reversi.id,
       hostId,
@@ -101,6 +102,7 @@ function readAlarm(room: Room) {
 test("CPU は既定の 1 秒を待ち、早く鳴った Alarm では打たない", async () => {
   const now = freezeTime();
   const room = await startReversi("cpu-delay");
+  await runDurableObjectAlarm(room);
   const record = unwrap(await room.record());
   expect(await readAlarm(room)).toBe(now + 1000);
   vi.setSystemTime(now + 999);
@@ -144,7 +146,9 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
   setRoomRandomForTest(random);
   const roomId = "cpu-four-shogi-singles";
   const room: Room = exports.GameRoom.getByName(roomId);
-  unwrap(await room.create({ roomId, gameId: fourShogi.id, hostId, cpuMoveDelayMs: 0 }));
+  unwrap(
+    await room.create({ name: "ルーム", roomId, gameId: fourShogi.id, hostId, cpuMoveDelayMs: 0 }),
+  );
   unwrap(await room.join({ playerId: hostId }));
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   let snapshot = unwrap(await room.start({ playerId: hostId }));
@@ -205,6 +209,7 @@ test("人間 1 人と CPU Lv1 3 席で四人リバーシのダブルスを終局
   const room: Room = exports.GameRoom.getByName(roomId);
   unwrap(
     await room.create({
+      name: "ルーム",
       roomId,
       gameId: fourReversi.id,
       hostId,
@@ -271,7 +276,15 @@ test("人間が投了したあと、CPU Lv1 3 席が四人リバーシのシン�
   setRoomRandomForTest(seededRandom(1));
   const roomId = "cpu-four-reversi-singles";
   const room: Room = exports.GameRoom.getByName(roomId);
-  unwrap(await room.create({ roomId, gameId: fourReversi.id, hostId, cpuMoveDelayMs: 0 }));
+  unwrap(
+    await room.create({
+      name: "ルーム",
+      roomId,
+      gameId: fourReversi.id,
+      hostId,
+      cpuMoveDelayMs: 0,
+    }),
+  );
   unwrap(await room.join({ playerId: hostId }));
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   let snapshot = unwrap(await room.start({ playerId: hostId }));
