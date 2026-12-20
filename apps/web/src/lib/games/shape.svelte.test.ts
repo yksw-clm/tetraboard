@@ -16,6 +16,7 @@ function fourShogiSamples(): RoomSnapshot[] {
   for (const event of fourShogi.setup(state, ctx)) state = fourShogi.apply(state, event);
   const base = {
     gameId: "four-shogi",
+    settings: fourShogi.defaultSettings,
     hostId: "host",
     seatCount: 4,
     seats: [0, 1, 2, 3].map(() => ({ kind: "cpu" as const, level: 1 })),
@@ -47,9 +48,10 @@ function fourShogiSamples(): RoomSnapshot[] {
 
 function fourReversiSamples(): RoomSnapshot[] {
   const ctx = { now: 1_000_000, random: () => 0.5 };
-  const base = { ...fourShogiSamples()[0]!, gameId: fourReversi.id };
   return (["singles", "doubles"] as const).flatMap((mode) => {
-    let state = fourReversi.initialState({ ...fourReversi.defaultSettings, mode }, 4);
+    const settings = { ...fourReversi.defaultSettings, mode };
+    const base = { ...fourShogiSamples()[0]!, gameId: fourReversi.id, settings };
+    let state = fourReversi.initialState(settings, 4);
     for (const event of fourReversi.setup(state, ctx)) state = fourReversi.apply(state, event);
     let finished = state;
     for (const seat of mode === "singles" ? [1, 2, 3] : [1]) {
@@ -58,14 +60,7 @@ function fourReversiSamples(): RoomSnapshot[] {
       }
     }
     return [
-      {
-        ...base,
-        status: "waiting",
-        game: fourReversi.view(
-          fourReversi.initialState({ ...fourReversi.defaultSettings, mode }, 4),
-          { kind: "spectator" },
-        ),
-      },
+      base,
       {
         ...base,
         status: "playing",

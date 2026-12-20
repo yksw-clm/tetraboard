@@ -4,13 +4,11 @@ import {
   createClock,
   defineGame,
   isTimeUp,
-  parseTimeControl,
   passTurn,
   stopClock,
   type Clock,
   type ForfeitReason,
   type Seat,
-  type TimeControl,
 } from "@tetraboard/game-core";
 import {
   applyAction,
@@ -35,14 +33,11 @@ import {
 
 import { fromEngine, toEngine, type PlayAction } from "./action.ts";
 import { chooseCpuAction, type CpuLevel, type CpuLevels } from "./cpu/choose.ts";
+import { defaultSettings, parseSettings, type FourShogiSettings } from "./settings.ts";
 
 const SEAT_COUNT = 4;
 
-export interface FourShogiSettings {
-  readonly mode: GameMode;
-  readonly threePlayerAttackProhibited: boolean;
-  readonly timeControl: TimeControl;
-}
+export type { FourShogiSettings } from "./settings.ts";
 
 export type FourShogiState = EngineState & {
   readonly sides: readonly Side[] | null;
@@ -223,23 +218,8 @@ export const fourShogi = defineGame<
   rulesVersion: 1,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "skill",
-  defaultSettings: {
-    mode: "singles",
-    threePlayerAttackProhibited: true,
-    timeControl: { mainMs: 5 * 60_000, byoyomiMs: 30_000 },
-  },
-
-  parseSettings: (input) => {
-    if (!isObject(input)) return null;
-    const { mode, threePlayerAttackProhibited } = input;
-    if (
-      (mode !== "singles" && mode !== "doubles") ||
-      typeof threePlayerAttackProhibited !== "boolean"
-    )
-      return null;
-    const timeControl = parseTimeControl(input.timeControl);
-    return timeControl === null ? null : { mode, threePlayerAttackProhibited, timeControl };
-  },
+  defaultSettings,
+  parseSettings,
   parseAction,
 
   initialState: (settings, seatCount) => ({

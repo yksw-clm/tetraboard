@@ -1,10 +1,11 @@
 <script lang="ts">
+  import * as rules from "@tetraboard/four-shogi/settings";
   import type { FourShogiView, Position, Side } from "@tetraboard/four-shogi";
   import Board from "@tetraboard/shogi-ui/Board";
   import HandStand from "@tetraboard/shogi-ui/HandStand";
   import PromotionDialog from "@tetraboard/shogi-ui/PromotionDialog";
   import DirectionBadge from "@tetraboard/ui/DirectionBadge";
-  import { timeControlLabels } from "../shared/presentation";
+  import { resolveMatchSettings, timeControlLabels } from "../shared/presentation";
   import type { GameView, GameViewProps, SeatNote } from "#lib/room/game-view.ts";
   import {
     shape,
@@ -110,11 +111,10 @@
     return piece ? `あなたの番です。${pieceNames[piece]}の動ける先を出しています` : undefined;
   });
   let result = $derived(game && snapshot.outcome ? describeResult(snapshot.outcome) : undefined);
-  const waitingTime = { mainMs: 300000, byoyomiMs: 30000 };
-  const waitingLabels = timeControlLabels("singles", waitingTime);
-  const labels = $derived(
-    timeControlLabels(game?.mode ?? "singles", game?.clock.timeControl ?? waitingTime),
+  const settings = $derived(
+    resolveMatchSettings(snapshot.settings, rules, snapshot.status === "waiting" ? null : game),
   );
+  const labels = $derived(timeControlLabels(settings.mode, settings.timeControl));
   function clear() {
     selection = undefined;
     promotion = undefined;
@@ -195,10 +195,10 @@
 {@render children({
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
-    subtitle: waitingLabels.waitingSubtitle,
+    subtitle: labels.waitingSubtitle,
     note: "方角（南・西・北・東）は始めるときに抽選で決まります。",
     ready: "ホストが始めると、方角を決めて対局が始まります",
-    startingTime: waitingTime.mainMs,
+    startingTime: settings.timeControl.mainMs,
   },
   seats: { order: seatOrder, notes, badge, clock: game?.clock },
   seatCount: snapshot.seatCount,

@@ -3,6 +3,7 @@
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
   import { MediaQuery } from "svelte/reactivity";
+  import { timeOptionLabel } from "../games/shared/time-control";
   import GameArt from "./GameArt.svelte";
   import { lobbySettings, type LobbyGame, type LobbyMode } from "./catalog";
 
@@ -83,7 +84,7 @@
               bind:group={main}
               disabled={value === 0 && byoyomi === 0}
             />
-            <span>{value === 0 ? "なし" : `${value}分`}</span>
+            <span>{timeOptionLabel("main", value * 60_000)}</span>
           </label>
         {/each}
       </div>
@@ -100,7 +101,7 @@
               bind:group={byoyomi}
               disabled={value === 0 && main === 0}
             />
-            <span>{value === 0 ? "なし" : `${value}秒`}</span>
+            <span>{timeOptionLabel("byoyomi", value * 1_000)}</span>
           </label>
         {/each}
       </div>

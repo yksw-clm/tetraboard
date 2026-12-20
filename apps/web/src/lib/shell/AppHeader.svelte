@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import Button from "@tetraboard/ui/Button";
   import type { Account } from "#lib/auth.ts";
   import AppLogo from "./AppLogo.svelte";
@@ -28,8 +29,7 @@
       aria-label="ナビゲーションを開く"
       aria-expanded={drawer}
       onclick={(event) => {
-        // detail が 0 のクリックは、キーボード（Enter、Space）で押したもの。
-        keyboard = event.detail === 0;
+        keyboard = openedByKeyboard(event);
         drawer = true;
       }}
     >

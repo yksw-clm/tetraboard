@@ -8,6 +8,7 @@ const ids = [roomId, "0000000002", "0000000003"];
 const session = { accountId: "account" };
 const snapshot: RoomSnapshot = {
   gameId: "reversi",
+  settings: null,
   hostId: session.accountId,
   seatCount: 2,
   seats: [{ kind: "human", playerId: session.accountId }, null],

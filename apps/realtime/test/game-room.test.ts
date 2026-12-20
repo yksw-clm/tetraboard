@@ -41,6 +41,20 @@ function refusal(code: RoomError["code"]) {
   return { ok: false, error: { code } };
 }
 
+test("作成時の設定は待合せの参加者と観戦者に届く", async () => {
+  const roomId = "waiting-settings";
+  const room = roomByName(roomId);
+  const settings = {
+    ...fourShogi.defaultSettings,
+    mode: "doubles",
+    timeControl: { mainMs: 0, byoyomiMs: 10_000 },
+  } satisfies FourShogiSettings;
+  const created = unwrap(await room.create({ roomId, gameId: fourShogi.id, hostId, settings }));
+  expect(created).toMatchObject({ status: "waiting", game: null, settings });
+  expect(unwrap(await room.join({ playerId: hostId })).settings).toEqual(settings);
+  expect(unwrap(await room.snapshot({ playerId: null })).settings).toEqual(settings);
+});
+
 async function startGame(name: string) {
   const room = roomByName(name);
   unwrap(await room.create({ roomId: name, gameId: reversi.id, hostId }));

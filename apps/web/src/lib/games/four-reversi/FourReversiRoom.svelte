@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as rules from "@tetraboard/four-reversi/settings";
   import {
     SIZE as size,
     colors as colorOrder,
@@ -11,14 +12,13 @@
   import StoneBadge from "@tetraboard/stone-ui/StoneBadge";
   import { colorNames } from "@tetraboard/stone-ui/colors";
   import type { GameView, GameViewProps, SeatNote } from "#lib/room/game-view.ts";
-  import { forfeitCopy, timeControlLabels } from "../shared/presentation";
+  import { forfeitCopy, resolveMatchSettings, timeControlLabels } from "../shared/presentation";
   import { cpuOptions, describeResult, orderSeats, shape } from "./presentation";
 
   let { snapshot, ready, act, children }: GameViewProps = $props();
 
   // 待合せでは規則の初期配置だけを見せる。席と色の対応は開始時に届くので、仮に席の番号の順に色を当てる。
   const preview = { board: initialBoard(0, 1, 2, 3), colors: colorOrder };
-  const waitingTime = { mainMs: 300000, byoyomiMs: 30000 };
 
   const game = $derived(snapshot.game as FourReversiView | null);
   const colors = $derived(game?.colors ?? null);
@@ -53,9 +53,10 @@
     for (const { color } of stones) totals[color]++;
     return totals;
   });
-  const labels = $derived(
-    timeControlLabels(game?.mode ?? "singles", game?.clock.timeControl ?? waitingTime),
+  const settings = $derived(
+    resolveMatchSettings(snapshot.settings, rules, snapshot.status === "waiting" ? null : game),
   );
+  const labels = $derived(timeControlLabels(settings.mode, settings.timeControl));
   const result = $derived(snapshot.outcome ? describeResult(snapshot.outcome) : undefined);
 
   function canPlace({ x, y }: Square) {
@@ -98,7 +99,7 @@
     subtitle: labels.waitingSubtitle,
     note: "石の色（黒・白・赤・青）は始めるときに抽選で決まります。",
     ready: "ホストが始めると、石の色を決めて対局が始まります",
-    startingTime: game?.clock.timeControl.mainMs ?? waitingTime.mainMs,
+    startingTime: settings.timeControl.mainMs,
   },
   seats: { order, notes, badge, resultBadge, clock: game?.clock },
   seatCount: snapshot.seatCount,

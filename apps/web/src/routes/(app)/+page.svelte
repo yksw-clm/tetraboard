@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import FitText from "@tetraboard/ui/FitText";
   import { goto } from "$app/navigation";
   import { gameEntry } from "#lib/games/index.ts";
@@ -103,7 +104,7 @@
           <GameCard
             {game}
             open={gameEntry(game.id)
-              ? (event) => (selection = { game, keyboard: event.detail === 0 })
+              ? (event) => (selection = { game, keyboard: openedByKeyboard(event) })
               : undefined}
           />
         </li>

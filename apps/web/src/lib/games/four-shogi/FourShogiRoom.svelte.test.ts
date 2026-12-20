@@ -24,6 +24,7 @@ vi.mock("#lib/room/connection.ts", () => ({
 }));
 const waiting: RoomSnapshot = {
   gameId: "four-shogi",
+  settings: null,
   hostId: "player0000",
   seatCount: 4,
   seats: [
@@ -61,6 +62,26 @@ const playing: RoomSnapshot = {
   },
 };
 const shogiShape = { gameId: "four-shogi", seatCount: 4 };
+
+test("待合せのモバイル見出しと札の時計に作成時の設定を出す", async () => {
+  await page.viewport(390, 844);
+  const screen = await render(RoomView, { roomId: "abc", shape: shogiShape });
+  transport.snapshot?.(
+    {
+      ...waiting,
+      settings: {
+        mode: "doubles",
+        threePlayerAttackProhibited: true,
+        timeControl: { mainMs: 60_000, byoyomiMs: 0 },
+      },
+    },
+    0,
+  );
+  await expect
+    .element(screen.getByRole("banner").getByText("ルーム abc・1分＋秒読みなし"))
+    .toBeVisible();
+  await expect.element(screen.getByText("01:00", { exact: true }).first()).toBeVisible();
+});
 
 test.each([
   { width: 1440, height: 900, boardSize: 627, shape: null },

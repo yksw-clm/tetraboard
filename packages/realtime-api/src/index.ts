@@ -14,6 +14,8 @@ export type RoomStatus = "waiting" | "playing" | "finished";
 /** 見る人ごとのルームの状態。 */
 export interface RoomSnapshot {
   readonly gameId: string;
+  /** ルームの設定。規則の parseSettings を通した値で、作ったあと変わらない。中身はゲームごとに違う。 */
+  readonly settings: unknown;
   readonly hostId: PlayerId;
   readonly seatCount: number;
   /** 席の番号ごとの参加者。空いている席は null。 */

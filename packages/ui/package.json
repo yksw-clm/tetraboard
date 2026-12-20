@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./keyboard": "./src/keyboard.ts",
     "./Button": {
       "svelte": "./src/Button.svelte",
       "default": "./src/Button.svelte"
