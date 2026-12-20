@@ -31,7 +31,7 @@ import {
   type PlaceError,
   type Square,
 } from "./board.ts";
-import { chooseMove, type CpuLevel } from "./cpu.ts";
+import { chooseCpuAction, type CpuLevel } from "./cpu/choose.ts";
 import { defaultSettings, parseSettings, type ReversiSettings } from "./settings.ts";
 
 const SEAT_COUNT = 2;
@@ -268,11 +268,7 @@ export const reversi = defineGame<
   }),
 
   cpu: {
-    levels: [1, 2],
-    choose: (view, seat, level, random) => {
-      if (view.turn !== seat) return null;
-      const square = chooseMove(view.board, seat, level, random);
-      return square === null ? null : { type: "place", ...square };
-    },
+    levels: [1, 2, 3],
+    choose: chooseCpuAction,
   },
 });

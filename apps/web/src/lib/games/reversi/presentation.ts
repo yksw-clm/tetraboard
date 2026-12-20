@@ -1,7 +1,7 @@
-import type { ReversiEnd, ReversiOutcomeDetail } from "@tetraboard/reversi";
+import type { CpuLevels, ReversiEnd, ReversiOutcomeDetail } from "@tetraboard/reversi";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
-import { forfeitCopy } from "../shared/presentation";
+import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
 
 export const shape = {
   title: "リバーシ",
@@ -10,7 +10,7 @@ export const shape = {
   icon: ["#1f8a70", "#176b57", "#fbfbf7"],
 } as const;
 
-export const cpuOptions: GameView["cpuOptions"] = [];
+export const cpuOptions = optionsForLevels([1, 2, 3] satisfies CpuLevels);
 
 export function orderSeats(black: number | null, ownSeat: number | null) {
   const near = black === null ? 0 : (ownSeat ?? black);
