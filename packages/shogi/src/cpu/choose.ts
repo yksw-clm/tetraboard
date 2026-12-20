@@ -23,7 +23,7 @@ export const settings = {
     quietDepth: 1,
     rootWidth: 12,
     width: Infinity,
-    work: 900_000,
+    work: 3_500_000,
     margin: 40,
     temperature: 13,
   },

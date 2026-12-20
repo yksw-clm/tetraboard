@@ -4,10 +4,10 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deserialize } from "node:v8";
+import { buildCorpus } from "./corpus.ts";
 import { chooseCpuAction, readSearchProgress } from "../src/cpu/choose.ts";
-import { shogi } from "../src/index.ts";
 import { readWork } from "../src/work.ts";
-import { play } from "./game.ts";
 import { measureCpu, type Measure } from "./measure.ts";
 
 const args = process.argv.slice(2);
@@ -23,39 +23,8 @@ const gc = globalThis.gc;
 if (heap && (chromiumTiming || !gc)) {
   throw new Error("--heap requires Node.js --expose-gc and cannot be combined with --chromium");
 }
-const quick = args.includes("--quick");
-const corpus: Array<{ view: Parameters<Measure>[0]; seat: number }> = [];
-
-const initial = shogi.initialState(shogi.defaultSettings, 2);
-const start = shogi.apply(initial, { type: "started", at: 0, sides: ["south", "north"] });
-corpus.push({ view: shogi.view(start, { kind: "seat", seat: 0 }), seat: 0 });
-
-const targetPlies = [12, 30, 55, 85, 125, 190, 260, 360];
-for (const [index, target] of targetPlies.entries()) {
-  if (quick && index >= 2) break;
-  let widest: (typeof corpus)[number] | undefined;
-  let mostDrops: (typeof corpus)[number] | undefined;
-  let checked: (typeof corpus)[number] | undefined;
-  let sampled: (typeof corpus)[number] | undefined;
-  let last: (typeof corpus)[number] | undefined;
-  let dropCount = 0;
-  for (const turn of play(99 + index, () => (index % 3 === 0 ? 0 : 1))) {
-    if (turn.view.moveNumber === target) sampled = turn;
-    if (!widest || turn.view.legalActions.length > widest.view.legalActions.length) widest = turn;
-    const held =
-      Object.values(turn.view.hands.south).reduce((a, b) => a + b, 0) +
-      Object.values(turn.view.hands.north).reduce((a, b) => a + b, 0);
-    if (held > dropCount) {
-      mostDrops = turn;
-      dropCount = held;
-    }
-    if (turn.view.turn && turn.view.checks[turn.view.turn]) checked = turn;
-    last = turn;
-  }
-  for (const turn of new Set([sampled ?? last, widest, mostDrops, checked, last])) {
-    if (turn) corpus.push(turn);
-  }
-}
+const { corpus, summary } = buildCorpus(args.includes("--quick"));
+console.error(JSON.stringify({ corpus: summary }));
 
 async function benchmark(
   measure: (...args: Parameters<Measure>) => ReturnType<Measure> | Promise<ReturnType<Measure>>,
@@ -63,7 +32,8 @@ async function benchmark(
   for (const level of [1, 2, 3] as const) {
     const measurements: ReturnType<Measure> = [];
     const positions: ReturnType<Measure> = [];
-    for (const { view, seat } of corpus) {
+    for (const entry of corpus) {
+      const { view, seat } = deserialize(entry) as { view: Parameters<Measure>[0]; seat: number };
       const samples = await measure(view, seat, level);
       measurements.push(...samples);
       positions.push(samples[0]!);
@@ -111,7 +81,8 @@ if (heap && gc) {
     let maxHeapGrowthBytes = 0;
     let maxWork = 0;
     const depthCounts = Array<number>(5).fill(0);
-    for (const { view, seat } of corpus) {
+    for (const entry of corpus) {
+      const { view, seat } = deserialize(entry) as { view: Parameters<Measure>[0]; seat: number };
       gc();
       const before = process.memoryUsage();
       chooseCpuAction(view, seat, level, () => 0);

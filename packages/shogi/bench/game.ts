@@ -3,7 +3,7 @@ import { shogi, type CpuLevel, type ShogiState, type ShogiView } from "../src/in
 import { MOVE_LIMIT } from "../src/engine/adjudication.ts";
 
 export type BenchLevel = 0 | CpuLevel;
-type Turn = { view: ShogiView; seat: Seat };
+export type Turn = { view: ShogiView; seat: Seat };
 
 export function* play(
   seed: number,
