@@ -1,0 +1,66 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+// oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
+import "@tetraboard/ui/tokens.css";
+import ReportSheet from "./ReportSheet.svelte";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const roomId = "0000000001";
+
+test("375 × 548 で対象と理由を順に選び、通報を送る", async () => {
+  await page.viewport(375, 548);
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 201 }));
+  vi.stubGlobal("fetch", send);
+  const screen = await render(ReportSheet, {
+    roomId,
+    targets: [{ kind: "room_name", label: "待ち合わせ" }],
+    close: vi.fn<() => void>(),
+  });
+
+  await expect.element(screen.getByRole("heading", { name: "通報する" })).toBeVisible();
+  await screen.getByRole("button", { name: /ルーム名.*待ち合わせ/ }).click();
+  await expect.element(screen.getByRole("heading", { name: "ルーム名を通報" })).toBeVisible();
+  const dialog = screen.getByRole("dialog").element();
+  expect(dialog.scrollHeight).toBeLessThanOrEqual(dialog.clientHeight);
+  const submit = screen.getByRole("button", { name: "通報する" });
+  await expect.element(submit).toBeDisabled();
+  await screen.getByRole("radio", { name: "宣伝・スパム" }).click();
+  const note = screen.getByPlaceholder("運営だけが読みます");
+  await note.fill("👩🏽‍💻".repeat(201));
+  await expect.element(screen.getByText("201 / 200")).toBeVisible();
+  await expect.element(submit).toBeDisabled();
+  await note.fill("　詳しい内容　");
+  await submit.click();
+  await expect.element(screen.getByRole("heading", { name: "通報を受け付けました" })).toBeVisible();
+  expect(send).toHaveBeenCalledWith("/api/reports", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      target: { kind: "room_name", roomId },
+      reason: "spam",
+      note: "詳しい内容",
+    }),
+  });
+});
+
+test("通報の回数が上限に達したときは理由の画面に文を出す", async () => {
+  await page.viewport(1024, 700);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 429 })),
+  );
+  const screen = await render(ReportSheet, {
+    roomId,
+    targets: [{ kind: "account", accountId: "player0001", label: "ゲスト0001", seat: 0 }],
+    close: vi.fn<() => void>(),
+  });
+
+  await screen.getByRole("button", { name: /席1のプレイヤー.*ゲスト0001/ }).click();
+  await screen.getByRole("radio", { name: "暴言・嫌がらせ" }).click();
+  await screen.getByRole("button", { name: "通報する" }).click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("通報の回数が上限に達しました。時間をおいてください。");
+});

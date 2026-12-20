@@ -1,4 +1,5 @@
-import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { runAlarmLikeProduction } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import { replay } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
@@ -107,7 +108,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   expect(current.status).toBe("finished");
   const outcome = unwrap(await room.snapshot({ playerId: null })).outcome;
   assert(outcome);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
 
   const { results } = await archived(name);
   expect(results).toHaveLength(1);
@@ -150,7 +151,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
     })),
   );
   await ageRoom(room);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
   await expectRemoved(room);
   expect((await archived(name)).results).toEqual(results);
@@ -160,7 +161,7 @@ test("待機中のルームは期限前に残り、期限後に接続とスト�
   const name = "archive-waiting";
   const room: Room = exports.GameRoom.getByName(name);
   unwrap(await room.create({ ...input, roomId: name }));
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("waiting");
 
   const { ticket } = unwrap(await room.issueTicket({ playerId: null }));
@@ -173,7 +174,7 @@ test("待機中のルームは期限前に残り、期限後に接続とスト�
   ws.accept();
   unwrap(await room.issueTicket({ playerId: null }));
   await ageRoom(room);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
   await expectRemoved(room);
   expect(unwrap(await room.create({ ...input, roomId: name })).status).toBe("waiting");
@@ -181,10 +182,10 @@ test("待機中のルームは期限前に残り、期限後に接続とスト�
 
 test("対局中のルームは 24 時間たっても片付けない", async () => {
   const { room } = await start("archive-playing");
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   const deadline = await readAlarm(room);
   await ageRoom(room);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(await readAlarm(room)).toBe(deadline);
   expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("playing");
 });
@@ -202,7 +203,7 @@ test("D1 の失敗後に再試行し、追い出しと再送を経ても対局�
     unwrap(await room.resign({ playerId }));
     await ageRoom(room);
     const now = Date.now();
-    expect(await runDurableObjectAlarm(room)).toBe(true);
+    expect(await runAlarmLikeProduction(room)).toBe(true);
     expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("finished");
     const pending = await runInDurableObject(room, (_, { storage }) =>
       storage.sql
@@ -233,14 +234,14 @@ test("D1 の失敗後に再試行し、追い出しと再送を経ても対局�
     storage.sql.exec("UPDATE room SET updated_at = ?", Date.now());
     storage.sql.exec("UPDATE match SET archive_retry_at = ?", Date.now());
   });
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   const before = await archived(name);
   expect(before.results).toHaveLength(1);
   await runInDurableObject(room, (_, { storage }) => {
     storage.sql.exec("UPDATE match SET archived_at = NULL, archive_retry_at = ?", Date.now());
   });
   await ageRoom(room);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
   await expectRemoved(room);
   expect(unwrap(await room.create({ ...input, roomId: name })).status).toBe("waiting");
@@ -296,7 +297,7 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
   const { id } = await runInDurableObject(room, (_, { storage }) =>
     storage.sql.exec<{ id: string }>("SELECT id FROM match").one(),
   );
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   await expectRemoved(room);
   const row = await env.DB.prepare("SELECT room_id, started_at FROM matches WHERE id = ?")
     .bind(id)
