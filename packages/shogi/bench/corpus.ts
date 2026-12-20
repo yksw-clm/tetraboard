@@ -1,4 +1,3 @@
-import { serialize } from "node:v8";
 import { shogi } from "../src/index.ts";
 import { play, type BenchLevel, type Turn } from "./game.ts";
 
@@ -12,9 +11,13 @@ function handCount({ view }: Turn): number {
   );
 }
 
+function encodeTurn(turn: Turn): Buffer {
+  return Buffer.from(JSON.stringify(turn));
+}
+
 function pack(turn: Turn) {
   return {
-    data: serialize(turn),
+    data: encodeTurn(turn),
     ply: turn.view.moveNumber,
     legal: turn.view.legalActions.length,
     held: handCount(turn),
@@ -26,7 +29,7 @@ export function buildCorpus(quick: boolean) {
   const initial = shogi.initialState(shogi.defaultSettings, 2);
   const start = shogi.apply(initial, { type: "started", at: 0, sides: ["south", "north"] });
   // 各局面は計測の直前に復元し、局面集全体を JS ヒープに展開しない。
-  const corpus = [serialize({ view: shogi.view(start, { kind: "seat", seat: 0 }), seat: 0 })];
+  const corpus = [encodeTurn({ view: shogi.view(start, { kind: "seat", seat: 0 }), seat: 0 })];
   const groups = [
     { name: "random", games: 3, seed: 99, levels: [0, 0] },
     { name: "lv1-lv1", games: 5, seed: 102, levels: [1, 1] },

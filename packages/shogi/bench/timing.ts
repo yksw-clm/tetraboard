@@ -4,11 +4,11 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deserialize } from "node:v8";
-import { buildCorpus } from "./corpus.ts";
 import { chooseCpuAction, readSearchProgress } from "../src/cpu/choose.ts";
 import { readWork } from "../src/work.ts";
-import { measureCpu, type Measure } from "./measure.ts";
+import { buildCorpus } from "./corpus.ts";
+import type { Turn } from "./game.ts";
+import { measureCpu, samplesPerPosition, type Measure } from "./measure.ts";
 
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
@@ -30,20 +30,34 @@ async function benchmark(
   measure: (...args: Parameters<Measure>) => ReturnType<Measure> | Promise<ReturnType<Measure>>,
 ) {
   for (const level of [1, 2, 3] as const) {
-    const measurements: ReturnType<Measure> = [];
-    const positions: ReturnType<Measure> = [];
+    const times = new Float64Array(corpus.length * samplesPerPosition);
+    const depthCounts = [0, 0, 0, 0];
+    const shortcuts = { forced: 0, immediate_win: 0, declaration: 0 };
+    let sampleCount = 0;
+    let searched = 0;
+    let budgetStops = 0;
+    let totalWork = 0;
+    let maxWork = 0;
     for (const entry of corpus) {
-      const { view, seat } = deserialize(entry) as { view: Parameters<Measure>[0]; seat: number };
-      const samples = await measure(view, seat, level);
-      measurements.push(...samples);
-      positions.push(samples[0]!);
+      const { view, seat } = JSON.parse(entry.toString()) as Turn;
+      const measurement = measure(view, seat, level);
+      const samples = Array.isArray(measurement) ? measurement : await measurement;
+      for (const { ms, work } of samples) {
+        times[sampleCount++] = ms;
+        totalWork += work;
+        maxWork = Math.max(maxWork, work);
+      }
+      const { search } = samples[0]!;
+      if (search.shortcut === null) {
+        searched++;
+        depthCounts[search.depth - 1]!++;
+        if (search.stopped === "work") budgetStops++;
+      } else {
+        shortcuts[search.shortcut]++;
+      }
     }
-    const searched = positions.filter(({ search }) => search.shortcut === null);
-    const depthCounts = [1, 2, 3, 4].map(
-      (depth) => searched.filter(({ search }) => search.depth === depth).length,
-    );
-    const times = measurements.map(({ ms }) => ms).toSorted((a, b) => a - b);
-    const work = measurements.map((sample) => sample.work);
+    times.sort();
+
     console.log(
       JSON.stringify({
         level,
@@ -52,22 +66,21 @@ async function benchmark(
         meanMs: times.reduce((sum, value) => sum + value, 0) / times.length,
         p95Ms: times[Math.ceil(times.length * 0.95) - 1],
         maxMs: times.at(-1),
-        meanWork: work.reduce((sum, value) => sum + value, 0) / work.length,
-        maxWork: work.reduce((max, value) => Math.max(max, value), 0),
+        meanWork: totalWork / sampleCount,
+        maxWork,
         search: {
-          positions: searched.length,
-          forced: positions.filter(({ search }) => search.shortcut === "forced").length,
-          immediateWins: positions.filter(({ search }) => search.shortcut === "immediate_win")
-            .length,
-          budgetStops: searched.filter(({ search }) => search.stopped === "work").length,
-          declarations: positions.filter(({ search }) => search.shortcut === "declaration").length,
+          positions: searched,
+          forced: shortcuts.forced,
+          immediateWins: shortcuts.immediate_win,
+          budgetStops,
+          declarations: shortcuts.declaration,
           depthCounts: Object.fromEntries(depthCounts.map((count, index) => [index + 1, count])),
           depthCompletionRates: Object.fromEntries(
             depthCounts.map((_, index) => [
               index + 1,
-              searched.length === 0
+              searched === 0
                 ? null
-                : depthCounts.slice(index).reduce((sum, count) => sum + count, 0) / searched.length,
+                : depthCounts.slice(index).reduce((sum, count) => sum + count, 0) / searched,
             ]),
           ),
         },
@@ -82,7 +95,7 @@ if (heap && gc) {
     let maxWork = 0;
     const depthCounts = Array<number>(5).fill(0);
     for (const entry of corpus) {
-      const { view, seat } = deserialize(entry) as { view: Parameters<Measure>[0]; seat: number };
+      const { view, seat } = JSON.parse(entry.toString()) as Turn;
       gc();
       const before = process.memoryUsage();
       chooseCpuAction(view, seat, level, () => 0);
