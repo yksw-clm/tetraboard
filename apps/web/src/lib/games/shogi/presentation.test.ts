@@ -43,12 +43,18 @@ test.each(results)("%s の終わり方を表示する（引き分け: %s）", (r
 });
 
 test.each([
-  ["impasse", ["26 点", "27 点"]],
-  ["declaration", ["0 点", "0 点"]],
-] as const)("%s で裁定に使う点数を席ごとに表示する", (reason, points) => {
+  [
+    "impasse",
+    [
+      [0, "26 点"],
+      [1, "27 点"],
+    ],
+  ],
+  ["declaration", [[1, "0 点"]]],
+] as const)("%s で裁定に使った側の点数を表示する", (reason, points) => {
   const game = shogi.view(
     { ...enteringKing(), status: "finished", turn: null, result: { reason, winner: "south" } },
     { kind: "spectator" },
   );
-  expect([...describeResult(game, [])!.stats!.values()]).toEqual(points);
+  expect([...describeResult(game, [])!.stats!]).toEqual(points);
 });

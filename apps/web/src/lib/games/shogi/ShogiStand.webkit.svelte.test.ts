@@ -1,4 +1,5 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { ShogiView } from "@tetraboard/shogi";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -30,10 +31,8 @@ vi.mock("#lib/room/connection.ts", () => ({
 const fullHand = { pawn: 10, lance: 1, knight: 1, silver: 1, gold: 1, bishop: 1, rook: 1 };
 const fullOrder = ["歩 10枚", "香 1枚", "桂 1枚", "銀 1枚", "金 1枚", "角 1枚", "飛車 1枚"];
 
-test.each([
-  [375, 548],
-  [1280, 800],
-])("%ix%i で裁定と投了のボタンを出しても帯が画面に収まる", async (width, height) => {
+test("375x548 で裁定と投了のボタンを出しても帯が画面に収まる", async () => {
+  const [width, height] = [375, 548];
   await page.viewport(width, height);
   const screen = await render(RoomView, { roomId: "abc" });
   const state = enteringKing();
@@ -42,6 +41,8 @@ test.each([
   const status = screen.getByRole("status");
   await expect.element(status).toHaveTextContent("あなたの番です。飛車の動ける先を出しています");
   const bar = status.element().parentElement!.getBoundingClientRect();
+  expect(bar.height).toBe(72);
+  expect(getComputedStyle(status.element()).fontSize).toBe("14px");
   const buttons = ["提案を取り消す", "入玉宣言", "投了"].map((name) =>
     screen.getByRole("button", { name, exact: true }).element().getBoundingClientRect(),
   );
@@ -50,6 +51,7 @@ test.each([
     screen.container.querySelector(".bottom-card")!.getBoundingClientRect().bottom,
   ).toBeLessThanOrEqual(bar.top);
   for (const [index, button] of buttons.entries()) {
+    expect(button.height).toBeGreaterThanOrEqual(28);
     expect(button.left).toBeGreaterThanOrEqual(buttons[index - 1]?.right ?? bar.left);
     expect(button.right).toBeLessThanOrEqual(bar.right);
     expect(button.top).toBeGreaterThanOrEqual(bar.top);
@@ -64,6 +66,45 @@ test.each([
     expect(line.bottom).toBeLessThanOrEqual(bar.bottom);
   }
   expect(document.documentElement.scrollHeight).toBe(height);
+});
+
+test.each([
+  [1024, 768, 397],
+  [1280, 800, 424],
+])("%ix%i で状態の文の右に裁定と投了のボタンを並べる", async (width, height, boardSize) => {
+  await page.viewport(width, height);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const snapshot = snapshotOf({ ...enteringKing(), drawProposals: ["north"] });
+  // 規則上は王手中に持将棋へ同意できない。帯の幅を測るため、同意が出る局面に王手を重ねる。
+  const game = snapshot.game as ShogiView;
+  transport.receive?.({ ...snapshot, game: { ...game, checks: { ...game.checks, south: true } } });
+  const status = screen.getByRole("status");
+  await expect.element(status).toHaveTextContent("王手されています。あなたの番です");
+  const text = status.element() as HTMLSpanElement;
+  const bar = text.parentElement!.getBoundingClientRect();
+  const buttons = ["持将棋に同意", "入玉宣言", "投了"].map((name) =>
+    screen.getByRole("button", { name, exact: true }).element().getBoundingClientRect(),
+  );
+  expect(bar.width).toBe(boardSize);
+  expect(getComputedStyle(text).fontSize).toBe(getComputedStyle(text.parentElement!).fontSize);
+  for (const [index, button] of buttons.entries()) {
+    expect(button.left).toBeGreaterThanOrEqual(
+      buttons[index - 1]?.right ?? text.getBoundingClientRect().right,
+    );
+    expect(button.right).toBeLessThanOrEqual(bar.right);
+    expect(button.height).toBe(32);
+    expect(button.top).toBe(buttons[0]!.top);
+  }
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  const lines = [...range.getClientRects()];
+  expect(new Set(lines.map(({ top }) => top)).size).toBeLessThanOrEqual(2);
+  for (const line of lines) {
+    expect(line.top).toBeGreaterThanOrEqual(bar.top);
+    expect(line.bottom).toBeLessThanOrEqual(bar.bottom);
+    expect(line.right).toBeLessThan(buttons[0]!.left);
+  }
+  expect(bar.bottom).toBeLessThanOrEqual(height);
 });
 
 test.each([

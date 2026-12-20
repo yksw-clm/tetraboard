@@ -100,14 +100,11 @@ export function describeResult(
     move_limit: undefined,
   };
   const stats =
-    !draw && game.sides && (reason === "impasse" || reason === "declaration")
-      ? new Map(
-          game.sides.map((side, seat) => [
-            seat,
-            `${impassePoints(game, side, reason === "declaration")} 点`,
-          ]),
-        )
-      : undefined;
+    reason === "declaration" && winner !== null && winnerSeat >= 0
+      ? new Map([[winnerSeat, `${impassePoints(game, winner, true)} 点`]])
+      : reason === "impasse" && !draw && game.sides
+        ? new Map(game.sides.map((side, seat) => [seat, `${impassePoints(game, side)} 点`]))
+        : undefined;
   return {
     reason: (seatName) => {
       const name = winnerSeat < 0 ? undefined : seatName(winnerSeat);

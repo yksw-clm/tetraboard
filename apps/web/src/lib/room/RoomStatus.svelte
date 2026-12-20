@@ -67,24 +67,18 @@
     display: flex;
     gap: var(--s1);
   }
-  /* ボタンの数にかかわらず、手番の文に帯の横幅を使う。 */
-  .status.with-actions {
-    display: grid;
-    align-content: center;
-    gap: 2px;
-  }
-  .status.with-actions span {
-    font-size: 12px;
-    line-height: 14px;
-  }
-  .with-actions .actions {
-    --control-sm: 28px;
-    justify-content: end;
-  }
   .status.waiting span {
     color: var(--c-muted);
     font-size: var(--fs-label);
     font-weight: var(--fw-text);
+  }
+  @media (min-width: 1024px) {
+    .with-actions .actions {
+      --s3: 6px;
+    }
+    .status.with-actions span {
+      line-height: 1;
+    }
   }
   @media (max-width: 1023px) {
     .status {
@@ -103,11 +97,14 @@
       gap: 6px;
       padding: var(--s2) 10px;
     }
-    .with-actions .actions {
-      --control-sm: 24px;
+    .status.with-actions {
+      display: grid;
+      align-content: center;
+      gap: 2px;
     }
-    .status.with-actions span {
-      line-height: 1;
+    .with-actions .actions {
+      --control-sm: 28px;
+      justify-content: end;
     }
   }
 </style>

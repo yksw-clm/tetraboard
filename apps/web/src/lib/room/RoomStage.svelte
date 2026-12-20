@@ -377,6 +377,10 @@
     main.waiting {
       --status-h: 88px;
     }
+    main.two-seats:not(.no-panel):has(> .stage > :global(.status.with-actions)) {
+      /* 文が 2 行になっても裁定のボタンと一緒に画面内に収める。 */
+      --status-h: 72px;
+    }
     .stage {
       width: var(--board-size);
       margin-inline: auto;
