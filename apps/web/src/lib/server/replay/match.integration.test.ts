@@ -5,7 +5,7 @@ import { assert, expect, test } from "vitest";
 import { GET as legacyGet } from "../../../routes/account/matches/[matchId]/+server";
 import { load } from "../../../routes/matches/[matchId]/+page.server";
 import { isAutomaticEvent } from "../../games/reversi/presentation";
-import { replayPositions } from "../../replay/frames";
+import { replayPosition, replaySteps } from "../../replay/frames";
 
 const id = "legacy-replay-uuid";
 const publicId = "0123456789";
@@ -13,10 +13,11 @@ const member = "replay-member";
 const merged = "replay-merged-member";
 const source = "replay-guest";
 
-function loadPage(matchId: string, accountId?: string) {
+function loadPage(matchId: string, accountId?: string, search = "") {
   const headers = new Headers();
   const data = load({
     params: { matchId },
+    url: new URL(`https://tetraboard.test/matches/${matchId}${search}`),
     locals: { session: accountId === undefined ? null : { accountId } },
     setHeaders: (values) =>
       Object.entries(values).forEach(([key, value]) => headers.set(key, value)),
@@ -24,8 +25,11 @@ function loadPage(matchId: string, accountId?: string) {
   return { data, headers };
 }
 
-function legacyPage(matchId: string) {
-  return legacyGet({ params: { matchId } } as Parameters<typeof legacyGet>[0]);
+function legacyPage(matchId: string, search = "") {
+  return legacyGet({
+    params: { matchId },
+    url: new URL(`https://tetraboard.test/account/matches/${matchId}${search}`),
+  } as Parameters<typeof legacyGet>[0]);
 }
 
 test("公開棋譜を読み、本人・統合元・観戦者の席を区別し、旧 URL を転送する", async () => {
@@ -76,18 +80,21 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     seatCount: 2,
     players: [
       { kind: "human", playerId: member },
-      { kind: "human", playerId: source },
+      // 統合したゲストの席は、統合先の内部 ID で返す（ADR 0029）。
+      { kind: "human", playerId: merged },
     ],
     startedAt: 100,
     endedAt: 300,
     events,
     viewerSeat: 0,
+    placements: outcome.placements,
   });
   expect(await loadPage(publicId, merged).data).toMatchObject({ viewerSeat: 1 });
   expect(await loadPage(publicId, "spectator").data).toMatchObject({ viewerSeat: null });
   expect(await loadPage(publicId).data).toMatchObject({ viewerSeat: null });
 
-  const positions = replayPositions(reversi, isAutomaticEvent, record);
+  const steps = replaySteps(reversi, isAutomaticEvent, record);
+  const positions = steps?.map((step, index) => replayPosition(reversi, record, step, index));
   expect(positions?.map(({ serverTime }) => serverTime)).toEqual([100, 200, 300]);
   expect(positions?.map(({ snapshot }) => snapshot.status)).toEqual([
     "playing",
@@ -115,6 +122,15 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
   expect(response.status).toBe(301);
   expect(response.headers.get("Location")).toBe(`/matches/${publicId}`);
   expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+
+  // 旧版の掲示板が付けた局面の番号は、開く手として引き継ぐ。
+  await expect(loadPage(id, undefined, "?position=2").data).rejects.toSatisfy(
+    (e: unknown) => isRedirect(e) && e.location === `/matches/${publicId}?step=2`,
+  );
+  const withPosition = await legacyPage(id, "?position=1");
+  expect(withPosition.headers.get("Location")).toBe(`/matches/${publicId}?step=1`);
+  const broken = await legacyPage(id, "?position=x");
+  expect(broken.headers.get("Location")).toBe(`/matches/${publicId}`);
 });
 
 test("公開 ID のない対局と存在しない ID は 404 にする", async () => {

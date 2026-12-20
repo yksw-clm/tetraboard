@@ -13,26 +13,31 @@ interface MatchRow {
   ended_at: number;
 }
 
-type PlayerRow = { seat: number; own: number } & (
+type PlayerRow = { seat: number; rank: number; team: number | null } & (
   | { kind: "human"; account_id: string }
   | { kind: "cpu"; cpu_level: string }
 );
 
-export function matchPath(publicId: string) {
-  return `/matches/${publicId}`;
+export function matchPath(publicId: string, step?: string | null) {
+  return step ? `/matches/${publicId}?step=${step}` : `/matches/${publicId}`;
 }
 
-export async function legacyMatchPath(db: D1Database, id: string) {
+/**
+ * 旧版の対局の ID から、公開 ID の URL を作る。旧版の掲示板が付けた局面の番号（`?position=`）は、
+ * 開く手（`?step=`）に移す（ADR 0047 の決定 2）。
+ */
+export async function legacyMatchPath(db: D1Database, id: string, url: URL) {
   const publicId = await db
     .prepare("SELECT public_id FROM matches WHERE id = ?")
     .bind(id)
     .first<string | null>("public_id");
   if (publicId === null) error(404);
-  return matchPath(publicId);
+  const position = url.searchParams.get("position");
+  return matchPath(publicId, position !== null && /^\d+$/.test(position) ? position : null);
 }
 
-export async function loadMatch(db: D1Database, id: string, accountId: string | null) {
-  if (!isShortId(id)) redirect(301, await legacyMatchPath(db, id));
+export async function loadMatch(db: D1Database, id: string, accountId: string | null, url: URL) {
+  if (!isShortId(id)) redirect(301, await legacyMatchPath(db, id, url));
   const match = await readMatch(db, id, accountId);
   if (!match) error(404);
   return match;
@@ -47,16 +52,15 @@ async function readMatch(
     db.prepare("SELECT * FROM matches WHERE public_id = ?").bind(publicId),
     db
       .prepare(`
-      SELECT seat, kind, account_id, cpu_level, CASE
-        WHEN account_id = ? THEN 2
-        WHEN account_id IN (SELECT source_account_id FROM account_merges WHERE target_account_id = ?) THEN 1
-        ELSE 0
-      END AS own
-      FROM match_players JOIN matches ON match_id = id
-      WHERE public_id = ?
-      ORDER BY seat
+      SELECT p.seat, p.kind, p.cpu_level, p.rank, p.team,
+        COALESCE(m.target_account_id, p.account_id) AS account_id
+      FROM match_players AS p
+      JOIN matches ON p.match_id = matches.id
+      LEFT JOIN account_merges AS m ON m.source_account_id = p.account_id
+      WHERE matches.public_id = ?
+      ORDER BY p.seat
     `)
-      .bind(accountId, accountId, publicId),
+      .bind(publicId),
     db
       .prepare(`
       SELECT events FROM match_events JOIN matches ON match_id = id WHERE public_id = ?
@@ -66,7 +70,11 @@ async function readMatch(
   const match = matches?.results[0] as unknown as MatchRow | undefined;
   if (!match) return null;
   const rows = (players?.results ?? []) as unknown as PlayerRow[];
-  const viewer = rows.find(({ own }) => own === 2) ?? rows.find(({ own }) => own === 1);
+  // 統合したゲストの席は、統合先の内部 ID で読む（ADR 0029）。本人の席もその ID で探す。
+  const viewer =
+    accountId === null
+      ? undefined
+      : rows.find((row) => row.kind === "human" && row.account_id === accountId);
   const record = {
     publicId: match.public_id,
     gameId: match.game_id,
@@ -75,6 +83,9 @@ async function readMatch(
     startedAt: match.started_at,
     endedAt: match.ended_at,
     viewerSeat: viewer?.seat ?? null,
+    placements: rows.map(({ seat, rank, team }) =>
+      team === null ? { seat, rank } : { seat, rank, team },
+    ),
   };
 
   try {

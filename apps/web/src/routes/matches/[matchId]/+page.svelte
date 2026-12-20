@@ -1,14 +1,18 @@
 <script lang="ts">
+  import { page } from "$app/state";
   import { gameEntry } from "#lib/games/index.ts";
-  import { replayPositions } from "#lib/replay/frames.ts";
+  import { initialStep, replaySteps } from "#lib/replay/frames.ts";
   import ReplayView from "#lib/replay/ReplayView.svelte";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
   const { record, definition, rules } = $derived(data);
   const entry = $derived(gameEntry(record.gameId));
-  const positions = $derived(
-    definition && rules && replayPositions(definition, rules.isAutomaticEvent, record),
+  const steps = $derived(
+    definition && rules ? replaySteps(definition, rules.isAutomaticEvent, record) : null,
+  );
+  const start = $derived(
+    steps ? initialStep(page.url.searchParams.get("step"), steps.length - 1) : 0,
   );
 </script>
 
@@ -20,14 +24,9 @@
   {/each}
 </svelte:head>
 
-{#if entry && positions}
+{#if entry && definition && steps}
   {#key record.publicId}
-    <ReplayView
-      publicId={record.publicId}
-      endedAt={record.endedAt}
-      {positions}
-      component={entry.component}
-    />
+    <ReplayView {record} {definition} {steps} {start} component={entry.component} />
   {/key}
 {:else}
   <main><p>この対局は再生できません</p></main>

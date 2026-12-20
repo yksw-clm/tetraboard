@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { loadMatch } from "#lib/server/replay/match.ts";
 import type { PageServerLoad } from "./$types";
 
-export const load = (async ({ params, locals, setHeaders }) => {
+export const load = (async ({ params, locals, setHeaders, url }) => {
   setHeaders({ "X-Robots-Tag": "noindex" });
-  return loadMatch(env.DB, params.matchId, locals.session?.accountId ?? null);
+  return loadMatch(env.DB, params.matchId, locals.session?.accountId ?? null, url);
 }) satisfies PageServerLoad;

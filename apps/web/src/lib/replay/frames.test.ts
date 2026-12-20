@@ -1,7 +1,7 @@
 import { reversi, type ReversiEvent } from "@tetraboard/reversi";
 import { assert, expect, test } from "vitest";
 import { isAutomaticEvent } from "../games/reversi/presentation";
-import { replayPositions } from "./frames";
+import { initialStep, replayPosition, replaySteps } from "./frames";
 import type { ReplayRecord } from "./record";
 
 function recordWithPass(): ReplayRecord {
@@ -45,7 +45,10 @@ function recordWithPass(): ReplayRecord {
     state = decision.events.reduce(reversi.apply, state);
   }
   expect(events.at(-1)?.type).toBe("passed");
-  events.push(...reversi.forfeit(state, 1, "resigned", { ...ctx, now: 20 }));
+  const ended = reversi.forfeit(state, 1, "resigned", { ...ctx, now: 20 });
+  events.push(...ended);
+  const outcome = reversi.outcome(ended.reduce(reversi.apply, state));
+  assert(outcome);
   return {
     publicId: "0123456789",
     gameId: reversi.id,
@@ -55,6 +58,7 @@ function recordWithPass(): ReplayRecord {
     startedAt: 0,
     endedAt: 20,
     viewerSeat: 1,
+    placements: outcome.placements,
     events,
     players: [
       { kind: "cpu", level: 1 },
@@ -68,8 +72,10 @@ test("着手と自動パスを同じ手にまとめ、その手の最後の時�
   const events = record.events.map((event, index) =>
     index === 19 ? { ...(event as ReversiEvent), at: 19 } : event,
   );
-  const positions = replayPositions(reversi, isAutomaticEvent, { ...record, events });
-  assert(positions);
+  const replayed = { ...record, events };
+  const steps = replaySteps(reversi, isAutomaticEvent, replayed);
+  assert(steps);
+  const positions = steps.map((step, index) => replayPosition(reversi, replayed, step, index));
   expect(positions).toHaveLength(20);
   expect(positions[0]).toMatchObject({
     serverTime: 0,
@@ -87,7 +93,24 @@ test("着手と自動パスを同じ手にまとめ、その手の最後の時�
 
 test("規則の版が違う棋譜や規則が受理しない棋譜は再生できない", () => {
   const record = recordWithPass();
-  expect(replayPositions(reversi, isAutomaticEvent, { ...record, rulesVersion: 0 })).toBeNull();
+  expect(replaySteps(reversi, isAutomaticEvent, { ...record, rulesVersion: 0 })).toBeNull();
   const events = [...record.events, { type: "placed", at: 21, seat: 1, x: 0, y: 0 }];
-  expect(replayPositions(reversi, isAutomaticEvent, { ...record, events })).toBeNull();
+  expect(replaySteps(reversi, isAutomaticEvent, { ...record, events })).toBeNull();
+});
+
+test("再生した順位が D1 の順位と食い違う棋譜は再生できない", () => {
+  const record = recordWithPass();
+  const placements = record.placements.map((placement) => ({
+    ...placement,
+    rank: placement.rank === 1 ? 2 : 1,
+  }));
+  expect(replaySteps(reversi, isAutomaticEvent, { ...record, placements })).toBeNull();
+});
+
+test("開く手は ?step= の値を手の範囲に収め、読めなければ最後の手にする", () => {
+  expect(initialStep(null, 10)).toBe(10);
+  expect(initialStep("3", 10)).toBe(3);
+  expect(initialStep("99", 10)).toBe(10);
+  expect(initialStep("-1", 10)).toBe(10);
+  expect(initialStep("abc", 10)).toBe(10);
 });
