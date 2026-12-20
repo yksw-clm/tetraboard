@@ -12,6 +12,7 @@
     serverTime,
     lobby,
     status,
+    statusActions = false,
   }: {
     view: GameView;
     chairs: readonly Chair[];
@@ -19,6 +20,8 @@
     serverTime: number;
     lobby?: Snippet;
     status: Snippet;
+    /** 状態の帯にゲームのボタンが並ぶか。スマホでは帯を 2 段にするので高くする。 */
+    statusActions?: boolean;
   } = $props();
   const { seats, board, cpuOptions } = $derived(view);
   const { render, panel, layoutClass } = $derived(board);
@@ -52,7 +55,13 @@
   />
 {/snippet}
 
-<main class={layoutClass} class:waiting class:two-seats={twoSeats} class:no-panel={!panel}>
+<main
+  class={layoutClass}
+  class:waiting
+  class:two-seats={twoSeats}
+  class:no-panel={!panel}
+  class:status-actions={statusActions}
+>
   <div class="stage" class:loading={!render}>
     {#if view.seatCount > top}<div class="top-card" data-room-card>{@render card(top)}</div>{/if}
     {#if !twoSeats && view.seatCount > 3}<div class="right-card" data-room-card>
@@ -377,8 +386,8 @@
     main.waiting {
       --status-h: 88px;
     }
-    main.two-seats:not(.no-panel):has(> .stage > :global(.status.with-actions)) {
-      /* 文が 2 行になっても裁定のボタンと一緒に画面内に収める。 */
+    /* 帯にゲームのボタンが並ぶときは、文とボタンを 2 段にするので帯を高くする。盤の式もこの高さで解く。 */
+    main.status-actions {
       --status-h: 72px;
     }
     .stage {

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
 import RoomFrame from "./RoomFrame.svelte";
 import type { GameView } from "./game-view";
@@ -96,4 +97,47 @@ test.each([
   expect(lobby.bottom).toBeLessThan(rect(".bottom-card").top);
   expect(lobby.top + lobby.height / 2).toBeCloseTo(board.top + board.height / 2, 0);
   expect(lobby.left + lobby.width / 2).toBeCloseTo(board.left + board.width / 2, 0);
+});
+
+// 帯のボタン（play.actions）はどのゲームでも渡せる。スマホの帯を高くするのは枠なので、
+// 駒台のない 4 席のゲームでも帯が札に重ならないことを確かめる（ADR 0037 の決定 5）。
+test("375x548 で 4 席のゲームが帯にボタンを渡すと、帯を 72px にして札に重ねない", async () => {
+  await page.viewport(375, 548);
+  const screen = await render(RoomFrame, {
+    ...props,
+    ready: true,
+    view: {
+      ...view,
+      board: { render: createRawSnippet(() => ({ render: () => "<div></div>" })) },
+      play: { allowResign: true, actions: [{ label: "提案する", onclick: () => {} }] },
+    },
+    snapshot: {
+      name: "ルーム",
+      gameId: "four-reversi",
+      settings: null,
+      status: "playing",
+      seatCount: 4,
+      seats: [
+        { kind: "human", playerId: "host" },
+        { kind: "human", playerId: "p1" },
+        { kind: "human", playerId: "p2" },
+        { kind: "human", playerId: "p3" },
+      ],
+      hostId: "host",
+      yourSeat: 0,
+      pendingSeats: [0],
+      game: null,
+      version: "playing",
+      outcome: null,
+    },
+  });
+  await expect.element(screen.getByRole("button", { name: "提案する" })).toBeVisible();
+  const rect = (selector: string) =>
+    screen.container.querySelector(selector)!.getBoundingClientRect();
+  const status = rect(".status");
+  expect(status.height).toBe(72);
+  expect(status.bottom).toBe(548);
+  expect(status.top).toBeGreaterThanOrEqual(rect(".bottom-card").bottom);
+  expect(status.top).toBeGreaterThanOrEqual(rect(".left-card").bottom);
+  expect(document.documentElement.scrollHeight).toBe(548);
 });

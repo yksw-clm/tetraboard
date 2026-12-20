@@ -1,5 +1,5 @@
 import type { Position, ShogiView, Side } from "@tetraboard/shogi";
-import { impassePoints } from "@tetraboard/shogi/adjudication";
+import { impassePoints, MOVE_LIMIT } from "@tetraboard/shogi/adjudication";
 import type { GameEntry, GameView, SeatNote } from "#lib/room/game-view.ts";
 import { forfeitCopy } from "../shared/presentation";
 
@@ -83,7 +83,7 @@ export function describeResult(
     impasse: draw ? "持将棋で引き分けです。" : "持将棋で、駒の点数が足りなかった側の負けです。",
     declaration: draw ? "入玉宣言により引き分けです。" : "入玉宣言により、宣言した側の勝ちです。",
     invalid_declaration: "入玉宣言の条件を満たさなかった側の負けです。",
-    move_limit: "500 手に達したため、引き分けです。",
+    move_limit: `${MOVE_LIMIT} 手に達したため、引き分けです。`,
   };
   const winCauses: Record<typeof reason, string | undefined> = {
     resigned: "相手の投了で",

@@ -47,6 +47,10 @@
   const ownNote = $derived(ownSeat === null ? undefined : seats.notes[ownSeat]);
   const currentSeat = $derived(snapshot?.pendingSeats[0]);
   const currentChair = $derived(currentSeat === undefined ? undefined : chairs[currentSeat]);
+  // 帯に並べるゲームのボタン。あるときは、枠がスマホの帯を高くする（ADR 0037 の決定 5）。
+  const statusActions = $derived(
+    snapshot?.status === "playing" && play.actions?.length ? play.actions : undefined,
+  );
   let resign = $state(false);
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
@@ -91,7 +95,7 @@
     {ready}
     {allSeated}
     {myTurn}
-    actions={snapshot?.status === "playing" ? play.actions : undefined}
+    actions={statusActions}
     start={waiting && host ? () => send({ type: "start" }) : undefined}
     showResult={finished && hideResult && result ? showResult : undefined}
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
@@ -109,7 +113,15 @@
     {home}
     bind:copyError
   />
-  <RoomStage {view} {chairs} {snapshot} {serverTime} lobby={waiting ? lobby : undefined} {status} />
+  <RoomStage
+    {view}
+    {chairs}
+    {snapshot}
+    {serverTime}
+    lobby={waiting ? lobby : undefined}
+    {status}
+    statusActions={statusActions !== undefined}
+  />
   <RoomAside />
 </div>
 
