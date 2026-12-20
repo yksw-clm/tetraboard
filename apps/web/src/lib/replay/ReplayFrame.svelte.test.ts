@@ -1,0 +1,53 @@
+import { expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+import ReplayFrame from "./ReplayFrame.svelte";
+import { replayLayout } from "./test-fixtures";
+// oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
+import "@tetraboard/ui/tokens.css";
+
+test("手の一覧をキーボードで開き、選択しても閉じず、Esc と外側の操作で閉じる", async () => {
+  await page.viewport(375, 548);
+  const { view, snapshot } = replayLayout(2);
+  const go = vi.fn<(step: number) => void>();
+  const moves = [
+    { mark: "", text: "開始", move: false },
+    ...Array.from({ length: 20 }, () => ({ mark: "黒", text: "D3", move: true })),
+  ];
+  const screen = await render(ReplayFrame, {
+    publicId: "0123456789",
+    endedAt: 0,
+    view,
+    position: { snapshot, serverTime: 0 },
+    step: 10,
+    last: 20,
+    go,
+    moves,
+  });
+  const toggle = screen.getByRole("button", { name: "手の一覧（10 / 20 手）" });
+  const popup = screen.getByRole("region", { name: "手の一覧" });
+
+  (toggle.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+  const current = popup.getByRole("button", { name: "10 黒D3", exact: true });
+  await expect.element(current).toHaveFocus();
+  const frame = popup.element().getBoundingClientRect();
+  const row = current.element().getBoundingClientRect();
+  expect(Math.abs((row.top + row.bottom - frame.top - frame.bottom) / 2)).toBeLessThan(2);
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(go).toHaveBeenLastCalledWith(9);
+
+  await popup.getByRole("button", { name: "11 黒D3", exact: true }).click();
+  expect(go).toHaveBeenLastCalledWith(11);
+  await expect.element(popup).toBeVisible();
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.element(toggle).toHaveFocus();
+
+  await toggle.click();
+  await expect.element(popup).toBeVisible();
+  await screen.getByRole("button", { name: "1 手戻る" }).click();
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(go).toHaveBeenLastCalledWith(9);
+});

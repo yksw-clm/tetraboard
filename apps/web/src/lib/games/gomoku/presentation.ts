@@ -1,3 +1,7 @@
+import type { GomokuEvent, GomokuView } from "@tetraboard/gomoku";
+import { colorNames } from "@tetraboard/stone-ui/colors";
+import type { DescribeStep } from "#lib/replay/moves.ts";
+import { stoneMoveLabel } from "../shared/move-label";
 import type { CpuLevels, EndReason, GomokuEnd, GomokuOutcomeDetail } from "@tetraboard/gomoku";
 import type { ForbiddenReason } from "@tetraboard/gomoku/forbidden";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
@@ -63,3 +67,17 @@ export function describeResult(
 export function isAutomaticEvent(event: { type: string }): boolean {
   return event.type === "blocked";
 }
+
+export const describeStep: DescribeStep<GomokuEvent, GomokuView> = ({
+  events: [event, ...automatic],
+  before,
+}) => {
+  if (event?.type !== "placed" && event?.type !== "forfeited")
+    throw new Error("手の出来事が正しくありません");
+  if (before.black === null) throw new Error("黒の席が決まっていません");
+  const mark = (seat: number) => colorNames[seat === before.black ? "black" : "white"];
+  const notes = automatic.flatMap((entry) =>
+    entry.type === "blocked" ? [`${mark(entry.seat)}の打てる点なし`] : [],
+  );
+  return stoneMoveLabel(event, mark(event.seat), notes);
+};

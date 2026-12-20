@@ -24,9 +24,16 @@
   {/each}
 </svelte:head>
 
-{#if entry && definition && steps}
+{#if entry && definition && steps && rules}
   {#key record.publicId}
-    <ReplayView {record} {definition} {steps} {start} component={entry.component} />
+    <ReplayView
+      {record}
+      {definition}
+      {steps}
+      {start}
+      describeStep={rules.describeStep}
+      component={entry.component}
+    />
   {/key}
 {:else}
   <main><p>この対局は再生できません</p></main>

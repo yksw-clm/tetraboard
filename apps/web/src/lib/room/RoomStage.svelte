@@ -349,7 +349,7 @@
       --gap: var(--s1);
       --card-h: 40px;
       --stand-min: 32px;
-      --status-h: 52px;
+      --status-h: var(--room-status-mobile);
       --avatar-size: 30px;
       --seat-badge-size: 18px;
       --card-name: 12px;

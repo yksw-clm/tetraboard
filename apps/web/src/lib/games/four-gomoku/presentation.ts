@@ -1,3 +1,6 @@
+import type { FourGomokuEvent, FourGomokuView } from "@tetraboard/four-gomoku";
+import type { DescribeStep } from "#lib/replay/moves.ts";
+import { stoneMoveLabel } from "../shared/move-label";
 import {
   colors as colorOrder,
   teamForColor,
@@ -85,3 +88,18 @@ export function describeResult(
 export function isAutomaticEvent(_event: { type: string }): boolean {
   return false;
 }
+
+export const describeStep: DescribeStep<FourGomokuEvent, FourGomokuView> = ({
+  events: [event],
+  before,
+}) => {
+  if (event?.type !== "placed" && event?.type !== "forfeited")
+    throw new Error("手の出来事が正しくありません");
+  const mark = (seat: number) => {
+    const color = before.colors?.[seat];
+    if (!color) throw new Error("席に色が割り当てられていません");
+    return colorNames[color];
+  };
+
+  return stoneMoveLabel(event, mark(event.seat), []);
+};

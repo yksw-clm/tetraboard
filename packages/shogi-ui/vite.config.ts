@@ -5,10 +5,22 @@ import { browserInstances } from "../../vitest.browser.ts";
 export default defineConfig({
   plugins: [svelte()],
   test: {
-    browser: {
-      enabled: true,
-      provider: playwright(),
-      instances: browserInstances(),
-    },
+    projects: [
+      {
+        test: { name: "unit", include: ["src/**/*.test.ts"], exclude: ["src/**/*.svelte.test.ts"] },
+      },
+      {
+        extends: true,
+        test: {
+          name: "browser",
+          include: ["src/**/*.svelte.test.ts"],
+          browser: {
+            enabled: true,
+            provider: playwright(),
+            instances: browserInstances(),
+          },
+        },
+      },
+    ],
   },
 });

@@ -1,3 +1,7 @@
+import type { ReversiEvent, ReversiView } from "@tetraboard/reversi";
+import { colorNames } from "@tetraboard/stone-ui/colors";
+import type { DescribeStep } from "#lib/replay/moves.ts";
+import { stoneMoveLabel } from "../shared/move-label";
 import type { CpuLevels, ReversiEnd, ReversiOutcomeDetail } from "@tetraboard/reversi";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
@@ -48,3 +52,17 @@ export function describeResult(
 export function isAutomaticEvent(event: { type: string }): boolean {
   return event.type === "passed";
 }
+
+export const describeStep: DescribeStep<ReversiEvent, ReversiView> = ({
+  events: [event, ...automatic],
+  before,
+}) => {
+  if (event?.type !== "placed" && event?.type !== "forfeited")
+    throw new Error("手の出来事が正しくありません");
+  if (before.black === null) throw new Error("黒の席が決まっていません");
+  const mark = (seat: number) => colorNames[seat === before.black ? "black" : "white"];
+  const notes = automatic.flatMap((entry) =>
+    entry.type === "passed" ? [`${mark(entry.seat)}パス`] : [],
+  );
+  return stoneMoveLabel(event, mark(event.seat), notes);
+};

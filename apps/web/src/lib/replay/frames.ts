@@ -4,9 +4,10 @@ import type { ReplayRecord } from "./record";
 
 type TimedEvent = { type: string; at: number };
 
-/** 1 手を当てたあとの状態と、その手の最後の出来事の時刻。 */
+/** 1 手の出来事と、当てたあとの状態と時刻。 */
 export interface ReplayStep {
   state: unknown;
+  events: readonly unknown[];
   serverTime: number;
 }
 
@@ -58,11 +59,13 @@ export function replaySteps<T extends GameTypes>(
     if (timeline[0]?.type !== "started") return null;
     let state = def.initialState(settings, seatCount);
     const steps: ReplayStep[] = [];
+    let start = 0;
     for (const [index, event] of timeline.entries()) {
       state = def.apply(state, events[index]);
       const next = timeline[index + 1];
       if (index > 0 && next && isAutomaticEvent(next)) continue;
-      steps.push({ state, serverTime: event.at });
+      steps.push({ state, serverTime: event.at, events: events.slice(start, index + 1) });
+      start = index + 1;
     }
     const last = steps.at(-1);
     const outcome = last && def.outcome(last.state);
