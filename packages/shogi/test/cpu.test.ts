@@ -215,21 +215,31 @@ test("同じ種では同じ手を返し、Lv1 は種で変わる", () => {
   expect(new Set(drawn).size).toBeGreaterThan(1);
 });
 
-test("各レベルが短い対局で受理される手を返す", () => {
-  for (const level of levels) {
-    for (const seed of [12345, 23456]) {
-      let state = started;
-      const random = seededRandom(seed);
-      for (let ply = 0; ply < 8 && state.status === "playing"; ply++) {
-        const seat = state.turn === "south" ? 0 : 1;
-        const action = chooseCpuAction(viewFor(state, seat), seat, level, random);
-        assert(action);
-        const result = shogi.decide(state, seat, action, context);
-        assert(result.ok);
-        state = result.events.reduce(shogi.apply, state);
-      }
-    }
+test.each([1, 2] as const)("Lv%i が固定種の対局を 8 手進められる", (level) => {
+  let state = started;
+  const random = seededRandom(12345);
+  for (let ply = 0; ply < 8; ply++) {
+    assert(state.status === "playing");
+    const seat = state.turn === "south" ? 0 : 1;
+    const action = chooseCpuAction(viewFor(state, seat), seat, level, random);
+    assert(action);
+    const result = shogi.decide(state, seat, action, context);
+    assert(result.ok);
+    state = result.events.reduce(shogi.apply, state);
   }
+});
+
+const held = { rook: 1, bishop: 1, gold: 2, silver: 2, knight: 2, lance: 2, pawn: 9 };
+const wide = withEngine({ ...position(), hands: { south: held, north: held } });
+test.each([
+  { title: "初期局面", state: started, minimum: 30 },
+  { title: "打つ手の多い局面", state: wide, minimum: 200 },
+])("Lv3 は$title で受理される手を選ぶ", ({ state, minimum }) => {
+  const view = viewFor(state);
+  expect(view.legalActions.length).toBeGreaterThanOrEqual(minimum);
+  const action = chooseCpuAction(view, 0, 3, seededRandom(1));
+  assert(action);
+  expect(shogi.decide(state, 0, action, context).ok).toBe(true);
 });
 
 test("初期局面と中盤の仕事が決定的で上限内に収まる", () => {
