@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
       ...(config.webDomains ? { domains: config.webDomains } : {}),
       env: {
         DB: bindings.d1(config.database),
+        ADMIN_ACCOUNT_IDS: bindings.secret(),
         GOOGLE_CLIENT_ID: bindings.secret(),
         GOOGLE_CLIENT_SECRET: bindings.secret(),
         DISCORD_CLIENT_ID: bindings.secret(),

@@ -27,6 +27,7 @@ import {
   readRecord,
   readSnapshot,
   removeCpuFromRoom,
+  renameRoom,
   resignFromRoom,
   roomDeadline,
   startRoom,
@@ -218,6 +219,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   async resign({ playerId }: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
     const ctx = decideContext();
     return this.#save(resignFromRoom(this.#room, playerId, ctx), ctx.now);
+  }
+
+  async rename({ name }: Parameters<GameRoomRpc["rename"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    return this.#save(renameRoom(this.#room, name), Date.now());
   }
 
   async snapshot({
@@ -714,6 +719,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           case "create":
             insertRoom(storage.sql, room.values, write.settingsJson, now);
             break;
+          case "rename":
+            storage.sql.exec("UPDATE room SET name = ? WHERE id = 1", room.values.name);
+            break;
           case "seat":
             writeSeat(storage.sql, write.seat, write.occupant, now);
             if (write.occupant?.kind === "human") {
@@ -755,12 +763,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         }
         if ((write.kind !== "events" && write.kind !== "drop") || snapshot.status === "finished")
           this.#markIndex(this.#listed(room, now), now);
-        storage.sql.exec(
-          "UPDATE room SET host_id = ?, host_left = ?, updated_at = ? WHERE id = 1",
-          room.values.hostId,
-          Number(room.values.hostLeft),
-          now,
-        );
+        // 運営が名前を戻しても、ルームを片付ける時刻（updated_at から数える）は延ばさない。
+        if (write.kind !== "rename") {
+          storage.sql.exec(
+            "UPDATE room SET host_id = ?, host_left = ?, updated_at = ? WHERE id = 1",
+            room.values.hostId,
+            Number(room.values.hostLeft),
+            now,
+          );
+        }
       });
       this.#room = room;
       const connectionsChanged = this.#syncConnections(now);

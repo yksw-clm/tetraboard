@@ -42,6 +42,7 @@ export interface LoadedRoom {
 }
 
 type Write =
+  | { readonly kind: "rename" }
   | { readonly kind: "create"; readonly settingsJson: string }
   | { readonly kind: "seat"; readonly seat: Seat; readonly occupant: SeatOccupant | null }
   | {
@@ -232,6 +233,14 @@ export function passDisconnect(room: LoadedRoom, ctx: DecideContext): RoomDecisi
     due.playerId,
     { kind: "drop", seat: due.seat, previousCount: room.events.length, eventsJson },
   );
+}
+
+export function renameRoom(room: LoadedRoom | null, name: string): RoomDecision {
+  if (!room) return reject("room_not_found");
+  const parsed = parseRoomName(name);
+  if (parsed === null) return reject("invalid_room_name");
+  if (parsed === room.values.name) return ok({ snapshot: makeSnapshot(room, null) });
+  return changed({ ...room, values: { ...room.values, name: parsed } }, null, { kind: "rename" });
 }
 
 export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): RoomDecision {
