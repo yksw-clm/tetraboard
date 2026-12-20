@@ -9,6 +9,10 @@ type Events = {
   error: (message: string) => void;
   stale: () => void;
 };
+const PING_INTERVAL_MS = 20_000;
+const HEARTBEAT_TIMEOUT_MS = 45_000;
+const RESUME_TIMEOUT_MS = 3_000;
+
 const errorMessages: Record<string, string> = {
   seat_taken: "その席は埋まっています。",
   room_not_found: "ルームが見つかりません。",
@@ -74,6 +78,9 @@ export function connectRoom(roomId: string, events: Events) {
   let socket: WebSocket | undefined;
   let snapshot: RoomSnapshot | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  let resume: ReturnType<typeof setTimeout> | undefined;
   let delay = 1000;
   let generation = 0;
   let ready = false;
@@ -83,6 +90,10 @@ export function connectRoom(roomId: string, events: Events) {
   function disconnect() {
     generation++;
     clearTimeout(timer);
+    clearInterval(heartbeat);
+    clearTimeout(silence);
+    clearTimeout(resume);
+    resume = undefined;
     socket?.close();
     socket = undefined;
     ready = false;
@@ -93,6 +104,33 @@ export function connectRoom(roomId: string, events: Events) {
     disconnect();
     timer = setTimeout(open, delay);
     delay = Math.min(delay * 2, 10000);
+  }
+
+  function received() {
+    clearTimeout(silence);
+    clearTimeout(resume);
+    resume = undefined;
+    silence = setTimeout(retry, HEARTBEAT_TIMEOUT_MS);
+  }
+
+  function reconnectNow() {
+    disconnect();
+    delay = 1000;
+    void open();
+  }
+
+  function checkConnection() {
+    if (closed) return;
+    if (socket?.readyState !== WebSocket.OPEN) {
+      reconnectNow();
+    } else if (resume === undefined) {
+      socket.send("ping");
+      resume = setTimeout(reconnectNow, RESUME_TIMEOUT_MS);
+    }
+  }
+
+  function checkVisible() {
+    if (document.visibilityState === "visible") checkConnection();
   }
 
   async function open() {
@@ -111,6 +149,13 @@ export function connectRoom(roomId: string, events: Events) {
       endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
       endpoint.searchParams.set("ticket", ticket);
       socket = new WebSocket(endpoint);
+      socket.addEventListener("open", () => {
+        if (attempt !== generation) return;
+        received();
+        heartbeat = setInterval(() => {
+          if (socket?.readyState === WebSocket.OPEN) socket.send("ping");
+        }, PING_INTERVAL_MS);
+      });
       socket.addEventListener("close", (event) => {
         if (attempt !== generation) return;
         if (event.reason === "room_closed") {
@@ -122,6 +167,8 @@ export function connectRoom(roomId: string, events: Events) {
       });
       socket.addEventListener("message", (event) => {
         if (attempt !== generation) return;
+        received();
+        if (event.data === "pong") return;
         const message = JSON.parse(event.data as string) as ServerMessage;
         if (message.type === "snapshot") {
           snapshot = message.snapshot;
@@ -147,9 +194,13 @@ export function connectRoom(roomId: string, events: Events) {
 
   function close() {
     closed = true;
+    document.removeEventListener("visibilitychange", checkVisible);
+    window.removeEventListener("online", checkConnection);
     disconnect();
   }
 
+  document.addEventListener("visibilitychange", checkVisible);
+  window.addEventListener("online", checkConnection);
   void open();
   return {
     close,

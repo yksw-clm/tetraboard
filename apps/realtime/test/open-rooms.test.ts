@@ -267,12 +267,18 @@ test("5分ごとの Alarm は通知がなくても着席者の接続を数え直
       const alarmAt = () => runInDurableObject(room, (_, { storage }) => storage.getAlarm());
       await runDurableObjectAlarm(room);
       expect(await indexed(id)).toMatchObject({ listed: 1, updated_at: now });
-      expect(await alarmAt()).toBe(now + interval);
+      expect(await alarmAt()).toBe(now + 45_000);
 
       vi.setSystemTime(now + interval);
+      await runInDurableObject(room, (_, ctx) => {
+        // 時刻を進める間も接続が生きていた状態を作る。
+        const [socket] = ctx.getWebSockets();
+        assert(socket);
+        socket.serializeAttachment({ playerId: "host", acceptedAt: Date.now() });
+      });
       await runDurableObjectAlarm(room);
       expect(await indexed(id)).toMatchObject({ listed: 1, updated_at: now });
-      expect(await alarmAt()).toBe(now + interval * 2);
+      expect(await alarmAt()).toBe(now + interval + 45_000);
 
       await runInDurableObject(room, (_, ctx) => {
         // close を発火させず、数え直すと着席者の接続が見つからない状態を作る。
@@ -284,7 +290,7 @@ test("5分ごとの Alarm は通知がなくても着席者の接続を数え直
       vi.setSystemTime(now + interval * 2);
       await runDurableObjectAlarm(room);
       expect(await indexed(id)).toMatchObject({ listed: 0, updated_at: now + interval * 2 });
-      expect(await alarmAt()).toBe(now + 24 * 60 * 60_000);
+      expect(await alarmAt()).toBe(now + interval * 2 + 180_000);
     } finally {
       webSocket.close(1000);
     }

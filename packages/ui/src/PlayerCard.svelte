@@ -15,6 +15,7 @@
     empty,
     host,
     mine,
+    connection,
   }: {
     name?: string;
     cpu?: string;
@@ -27,6 +28,7 @@
     empty?: boolean;
     host?: boolean;
     mine?: boolean;
+    connection?: "online" | "offline";
   } = $props();
 </script>
 
@@ -38,7 +40,7 @@
   class:mine
 >
   {#if name}
-    <Avatar {host} kind={cpu ? "cpu" : empty ? "empty" : "human"}>
+    <Avatar {host} {connection} kind={cpu ? "cpu" : empty ? "empty" : "human"}>
       {#if badge}<SeatBadge>{@render badge()}</SeatBadge>{/if}
     </Avatar>
     <div class="info">
@@ -62,12 +64,13 @@
 
 <style>
   .card {
+    --card-bg: var(--c-surface);
     display: flex;
     align-items: center;
     gap: 10px;
     padding: var(--s1) var(--s3) var(--s1) 6px;
     height: 100%;
-    background: var(--c-surface);
+    background: var(--card-bg);
     border: var(--bw) solid var(--c-border);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-panel);
@@ -79,7 +82,7 @@
       var(--shadow-panel);
   }
   .mine {
-    background: var(--c-own);
+    --card-bg: var(--c-own);
   }
   .empty {
     border-style: dashed;

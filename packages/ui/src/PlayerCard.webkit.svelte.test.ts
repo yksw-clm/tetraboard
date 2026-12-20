@@ -1,3 +1,4 @@
+import { createRawSnippet } from "svelte";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
@@ -20,4 +21,34 @@ test("ホストの王冠はアバターの上に重なり、札とアバター�
   expect(crownBox.x + crownBox.width / 2).toBeCloseTo(afterAvatar.x + afterAvatar.width / 2);
   expect(crownBox.y + crownBox.height / 2).toBeCloseTo(afterAvatar.y);
   expect(crownBox.bottom).toBeGreaterThan(afterAvatar.y);
+});
+
+const centerX = (box: DOMRect) => box.x + box.width / 2;
+const centerY = (box: DOMRect) => box.y + box.height / 2;
+
+test("30px のアバターでも右下の接続の丸と下中央の席の印が重ならない", async () => {
+  const badge = createRawSnippet(() => ({ render: () => '<span aria-hidden="true"></span>' }));
+  const screen = await render(PlayerCard, { name: "ゲスト", badge, connection: "online" });
+  const avatar = document.querySelector<HTMLElement>(".avatar")!;
+  avatar.style.setProperty("--avatar-size", "30px");
+  const presence = screen.getByRole("img", { name: "接続中" });
+  await expect.element(presence).toBeVisible();
+  const face = avatar.getBoundingClientRect();
+  const dot = presence.element().getBoundingClientRect();
+  const mark = avatar.querySelector(".badge")!.getBoundingClientRect();
+
+  expect(face.width).toBe(30);
+  expect(dot.width).toBe(10);
+  expect(dot.right).toBeGreaterThan(face.right);
+  expect(dot.bottom).toBeGreaterThan(face.bottom);
+  expect(Math.abs(centerX(mark) - centerX(face))).toBeLessThan(1);
+  expect(mark.bottom).toBeGreaterThan(face.bottom);
+  expect(mark.width).toBeLessThanOrEqual(face.width * 0.55);
+  expect(Math.hypot(centerX(dot) - centerX(mark), centerY(dot) - centerY(mark))).toBeGreaterThan(
+    (dot.width + mark.width) / 2,
+  );
+  await screen.rerender({ connection: "offline" });
+  await expect.element(screen.getByRole("img", { name: "切断中" })).toBeVisible();
+  await screen.rerender({ cpu: "ふつう" });
+  await expect.element(screen.getByRole("img", { name: "切断中" })).not.toBeInTheDocument();
 });

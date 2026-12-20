@@ -1,5 +1,5 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { exports } from "cloudflare:workers";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import {
   fourShogi,
   type FourShogiEvent,
@@ -15,7 +15,7 @@ import {
   type ReversiSettings,
   type ReversiView,
 } from "@tetraboard/reversi";
-import { assert, expect, test } from "vitest";
+import { assert, expect, onTestFinished, test, vi } from "vitest";
 
 test("Worker に HTTP リクエストを送ると 404 が返る", async () => {
   const response = await exports.default.fetch("https://example.com/");
@@ -278,4 +278,156 @@ test("四人将棋を4人で始めて着手し、投了後の棋譜から同じ�
   const spectator = unwrap(await room.snapshot({ playerId: null }));
   expect(spectator.game).toEqual(fourShogi.view(state, { kind: "spectator" }));
   expect(spectator.outcome).toEqual(fourShogi.outcome(state));
+});
+
+async function connect(room: RoomStub, playerId: string) {
+  const { ticket } = unwrap(await room.issueTicket({ playerId }));
+  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
+    headers: { Upgrade: "websocket" },
+  });
+  assert(webSocket);
+  const first = nextMessage(webSocket);
+  webSocket.accept();
+  onTestFinished(() => webSocket.close());
+  await first;
+  return webSocket;
+}
+
+function nextMessage(socket: WebSocket) {
+  return new Promise<string>((resolve) =>
+    socket.addEventListener("message", ({ data }) => resolve(data as string), { once: true }),
+  );
+}
+
+async function ageDisconnect(room: RoomStub, seat: Seat, duration: number) {
+  await runInDurableObject(room, (_, { storage }) => {
+    storage.sql.exec(
+      "UPDATE seats SET disconnected_at = ? WHERE seat = ?",
+      Date.now() - duration,
+      seat,
+    );
+  });
+  await evictDurableObject(room);
+}
+
+test("ping に pong を返し、最後の接続が切れると配信し、つなぎ直すと印が消える", async () => {
+  const name = "disconnect-reconnect";
+  const room = roomByName(name);
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  const host = await connect(room, hostId);
+  const visitor = await connect(room, "visitor");
+  const pong = nextMessage(host);
+  host.send("ping");
+  expect(await pong).toBe("pong");
+  const disconnected = nextMessage(visitor);
+  host.close(1000);
+  expect(JSON.parse(await disconnected)).toMatchObject({ snapshot: { disconnectedSeats: [0] } });
+
+  const reconnected = nextMessage(visitor);
+  await connect(room, hostId);
+  expect(JSON.parse(await reconnected)).toMatchObject({ snapshot: { disconnectedSeats: [] } });
+});
+
+test("切断の期限で脱落しても席と脱落の印が残る", async () => {
+  const { room } = await startGame("disconnect-drop");
+  await connect(room, hostId);
+  await ageDisconnect(room, 1, 60_000);
+  await runDurableObjectAlarm(room);
+  const guest = unwrap(await room.snapshot({ playerId: guestId }));
+  expect(guest).toMatchObject({ yourSeat: 1, leftSeats: [], disconnectedSeats: [1] });
+  expect(unwrap(await room.record()).events.at(-1)).toMatchObject({
+    type: "forfeited",
+    reason: "disconnected",
+    seat: 1,
+  });
+  await connect(room, guestId);
+  expect(
+    await runInDurableObject(room, (_, { storage }) =>
+      storage.sql
+        .exec(
+          "SELECT disconnected_at, dropped_at FROM seats JOIN match_players USING (seat) WHERE seat = 1",
+        )
+        .one(),
+    ),
+  ).toEqual({ disconnected_at: null, dropped_at: expect.any(Number) });
+});
+
+test("待機中から続く切断は、開始の時刻から猶予を数え直して保存する", async () => {
+  const name = "disconnect-start";
+  const room = roomByName(name);
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  await connect(room, hostId);
+  await ageDisconnect(room, 1, 120_000);
+  const before = Date.now();
+  unwrap(await room.start({ playerId: hostId }));
+  await runDurableObjectAlarm(room);
+  const guest = unwrap(await room.snapshot({ playerId: guestId }));
+  expect(guest).toMatchObject({ status: "playing", disconnectedSeats: [1] });
+  expect(
+    unwrap(await room.record()).events.some(
+      (event) => (event as { type?: string }).type === "forfeited",
+    ),
+  ).toBe(false);
+  const { disconnected_at } = await runInDurableObject(room, (_, { storage }) =>
+    storage.sql
+      .exec<{ disconnected_at: number }>("SELECT disconnected_at FROM seats WHERE seat = 1")
+      .one(),
+  );
+  expect(disconnected_at).toBeGreaterThanOrEqual(before);
+});
+
+test("待機中の切断の期限で席が空き、索引から席が外れる", async () => {
+  const name = "disconnect-leave";
+  const room = roomByName(name);
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  await connect(room, guestId);
+  await runDurableObjectAlarm(room);
+  await ageDisconnect(room, 0, 180_000);
+  await runDurableObjectAlarm(room);
+
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
+    hostId: guestId,
+    seats: [null, { kind: "human", playerId: guestId }],
+    disconnectedSeats: [],
+  });
+  const { results } = await env.DB.prepare(
+    "SELECT account_id FROM open_room_seats WHERE room_id = ?",
+  )
+    .bind(name)
+    .all();
+  expect(results).toEqual([{ account_id: guestId }]);
+});
+
+test("心拍の切れた接続を閉じ、最後の印から切断の期限を数える", async () => {
+  const now = Date.now() + 60_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(now);
+    const name = "disconnect-heartbeat-timeout";
+    const room = roomByName(name);
+    unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+    unwrap(await room.join({ playerId: hostId }));
+    const host = await connect(room, hostId);
+    const closed = new Promise<CloseEvent>((resolve) => host.addEventListener("close", resolve));
+    await runDurableObjectAlarm(room);
+    vi.setSystemTime(now + 45_000);
+    await runDurableObjectAlarm(room);
+    expect(await closed).toMatchObject({ code: 4000, reason: "heartbeat_timeout" });
+    expect(unwrap(await room.snapshot({ playerId: hostId })).disconnectedSeats).toEqual([0]);
+    expect(
+      await runInDurableObject(room, (_, { storage }) =>
+        storage.sql.exec("SELECT disconnected_at FROM seats WHERE seat = 0").one(),
+      ),
+    ).toEqual({ disconnected_at: now });
+    expect(await runInDurableObject(room, (_, { storage }) => storage.getAlarm())).toBe(
+      now + 180_000,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });

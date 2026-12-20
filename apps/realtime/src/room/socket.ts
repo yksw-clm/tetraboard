@@ -2,6 +2,7 @@ import type { ClientMessage, PlayerId, ServerMessage } from "@tetraboard/realtim
 
 export interface RoomAttachment {
   readonly playerId: PlayerId | null;
+  readonly acceptedAt: number;
 }
 
 export function parseClientMessage(message: string | ArrayBuffer): {

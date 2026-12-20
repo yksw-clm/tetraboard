@@ -14,8 +14,10 @@ class Socket extends EventTarget {
     this.readyState = 3;
     this.dispatchEvent(new CloseEvent("close", { reason }));
   }
-  message(message: ServerMessage) {
-    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) }));
+  message(message: ServerMessage | "pong") {
+    this.dispatchEvent(
+      new MessageEvent("message", { data: message === "pong" ? message : JSON.stringify(message) }),
+    );
   }
 }
 const snapshot: RoomSnapshot = {
@@ -28,6 +30,7 @@ const snapshot: RoomSnapshot = {
   status: "waiting",
   yourSeat: null,
   leftSeats: [],
+  disconnectedSeats: [],
   pendingSeats: [],
   game: null,
   version: "latest",
@@ -42,6 +45,8 @@ function setup() {
   vi.useFakeTimers();
   vi.stubGlobal("location", new URL("https://example.test/rooms/abc"));
   vi.stubGlobal("WebSocket", Socket);
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+  vi.stubGlobal("window", new EventTarget());
   const events = {
     snapshot: vi.fn<(value: RoomSnapshot, offset: number) => void>(),
     connected: vi.fn<(value: boolean) => void>(),
@@ -151,7 +156,9 @@ test("退室は POST を送り、成功したときかルームがもうない�
 
 test("ルームの削除で閉じた接続はつなぎ直さない", async () => {
   const events = setup();
-  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ticket: "player" }));
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => Response.json({ ticket: "player" }));
   vi.stubGlobal("fetch", request);
   connectRoom("abc", events);
   await vi.advanceTimersByTimeAsync(0);
@@ -161,3 +168,69 @@ test("ルームの削除で閉じた接続はつなぎ直さない", async () =>
   await vi.advanceTimersByTimeAsync(10_000);
   expect(request).toHaveBeenCalledOnce();
 });
+
+test("20 秒ごとに ping を送り、最後の受信から 45 秒でつなぎ直す", async () => {
+  const events = setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ ticket: "player" })),
+  );
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
+  await vi.advanceTimersByTimeAsync(19_999);
+  expect(socket.send).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(socket.send).toHaveBeenLastCalledWith("ping");
+  socket.message("pong");
+  expect(events.snapshot).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(44_999);
+  expect(socket.send).toHaveBeenCalledTimes(3);
+  expect(socket.readyState).toBe(Socket.OPEN);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(socket.readyState).toBe(3);
+  expect(events.connected).toHaveBeenLastCalledWith(false);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(Socket.instances).toHaveLength(2);
+  room.close();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each(["visibilitychange", "online"])(
+  "%s で接続を確かめ、必要ならすぐつなぎ直す",
+  async (event) => {
+    const events = setup();
+    const request = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => Response.json({ ticket: "player" }));
+    vi.stubGlobal("fetch", request);
+    const room = connectRoom("abc", events);
+    const target = event === "online" ? window : document;
+    const resume = () => target.dispatchEvent(new Event(event));
+    await vi.advanceTimersByTimeAsync(0);
+    const first = Socket.instances[0]!;
+    first.close();
+    resume();
+    expect(request).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(0);
+    const second = Socket.instances[1]!;
+    resume();
+    expect(second.send).toHaveBeenLastCalledWith("ping");
+    second.message("pong");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(request).toHaveBeenCalledTimes(2);
+
+    resume();
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(second.readyState).toBe(3);
+    expect(request).toHaveBeenCalledTimes(3);
+    room.close();
+    resume();
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
