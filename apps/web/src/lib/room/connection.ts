@@ -26,6 +26,49 @@ export async function post(url: string, body?: unknown) {
   });
 }
 
+export type JoinResult =
+  | { readonly ok: true; readonly guestCreated: boolean }
+  | { readonly ok: false; readonly code: string | undefined; readonly guestCreated: boolean };
+
+/**
+ * 参加の API（`POST /api/rooms/:roomId/join`）を呼ぶ、ただ 1 つの場所。
+ * `seat` を省くと、ルームが空いている席のうち最初の席に座らせる。セッションがなければ
+ * （`guestFirst` か `401`）ゲストのセッションを作って呼び直す。通信の失敗は `code` のない失敗にする。
+ * `guestCreated` が真なら、セッションが変わったので、つながっている接続は券を取り直す。
+ */
+export async function requestJoin(
+  roomId: string,
+  {
+    seat,
+    guestFirst = false,
+    cancelled = () => false,
+  }: { seat?: number; guestFirst?: boolean; cancelled?: () => boolean } = {},
+): Promise<JoinResult> {
+  const url = `/api/rooms/${encodeURIComponent(roomId)}/join`;
+  const body = seat === undefined ? {} : { seat };
+  let guestCreated = false;
+  async function createGuest() {
+    const guest = await post("/api/session/guest");
+    if (!guest.ok) throw new Error("guest");
+    guestCreated = true;
+  }
+  try {
+    if (guestFirst) await createGuest();
+    let response = await post(url, body);
+    if (response.status === 401 && !cancelled()) {
+      await createGuest();
+      if (!cancelled()) response = await post(url, body);
+    }
+    if (response.ok) return { ok: true, guestCreated };
+    const failure = (await response.json().catch(() => null)) as {
+      error?: { code?: string };
+    } | null;
+    return { ok: false, code: failure?.error?.code, guestCreated };
+  } catch {
+    return { ok: false, code: undefined, guestCreated };
+  }
+}
+
 export function connectRoom(roomId: string, events: Events) {
   const url = `/api/rooms/${encodeURIComponent(roomId)}`;
   let socket: WebSocket | undefined;
@@ -128,29 +171,18 @@ export function connectRoom(roomId: string, events: Events) {
     async join(seat: number) {
       if (!ready || joining) return;
       joining = true;
-      let created = false;
       try {
-        let response = await post(`${url}/join`, { seat });
-        if (response.status === 401 && !closed) {
-          const guest = await post("/api/session/guest");
-          if (!guest.ok) throw new Error("guest");
-          created = true;
-          if (!closed) response = await post(`${url}/join`, { seat });
+        const result = await requestJoin(roomId, { seat, cancelled: () => closed });
+        if (closed) return;
+        if (!result.ok) {
+          events.error(errorMessages[result.code ?? ""] ?? "席に着けませんでした。");
         }
-        if (!response.ok && !closed) {
-          const failure = (await response.json().catch(() => null)) as {
-            error?: { code?: string };
-          } | null;
-          events.error(errorMessages[failure?.error?.code ?? ""] ?? "席に着けませんでした。");
-        }
-      } catch {
-        if (!closed) events.error("席に着けませんでした。");
-      } finally {
-        joining = false;
-        if (created && !closed) {
+        if (result.guestCreated) {
           disconnect();
           void open();
         }
+      } finally {
+        joining = false;
       }
     },
   };

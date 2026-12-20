@@ -72,10 +72,10 @@
   {#if data.rooms.length}
     <section class="rooms" aria-labelledby="lobby-rooms">
       <div class="room-heading">
-        <h2 id="lobby-rooms">参加できるルーム</h2>
+        <h2 id="lobby-rooms">公開ルーム</h2>
         <span>{data.rooms.length}件</span>
       </div>
-      <RoomList rooms={data.rooms} showGame />
+      <RoomList rooms={data.rooms} account={data.account} showGame />
     </section>
   {/if}
   <section class="games" aria-labelledby="lobby-games">

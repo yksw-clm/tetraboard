@@ -1,6 +1,6 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
+import { activeHumanSeatSql, type GameRoomRpc, type RoomResult } from "@tetraboard/realtime-api";
 import { assert, expect, test, vi } from "vitest";
 
 function unwrap<T>(result: RoomResult<T>): T {
@@ -26,6 +26,16 @@ async function create(roomId: string, gameId = "reversi") {
 
 function indexed(roomId: string) {
   return env.DB.prepare("SELECT * FROM open_rooms WHERE room_id = ?").bind(roomId).first();
+}
+
+/** 画面の Worker が一覧の判定に使う条件を、ルームが書いた行に当てる（ADR 0042 決定 2）。 */
+async function hasActiveHuman(roomId: string) {
+  const row = await env.DB.prepare(
+    `SELECT ${activeHumanSeatSql("seats")} AS active FROM open_rooms WHERE room_id = ?`,
+  )
+    .bind(roomId)
+    .first<{ active: number }>();
+  return row?.active;
 }
 
 async function indexedSeats(roomId: string) {
@@ -372,6 +382,11 @@ test("対局中に退室した人は観戦者として見え、索引の本人�
     { kind: "cpu" },
     { kind: "cpu" },
   ]);
+  expect(await hasActiveHuman(id)).toBe(1);
+
+  unwrap(await room.leave({ playerId: "host" }));
+  await runDurableObjectAlarm(room);
+  expect(await hasActiveHuman(id)).toBe(0);
 });
 
 test("移す先のないまま退室したホストはホストの操作ができず、次に座った人間がホストになる", async () => {
