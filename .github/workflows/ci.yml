@@ -21,9 +21,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - run: bun install --frozen-lockfile
-      # Playwright の準備の裏で、整形・lint・型・ビルドとブラウザの要らないテストを走らせる。
-      # 中身は `bun run check` と同じ検査（順と重ね方だけが違う）。
-      - run: bash scripts/ci/check.sh
+      # Chromium の OS 依存パッケージとヘッドレスシェルを並行して入れる。
+      - name: Start Playwright setup
+        run: bash scripts/ci/playwright-start.sh chromium --only-shell
+      # ブラウザを使わない検査を Playwright の準備と重ねる。
+      - run: bun run check:static
+      # 準備のログと終了コードを確認してからテストに進む。
+      - name: Wait for Playwright setup
+        run: bash scripts/ci/playwright-wait.sh
+      # ビルドとテストで SvelteKit の同期が重ならないようにする。
+      - run: bun run test
   # ファイル名に `.webkit` の印がついたテストだけを WebKit で走らせる（ADR 0019）。
   webkit:
     runs-on: ubuntu-latest
@@ -39,15 +46,3 @@ jobs:
       - name: Wait for Playwright setup
         run: bash scripts/ci/playwright-wait.sh
       - run: bun run test:webkit
-  # 試し（TB-58、マージ前に消す）: Playwright の公式イメージで apt を省けるか測る。
-  webkit-container-trial:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    container: mcr.microsoft.com/playwright:v1.66.0-noble
-    steps:
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
-      - run: bun install --frozen-lockfile
-      - run: bun run test:webkit
-        env:
-          HOME: /root
