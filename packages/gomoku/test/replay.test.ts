@@ -82,7 +82,7 @@ const cases = (["禁手あり", "禁手なし"] as const).flatMap((mode) =>
 );
 
 // 禁手ありでは終局まで各手番の合法手を調べるため、時間がかかる。
-test.each(cases)("%sの自己対局を乱数種 %i で再生する", { timeout: 60_000 }, (mode, seed) => {
+test.each(cases)("%sの自己対局を乱数種 %i で再生する", { timeout: 15_000 }, (mode, seed) => {
   const settings = { ...gomoku.defaultSettings, forbiddenRules: mode === "禁手あり" };
   const random = seededRandom(seed + 1);
   const initial = gomoku.initialState(settings, 2);

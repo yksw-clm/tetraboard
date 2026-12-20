@@ -19,7 +19,7 @@ import {
 const cpu = gomoku.cpu!;
 const levels = [1, 2, 3] as const;
 const first = () => 0;
-const midgame = () =>
+const midgame = (forbiddenRules = true) =>
   withBoard(
     board(
       [
@@ -39,6 +39,8 @@ const midgame = () =>
         [8, 5],
       ],
     ),
+    0,
+    forbiddenRules,
   );
 
 test("同じ種では同じ手を選び、Lv1 は種で手が変わる", () => {
@@ -306,4 +308,13 @@ test("初期局面と候補の多い中盤の仕事の量を固定する", () =>
     [61504, 2],
     [9000000, 5],
   ]);
+});
+
+// 禁手の有無で読みの中身が変わる。Lv3 の深い読みを、禁手なしでも一度は通す（ADR 0054）。
+test("禁手なしの中盤でも、Lv3 は上限を超えずに合法手を選ぶ", () => {
+  const state = midgame(false);
+  const action = cpu.choose(state, 0, 3, first);
+  expect(legalMoves(state)).toContainEqual({ x: action!.x, y: action!.y });
+  expect(readSearchProgress().depth).toBeGreaterThanOrEqual(3);
+  expect(readWork()).toBeLessThanOrEqual(9_000_000);
 });
