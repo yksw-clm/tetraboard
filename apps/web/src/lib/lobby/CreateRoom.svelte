@@ -38,7 +38,7 @@
     error = false;
     try {
       await create(
-        lobbySettings(game.id, mode, { mainMs: main * 60_000, byoyomiMs: byoyomi * 1_000 }),
+        lobbySettings(game, mode, { mainMs: main * 60_000, byoyomiMs: byoyomi * 1_000 }),
       );
     } catch {
       error = true;

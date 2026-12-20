@@ -117,7 +117,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   ).toEqual(outcome);
 
   const players = await env.DB.prepare(
-    "SELECT seat, kind, account_id, rank, team FROM match_players WHERE match_id = ? ORDER BY seat",
+    "SELECT seat, kind, account_id, rank, team, ended_at FROM match_players WHERE match_id = ? ORDER BY seat",
   )
     .bind(row.id)
     .all();
@@ -129,6 +129,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
       account_id,
       rank: outcome.placements.find((p) => p.seat === seat)?.rank,
       team: null,
+      ended_at: row.ended_at,
     })),
   );
   await ageRoom(room);

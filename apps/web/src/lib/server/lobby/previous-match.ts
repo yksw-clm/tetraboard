@@ -8,6 +8,12 @@ interface MatchRow {
   seat: number;
 }
 
+interface LatestRow {
+  match_id: string;
+  seat: number;
+  ended_at: number;
+}
+
 type PlayerRow = { seat: number } & (
   | { kind: "human"; account_id: string; cpu_level: null }
   | { kind: "cpu"; account_id: null; cpu_level: string }
@@ -18,20 +24,37 @@ export async function readPreviousMatch(
   accountId: string,
   parseSettings: (gameId: string, settings: unknown) => unknown,
 ): Promise<PreviousMatch | null> {
-  const match = await db
-    .prepare(
-      `SELECT m.id, m.game_id, m.settings, m.ended_at, p.seat
-       FROM match_players p JOIN matches m ON m.id = p.match_id
-       WHERE p.account_id IN (
-         SELECT ?1
-         UNION ALL
-         SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
-       )
-       ORDER BY m.ended_at DESC, m.id DESC, p.account_id = ?1 DESC, p.seat
-       LIMIT 1`,
-    )
+  // 本人と統合元（0029 の統合は 1 段）ごとに、(account_id, ended_at) の索引で最新の 1 行だけを引く。
+  // IN でまとめると、全部の対局を並べ替えてから 1 件を取ることになる（ADR 0030 の決定 5）。
+  const { results: sources } = await db
+    .prepare("SELECT source_account_id AS id FROM account_merges WHERE target_account_id = ?")
     .bind(accountId)
-    .first<MatchRow>();
+    .all<{ id: string }>();
+  const latest = db.prepare(
+    `SELECT match_id, seat, ended_at FROM match_players
+     WHERE account_id = ? AND ended_at IS NOT NULL
+     ORDER BY ended_at DESC LIMIT 1`,
+  );
+  const rows = (
+    await db.batch<LatestRow>(
+      [accountId, ...sources.map(({ id }) => id)].map((id) => latest.bind(id)),
+    )
+  ).flatMap(({ results }) => results);
+  const newest = rows.reduce<LatestRow | null>(
+    (best, row) =>
+      best === null ||
+      row.ended_at > best.ended_at ||
+      (row.ended_at === best.ended_at && row.match_id > best.match_id)
+        ? row
+        : best,
+    null,
+  );
+  if (newest === null) return null;
+  const found = await db
+    .prepare("SELECT id, game_id, settings, ended_at FROM matches WHERE id = ?")
+    .bind(newest.match_id)
+    .first<Omit<MatchRow, "seat">>();
+  const match = found === null ? null : { ...found, seat: newest.seat };
   if (match === null) return null;
 
   let settings: unknown;

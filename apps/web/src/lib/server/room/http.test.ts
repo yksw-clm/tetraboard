@@ -283,10 +283,6 @@ test.each(
       { seat: 1, level: null },
       { seat: 1, level: 1 },
     ],
-    [
-      { seat: 0, level: 1 },
-      { seat: 1, level: 1 },
-    ],
   ].map((cpus) => ({ cpus })),
 )("CPU 席の指定 $cpus が不正ならルームを作らない", async ({ cpus }) => {
   const deps = fakeDeps();

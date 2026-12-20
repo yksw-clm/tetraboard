@@ -6,7 +6,6 @@ import type {
   JoinRoomResponse,
   TicketResponse,
 } from "../../room-api";
-import { lobbyGame } from "../../lobby/catalog";
 import type { Session } from "../account/session";
 import { isRoomId } from "./room-id";
 
@@ -102,11 +101,13 @@ function roomError(error: RoomError): Response {
   }
 }
 
-function parseCpus(input: unknown, seatCount: number | undefined) {
+/**
+ * 形と席の重なりだけを見る。席の数と範囲、CPU の強さは realtime の addCpu が断る（ADR 0014）。
+ * 断られたところで止めるので、addCpu を呼ぶのは多くても「席の数 + 1」回。
+ */
+function parseCpus(input: unknown) {
   if (input === undefined) return [];
-  if (!Array.isArray(input) || (seatCount !== undefined && input.length >= seatCount)) {
-    return null;
-  }
+  if (!Array.isArray(input)) return null;
 
   const cpus: { seat: number; level: unknown }[] = [];
   const seats = new Set<number>();
@@ -142,7 +143,7 @@ export async function createRoomResponse(
   ) {
     return json({ error: { code: "invalid_request" } }, 400);
   }
-  const cpus = parseCpus(body.cpus, lobbyGame(body.gameId)?.seats ?? body.seatCount);
+  const cpus = parseCpus(body.cpus);
   if (cpus === null) return json({ error: { code: "invalid_request" } }, 400);
   if (session === null) return json({ error: { code: "unauthenticated" } }, 401);
   const { success } = await createLimiter.limit({

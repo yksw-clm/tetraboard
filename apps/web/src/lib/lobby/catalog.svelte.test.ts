@@ -1,0 +1,69 @@
+import { fourGomoku } from "@tetraboard/four-gomoku";
+import { fourReversi } from "@tetraboard/four-reversi";
+import { fourShogi } from "@tetraboard/four-shogi";
+import { gomoku } from "@tetraboard/gomoku";
+import { reversi } from "@tetraboard/reversi";
+import { shogi } from "@tetraboard/shogi";
+import { describe, expect, it } from "vitest";
+import { gameIds } from "#lib/games/index.ts";
+import { parseSavedSettings } from "#lib/server/lobby/rules.ts";
+import { lobbyGame, lobbyGames, lobbySettings } from "./catalog";
+
+// ルームの部品の表（lib/games）と同じく、ブラウザのテストの組で回す。
+const rules = new Map<string, (input: unknown) => unknown>(
+  [fourShogi, fourReversi, gomoku, shogi, reversi, fourGomoku].map((game) => [
+    game.id,
+    (input) => game.parseSettings(input),
+  ]),
+);
+const timeControl = { mainMs: 300_000, byoyomiMs: 30_000 };
+
+describe("ロビーのゲームの一覧", () => {
+  it("6 ゲームすべてで、作成のシートが作る設定がそのゲームの規則を通る", () => {
+    expect(lobbyGames.map(({ id }) => id).toSorted()).toEqual([...rules.keys()].toSorted());
+    const cases = lobbyGames.flatMap((game) =>
+      game.modes.map((mode) => ({
+        game: game.id,
+        mode,
+        settings: lobbySettings(game, mode, timeControl),
+      })),
+    );
+    expect(
+      cases.map(({ game, mode, settings }) => ({
+        game,
+        mode,
+        parsed: rules.get(game)?.(settings),
+      })),
+    ).toEqual(cases.map(({ game, mode, settings }) => ({ game, mode, parsed: settings })));
+  });
+
+  it("五目並べは禁手を有効にし、四人将棋は三人攻撃禁止を有効にする", () => {
+    expect(lobbySettings(lobbyGame("gomoku")!, "singles", timeControl)).toMatchObject({
+      forbiddenRules: true,
+    });
+    expect(lobbySettings(lobbyGame("four-shogi")!, "doubles", timeControl)).toMatchObject({
+      mode: "doubles",
+      threePlayerAttackProhibited: true,
+    });
+  });
+
+  // ゲームのルームの画面を足すときに、ロビーの一覧と前回の続きの規則の表の足し忘れを見つける（ADR 0030 の決定 2）。
+  it("ルームの画面があるゲームは、ロビーの一覧と前回の続きの規則の表にもある", () => {
+    expect(gameIds().filter((id) => lobbyGame(id) === undefined)).toEqual([]);
+    const cases = gameIds().flatMap((id) => {
+      const game = lobbyGame(id)!;
+      return game.modes.map((mode) => ({
+        id,
+        mode,
+        settings: lobbySettings(game, mode, timeControl),
+      }));
+    });
+    expect(
+      cases.map(({ id, mode, settings }) => ({
+        id,
+        mode,
+        parsed: parseSavedSettings(id, settings),
+      })),
+    ).toEqual(cases.map(({ id, mode, settings }) => ({ id, mode, parsed: settings })));
+  });
+});

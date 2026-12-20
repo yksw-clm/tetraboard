@@ -25,13 +25,14 @@ async function saveMatch(
     ).bind(id, gameId, settingsJson, players.length, endedAt),
     ...players.map((player, seat) =>
       env.DB.prepare(
-        "INSERT INTO match_players (match_id, seat, kind, account_id, rank, cpu_level) VALUES (?, ?, ?, ?, 1, ?)",
+        "INSERT INTO match_players (match_id, seat, kind, account_id, rank, cpu_level, ended_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
       ).bind(
         id,
         seat,
         "account" in player ? "human" : "cpu",
         "account" in player ? player.account : null,
         "level" in player ? JSON.stringify(player.level) : null,
+        endedAt,
       ),
     ),
   ]);
