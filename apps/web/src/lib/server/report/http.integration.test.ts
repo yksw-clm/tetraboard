@@ -16,14 +16,28 @@ const account = (accountId: string, id = roomId) => ({ kind: "account", roomId: 
 function post(body: unknown) {
   return new Request("https://example.com/api/reports", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.1" },
     body: JSON.stringify(body),
   });
 }
 
 function deps() {
   let id = 0;
-  return { db: env.DB, rooms: env.GAME_ROOM, now: () => 2 * hour, newId: () => `report-${++id}` };
+  const limiter = {
+    keys: [] as string[],
+    success: true,
+    async limit({ key }: { key: string }) {
+      limiter.keys.push(key);
+      return { success: limiter.success };
+    },
+  };
+  return {
+    db: env.DB,
+    rooms: env.GAME_ROOM,
+    limiter,
+    now: () => 2 * hour,
+    newId: () => `report-${++id}`,
+  };
 }
 
 async function expectResponse(response: Response, status: number, code?: string) {
@@ -126,4 +140,18 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
 
   options.now = () => 3 * hour;
   await expectResponse(await send(account("player0", anotherRoomId)), 201);
+});
+
+test("接続元ごとの上限を超えたら、ルームを読まずに 429 を返す", async () => {
+  const options = deps();
+  options.limiter.success = false;
+  const response = await reportResponse(
+    post({ target: roomName("0000000998"), reason: "other" }),
+    session,
+    options,
+  );
+  expect(response.headers.get("Retry-After")).toBe("60");
+  // ルームがなくても 404 にならないので、ルームより先に確かめている。
+  await expectResponse(response, 429, "report_limit");
+  expect(options.limiter.keys).toEqual(["report:192.0.2.1"]);
 });

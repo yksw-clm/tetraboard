@@ -46,8 +46,8 @@ test.each([
   );
   expect(Object.values(config.rateLimit)).toEqual(
     staging
-      ? ["2001", "2002", "2003", "2004", "2005", "2006"]
-      : ["1001", "1002", "1003", "1004", "1005", "1006"],
+      ? ["2001", "2002", "2003", "2004", "2005", "2006", "2007"]
+      : ["1001", "1002", "1003", "1004", "1005", "1006", "1007"],
   );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);

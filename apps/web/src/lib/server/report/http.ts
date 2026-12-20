@@ -1,3 +1,4 @@
+import { clientAddress } from "@tetraboard/client-address";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { parseReportNote, reportReasons } from "#lib/report/reasons.ts";
 import type { Session } from "../account/session";
@@ -8,6 +9,7 @@ import { resolveTarget, type Target } from "./targets";
 interface ReportDeps {
   db: D1Database;
   rooms: { getByName(name: string): Pick<GameRoomRpc, "snapshot"> };
+  limiter: { limit(options: { key: string }): Promise<{ success: boolean }> };
   now(): number;
   newId(): string;
 }
@@ -17,8 +19,15 @@ const HOUR_MS = 3_600_000;
 const REPORT_LIMIT = 5;
 
 function json(body: object, status: number): Response {
-  const headers = status === 429 ? { ...NO_STORE, "Retry-After": "3600" } : NO_STORE;
-  return Response.json(body, { status, headers });
+  return Response.json(body, { status, headers: NO_STORE });
+}
+
+/** retryAfter は秒。接続元の上限は cloudflare.config.ts の period、アカウントの上限は 1 時間。 */
+function limited(retryAfter: number): Response {
+  return Response.json(
+    { error: { code: "report_limit" } },
+    { status: 429, headers: { ...NO_STORE, "Retry-After": String(retryAfter) } },
+  );
 }
 
 function parseTarget(input: unknown): Target | null {
@@ -48,7 +57,7 @@ function parseTarget(input: unknown): Target | null {
 export async function reportResponse(
   request: Request,
   session: Session | null,
-  { db, rooms, now, newId }: ReportDeps,
+  { db, rooms, limiter, now, newId }: ReportDeps,
 ): Promise<Response> {
   const body = await readBody(request, false);
   const target = parseTarget(body?.target);
@@ -64,6 +73,11 @@ export async function reportResponse(
   if (kind === "account" && target.accountId === reporterId) {
     return json({ error: { code: "cannot_report_self" } }, 400);
   }
+  // ゲストは作り直せるので、アカウントごとの上限の前に、接続元ごとの短い窓の上限をかける。
+  const { success } = await limiter.limit({
+    key: `report:${clientAddress(request) ?? "unknown"}`,
+  });
+  if (!success) return limited(60);
   const room = await rooms.getByName(roomId).snapshot({ playerId: reporterId });
   if (!room.ok) return json({ error: { code: "target_not_found" } }, 404);
   const resolved =
@@ -114,5 +128,5 @@ export async function reportResponse(
   ]);
   if (insert!.meta.changes > 0) return json({ status: "accepted" }, 201);
   if (existing!.results.length > 0) return json({ status: "accepted" }, 200);
-  return json({ error: { code: "report_limit" } }, 429);
+  return limited(3600);
 }
