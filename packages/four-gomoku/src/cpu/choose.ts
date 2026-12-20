@@ -8,8 +8,10 @@ export type CpuLevels = readonly [1, 2, 3];
 export type CpuLevel = CpuLevels[number];
 
 const all = { rootWidth: Infinity, width: Infinity };
-const reply = { rootWidth: 12, width: Infinity };
+const reply = { rootWidth: 12, width: Infinity, margin: 24, temperature: 7 };
+const deep = { margin: 15, temperature: 4 };
 
+// 全レベルで、差と温度はモードごとに持つ。miss は活三などの絞り込みを飛ばす確率（Lv1 だけ 0 でない）。
 export const settings = {
   1: {
     singles: { ...all, margin: 490, temperature: 155 },
@@ -17,13 +19,12 @@ export const settings = {
     work: Infinity,
     miss: 0.15,
   },
-  2: { singles: reply, doubles: reply, work: 500_000, margin: 24, temperature: 7 },
+  2: { singles: reply, doubles: reply, work: 500_000, miss: 0 },
   3: {
-    singles: { rootWidth: 16, width: 3 },
-    doubles: { rootWidth: 18, width: 8 },
+    singles: { rootWidth: 16, width: 3, ...deep },
+    doubles: { rootWidth: 18, width: 8, ...deep },
     work: 12_000_000,
-    margin: 15,
-    temperature: 4,
+    miss: 0,
   },
 } as const;
 
@@ -43,7 +44,7 @@ function search(
   random: () => number,
 ) {
   const { sides, doubles } = position;
-  const { rootWidth, width } = settings[level][doubles ? "doubles" : "singles"];
+  const { rootWidth, width, margin } = settings[level][doubles ? "doubles" : "singles"];
   const friendly = (seat: Seat) => sides[seat] === sides[root];
   const value = (seat: Seat) => evaluate(position, seat);
   const rootWins = moves.filter((index) => position.wins(index, root));
@@ -75,7 +76,7 @@ function search(
   if (
     stopsFork.length > 0 &&
     stopsFork.length < candidates.length &&
-    (level !== 1 || random() >= settings[1].miss)
+    (settings[level].miss === 0 || random() >= settings[level].miss)
   )
     candidates = stopsFork;
   if (level === 1) return candidates;
@@ -148,8 +149,7 @@ function search(
       const layer = candidates.slice(0, rootWidth).map((candidate) => {
         const before = position.play(candidate.index);
         // 抽選の範囲より低い候補は、上限値だけで落とせる。
-        const score =
-          level === 2 ? maxNReply() : read(depth - 1, best - config.margin - 1, Infinity);
+        const score = level === 2 ? maxNReply() : read(depth - 1, best - margin - 1, Infinity);
         position.undo(candidate.index, before);
         best = Math.max(best, score);
         return { ...candidate, score };
@@ -188,7 +188,7 @@ export function chooseCpuAction(
   }
 
   const first = candidates[0]!;
-  const { margin, temperature } = level === 1 ? settings[1][view.mode] : settings[level];
+  const { margin, temperature } = settings[level][view.mode];
   const weighted = candidates
     .filter(({ score }) => score >= first.score - margin)
     .map(({ index, score }) => ({ index, weight: Math.exp((score - first.score) / temperature) }));
