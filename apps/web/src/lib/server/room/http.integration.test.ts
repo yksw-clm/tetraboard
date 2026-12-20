@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import type { ServerMessage } from "@tetraboard/realtime-api";
 import { assert, expect, onTestFinished, test } from "vitest";
 import type { CreateRoomResponse, JoinRoomResponse, TicketResponse } from "../../room-api";
+import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { guestResponse } from "../account/guest";
 import { resolveSession, type Session } from "../account/session";
 import { createRoomResponse, joinRoomResponse, ticketResponse } from "./http";
@@ -169,22 +170,31 @@ test("ルーム作成時に本人の席と CPU の席・強さを指定できる
   ]);
 });
 
-test.each([
-  ["reversi", "192.0.2.24"],
-  ["gomoku", "192.0.2.25"],
-  ["shogi", "192.0.2.26"],
-])("%s のルームを CPU 席つきで作ろうとすると 409 を返す", async (gameId, ip) => {
-  const host = await guest(ip);
-  const response = await createRoomResponse(
-    post("rooms", ip, { gameId, cpus: [{ seat: 1, level: 1 }] }),
-    host,
-    {
-      rooms: env.GAME_ROOM,
-      createLimiter: env.ROOM_CREATE_RATE_LIMITER,
-      accountState: async () => "guest",
-      newRoomId,
-    },
-  );
-  expect(response.status).toBe(409);
-  expect(await response.json()).toEqual({ error: { code: "cpu_unavailable" } });
-});
+// CPU 席を受け付けるかは、ロビーの一覧の canAddCpu から導き、realtime の登録と実際の経路で照らす（ADR 0035 の決定 3）。
+test.each(
+  lobbyGames.map(({ id, canAddCpu }, index) => ({ id, canAddCpu, ip: `192.0.2.${30 + index}` })),
+)(
+  "$id のルームを CPU 席つきで作ると、canAddCpu が $canAddCpu のとおりに受け付けるか断る",
+  async ({ id, canAddCpu, ip }) => {
+    const host = await guest(ip);
+    const response = await createRoomResponse(
+      post("rooms", ip, { gameId: id, cpus: [{ seat: 1, level: 1 }] }),
+      host,
+      {
+        rooms: env.GAME_ROOM,
+        createLimiter: env.ROOM_CREATE_RATE_LIMITER,
+        accountState: async () => "guest",
+        newRoomId,
+      },
+    );
+    const body = await response.json<CreateRoomResponse | { error: { code: string } }>();
+    expect({
+      status: response.status,
+      result: "snapshot" in body ? body.snapshot.seats[1] : body.error,
+    }).toEqual(
+      canAddCpu
+        ? { status: 201, result: { kind: "cpu", level: 1 } }
+        : { status: 409, result: { code: "cpu_unavailable" } },
+    );
+  },
+);

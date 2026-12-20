@@ -80,14 +80,24 @@
 
 ### 9. ルームの CPU 席を開ける
 
-[0034](0034-four-gomoku-room.md) と [0035](0035-two-player-room.md) が定めた 4 か所をそろえる。
+[0035](0035-two-player-room.md) の決定 3 の、ルームで CPU を出すかどうかを持つ 4 か所をそろえる。
 
-- ゲームの定義に `cpu` を持たせる。
-- realtime はそのゲームの定義を登録する。
-- ロビーは `canAddCpu` を有効にする。
-- ルーム画面は `cpuOptions` を出し、待合せの帯でも CPU に触れる。
+- realtime のゲームの表（`apps/realtime/src/games.ts`）: 四人五目並べは `cpu` を外さずに登録する（コードは変えない。規則に `cpu` が載ったので CPU 席を受け付ける）。
+- ロビーの一覧の `canAddCpu`（`apps/web/src/lib/lobby/catalog.ts`）: 四人五目並べを `true` にする。
+- ゲームの画面の `cpuOptions`（`apps/web/src/lib/games/four-gomoku/presentation.ts`）: `[1, 2, 3]` にする。待合せの帯の文も CPU に触れる形になる。
+- テストの、ルームで CPU を出さないゲームの一覧（`cpuDisabledInRooms`）: リバーシだけのまま変えない。
 
-ルーム画面がある各ゲームについて、web の選択肢とゲームの定義を照合する。realtime でも登録したレベルをゲームの定義と照合する。リバーシでは選択肢が空で、realtime の登録から CPU が外れていることを確かめる。
+ずれは次のテストで見つける。
+
+- web: ルームの画面がある各ゲームで、`cpuOptions` のレベルと規則の `cpu.levels`（`cpuDisabledInRooms` のゲームは空）を照合する。
+- realtime: 登録したゲームの `cpu.levels` が規則と一致し、リバーシだけ `cpu` が外れていることを確かめる（`apps/realtime/test/games.test.ts`。0005 の決定 5 のとおり Workers の組で回す）。
+- web と realtime の間: `POST /api/rooms` に CPU 席を付けたとき、ロビーの一覧の `canAddCpu` が `true` のゲームは 201、`false` のゲームは `cpu_unavailable` の 409 になることを、全ゲームについて実際の経路で確かめる（`http.integration.test.ts`）。一覧は手で書かずに `lobbyGames` から導くので、CPU をルームにつなぐタスクは `canAddCpu` を変えるだけで済む。
+
+CPU 席の決まりは [0014](0014-room-cpu-seats.md) のまま、四人五目並べでも変えない。
+
+- 手番になってから 1 秒待って打ち、待ち時間もその席の持ち時間から引く（0014 の決定 3）。
+- 人間が全員脱落しても、CPU だけで終局まで打つ（0014 の決定 6）。四人五目並べは満盤（225 手）で必ず終わるので、手数の上限は要らない。
+- 引分を提案せず、人間の提案にも応じない（0014 の決定 7）。四人五目並べの規則には引分の提案がなく、ルームにも今は提案の仕組みがない。
 
 ## 理由
 
