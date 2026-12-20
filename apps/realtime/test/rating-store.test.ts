@@ -94,13 +94,15 @@ test("初めての局でレートと履歴を保存し、そのルームの印�
   expect(await readEntries(id)).toEqual([{ game_id: "shogi", room_id: "room-first-other" }]);
 });
 
-test("同じ対局の書き込みを繰り返してもレートと履歴は 1 局分だけ残る", async () => {
+test("保存の確定のあとに呼び直しても、ずれと見ず、レートと履歴は 1 局分だけ残る", async () => {
   const id = "rating-replay";
   const input = archive(id);
   await account(id);
-  const { statements } = await prepareRatedArchive(env.DB, input);
-  await env.DB.batch(statements);
-  await env.DB.batch(statements);
+  await env.DB.batch((await prepareRatedArchive(env.DB, input)).statements);
+  // 応答だけが失われ、ADR 0011 の再試行で呼び直した場合。
+  const retried = await prepareRatedArchive(env.DB, input);
+  expect(retried).toMatchObject({ exclusion: null, conflicts: [] });
+  await env.DB.batch(retried.statements);
   expect(await readChanges(input.matchId)).toHaveLength(1);
   expect(await readRating(id)).toEqual({ rating: 1532, sigma: null, games: 1, updated_at: now });
 });

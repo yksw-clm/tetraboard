@@ -34,25 +34,36 @@ export interface RatingConflict {
   actualGames: number;
 }
 
-/** 控えの局数と ratings の局数を比べ、違う人を返す。行がない人は 0 局、退会した人は比べない。 */
+/**
+ * 控えの局数と ratings の局数を比べ、違う人を返す。行がない人は 0 局として比べる。
+ * 次の人は比べない（ADR 0052）。
+ * - 対局中に退会した人。ratings も連鎖で消えているので、比べるとずれに見える。
+ * - この対局の rating_changes の行がもうある人。保存の batch が確定したあとの再試行（ADR 0011 の決定 3）で、
+ *   自分の書き込みをずれと見ないため。そのとき返す文は、どれも何も書き換えない。
+ */
 export async function findRatingConflicts<S extends Statement<S>>(
   db: Database<S>,
-  gameId: string,
+  { matchId, gameId }: { matchId: string; gameId: string },
   snapshots: readonly RatingSnapshot[],
 ): Promise<RatingConflict[]> {
   if (snapshots.length === 0) return [];
 
   const placeholders = snapshots.map(() => "?").join(", ");
-  // 対局中に退会した人は ratings も連鎖で消えているので、ずれとして数えない（accounts にない人は結果に出ない）。
+  // accounts にない人（退会した人）は結果に出ない。
   const { results } = await db
     .prepare(
       `SELECT id AS account_id,
-        (SELECT games FROM ratings WHERE account_id = accounts.id AND game_id = ?) AS games
+        (SELECT games FROM ratings WHERE account_id = accounts.id AND game_id = ?) AS games,
+        EXISTS (SELECT 1 FROM rating_changes WHERE match_id = ? AND account_id = accounts.id) AS written
         FROM accounts WHERE id IN (${placeholders})`,
     )
-    .bind(gameId, ...snapshots.map(({ accountId }) => accountId))
-    .all<{ account_id: string; games: number | null }>();
-  const gamesByAccount = new Map(results.map(({ account_id, games }) => [account_id, games ?? 0]));
+    .bind(gameId, matchId, ...snapshots.map(({ accountId }) => accountId))
+    .all<{ account_id: string; games: number | null; written: number }>();
+  const gamesByAccount = new Map(
+    results
+      .filter(({ written }) => written === 0)
+      .map(({ account_id, games }) => [account_id, games ?? 0]),
+  );
   const conflicts: RatingConflict[] = [];
   for (const { accountId, games: expectedGames } of snapshots) {
     const actualGames = gamesByAccount.get(accountId);
@@ -130,7 +141,7 @@ export async function prepareRatedArchive<S extends Statement<S>>(
 ): Promise<{ exclusion: "rating_conflict" | null; conflicts: RatingConflict[]; statements: S[] }> {
   const conflicts = await findRatingConflicts(
     db,
-    write.gameId,
+    write,
     write.changes.map(({ snapshot }) => snapshot),
   );
   if (conflicts.length > 0) {
