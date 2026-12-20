@@ -6,11 +6,13 @@
     ".": "./src/index.ts",
     "./adjudication": "./src/engine/adjudication.ts",
     "./board": "./src/engine/board.ts",
+    "./rules": "./src/rules.ts",
     "./settings": "./src/settings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest --run"
+    "test": "vitest --run",
+    "bench": "node bench/main.ts"
   },
   "dependencies": {
     "@tetraboard/game-core": "workspace:*"

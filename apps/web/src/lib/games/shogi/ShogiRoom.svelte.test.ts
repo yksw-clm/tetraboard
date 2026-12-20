@@ -46,9 +46,8 @@ test("待合せに平手の初期配置と選んだ時間、先後の抽選を�
     .toHaveTextContent("ホストが始めると、先手・後手を決めて対局が始まります");
   expect(screen.container.querySelectorAll(".shogi-board g > svg")).toHaveLength(40);
   expect(screen.container.querySelector(".bottom-card")?.textContent).toContain("ゲスト0000");
-  await expect
-    .element(screen.getByRole("button", { name: "CPU を入れる" }))
-    .not.toBeInTheDocument();
+  transport.receive?.({ ...waiting, seats: [waiting.seats[0]!, null] });
+  await expect.element(screen.getByRole("button", { name: "CPU を入れる" })).toBeVisible();
 });
 
 test("観戦者は先手が手前、後手は盤を回して自席が手前になる", async () => {

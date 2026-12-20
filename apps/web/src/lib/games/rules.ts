@@ -88,7 +88,11 @@ const games = new Map<string, Rules>([
   ],
   [
     "shogi",
-    rules(() => import("@tetraboard/shogi").then((m) => m.shogi), shogiAutomatic, shogiDescribe),
+    rules(
+      () => import("@tetraboard/shogi/rules").then((m) => m.shogiRules),
+      shogiAutomatic,
+      shogiDescribe,
+    ),
   ],
 ]);
 

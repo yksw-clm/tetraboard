@@ -1,10 +1,10 @@
 import type { DescribeStep } from "#lib/replay/moves.ts";
 import { forfeitLabel } from "../shared/move-label";
 import { describeShogiMove } from "../shared/shogi-move-label";
-import type { Position, ShogiEvent, ShogiView, Side } from "@tetraboard/shogi";
+import type { CpuLevels, Position, ShogiEvent, ShogiView, Side } from "@tetraboard/shogi";
 import { impassePoints, MOVE_LIMIT } from "@tetraboard/shogi/adjudication";
 import type { GameEntry, GameView, SeatNote } from "#lib/room/game-view.ts";
-import { forfeitCopy } from "../shared/presentation";
+import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
 
 export const shape = {
   title: "将棋",
@@ -13,7 +13,7 @@ export const shape = {
   layoutClass: "shogi-pair-layout",
   icon: ["var(--c-wood)", "var(--c-wood-dark)", "var(--c-piece)"],
 } satisfies GameEntry["shape"];
-export const cpuOptions: GameView["cpuOptions"] = [];
+export const cpuOptions = optionsForLevels([1, 2, 3] satisfies CpuLevels);
 
 export const handOrder = ["pawn", "lance", "knight", "silver", "gold", "bishop", "rook"] as const;
 export const pieceNames = {
