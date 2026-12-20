@@ -261,7 +261,9 @@
     cursor: pointer;
   }
   .reasons span {
-    display: block;
+    display: flex;
+    align-items: center;
+    min-height: var(--control-sm);
     padding: var(--s1) var(--s3);
     border: var(--bw) solid var(--c-border);
     border-radius: var(--r-pill);
