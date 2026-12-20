@@ -85,10 +85,10 @@
     transform: translate(30%, 6%);
   }
   .online {
-    background: var(--c-presence-online, #2f9e63);
+    background: var(--c-presence-online);
   }
   .offline {
-    background: var(--c-presence-offline, #8f948d);
+    background: var(--c-presence-offline);
   }
   .eye {
     fill: var(--c-cpu);
