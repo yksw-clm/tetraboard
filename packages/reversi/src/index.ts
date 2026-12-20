@@ -6,9 +6,9 @@ export type {
   ReversiEvent,
   ReversiOutcomeDetail,
   ReversiRejection,
-  ReversiSettings,
   ReversiState,
   ReversiView,
 } from "./game.ts";
 export { SIZE, legalMoves, type Board, type Cell, type Square } from "./board.ts";
 export type { CpuLevel } from "./cpu.ts";
+export type { ReversiSettings } from "./settings.ts";

@@ -62,7 +62,7 @@ export async function readOpenRooms(
         openSeats: row.open_seats,
         mine: row.mine === 1,
         seats,
-        mode: settings.mode,
+        ...("mode" in settings ? { mode: settings.mode } : {}),
         timeControl: settings.timeControl,
       },
     ];

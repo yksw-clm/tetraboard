@@ -17,6 +17,8 @@
     create: (withCpus: boolean) => void;
   } = $props();
 
+  const withCpus = $derived(game.canAddCpu && previous.cpus.length > 0);
+
   const dateFormat = new Intl.DateTimeFormat("ja-JP", {
     timeZone: "Asia/Tokyo",
     month: "numeric",
@@ -33,10 +35,19 @@
       前回は{previous.kind === "cpu" ? " CPU 戦" : "友達と"}・{dateFormat.format(previous.endedAt)}
     </span>
   </div>
-  <div class="actions" class:pair={previous.cpus.length > 0}>
-    <button type="button" class="again" {disabled} onclick={() => create(true)}>もう一局</button>
+  <div class="actions" class:pair={withCpus}>
+    {#if previous.cpus.length === 0 || withCpus}
+      <button type="button" class="again" {disabled} onclick={() => create(true)}>
+        もう一局
+      </button>
+    {/if}
     {#if previous.cpus.length > 0}
-      <button type="button" class="friends" {disabled} onclick={() => create(false)}>
+      <button
+        type="button"
+        class={withCpus ? "friends" : "again"}
+        {disabled}
+        onclick={() => create(false)}
+      >
         友達を呼ぶ
       </button>
     {/if}

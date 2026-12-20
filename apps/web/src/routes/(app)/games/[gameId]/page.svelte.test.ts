@@ -135,3 +135,30 @@ test("作成に失敗したときはシートに文を出す", async () => {
   await expect.element(dialog.getByRole("alert")).toHaveTextContent("ルームを作れませんでした。");
   await expect.element(dialog.getByRole("button", { name: "ルームを作る" })).toBeEnabled();
 });
+
+test("リバーシのゲームページからモードと CPU 席のないルームを作る", async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ roomId: "room" }));
+  vi.stubGlobal("fetch", fetchMock);
+  const screen = await render(Page, {
+    data: {
+      account: guest,
+      game: lobbyGames.find(({ id }) => id === "reversi")!,
+      rooms: [],
+      availableProviders: [],
+    },
+  });
+  await expect
+    .element(screen.getByRole("heading", { name: "リバーシ", exact: true }))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "ルームを作る" }).click();
+  const dialog = page.getByRole("dialog", { name: "ルームを作る" });
+  await expect.element(dialog.getByText(/CPU/)).not.toBeInTheDocument();
+  await expect.element(dialog.getByRole("radio", { name: "シングルス" })).not.toBeInTheDocument();
+  await dialog.getByRole("button", { name: "ルームを作る" }).click();
+  await vi.waitFor(() => expect(goto).toHaveBeenCalledWith("/rooms/room"));
+  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+    gameId: "reversi",
+    name: "ゲストの部屋",
+    settings: { timeControl: { mainMs: 300_000, byoyomiMs: 30_000 } },
+  });
+});

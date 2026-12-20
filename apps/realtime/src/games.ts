@@ -11,13 +11,13 @@ function registerGame<T extends GameTypes>(def: GameDefinition<T>): AnyGame {
   return def as unknown as AnyGame;
 }
 
+// リバーシの CPU は作り直すまでルームで使わない。
+const { cpu: _reversiCpu, ...roomReversi } = registerGame(reversi);
+
 const games = new Map(
-  [
-    registerGame(reversi),
-    registerGame(fourShogi),
-    registerGame(fourReversi),
-    registerGame(fourGomoku),
-  ].map((game) => [game.id, game]),
+  [roomReversi, registerGame(fourShogi), registerGame(fourReversi), registerGame(fourGomoku)].map(
+    (game) => [game.id, game],
+  ),
 );
 
 export function findGame(id: string): AnyGame | null {

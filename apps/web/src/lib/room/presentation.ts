@@ -57,6 +57,7 @@ export function statusText({
   snapshotStatus,
   allSeated,
   waitingReady,
+  cpuAvailable,
   ownOut,
   myTurn,
   detail,
@@ -68,6 +69,8 @@ export function statusText({
   snapshotStatus?: RoomSnapshot["status"];
   allSeated: boolean;
   waitingReady: string;
+  /** CPU を入れられるゲームか。待合せの文で CPU に触れるかを決める。 */
+  cpuAvailable: boolean;
   ownOut?: Extract<SeatNote, { kind: "out" }>;
   myTurn: boolean;
   detail?: string;
@@ -78,7 +81,8 @@ export function statusText({
   if (!ready) return snapshotStatus ? "再接続中" : "";
   if (snapshotStatus === "finished") return "対局終了";
   if (snapshotStatus === "waiting") {
-    return allSeated ? waitingReady : "空き席に友達か CPU が入ると、ホストが始められます";
+    if (allSeated) return waitingReady;
+    return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると、ホストが始められます`;
   }
   if (ownOut) return `${ownOut.message}。ほかの人の対局は続いています`;
   if (myTurn) return detail || "あなたの番です";

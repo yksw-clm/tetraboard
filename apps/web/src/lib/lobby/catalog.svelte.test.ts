@@ -13,6 +13,8 @@ import { lobbyGame, lobbyGames, lobbySettings } from "./catalog";
 const definitions = [fourShogi, fourReversi, gomoku, shogi, reversi, fourGomoku];
 const rules = new Map(definitions.map((game) => [game.id, game] as const));
 const roomGames: readonly string[] = gameIds();
+// 規則に CPU があっても、ルームで提供を見送っているゲーム。
+const cpuDisabledInRooms: readonly string[] = ["reversi"];
 const timeControl = { mainMs: 300_000, byoyomiMs: 30_000 };
 
 describe("ロビーのゲームの一覧", () => {
@@ -36,7 +38,11 @@ describe("ロビーのゲームの一覧", () => {
 
   it("対局画面があり、規則に CPU があるゲームだけ CPU 席を案内する", () => {
     for (const { id, canAddCpu } of lobbyGames) {
-      expect(canAddCpu).toBe(roomGames.includes(id) && rules.get(id)?.cpu !== undefined);
+      expect(canAddCpu).toBe(
+        roomGames.includes(id) &&
+          !cpuDisabledInRooms.includes(id) &&
+          rules.get(id)?.cpu !== undefined,
+      );
     }
   });
 

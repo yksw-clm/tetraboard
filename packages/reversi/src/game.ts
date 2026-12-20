@@ -12,14 +12,12 @@ import {
   createClock,
   defineGame,
   isTimeUp,
-  parseTimeControl,
   passTurn,
   stopClock,
   type Clock,
   type ForfeitReason,
   type Placement,
   type Seat,
-  type TimeControl,
 } from "@tetraboard/game-core";
 import {
   countStones,
@@ -34,12 +32,9 @@ import {
   type Square,
 } from "./board.ts";
 import { chooseMove, type CpuLevel } from "./cpu.ts";
+import { defaultSettings, parseSettings, type ReversiSettings } from "./settings.ts";
 
 const SEAT_COUNT = 2;
-
-export interface ReversiSettings {
-  readonly timeControl: TimeControl;
-}
 
 /** 終わり方。旧版の記録と同じ名前にしている。 */
 export type EndReason =
@@ -208,13 +203,8 @@ export const reversi = defineGame<
   rulesVersion: 1,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "elo",
-  defaultSettings: { timeControl: { mainMs: 5 * 60_000, byoyomiMs: 30_000 } },
-
-  parseSettings: (input) => {
-    if (!isObject(input)) return null;
-    const timeControl = parseTimeControl(input["timeControl"]);
-    return timeControl === null ? null : { timeControl };
-  },
+  defaultSettings,
+  parseSettings,
   parseAction: (input) => {
     if (!isObject(input) || input["type"] !== "place") return null;
     const { x, y } = input;
