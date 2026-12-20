@@ -8,10 +8,17 @@
     const size = Number.parseFloat(getComputedStyle(label).fontSize);
     const range = document.createRange();
     range.selectNodeContents(label);
-    const need = range.getBoundingClientRect().width;
+    const width = () => range.getBoundingClientRect().width;
+    const need = width();
     const room = box.getBoundingClientRect().width;
-    if (room > 0 && need > room)
-      label.style.fontSize = `${Math.max(minimum, Math.floor(((size * room) / need) * 2) / 2)}px`;
+    if (room <= 0 || need <= room) return;
+    let next = Math.max(minimum, Math.floor(((size * room) / need) * 2) / 2);
+    label.style.fontSize = `${next}px`;
+    // 字形の幅は文字の大きさに比例しきらない（フォントによる）。入るまで 0.5px ずつ下げる。
+    while (next > minimum && width() > room) {
+      next = Math.max(minimum, next - 0.5);
+      label.style.fontSize = `${next}px`;
+    }
   }
   $effect(() => {
     void text;
