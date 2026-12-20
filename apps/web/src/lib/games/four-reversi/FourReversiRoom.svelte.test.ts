@@ -95,7 +95,9 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
   await expect.element(screen.getByRole("heading", { name: "ルーム 4/4人" })).toBeVisible();
   expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(8);
   expect(
-    screen.container.querySelectorAll("[data-room-board] button:enabled, [data-room-panel], .dot"),
+    screen.container.querySelectorAll(
+      "[data-room-board] button:not([aria-disabled]), [data-room-panel], .dot",
+    ),
   ).toHaveLength(0);
 
   const game = fourReversi.view(start("singles"), { kind: "seat", seat: 2 });
@@ -104,11 +106,13 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
   expect(
     screen.container.querySelector(".bottom-card .stone-badge")?.getAttribute("aria-label"),
   ).toBe("白 2 石");
-  await expect.element(screen.getByRole("button", { name: "D3 黒", exact: true })).toBeDisabled();
+  await expect
+    .element(screen.getByRole("button", { name: "D3 黒", exact: true }))
+    .toHaveAttribute("aria-disabled", "true");
   await expect.element(screen.getByRole("button", { name: /置ける$/ })).not.toBeInTheDocument();
-  expect(screen.container.querySelectorAll("[data-room-board] button:enabled, .dot")).toHaveLength(
-    0,
-  );
+  expect(
+    screen.container.querySelectorAll("[data-room-board] button:not([aria-disabled]), .dot"),
+  ).toHaveLength(0);
 
   receive(playing(game));
   await expect
@@ -124,9 +128,9 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
 
   transport.ready?.(false);
   await expect.element(screen.getByRole("status")).toHaveTextContent("つなぎ直しています…");
-  expect(screen.container.querySelectorAll("[data-room-board] button:enabled, .dot")).toHaveLength(
-    0,
-  );
+  expect(
+    screen.container.querySelectorAll("[data-room-board] button:not([aria-disabled]), .dot"),
+  ).toHaveLength(0);
 });
 
 test("パスと脱落を札に出し、脱落しても石の見た目と数を維持する", async () => {
