@@ -6,6 +6,6 @@ import type { LayoutServerLoad } from "./$types";
 export const trailingSlash = "ignore";
 
 export const load: LayoutServerLoad = async ({ locals }) => {
-  if (!locals.admin) error(404);
+  if (!locals.admin) error(404, "Not Found");
   return { openCount: await openTargetCount(env.DB, Date.now()) };
 };

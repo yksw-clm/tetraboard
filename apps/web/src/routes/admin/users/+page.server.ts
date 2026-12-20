@@ -5,7 +5,7 @@ import { findAdminAccount, findAdminRoom } from "#lib/server/admin/users.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ url, locals }) => {
-  if (!locals.admin) error(404);
+  if (!locals.admin) error(404, "Not Found");
   const q = url.searchParams.get("q")?.trim() ?? "";
   if (!q) return { q, result: { kind: "empty" } as const };
   if (isRoomId(q)) {

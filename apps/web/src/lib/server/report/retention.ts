@@ -6,7 +6,7 @@ export function cleanupReports(
   db: D1Database,
   now: number,
   incoming?: { reporterId: string; dedupKey: string },
-): [D1PreparedStatement, D1PreparedStatement] {
+): D1PreparedStatement[] {
   const cutoff = now - REPORT_RETENTION_MS;
   // 同じ通報を受け直せるよう、期限を過ぎた重複の行があれば先に消す。
   const reports = incoming
@@ -31,5 +31,11 @@ export function cleanupReports(
       SELECT id FROM moderation_actions WHERE created_at < ? LIMIT 100
     )`)
       .bind(now - ACTION_RETENTION_MS),
+    // 記録の行は 1 年残すが、通報されたルーム名（detail）は自由記述と同じ 180 日で消す。
+    db
+      .prepare(`UPDATE moderation_actions SET detail = NULL WHERE id IN (
+      SELECT id FROM moderation_actions WHERE detail IS NOT NULL AND created_at < ? LIMIT 100
+    )`)
+      .bind(cutoff),
   ];
 }

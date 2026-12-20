@@ -12,7 +12,7 @@ import {
 import type { Actions, PageServerLoad, RequestEvent } from "./$types";
 
 export const load: PageServerLoad = async ({ url, locals }) => {
-  if (!locals.admin) error(404);
+  if (!locals.admin) error(404, "Not Found");
   const status = reportStatuses.find((value) => value === url.searchParams.get("status")) ?? "open";
   const target = parseReportTarget(url.searchParams.get("target"));
   const now = Date.now();
@@ -26,7 +26,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 function handleAction(action: "resolve" | "dismiss" | "reset_room_name") {
   return async ({ request, locals }: RequestEvent) => {
     const adminId = locals.admin;
-    if (!adminId) error(404);
+    if (!adminId) error(404, "Not Found");
     const form = await request.formData();
     const value = form.get("target");
     const target = parseReportTarget(typeof value === "string" ? value : null);

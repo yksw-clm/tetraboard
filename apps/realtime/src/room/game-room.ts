@@ -763,12 +763,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         }
         if ((write.kind !== "events" && write.kind !== "drop") || snapshot.status === "finished")
           this.#markIndex(this.#listed(room, now), now);
-        storage.sql.exec(
-          "UPDATE room SET host_id = ?, host_left = ?, updated_at = ? WHERE id = 1",
-          room.values.hostId,
-          Number(room.values.hostLeft),
-          now,
-        );
+        // 運営が名前を戻しても、ルームを片付ける時刻（updated_at から数える）は延ばさない。
+        if (write.kind !== "rename") {
+          storage.sql.exec(
+            "UPDATE room SET host_id = ?, host_left = ?, updated_at = ? WHERE id = 1",
+            room.values.hostId,
+            Number(room.values.hostLeft),
+            now,
+          );
+        }
       });
       this.#room = room;
       const connectionsChanged = this.#syncConnections(now);

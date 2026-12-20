@@ -175,15 +175,16 @@ export async function moderateReports(
   let detail: string | null = null;
   if (action === "reset_room_name") {
     const report = await db
-      .prepare(`SELECT game_id FROM reports WHERE ${open} LIMIT 1`)
+      .prepare(`SELECT 1 FROM reports WHERE ${open} LIMIT 1`)
       .bind(...scope)
-      .first<{ game_id: string }>();
+      .first();
     if (!report) return "already_handled";
     const room = rooms.getByName(target.id);
     const before = await room.snapshot({ playerId: null });
     if (!before.ok)
       return before.error.code === "room_not_found" ? "room_not_found" : "rename_failed";
-    const after = await room.rename({ name: resetName(report.game_id) });
+    // 戻す名前は、通報の写しではなく、ルーム自身のゲームから作る。
+    const after = await room.rename({ name: resetName(before.value.gameId) });
     if (!after.ok)
       return after.error.code === "room_not_found" ? "room_not_found" : "rename_failed";
     detail = JSON.stringify({ from: before.value.name, to: after.value.name });
@@ -191,7 +192,7 @@ export async function moderateReports(
 
   const id = crypto.randomUUID();
   // 残っている未対応の行だけを、記録の追加と同じ batch で変更する。
-  const [, , , update] = await db.batch([
+  const written = await db.batch([
     ...cleanupReports(db, now),
     db
       .prepare(`
@@ -218,5 +219,6 @@ export async function moderateReports(
     `)
       .bind(action === "dismiss" ? "dismissed" : "resolved", id, now, ...scope),
   ]);
-  return update!.meta.changes > 0 ? "handled" : "already_handled";
+  // 片付けの文の数によらず、最後の文が状態の変更になる。
+  return written.at(-1)!.meta.changes > 0 ? "handled" : "already_handled";
 }

@@ -59,17 +59,19 @@ test.each(["non-admin", "guest", "no-session"])("%s は管理画面に入れな�
         ? await sessionCookie("test-guest", false, "b")
         : "";
   const admins = "test-admin,test-guest";
-  const resolve = vi.fn<() => Promise<Response>>();
   for (const path of ["/admin", "/admin/", "/admin/reports"]) {
+    const event = requestEvent(path, { headers: { Cookie: cookie } });
+    // ないパスと同じ応答になるよう、何も足さずにページの処理（load の error(404)）へ渡す。
     const response = await runHandle(
-      { event: requestEvent(path, { headers: { Cookie: cookie } }), resolve },
+      { event, resolve: async () => new Response("not found", { status: 404 }) },
       "local",
       admins,
     );
+    expect(event.locals.admin).toBeUndefined();
     expect(response.status).toBe(404);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Cache-Control")).toBeNull();
+    expect(response.headers.get("X-Robots-Tag")).toBeNull();
   }
-  expect(resolve).not.toHaveBeenCalled();
 });
 
 test("管理者の応答は保存と検索登録をさせない", async () => {

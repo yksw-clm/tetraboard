@@ -92,7 +92,7 @@ export async function reportResponse(
   const createdAt = now();
   // 件数の確認と書き込みを同じ SQL にして、同時に送っても上限を超えないようにする。
   // 書かなかったときは、同じ通報があるかで重複と上限を見分ける。
-  const [, , insert, existing] = await db.batch([
+  const written = await db.batch([
     ...cleanupReports(db, createdAt, { reporterId, dedupKey }),
     db
       .prepare(
@@ -130,6 +130,8 @@ export async function reportResponse(
       .prepare("SELECT 1 FROM reports WHERE reporter_id = ? AND dedup_key = ? AND created_at >= ?")
       .bind(reporterId, dedupKey, createdAt - REPORT_RETENTION_MS),
   ]);
+  // 片付けの文の数によらず、最後の 2 つが書き込みと確かめになる。
+  const [insert, existing] = written.slice(-2);
   if (insert!.meta.changes > 0) return json({ status: "accepted" }, 201);
   if (existing!.results.length > 0) return json({ status: "accepted" }, 200);
   return limited(3600);

@@ -40,11 +40,11 @@ function fixture(
   );
 }
 
-function oldAction(id: string, createdAt: number) {
+function oldAction(id: string, createdAt: number, detail: string | null = null) {
   return env.DB.prepare(`INSERT INTO moderation_actions
-    (id, admin_id, action, target_kind, target_id, report_count, created_at)
-    VALUES (?, ?, 'resolve', 'room_name', ?, 1, ?)
-  `).bind(id, adminId, roomId, createdAt);
+    (id, admin_id, action, target_kind, target_id, report_count, memo, detail, created_at)
+    VALUES (?, ?, 'resolve', 'room_name', ?, 1, '運営メモ', ?, ?)
+  `).bind(id, adminId, roomId, detail, createdAt);
 }
 
 test("集計は統合後の通報者を数え、ルーム名を戻して対応をまとめて記録する", async () => {
@@ -64,6 +64,7 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
     fixture("newest", member, now + 1, "account", guest),
     fixture("old", "old-reporter", now - REPORT_RETENTION_MS - 1),
     oldAction("old-action", now - ACTION_RETENTION_MS - 1),
+    oldAction("aged-action", now - REPORT_RETENTION_MS - 1, JSON.stringify({ from: before })),
   ]);
   expect(await openTargetCount(env.DB, now)).toBe(2);
   expect(await listReports(env.DB, "open", now)).toMatchObject([
@@ -115,7 +116,14 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
   expect(
     await env.DB.prepare("SELECT id FROM moderation_actions WHERE id = 'old-action'").first(),
   ).toBeNull();
-  const record = await env.DB.prepare("SELECT * FROM moderation_actions").first();
+  expect(
+    await env.DB.prepare(
+      "SELECT memo, detail FROM moderation_actions WHERE id = 'aged-action'",
+    ).first(),
+  ).toEqual({ memo: "運営メモ", detail: null });
+  const record = await env.DB.prepare(
+    "SELECT * FROM moderation_actions WHERE id != 'aged-action'",
+  ).first();
   expect(record).toMatchObject({
     action: "reset_room_name",
     admin_id: adminId,
@@ -124,7 +132,7 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
     memo: "改名\n確認",
     detail: JSON.stringify({ from: before, to: "四人リバーシの部屋" }),
   });
-  expect((await reportDetails(env.DB, "resolved", target, now))?.actions).toHaveLength(1);
+  expect((await reportDetails(env.DB, "resolved", target, now))?.actions).toHaveLength(2);
   expect(
     await env.DB.prepare(
       "SELECT COUNT(*) FROM reports WHERE action_id = ? AND handled_at IS NOT NULL AND status = 'resolved'",
