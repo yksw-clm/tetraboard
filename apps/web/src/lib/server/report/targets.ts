@@ -1,8 +1,9 @@
-import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { ChatMessage, RoomSnapshot } from "@tetraboard/realtime-api";
 
 export type Target =
   | { kind: "room_name"; roomId: string }
-  | { kind: "account"; roomId: string; accountId: string };
+  | { kind: "account"; roomId: string; accountId: string }
+  | { kind: "chat_message"; roomId: string; messageId: string };
 
 type ResolvedTarget = {
   targetId: string;
@@ -15,10 +16,19 @@ type TargetResolvers = {
   [Kind in Target["kind"]]: (
     target: Extract<Target, { kind: Kind }>,
     snapshot: RoomSnapshot,
+    ...details: Kind extends "chat_message" ? [message: ChatMessage] : []
   ) => ResolvedTarget | null;
 };
 
 export const resolveTarget: TargetResolvers = {
+  chat_message({ roomId }, { name, gameId, status }, { id, playerId, seat, sentAt, ...body }) {
+    return {
+      targetId: id,
+      targetAccountId: playerId,
+      dedupKey: `chat_message:${roomId}:${id}`,
+      snapshot: { messageId: id, playerId, seat, ...body, sentAt, roomName: name, gameId, status },
+    };
+  },
   room_name({ roomId }, { name, gameId, status, hostId }) {
     return {
       targetId: roomId,

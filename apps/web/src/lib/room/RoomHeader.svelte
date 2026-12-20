@@ -13,6 +13,8 @@
     layoutClass,
     home,
     report,
+    chat,
+    unread = false,
     homeLabel = "退室",
     homeIcon,
     rightLabel,
@@ -27,6 +29,8 @@
     layoutClass?: string;
     home: () => void;
     report?: () => void;
+    chat?: () => void;
+    unread?: boolean;
     homeLabel?: string;
     homeIcon?: Snippet;
     rightLabel?: string;
@@ -88,6 +92,21 @@
     <span class="desktop header-chip">{chip}</span>
   {/each}
   <span class="desktop room-number">{rightLabel ?? `ルーム ${roomId}`}</span>
+  {#if chat}
+    <div class="mobile chat-button">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={unread ? "チャット（新着あり）" : "チャット"}
+        onclick={chat}
+      >
+        <svg class="header-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 5h16v11H9l-5 4z" />
+        </svg>
+      </Button>
+      {#if unread}<span class="unread" aria-hidden="true"></span>{/if}
+    </div>
+  {/if}
   {#if report}
     <div class="desktop">
       <Button size="icon" aria-label="通報" onclick={report}>{@render reportIcon()}</Button>
@@ -162,6 +181,19 @@
   .room-number {
     margin-left: auto;
     white-space: nowrap;
+  }
+  .chat-button {
+    position: relative;
+  }
+  .unread {
+    position: absolute;
+    inset: var(--s1) var(--s1) auto auto;
+    width: var(--chat-dot);
+    height: var(--chat-dot);
+    border: var(--bw) solid var(--c-surface);
+    border-radius: var(--r-pill);
+    background: var(--c-danger);
+    pointer-events: none;
   }
   .header-icon {
     width: 18px;

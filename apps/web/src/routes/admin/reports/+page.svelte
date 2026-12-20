@@ -13,6 +13,7 @@
     targetLabels,
     usersHref,
   } from "#lib/admin/presentation.ts";
+  import { stampText } from "#lib/chat/stamps.ts";
   import { reportReasonLabels } from "#lib/report/reasons.ts";
   import type { PageProps } from "./$types";
   // oxlint-disable-next-line import/no-unassigned-import -- 管理画面の共通の枠。
@@ -86,6 +87,8 @@
         <p>ホスト <a href={usersHref(item.snapshot.hostId)}>{item.snapshot.hostId}</a></p>
       {:else if item.kind === "account"}
         <p>内部 ID <a href={usersHref(item.id)}>{item.id}</a></p>
+      {:else if item.kind === "chat_message" && item.snapshot.playerId}
+        <p>送った人 <a href={usersHref(item.snapshot.playerId)}>{item.snapshot.playerId}</a></p>
       {/if}
       <div class="snapshot">
         <strong>通報の時点の中身</strong>
@@ -98,6 +101,11 @@
               ? `・席 ${item.snapshot.seat + 1}`
               : ""}
           </div>
+          {#if item.kind === "chat_message"}
+            <p class="message">
+              {item.snapshot.stamp ? stampText(item.snapshot.stamp) : item.snapshot.text}
+            </p>
+          {/if}
         {/if}
       </div>
       <ul class="admin-list">
@@ -229,6 +237,10 @@
     background: var(--c-row);
     border-radius: var(--r-chip);
     padding: var(--s3);
+  }
+  .message {
+    margin: var(--s2) 0 0;
+    overflow-wrap: anywhere;
   }
   .note {
     white-space: pre-wrap;

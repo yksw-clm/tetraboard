@@ -1,4 +1,4 @@
-import type { GameRoomRpc } from "@tetraboard/realtime-api";
+import type { ChatStampId, GameRoomRpc } from "@tetraboard/realtime-api";
 import { resetName, type ReportStatus } from "#lib/admin/presentation.ts";
 import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
 import { guestName } from "#lib/room/presentation.ts";
@@ -14,7 +14,9 @@ export function parseReportTarget(value: string | null): ReportTarget | null {
   const colon = value.indexOf(":");
   const kind = value.slice(0, colon);
   const id = value.slice(colon + 1);
-  return (kind === "room_name" || kind === "account") && id ? { kind, id } : null;
+  return (kind === "room_name" || kind === "account" || kind === "chat_message") && id
+    ? { kind, id }
+    : null;
 }
 
 interface ReportRow {
@@ -31,6 +33,10 @@ interface ReportSnapshot {
   roomName?: string;
   hostId?: string;
   seat?: number;
+  /** 発言（chat_message）の写し。 */
+  playerId?: string;
+  text?: string;
+  stamp?: ChatStampId;
   status: "waiting" | "playing" | "finished";
 }
 
@@ -43,7 +49,10 @@ function present(row: ReportRow) {
     gameId: row.game_id,
     createdAt: row.created_at,
     snapshot,
-    name: row.target_kind === "room_name" ? (snapshot.name ?? "") : guestName(row.target_id),
+    name:
+      row.target_kind === "room_name"
+        ? (snapshot.name ?? "")
+        : guestName(row.target_kind === "chat_message" ? (snapshot.playerId ?? "") : row.target_id),
   };
 }
 

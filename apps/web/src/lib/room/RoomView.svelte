@@ -1,6 +1,11 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import type { RoomSnapshot } from "@tetraboard/realtime-api";
+  import {
+    CHAT_INTERVAL_MS,
+    type ChatMessage,
+    type ChatStampId,
+    type RoomSnapshot,
+  } from "@tetraboard/realtime-api";
   import { onMount } from "svelte";
   import { gameEntry } from "#lib/games/index.ts";
   import { takeArrivalNotice } from "#lib/room/arrival-notice.ts";
@@ -15,6 +20,12 @@
   let snapshot = $state<RoomSnapshot>();
   let ready = $state(false);
   let error = $state("");
+  let messages = $state<ChatMessage[]>([]);
+  let chatError = $state("");
+  let recentChat = $state<readonly ChatMessage[]>([]);
+  let cooldown = $state(false);
+  let cooldownTimer: ReturnType<typeof setTimeout> | undefined;
+  let chatPlayerId = $state<string>();
   let offset = $state(0);
   let now = $state(0);
   let selectionEpoch = $state(0);
@@ -50,6 +61,8 @@
         now = Date.now();
         offset = skew;
         snapshot = value;
+        const seat = value.yourSeat === null ? null : value.seats[value.yourSeat];
+        if (seat?.kind === "human") chatPlayerId = seat.playerId;
       },
       connected: (value) => {
         ready = value;
@@ -57,6 +70,13 @@
       },
       error: (message) => {
         error = message;
+      },
+      chat: (incoming, replace) => {
+        messages = (replace ? [...incoming] : [...messages, ...incoming]).slice(-100);
+        recentChat = replace ? [] : incoming;
+      },
+      chatError: (message) => {
+        chatError = message;
       },
       stale: () => {
         error = "";
@@ -67,9 +87,18 @@
     const tick = setInterval(() => (now = Date.now()), 1000);
     return () => {
       clearInterval(tick);
+      clearTimeout(cooldownTimer);
       current.close();
     };
   });
+
+  function sendChat(sendMessage: () => boolean | undefined): boolean {
+    if (cooldown || !sendMessage()) return false;
+    chatError = "";
+    cooldown = true;
+    cooldownTimer = setTimeout(() => (cooldown = false), CHAT_INTERVAL_MS);
+    return true;
+  }
 
   function act(action: unknown) {
     error = "";
@@ -120,6 +149,13 @@
     {serverTime}
     error={snapshot && !entry ? "このルームのゲームは表示できません。" : error}
     {home}
+    {messages}
+    {recentChat}
+    {chatError}
+    {chatPlayerId}
+    {cooldown}
+    chat={(text) => sendChat(() => connection?.chat(text))}
+    stamp={(id: ChatStampId) => sendChat(() => connection?.stamp(id))}
     {join}
     {send}
   />

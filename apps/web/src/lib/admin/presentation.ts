@@ -5,7 +5,11 @@ import type { ReportTargetKind } from "#lib/report/reasons.ts";
 export const reportStatuses = ["open", "resolved", "dismissed"] as const;
 export type ReportStatus = (typeof reportStatuses)[number];
 export const statusLabels = { open: "未対応", resolved: "対応済み", dismissed: "却下" };
-export const targetLabels = { room_name: "ルーム名", account: "プレイヤー" };
+export const targetLabels: Record<ReportTargetKind, string> = {
+  room_name: "ルーム名",
+  account: "プレイヤー",
+  chat_message: "発言",
+};
 export const actionLabels = {
   resolve: "対応済みにする",
   dismiss: "却下",
