@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { resolveMatchSettings, timeControlLabels } from "./presentation";
+import { waitingNote } from "./mode";
 import { timeOptionLabel } from "./time-control";
 
 const defaultSettings = {
@@ -45,3 +46,12 @@ test.each([
     });
   },
 );
+
+test("待合せの説明は、ダブルスでだけ組み方とチームの抽選を伝える", () => {
+  expect(waitingNote("singles", "方角（南・西・北・東）")).toBe(
+    "方角（南・西・北・東）は始めるときに抽選で決まります。",
+  );
+  expect(waitingNote("doubles", "方角（南・西・北・東）")).toBe(
+    "ダブルス: 2 人ずつのチームで戦います。方角（南・西・北・東）とチームは始めるときに抽選で決まります。",
+  );
+});

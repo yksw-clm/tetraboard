@@ -1,4 +1,5 @@
 import type { ForfeitReason, TimeControl } from "@tetraboard/game-core";
+import { modeLabels, type Mode } from "./mode";
 import { timeOptionLabel } from "./time-control";
 
 const cpuNames = { 1: "やさしい", 2: "ふつう", 3: "つよい" };
@@ -15,7 +16,7 @@ export const forfeitCopy = {
 } satisfies Record<ForfeitReason, { label: string; message: string }>;
 
 type MatchSettings = {
-  readonly mode: "singles" | "doubles";
+  readonly mode: Mode;
   readonly timeControl: TimeControl;
 };
 
@@ -36,7 +37,7 @@ export function resolveMatchSettings(
 }
 
 export function timeControlLabels(mode: MatchSettings["mode"], timeControl: TimeControl) {
-  const modeLabel = mode === "doubles" ? "ダブルス" : "シングルス";
+  const modeLabel = modeLabels[mode];
   const main = timeOptionLabel("main", timeControl.mainMs);
   const byoyomi = timeOptionLabel("byoyomi", timeControl.byoyomiMs);
   const mainLabel = timeControl.mainMs === 0 ? `持ち時間${main}` : main;

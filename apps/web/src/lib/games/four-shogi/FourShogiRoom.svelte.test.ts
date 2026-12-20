@@ -81,6 +81,9 @@ test("待合せのモバイル見出しと札の時計に作成時の設定を�
     .element(screen.getByRole("banner").getByText("ルーム abc・1分＋秒読みなし"))
     .toBeVisible();
   await expect.element(screen.getByText("01:00", { exact: true }).first()).toBeVisible();
+  await expect
+    .element(screen.getByText("ダブルス: 2 人ずつのチームで戦います。", { exact: false }))
+    .toBeVisible();
 });
 
 test.each([

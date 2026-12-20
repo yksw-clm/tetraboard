@@ -12,6 +12,7 @@
   import StoneBadge from "@tetraboard/stone-ui/StoneBadge";
   import { colorNames } from "@tetraboard/stone-ui/colors";
   import type { GameView, GameViewProps, SeatNote } from "#lib/room/game-view.ts";
+  import { waitingNote } from "../shared/mode";
   import { forfeitCopy, resolveMatchSettings, timeControlLabels } from "../shared/presentation";
   import { cpuOptions, describeResult, orderSeats, shape } from "./presentation";
 
@@ -97,7 +98,7 @@
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
     subtitle: labels.waitingSubtitle,
-    note: "石の色（黒・白・赤・青）は始めるときに抽選で決まります。",
+    note: waitingNote(settings.mode, "石の色（黒・白・赤・青）"),
     ready: "ホストが始めると、石の色を決めて対局が始まります",
     startingTime: settings.timeControl.mainMs,
   },

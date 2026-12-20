@@ -5,6 +5,7 @@
   import HandStand from "@tetraboard/shogi-ui/HandStand";
   import PromotionDialog from "@tetraboard/shogi-ui/PromotionDialog";
   import DirectionBadge from "@tetraboard/ui/DirectionBadge";
+  import { waitingNote } from "../shared/mode";
   import { resolveMatchSettings, timeControlLabels } from "../shared/presentation";
   import type { GameView, GameViewProps, SeatNote } from "#lib/room/game-view.ts";
   import {
@@ -196,7 +197,7 @@
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
     subtitle: labels.waitingSubtitle,
-    note: "方角（南・西・北・東）は始めるときに抽選で決まります。",
+    note: waitingNote(settings.mode, "方角（南・西・北・東）"),
     ready: "ホストが始めると、方角を決めて対局が始まります",
     startingTime: settings.timeControl.mainMs,
   },
