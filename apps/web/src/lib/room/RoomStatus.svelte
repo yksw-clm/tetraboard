@@ -73,8 +73,10 @@
     font-weight: var(--fw-text);
   }
   @media (min-width: 1024px) {
-    .with-actions .actions {
-      --s3: 6px;
+    /* 2 人用の盤の幅でも、文を 2 行までにしてボタンと 1 行に並べるため、余白を詰める。 */
+    .status.with-actions {
+      gap: var(--s1);
+      padding-left: var(--s3);
     }
     .status.with-actions span {
       line-height: 1;
