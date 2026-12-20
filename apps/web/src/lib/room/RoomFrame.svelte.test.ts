@@ -1,7 +1,7 @@
 import type { ChatMessage, RoomSnapshot } from "@tetraboard/realtime-api";
 import { createRawSnippet } from "svelte";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
@@ -69,7 +69,7 @@ test("2 席を上下に並べて箱を省き、対局中だけ席の印を出す
   expect(find(".bottom-card")?.textContent).toContain("席 1");
   expect(find(".top-card")?.textContent).toContain("パス");
   expect(find(".top-card")?.textContent).not.toContain("手番");
-  await expect.element(screen.getByRole("status")).toHaveTextContent("あなたの番です");
+  await expect.element(screen.getByRole("status")).toHaveTextContent("自分の番です");
 });
 
 test("結果をチーム順に分け、集計と各人の数を表示する", async () => {
@@ -123,6 +123,68 @@ test("結果をチーム順に分け、集計と各人の数を表示する", as
   expect(lists[1]?.querySelectorAll("li.mine")).toHaveLength(2);
   expect(lists[1]?.querySelector("li > b")).toBeNull();
   await expect.element(dialog.getByText("負け", { exact: true }).first()).toBeVisible();
+});
+
+test("待機中にルームが閉じたら待合せと開始ボタンを消す", async () => {
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: { ...snapshot, status: "waiting", pendingSeats: [] },
+  });
+  const lobby = screen.getByRole("region", { name: "対局前の席" });
+  const start = screen.getByRole("button", { name: "対局を始める" });
+  await expect.element(lobby).toBeVisible();
+  await expect.element(start).toBeVisible();
+  await screen.rerender({ closed: true, ready: false, error: "このルームは閉じました。" });
+  await expect.element(lobby).not.toBeInTheDocument();
+  await expect.element(start).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("status")).toHaveTextContent("このルームは閉じました。");
+});
+
+const finished: RoomSnapshot = {
+  ...snapshot,
+  status: "finished",
+  pendingSeats: [],
+  outcome: {
+    detail: null,
+    placements: [
+      { seat: 0, rank: 1 },
+      { seat: 1, rank: 2 },
+    ],
+  },
+};
+const resultView: GameView = {
+  ...view,
+  result: { reason: () => "対局が終わりました", draw: false, notes: new Map() },
+};
+
+test("閉じたルームの注記を結果のシートと開き直したシートに出す", async () => {
+  const screen = await render(RoomFrame, { ...props, view: resultView, snapshot: finished });
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  const note = dialog.getByText("このルームは閉じました。");
+  await expect.element(note).not.toBeInTheDocument();
+  await screen.rerender({ closed: true, ready: false, error: "このルームは閉じました。" });
+  await expect.element(note).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "結果を見る" }).click();
+  await expect.element(note).toBeVisible();
+});
+
+test("結果を開いたまま上のバーから通報と退室ができる", async () => {
+  await page.viewport(375, 548);
+  const home = vi.fn<() => void>();
+  const screen = await render(RoomFrame, { ...props, home, view: resultView, snapshot: finished });
+  const result = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(result).toBeVisible();
+  expect(screen.container.querySelector("main")?.inert).toBe(true);
+  expect(screen.container.querySelector("aside")?.inert).toBe(true);
+  await screen.getByRole("button", { name: "通報", exact: true }).click();
+  await expect.element(screen.getByRole("dialog", { name: "通報する" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(result).toBeVisible();
+  await screen.getByRole("button", { name: "退室", exact: true }).click();
+  expect(home).toHaveBeenCalledOnce();
 });
 
 test("対局中の脱落していない参加者は、確認してから退室する", async () => {

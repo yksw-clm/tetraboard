@@ -87,7 +87,7 @@ test.each([
     { ownOut: { kind: "out", label: "投了", message: "投了しました" }, myTurn: true },
     "投了しました。ほかの人の対局は続いています",
   ],
-  ["自分の番", { myTurn: true }, "あなたの番です"],
+  ["自分の番", { myTurn: true }, "自分の番です"],
   ["自分の番の詳細", { myTurn: true, detail: "動ける先を表示中" }, "動ける先を表示中"],
   [
     "ほかの人の番",

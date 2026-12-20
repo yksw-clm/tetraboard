@@ -15,6 +15,7 @@
     lobby,
     status,
     statusActions = false,
+    inert = false,
   }: {
     view: GameView;
     chairs: readonly Chair[];
@@ -24,6 +25,7 @@
     status: Snippet;
     /** 状態の帯にゲームのボタンが並ぶか。スマホでは帯を 2 段にするので高くする。 */
     statusActions?: boolean;
+    inert?: boolean;
   } = $props();
   const { seats, board, cpuOptions } = $derived(view);
   const { render, panel, layoutClass } = $derived(board);
@@ -65,6 +67,7 @@
 {/snippet}
 
 <main
+  {inert}
   class={layoutClass}
   class:waiting
   class:two-seats={twoSeats}
@@ -457,6 +460,9 @@
       left: 50%;
       width: min(100vw - 2 * var(--s3), var(--wait-width));
       transform: translate(-50%, -50%);
+    }
+    main:not(.two-seats) .lobby {
+      height: min(var(--wait-height), 100% - 2 * (var(--card-h) + var(--gap)));
     }
     .stage > :global(.status) {
       position: fixed;

@@ -92,6 +92,6 @@
   result,
   play: {
     allowResign,
-    detail: playable ? `あなたの番です。置ける場所は ${marks.length} か所です` : undefined,
+    detail: playable ? `自分の番です。置ける場所は ${marks.length} か所です` : undefined,
   },
 } satisfies GameView)}

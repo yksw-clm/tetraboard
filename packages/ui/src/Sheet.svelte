@@ -6,7 +6,14 @@
     children,
     close,
     focusTarget,
-  }: { label: string; children: Snippet; close: () => void; focusTarget?: string } = $props();
+    modal,
+  }: {
+    label: string;
+    children: Snippet;
+    close: () => void;
+    focusTarget?: string;
+    modal?: boolean;
+  } = $props();
 </script>
 
-<Dialog {label} {close} {focusTarget} placement="bottom">{@render children()}</Dialog>
+<Dialog {label} {close} {focusTarget} {modal} placement="bottom">{@render children()}</Dialog>

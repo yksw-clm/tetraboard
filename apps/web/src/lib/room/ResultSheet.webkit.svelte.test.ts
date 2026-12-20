@@ -76,6 +76,13 @@ test("結果シートは自動表示とクリックでは枠を出さず、Enter
     },
   });
   await expectContentFocus();
+  const sheet = dialog.element().getBoundingClientRect();
+  expect(sheet.left).toBe(0);
+  expect(sheet.width).toBe(375);
+  expect(sheet.bottom).toBe(548);
+  const scrim = screen.container.querySelector(".scrim")!.getBoundingClientRect();
+  expect(scrim.top).toBe(48);
+  expect(scrim.bottom).toBe(548);
   await close.click();
   await expect.element(dialog).not.toBeInTheDocument();
 
@@ -99,6 +106,7 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記
       host: seat === 0,
     }));
     const screen = await render(ResultSheet, {
+      closed: false,
       keyboard: false,
       outcome: { detail: null, placements: chairs.map((_, seat) => ({ seat, rank: seat + 1 })) },
       reason: "対局が終わりました",

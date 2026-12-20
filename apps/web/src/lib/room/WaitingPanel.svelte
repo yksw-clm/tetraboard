@@ -203,6 +203,11 @@
     margin-top: auto;
     display: grid;
   }
+  @media (max-width: 1023px) {
+    .panel:not(.two-seats) .actions {
+      padding-top: var(--s2);
+    }
+  }
   .menu {
     position: absolute;
     right: 0;

@@ -19,6 +19,7 @@
   }: { roomId: string; shape?: Pick<RoomSnapshot, "gameId" | "seatCount"> | null } = $props();
   let snapshot = $state<RoomSnapshot>();
   let ready = $state(false);
+  let closed = $state(false);
   let error = $state("");
   let messages = $state<ChatMessage[]>([]);
   let chatError = $state("");
@@ -77,6 +78,9 @@
       },
       chatError: (message) => {
         chatError = message;
+      },
+      closed: () => {
+        closed = true;
       },
       stale: () => {
         error = "";
@@ -146,6 +150,7 @@
     {view}
     snapshot={entry ? snapshot : undefined}
     {ready}
+    {closed}
     {serverTime}
     error={snapshot && !entry ? "このルームのゲームは表示できません。" : error}
     {home}

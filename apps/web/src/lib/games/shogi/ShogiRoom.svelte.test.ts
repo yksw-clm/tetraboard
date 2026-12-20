@@ -91,9 +91,9 @@ test("自分の手番だけ駒の選択、着手、投了ができる", async ()
   await expect.element(resign).not.toBeInTheDocument();
 
   transport.receive?.(snapshotOf(state));
-  await expect.element(status).toHaveTextContent("あなたの番です");
+  await expect.element(status).toHaveTextContent("自分の番です");
   await pawn.click();
-  await expect.element(status).toHaveTextContent("あなたの番です。歩の動ける先を出しています");
+  await expect.element(status).toHaveTextContent("自分の番です。歩の動ける先を出しています");
   expect(screen.container.querySelector(".shogi-board circle")).not.toBeNull();
   await pawn.click();
   expect(screen.container.querySelector(".shogi-board circle")).toBeNull();
@@ -169,7 +169,7 @@ test("手前の駒台から持ち駒を選んで打つ", async () => {
   await screen.getByRole("button", { name: "銀 1枚" }).click();
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent("あなたの番です。銀の動ける先を出しています");
+    .toHaveTextContent("自分の番です。銀の動ける先を出しています");
   await screen.getByRole("button", { name: "E5", exact: true }).click();
   expect(transport.act).toHaveBeenCalledExactlyOnceWith({
     type: "drop",
@@ -201,7 +201,7 @@ test("王手は玉の升と状態の帯に出し、駒の選択中は行き先�
   const state = inCheck();
   transport.receive?.(snapshotOf(state));
   const status = screen.getByRole("status");
-  await expect.element(status).toHaveTextContent("王手されています。あなたの番です");
+  await expect.element(status).toHaveTextContent("王手されています。自分の番です");
   await expect.element(screen.getByText("先", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("後", { exact: true })).toBeVisible();
   expect(screen.container.querySelector(".bottom-card .direction")?.textContent).toBe("先");
@@ -217,7 +217,7 @@ test("王手は玉の升と状態の帯に出し、駒の選択中は行き先�
       ?.getAttribute("viewBox"),
   ).toBe("0 74 70 74");
   await king.click();
-  await expect.element(status).toHaveTextContent("あなたの番です。玉の動ける先を出しています");
+  await expect.element(status).toHaveTextContent("自分の番です。玉の動ける先を出しています");
   transport.receive?.(snapshotOf(state, null));
   await expect.element(king).not.toBeInTheDocument();
   expect(Number(check()?.getAttribute("y"))).toBeCloseTo(8.04);
@@ -275,7 +275,7 @@ test("通常の局面と観戦中は裁定のボタンを隠し、再接続中�
   const draw = screen.getByRole("button", { name: "持将棋を提案" });
   const declare = screen.getByRole("button", { name: "入玉宣言" });
   transport.receive?.(snapshotOf(start()));
-  await expect.element(screen.getByRole("status")).toHaveTextContent("あなたの番です");
+  await expect.element(screen.getByRole("status")).toHaveTextContent("自分の番です");
   await expect.element(draw).not.toBeInTheDocument();
   await expect.element(declare).not.toBeInTheDocument();
   transport.receive?.(snapshotOf(enteringKing()), false);

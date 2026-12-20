@@ -93,6 +93,6 @@ export function statusText({
     return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると、ホストが始められます`;
   }
   if (ownOut) return `${ownOut.message}。ほかの人の対局は続いています`;
-  if (myTurn) return detail || "あなたの番です";
+  if (myTurn) return detail || "自分の番です";
   return currentName ? `${currentName}さんの番です` : "";
 }

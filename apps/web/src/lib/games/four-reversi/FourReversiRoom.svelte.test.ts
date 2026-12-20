@@ -109,7 +109,7 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
   receive(playing(game));
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent(`あなたの番です。置ける場所は ${game.legalMoves.length} か所です`);
+    .toHaveTextContent(`自分の番です。置ける場所は ${game.legalMoves.length} か所です`);
   expect(screen.container.querySelectorAll(".dot")).toHaveLength(game.legalMoves.length);
   await screen.getByRole("button", { name: "D3 黒", exact: true }).click();
   expect(transport.act).not.toHaveBeenCalled();

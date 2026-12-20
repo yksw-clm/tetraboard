@@ -182,7 +182,7 @@ test("PC のヘッダーと対局中の札・状態・終局の文を描く", as
   await screen.getByRole("button", { name: "A1 西銀", exact: true }).click();
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent("あなたの番です。銀の動ける先を出しています");
+    .toHaveTextContent("自分の番です。銀の動ける先を出しています");
   const cpuCard = screen.container.querySelector(".top-card");
   const level = () => cpuCard?.querySelector(".name .level")?.getBoundingClientRect().toJSON();
   expect(cpuCard?.querySelector(".name .level")?.textContent).toBe("つよい");

@@ -96,7 +96,7 @@ test("待合せは空の盤を表示し、自分の手番にだけ着手でき�
 
   receive(playing(game));
   await expect
-    .element(screen.getByRole("status").getByText("あなたの番です", { exact: true }))
+    .element(screen.getByRole("status").getByText("自分の番です", { exact: true }))
     .toBeVisible();
   await black.click();
   expect(transport.act).not.toHaveBeenCalled();

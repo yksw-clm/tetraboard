@@ -4,14 +4,15 @@
   let {
     chatPanel,
     record,
+    inert = false,
     selected = $bindable(0),
-  }: { chatPanel?: Snippet; record?: Snippet; selected?: number } = $props();
+  }: { chatPanel?: Snippet; record?: Snippet; inert?: boolean; selected?: number } = $props();
 </script>
 
 {#snippet preparing(name: string)}
   <p class="preparing">{name}は準備中です</p>
 {/snippet}
-<aside>
+<aside {inert}>
   <Tabs
     label="ルームの情報"
     bind:selected

@@ -88,5 +88,5 @@
   cpuOptions,
   board: { render: board },
   result,
-  play: { allowResign, detail: playable ? "あなたの番です" : undefined },
+  play: { allowResign, detail: playable ? "自分の番です" : undefined },
 } satisfies GameView)}

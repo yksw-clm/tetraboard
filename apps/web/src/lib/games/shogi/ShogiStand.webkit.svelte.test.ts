@@ -39,7 +39,7 @@ test("375x548 で裁定と投了のボタンを出しても帯が画面に収ま
   transport.receive?.(snapshotOf({ ...state, drawProposals: ["south"] }));
   await screen.getByRole("button", { name: "H8 先手の飛車" }).click();
   const status = screen.getByRole("status");
-  await expect.element(status).toHaveTextContent("あなたの番です。飛車の動ける先を出しています");
+  await expect.element(status).toHaveTextContent("自分の番です。飛車の動ける先を出しています");
   const bar = status.element().parentElement!.getBoundingClientRect();
   expect(bar.height).toBe(72);
   expect(getComputedStyle(status.element()).fontSize).toBe("14px");
@@ -79,7 +79,7 @@ test.each([
   const game = snapshot.game as ShogiView;
   transport.receive?.({ ...snapshot, game: { ...game, checks: { ...game.checks, south: true } } });
   const status = screen.getByRole("status");
-  await expect.element(status).toHaveTextContent("王手されています。あなたの番です");
+  await expect.element(status).toHaveTextContent("王手されています。自分の番です");
   const text = status.element() as HTMLSpanElement;
   const bar = text.parentElement!.getBoundingClientRect();
   const buttons = ["持将棋に同意", "入玉宣言", "投了"].map((name) =>
