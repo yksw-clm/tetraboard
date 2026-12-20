@@ -86,7 +86,8 @@ test.each([
     screen.getByRole("button", { name, exact: true }).element().getBoundingClientRect(),
   );
   expect(bar.width).toBe(boardSize);
-  expect(getComputedStyle(text).fontSize).toBe(getComputedStyle(text.parentElement!).fontSize);
+  // ボタンがあるときは、スマホの帯と同じ大きさ（--fs-note）にする。
+  expect(getComputedStyle(text).fontSize).toBe("14px");
   for (const [index, button] of buttons.entries()) {
     expect(button.left).toBeGreaterThanOrEqual(
       buttons[index - 1]?.right ?? text.getBoundingClientRect().right,

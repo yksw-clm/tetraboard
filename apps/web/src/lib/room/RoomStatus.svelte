@@ -73,13 +73,14 @@
     font-weight: var(--fw-text);
   }
   @media (min-width: 1024px) {
-    /* 2 人用の盤の幅でも、文を 2 行までにしてボタンと 1 行に並べるため、余白を詰める。 */
+    /* 2 人用の盤の幅でも、文を 2 行までにしてボタンと 1 行に並べるため、余白を詰め、文をスマホの帯と同じ大きさにする。 */
     .status.with-actions {
       gap: var(--s1);
       padding-left: var(--s3);
     }
     .status.with-actions span {
-      line-height: 1;
+      font-size: var(--fs-note);
+      line-height: 1.2;
     }
   }
   @media (max-width: 1023px) {

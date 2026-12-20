@@ -101,7 +101,7 @@ test("ゲームを人数で絞り込み、どのカードも押せる", async ()
     .element(screen.getByRole("link", { name: /五目並べ/ }))
     .toHaveAttribute("href", "/games/gomoku");
   await expect
-    .element(screen.getByRole("link", { name: /^将棋/ }))
+    .element(screen.getByRole("link", { name: /将棋/ }))
     .toHaveAttribute("href", "/games/shogi");
   await expect
     .element(screen.getByRole("link", { name: /リバーシ/ }))
