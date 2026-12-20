@@ -74,6 +74,16 @@ const migrations = [
   ALTER TABLE room ADD COLUMN host_left INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE seats ADD COLUMN disconnected_at INTEGER;
   ALTER TABLE match_players ADD COLUMN dropped_at INTEGER;`,
+  `CREATE TABLE chat_messages (
+    seq INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    player_id TEXT NOT NULL,
+    seat INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('text', 'stamp')),
+    body TEXT NOT NULL,
+    sent_at INTEGER NOT NULL
+  );
+  CREATE INDEX chat_messages_player ON chat_messages (player_id, sent_at);`,
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {

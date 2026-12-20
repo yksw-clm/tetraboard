@@ -3,12 +3,15 @@ import { guestName } from "#lib/room/presentation.ts";
 
 export type ReportTarget =
   | { kind: "room_name"; label: string }
-  | { kind: "account"; accountId: string; label: string; seat: number };
+  | { kind: "account"; accountId: string; label: string; seat: number }
+  | { kind: "chat_message"; messageId: string; label: string; body: string };
 
 export function reportTargets(
   snapshot: Pick<RoomSnapshot, "name" | "seats" | "yourSeat">,
-): ReportTarget[] {
-  const targets: ReportTarget[] = [{ kind: "room_name", label: snapshot.name }];
+): Exclude<ReportTarget, { kind: "chat_message" }>[] {
+  const targets: Exclude<ReportTarget, { kind: "chat_message" }>[] = [
+    { kind: "room_name", label: snapshot.name },
+  ];
   snapshot.seats.forEach((occupant, seat) => {
     if (occupant?.kind === "human" && seat !== snapshot.yourSeat) {
       targets.push({

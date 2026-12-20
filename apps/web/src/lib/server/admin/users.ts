@@ -45,7 +45,7 @@ export async function findAdminAccount(db: D1Database, query: string, now: numbe
     db
       .prepare(`
     SELECT id, reason, target_kind, target_id, status, created_at,
-      CASE WHEN target_kind = 'room_name' THEN json_extract(snapshot, '$.name') END AS room_name
+      CASE target_kind WHEN 'room_name' THEN json_extract(snapshot, '$.name') WHEN 'chat_message' THEN json_extract(snapshot, '$.roomName') END AS room_name
     FROM reports WHERE ${column} IN (${accountIds}) AND created_at >= ?2
     ORDER BY created_at DESC, id DESC LIMIT 20
   `)

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import type { RoomSnapshot, ServerMessage } from "@tetraboard/realtime-api";
+import type { ChatMessage, RoomSnapshot, ServerMessage } from "@tetraboard/realtime-api";
 import { connectRoom } from "./connection";
 class Socket extends EventTarget {
   static OPEN = 1;
@@ -52,6 +52,8 @@ function setup() {
     connected: vi.fn<(value: boolean) => void>(),
     error: vi.fn<(message: string) => void>(),
     stale: vi.fn<() => void>(),
+    chat: vi.fn<(messages: readonly ChatMessage[], replace: boolean) => void>(),
+    chatError: vi.fn<(message: string) => void>(),
   };
   return events;
 }
@@ -234,3 +236,30 @@ test.each(["visibilitychange", "online"])(
     expect(vi.getTimerCount()).toBe(0);
   },
 );
+
+test("チャットの履歴を渡し、発言の失敗はチャットに出す", async () => {
+  const events = setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ticket: "player" })),
+  );
+  const room = connectRoom("abc", events);
+  expect(room.chat("こんにちは")).toBe(false);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  socket.message({ type: "chat", replace: true, messages: [] });
+  expect(events.chat).toHaveBeenCalledWith([], true);
+  expect(room.stamp("hello")).toBe(true);
+  const command = JSON.parse(socket.send.mock.calls[0]![0]);
+  expect(command).toMatchObject({ type: "stamp", stamp: "hello" });
+  socket.message({
+    type: "result",
+    requestId: command.requestId,
+    result: { ok: false, error: { code: "chat_rate_limited" } },
+  });
+  expect(events.chatError).toHaveBeenCalledWith("少し待ってから送ってください。");
+  socket.message({ type: "unknown" } as unknown as ServerMessage);
+  expect(events.error).not.toHaveBeenCalled();
+  room.close();
+});

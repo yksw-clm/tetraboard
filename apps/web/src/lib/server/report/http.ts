@@ -10,7 +10,7 @@ import { cleanupReports, REPORT_RETENTION_MS } from "./retention";
 
 interface ReportDeps {
   db: D1Database;
-  rooms: { getByName(name: string): Pick<GameRoomRpc, "snapshot"> };
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "snapshot" | "chatMessage"> };
   limiter: { limit(options: { key: string }): Promise<{ success: boolean }> };
   now(): number;
   newId(): string;
@@ -46,6 +46,15 @@ function parseTarget(input: unknown): Target | null {
   const { kind, roomId } = input;
   if (kind === "room_name") return { kind, roomId };
   if (
+    kind === "chat_message" &&
+    "messageId" in input &&
+    typeof input.messageId === "string" &&
+    input.messageId.trim().length > 0 &&
+    input.messageId.length <= 64
+  ) {
+    return { kind, roomId, messageId: input.messageId };
+  }
+  if (
     kind === "account" &&
     "accountId" in input &&
     typeof input.accountId === "string" &&
@@ -80,12 +89,27 @@ export async function reportResponse(
     key: `report:${clientAddress(request) ?? "unknown"}`,
   });
   if (!success) return limited(60);
-  const room = await rooms.getByName(roomId).snapshot({ playerId: reporterId });
+  const rpc = rooms.getByName(roomId);
+  const room = await rpc.snapshot({ playerId: reporterId });
   if (!room.ok) return json({ error: { code: "target_not_found" } }, 404);
-  const resolved =
-    target.kind === "room_name"
-      ? resolveTarget.room_name(target, room.value)
-      : resolveTarget.account(target, room.value);
+  let resolved;
+  switch (target.kind) {
+    case "room_name":
+      resolved = resolveTarget.room_name(target, room.value);
+      break;
+    case "account":
+      resolved = resolveTarget.account(target, room.value);
+      break;
+    case "chat_message": {
+      const message = await rpc.chatMessage({ messageId: target.messageId });
+      if (!message.ok) return json({ error: { code: "target_not_found" } }, 404);
+      if (message.value.playerId === reporterId) {
+        return json({ error: { code: "cannot_report_self" } }, 400);
+      }
+      resolved = resolveTarget.chat_message(target, room.value, message.value);
+      break;
+    }
+  }
   if (resolved === null) return json({ error: { code: "target_not_found" } }, 404);
 
   const { targetId, targetAccountId, dedupKey, snapshot } = resolved;

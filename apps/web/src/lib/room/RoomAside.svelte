@@ -1,7 +1,11 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Tabs from "@tetraboard/ui/Tabs";
-  let { record, selected }: { record?: Snippet; selected?: number } = $props();
+  let {
+    chatPanel,
+    record,
+    selected = $bindable(0),
+  }: { chatPanel?: Snippet; record?: Snippet; selected?: number } = $props();
 </script>
 
 {#snippet preparing(name: string)}
@@ -10,15 +14,15 @@
 <aside>
   <Tabs
     label="ルームの情報"
-    {selected}
+    bind:selected
     tabs={[
-      { label: "チャット", panel: chatPanel },
+      { label: "チャット", panel: chatPanel ?? emptyChat },
       { label: "棋譜", panel: recordPanel },
       { label: "ルーム", panel: roomPanel },
     ]}
   />
 </aside>
-{#snippet chatPanel()}{@render preparing("チャット")}{/snippet}
+{#snippet emptyChat()}{@render preparing("チャット")}{/snippet}
 {#snippet recordPanel()}{#if record}{@render record()}{:else}{@render preparing(
       "棋譜",
     )}{/if}{/snippet}

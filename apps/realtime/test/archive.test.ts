@@ -272,6 +272,7 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
     await storage.deleteAlarm();
     storage.sql.exec(
       `DROP TABLE match;
+      DROP TABLE chat_messages;
       ALTER TABLE room DROP COLUMN updated_at;
       ALTER TABLE room DROP COLUMN room_id;
       ALTER TABLE room DROP COLUMN cpu_move_delay_ms;

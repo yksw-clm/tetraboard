@@ -1,0 +1,281 @@
+<script lang="ts">
+  import {
+    CHAT_TEXT_MAX,
+    parseChatText,
+    type ChatMessage,
+    type ChatStampId,
+  } from "@tetraboard/realtime-api";
+  import Button from "@tetraboard/ui/Button";
+  import { guestName } from "#lib/room/presentation.ts";
+  import { chatStampOrder, chatStamps } from "./stamps.ts";
+
+  let {
+    messages,
+    playerId,
+    ready,
+    seated,
+    chatError = "",
+    cooldown = false,
+    chat,
+    stamp,
+    report,
+  }: {
+    messages: readonly ChatMessage[];
+    playerId?: string;
+    ready: boolean;
+    seated: boolean;
+    chatError?: string;
+    cooldown?: boolean;
+    chat?: (text: string) => boolean;
+    stamp?: (id: ChatStampId) => boolean;
+    report: (message: ChatMessage) => void;
+  } = $props();
+  const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
+  const clock = new Intl.DateTimeFormat("ja", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  let draft = $state("");
+  let validation = $state("");
+  let log = $state<HTMLOListElement>();
+  let followLog = true;
+  const length = $derived(Array.from(segmenter.segment(draft.trim())).length);
+
+  function scrollToLatest() {
+    if (log && followLog) log.scrollTop = log.scrollHeight;
+  }
+
+  // 100 件に達すると数は変わらないので、最後の発言で追う。
+  const latestId = $derived(messages.at(-1)?.id);
+  $effect(() => {
+    if (latestId !== undefined) scrollToLatest();
+  });
+
+  $effect(() => {
+    if (!log) return;
+    const observer = new ResizeObserver(scrollToLatest);
+    observer.observe(log);
+    return () => observer.disconnect();
+  });
+
+  function sendText() {
+    if (cooldown) return;
+    const text = parseChatText(draft);
+    if (text === null) {
+      validation = "100 字までの、URL を含まない文を送れます。";
+      return;
+    }
+    if (chat?.(text)) draft = "";
+  }
+</script>
+
+<div class="panel">
+  <ol
+    bind:this={log}
+    onscroll={({ currentTarget: list }) => {
+      if (list.clientHeight > 0) {
+        followLog = list.scrollHeight - list.clientHeight - list.scrollTop <= 1;
+      }
+    }}
+    aria-label="チャットのログ"
+    aria-live="polite"
+    aria-relevant="additions"
+    class="log"
+  >
+    {#if messages.length === 0}
+      <li class="notice">まだ発言はありません。</li>
+    {/if}
+    {#each messages as message (message.id)}
+      {@const name = guestName(message.playerId)}
+      <li class="message" class:own={message.playerId === playerId}>
+        <div class="byline">
+          <strong>{name}</strong>
+          <time datetime={new Date(message.sentAt).toISOString()}>
+            {clock.format(message.sentAt)}
+          </time>
+          {#if message.playerId !== playerId}
+            <button
+              class="report"
+              type="button"
+              aria-label={name + "の発言を通報"}
+              onclick={() => report(message)}
+            >
+              …
+            </button>
+          {/if}
+        </div>
+        <p class="body">
+          {#if message.kind === "stamp"}
+            <span class="emoji">{chatStamps[message.stamp].emoji}</span>
+            {chatStamps[message.stamp].label}
+          {:else}
+            {message.text}
+          {/if}
+        </p>
+      </li>
+    {/each}
+  </ol>
+  {#if ready && seated}
+    <div class="stamps">
+      {#each chatStampOrder as id (id)}
+        {@const { emoji, label } = chatStamps[id]}
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          disabled={cooldown}
+          onclick={() => {
+            if (stamp?.(id)) validation = "";
+          }}
+        >
+          {emoji}
+        </button>
+      {/each}
+    </div>
+    {#if validation || chatError}<p class="error" role="status">{validation || chatError}</p>{/if}
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        sendText();
+      }}
+    >
+      <input
+        aria-label="メッセージ"
+        placeholder="メッセージ"
+        enterkeyhint="send"
+        bind:value={draft}
+        oninput={() => (validation = "")}
+        onkeydown={(event) => {
+          if (event.key === "Enter" && (event.isComposing || event.keyCode === 229))
+            event.preventDefault();
+        }}
+      />
+      <Button
+        variant="primary"
+        size="small"
+        type="submit"
+        disabled={cooldown || draft.trim() === ""}
+      >
+        送信
+      </Button>
+      {#if length > 90}
+        <p class="remaining" class:error={length > CHAT_TEXT_MAX}>
+          残り {CHAT_TEXT_MAX - length} 字
+        </p>
+      {/if}
+    </form>
+  {:else}
+    {#if chatError}<p class="error" role="status">{chatError}</p>{/if}
+    <p class="notice">{ready ? "席に着いている人だけが書けます。" : "接続を待っています。"}</p>
+  {/if}
+</div>
+
+<style>
+  .panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    gap: var(--s2);
+    padding: var(--s2);
+    font-size: var(--fs-body);
+  }
+  .log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .message {
+    margin-block-end: var(--s1);
+    padding: var(--s2);
+    border-radius: var(--r-button);
+    background: var(--c-row);
+  }
+  .own {
+    background: var(--c-own);
+  }
+  p {
+    margin: 0;
+  }
+  .byline {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s1);
+    overflow-wrap: anywhere;
+    font-size: var(--fs-label);
+  }
+  time {
+    flex: none;
+    color: var(--c-muted);
+    font-size: var(--fs-small);
+  }
+  .report {
+    min-width: var(--chat-report-size);
+    min-height: var(--chat-report-size);
+    margin-inline-start: auto;
+    border: 0;
+    background: transparent;
+    color: var(--c-muted);
+    cursor: pointer;
+  }
+  .body {
+    overflow-wrap: anywhere;
+  }
+  .emoji {
+    font-size: var(--chat-emoji);
+  }
+  .stamps {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--s1);
+  }
+  .stamps button {
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    width: min(100%, var(--control));
+    justify-self: center;
+    padding: 0;
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-pill);
+    background: var(--c-surface);
+    font-size: var(--chat-emoji);
+    cursor: pointer;
+  }
+  .stamps button:disabled {
+    opacity: var(--eliminated-opacity);
+    cursor: default;
+  }
+  form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s1);
+  }
+  input {
+    min-width: 0;
+    height: var(--control-sm);
+    padding-inline: var(--s2);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-button);
+    background: var(--c-surface);
+    color: var(--c-text);
+    font: inherit;
+  }
+  .remaining {
+    grid-column: 1 / -1;
+    text-align: end;
+  }
+  .notice,
+  .remaining {
+    color: var(--c-muted);
+    font-size: var(--fs-note);
+  }
+  .error {
+    color: var(--c-danger);
+    font-size: var(--fs-note);
+  }
+</style>

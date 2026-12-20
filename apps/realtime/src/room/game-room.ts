@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
 import type {
+  ChatMessage,
   ClientMessage,
   CreateRoomInput,
   GameRoomRpc,
@@ -9,6 +10,7 @@ import type {
   RoomResult,
   RoomSnapshot,
 } from "@tetraboard/realtime-api";
+import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch } from "./archive.ts";
 import { findGame } from "../games.ts";
@@ -223,6 +225,18 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   async rename({ name }: Parameters<GameRoomRpc["rename"]>[0]): Promise<RoomResult<RoomSnapshot>> {
     return this.#save(renameRoom(this.#room, name), Date.now());
+  }
+
+  async chatMessage({
+    messageId,
+  }: {
+    readonly messageId: string;
+  }): Promise<RoomResult<ChatMessage>> {
+    if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
+    const message = readChatMessage(this.ctx.storage.sql, messageId);
+    return message === null
+      ? { ok: false, error: { code: "chat_message_not_found" } }
+      : { ok: true, value: message };
   }
 
   async snapshot({
@@ -627,6 +641,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (!result.ok) return new Response(null, { status: 404 });
     if (changed) this.#broadcast();
     else sendRoomMessage(server, { type: "snapshot", serverNow: now, snapshot: result.value });
+    sendRoomMessage(server, {
+      type: "chat",
+      replace: true,
+      messages: readChatMessages(this.ctx.storage.sql),
+    });
     // 退室していない席の人間が戻れば、片付けの予定を取り消す（ADR 0039 決定 5）。
     const seated = result.value.yourSeat !== null;
     if (seated) {
@@ -670,6 +689,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       return { ok: false, error: { code: hostOnly ? "not_host" : "not_seated" } };
     }
 
+    if (input.type === "chat" || input.type === "stamp") {
+      const { storage } = this.ctx;
+      const message =
+        input.type === "chat"
+          ? { kind: "text" as const, text: input.text }
+          : { kind: "stamp" as const, stamp: input.stamp };
+      const posted = storage.transactionSync(() =>
+        postChat(storage.sql, this.#room, playerId, message, Date.now(), () => crypto.randomUUID()),
+      );
+      if (!posted.ok) return posted;
+      this.#broadcast([posted.value]);
+      return { ok: true, value: null };
+    }
+
     let result: RoomResult<RoomSnapshot>;
     switch (input.type) {
       case "join":
@@ -694,9 +727,13 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     return result.ok ? { ok: true, value: null } : result;
   }
 
-  #broadcast(): void {
+  #broadcast(messages?: readonly ChatMessage[]): void {
     for (const ws of this.ctx.getWebSockets()) {
       try {
+        if (messages !== undefined) {
+          sendRoomMessage(ws, { type: "chat", replace: false, messages });
+          continue;
+        }
         const { playerId } = ws.deserializeAttachment() as RoomAttachment;
         const result = readSnapshot(this.#room, playerId);
         if (result.ok)

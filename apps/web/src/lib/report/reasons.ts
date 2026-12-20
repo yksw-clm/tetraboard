@@ -1,4 +1,4 @@
-export type ReportTargetKind = "room_name" | "account";
+export type ReportTargetKind = "room_name" | "account" | "chat_message";
 
 export type ReportReason =
   | "harassment"
@@ -19,6 +19,7 @@ export const reportReasonLabels: Record<ReportReason, string> = {
 
 /** 対象の種類ごとに選べる理由（画面に出す順）。 */
 export const reportReasons: Record<ReportTargetKind, readonly ReportReason[]> = {
+  chat_message: ["harassment", "personal_info", "spam", "other"],
   account: ["harassment", "disruption", "inappropriate_name", "other"],
   room_name: ["inappropriate_name", "personal_info", "spam", "other"],
 };

@@ -287,7 +287,15 @@ async function connect(room: RoomStub, playerId: string) {
     headers: { Upgrade: "websocket" },
   });
   assert(webSocket);
-  const first = nextMessage(webSocket);
+  const first = new Promise<void>((resolve) => {
+    function history({ data }: MessageEvent) {
+      if (JSON.parse(data as string).type === "chat") {
+        webSocket!.removeEventListener("message", history);
+        resolve();
+      }
+    }
+    webSocket.addEventListener("message", history);
+  });
   webSocket.accept();
   onTestFinished(() => webSocket.close());
   await first;

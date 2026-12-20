@@ -1,4 +1,4 @@
-import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { ChatMessage, RoomSnapshot } from "@tetraboard/realtime-api";
 import { createRawSnippet } from "svelte";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -168,4 +168,38 @@ test.each(["waiting", "out", "spectator"] as const)("%s では確認なしで退
   await expect
     .element(screen.getByRole("dialog", { name: "退室しますか？" }))
     .not.toBeInTheDocument();
+});
+
+test("自分の発言とチャットを見ている間はトーストを出さない", async () => {
+  await page.viewport(1280, 800);
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot,
+    chatPlayerId: "player0000",
+    recentChat: [],
+  });
+  const message: ChatMessage = {
+    id: "first",
+    playerId: "player0001",
+    seat: 1,
+    sentAt: 123,
+    kind: "text",
+    text: "こんにちは",
+  };
+  const toast = screen.getByRole("button", { name: /^チャットを開く:/ });
+  await screen.rerender({ recentChat: [message] });
+  await expect.element(toast).not.toBeInTheDocument();
+  await screen.getByRole("tab", { name: "棋譜" }).click();
+  await screen.rerender({
+    recentChat: [{ ...message, id: "own", playerId: "player0000", seat: 0 }],
+  });
+  await expect.element(toast).not.toBeInTheDocument();
+  await screen.rerender({ recentChat: [{ ...message, id: "next" }] });
+  await expect.element(toast).toBeVisible();
+  await toast.click();
+  await expect
+    .element(screen.getByRole("tab", { name: "チャット" }))
+    .toHaveAttribute("aria-selected", "true");
+  await expect.element(toast).not.toBeInTheDocument();
 });

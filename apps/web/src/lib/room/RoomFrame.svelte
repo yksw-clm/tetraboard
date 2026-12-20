@@ -1,8 +1,13 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
-  import type { RoomSnapshot } from "@tetraboard/realtime-api";
+  import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
+  import ChatPanel from "#lib/chat/ChatPanel.svelte";
+  import ChatSheet from "#lib/chat/ChatSheet.svelte";
+  import ChatToast from "#lib/chat/ChatToast.svelte";
+  import { stampText } from "#lib/chat/stamps.ts";
   import ReportSheet from "#lib/report/ReportSheet.svelte";
-  import { reportTargets } from "#lib/report/targets.ts";
+  import { reportTargets, type ReportTarget } from "#lib/report/targets.ts";
   import LeaveDialog from "./LeaveDialog.svelte";
   import ResignDialog from "./ResignDialog.svelte";
   import RoomAside from "./RoomAside.svelte";
@@ -13,7 +18,7 @@
   import ResultSheet from "./ResultSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand } from "./connection";
-  import { readSeats, matchName, statusText } from "./presentation";
+  import { guestName, readSeats, matchName, statusText } from "./presentation";
 
   let {
     roomId,
@@ -25,6 +30,13 @@
     home,
     join,
     send,
+    messages = [],
+    recentChat = [],
+    chatError = "",
+    chatPlayerId,
+    cooldown = false,
+    chat,
+    stamp,
   }: {
     roomId: string;
     view: GameView;
@@ -35,6 +47,13 @@
     home: () => void;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
+    messages?: readonly ChatMessage[];
+    recentChat?: readonly ChatMessage[];
+    chatError?: string;
+    chatPlayerId?: string;
+    cooldown?: boolean;
+    chat?: (text: string) => boolean;
+    stamp?: (id: ChatStampId) => boolean;
   } = $props();
   const { seatCount, cpuOptions, result, seats, board, play } = $derived(view);
   const chairs = $derived(snapshot ? readSeats(snapshot, ready) : []);
@@ -63,6 +82,68 @@
   );
   let leave = $state(false);
   let reporting = $state(false);
+  let reportInitial = $state<ReportTarget>();
+  let chatOpen = $state(false);
+  let unread = $state(false);
+  let desktop = $state(false);
+  let selectedTab = $state(0);
+  let toast = $state<ChatMessage>();
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let seenChat: readonly ChatMessage[] | undefined;
+  const viewingChat = $derived(desktop ? selectedTab === 0 : chatOpen);
+
+  onMount(() => {
+    const media = matchMedia("(min-width: 1024px)");
+    const update = () => (desktop = media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => {
+      media.removeEventListener("change", update);
+      clearTimeout(toastTimer);
+    };
+  });
+
+  function dismissToast() {
+    clearTimeout(toastTimer);
+    toast = undefined;
+  }
+
+  function openChat() {
+    dismissToast();
+    if (desktop) selectedTab = 0;
+    else {
+      chatOpen = true;
+      unread = false;
+    }
+  }
+
+  $effect(() => {
+    if (!ready || viewingChat) dismissToast();
+    if (recentChat === seenChat) return;
+    seenChat = recentChat;
+    if (recentChat.length === 0) {
+      dismissToast();
+      return;
+    }
+    const message = recentChat.findLast(({ playerId }) => playerId !== chatPlayerId);
+    if (message === undefined) return;
+    if (!chatOpen) unread = true;
+    if (ready && !viewingChat) {
+      dismissToast();
+      toast = message;
+      toastTimer = setTimeout(dismissToast, 3000);
+    }
+  });
+
+  function reportMessage(message: ChatMessage) {
+    reportInitial = {
+      kind: "chat_message",
+      messageId: message.id,
+      label: guestName(message.playerId),
+      body: message.kind === "text" ? message.text : stampText(message.stamp),
+    };
+    reporting = true;
+  }
 
   function leaveFromHeader() {
     if (confirmLeave) leave = true;
@@ -116,6 +197,20 @@
   />
 {/snippet}
 
+{#snippet chatPanel()}
+  <ChatPanel
+    {messages}
+    playerId={chatPlayerId}
+    {ready}
+    seated={ownSeat !== null}
+    {chatError}
+    {cooldown}
+    {chat}
+    {stamp}
+    report={reportMessage}
+  />
+{/snippet}
+
 <div class="room">
   <RoomHeader
     header={view.header}
@@ -126,6 +221,8 @@
     layoutClass={board.layoutClass}
     home={leaveFromHeader}
     report={snapshot ? () => (reporting = true) : undefined}
+    chat={chat && openChat}
+    {unread}
     bind:copyError
   />
   <RoomStage
@@ -137,11 +234,24 @@
     {status}
     statusActions={statusActions !== undefined}
   />
-  <RoomAside />
+  <RoomAside {chatPanel} bind:selected={selectedTab} />
+  {#if toast}<ChatToast message={toast} open={openChat} />{/if}
 </div>
 
+{#if chatOpen}
+  <ChatSheet close={() => (chatOpen = false)}>{@render chatPanel()}</ChatSheet>
+{/if}
+
 {#if reporting && snapshot}
-  <ReportSheet {roomId} targets={reportTargets(snapshot)} close={() => (reporting = false)} />
+  <ReportSheet
+    {roomId}
+    targets={reportTargets(snapshot)}
+    initial={reportInitial}
+    close={() => {
+      reporting = false;
+      reportInitial = undefined;
+    }}
+  />
 {/if}
 {#if leave && confirmLeave}
   <LeaveDialog

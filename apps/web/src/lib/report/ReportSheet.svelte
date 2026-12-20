@@ -12,8 +12,17 @@
   } from "./reasons";
   import type { ReportTarget } from "./targets";
 
-  let { roomId, targets, close }: { roomId: string; targets: ReportTarget[]; close: () => void } =
-    $props();
+  let {
+    roomId,
+    targets,
+    initial,
+    close,
+  }: {
+    roomId: string;
+    targets: Exclude<ReportTarget, { kind: "chat_message" }>[];
+    initial?: ReportTarget;
+    close: () => void;
+  } = $props();
 
   let bottom = $state(false);
   onMount(() => {
@@ -31,15 +40,18 @@
   let accepted = $state(false);
   let error = $state("");
   let heading: HTMLHeadingElement | undefined;
+  const subject = $derived(selected ?? initial);
   const length = $derived(reportNoteLength(note));
   const parsedNote = $derived(parseReportNote(note));
   const title = $derived(
     accepted
       ? "通報を受け付けました"
-      : selected
-        ? selected.kind === "room_name"
+      : subject
+        ? subject.kind === "room_name"
           ? "ルーム名を通報"
-          : "プレイヤーを通報"
+          : subject.kind === "chat_message"
+            ? "発言を通報"
+            : "プレイヤーを通報"
         : "通報する",
   );
   const sendError = "送れませんでした。もう一度お試しください。";
@@ -55,14 +67,16 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!selected || !reason || sending || length > REPORT_NOTE_MAX || parsedNote === undefined)
+    if (!subject || !reason || sending || length > REPORT_NOTE_MAX || parsedNote === undefined)
       return;
     sending = true;
     error = "";
     const target =
-      selected.kind === "account"
-        ? { kind: selected.kind, roomId, accountId: selected.accountId }
-        : { kind: selected.kind, roomId };
+      subject.kind === "account"
+        ? { kind: subject.kind, roomId, accountId: subject.accountId }
+        : subject.kind === "chat_message"
+          ? { kind: subject.kind, roomId, messageId: subject.messageId }
+          : { kind: subject.kind, roomId };
     try {
       const response = await fetch("/api/reports", {
         method: "POST",
@@ -106,16 +120,17 @@
         <span>運営が内容を確かめます。</span><span>結果のお知らせはしていません。</span>
       </p>
       <Button variant="primary" onclick={close}>閉じる</Button>
-    {:else if selected}
+    {:else if subject}
       <form onsubmit={submit}>
-        <div class="subject">
-          <strong>{selected.label}</strong>
-          {#if selected.kind === "account"}<span>席{selected.seat + 1}</span>{/if}
+        <div class="subject" class:message={subject.kind === "chat_message"}>
+          <strong>{subject.label}</strong>
+          {#if subject.kind === "account"}<span>席{subject.seat + 1}</span>{/if}
+          {#if subject.kind === "chat_message"}<p>{subject.body}</p>{/if}
         </div>
         <fieldset>
           <legend>理由</legend>
           <div class="reasons">
-            {#each reportReasons[selected.kind] as value (value)}
+            {#each reportReasons[subject.kind] as value (value)}
               <label>
                 <input type="radio" name="reason" {value} bind:group={reason} />
                 <span>{reportReasonLabels[value]}</span>
@@ -133,7 +148,9 @@
         <p class="detail">通報したことは相手に知らされません。</p>
         {#if error}<p class="invalid" role="alert">{error}</p>{/if}
         <div class="actions">
-          <Button disabled={sending} onclick={() => choose()}>戻る</Button>
+          <Button disabled={sending} onclick={initial ? close : () => choose()}>
+            {initial ? "閉じる" : "戻る"}
+          </Button>
           <Button
             variant="primary"
             type="submit"
@@ -219,6 +236,10 @@
   .target:hover,
   .subject {
     background: var(--c-row);
+  }
+  .subject.message {
+    display: grid;
+    min-width: 0;
   }
   .target-name {
     display: grid;

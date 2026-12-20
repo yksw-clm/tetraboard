@@ -1,3 +1,4 @@
+import type { ChatMessage, RoomResult } from "@tetraboard/realtime-api";
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { reportResponse } from "./http";
@@ -21,7 +22,7 @@ function post(body: unknown) {
   });
 }
 
-function deps() {
+function deps(prefix = "report") {
   let id = 0;
   const limiter = {
     keys: [] as string[],
@@ -36,7 +37,7 @@ function deps() {
     rooms: env.GAME_ROOM,
     limiter,
     now: () => 2 * hour,
-    newId: () => `report-${++id}`,
+    newId: () => `${prefix}-${++id}`,
   };
 }
 
@@ -156,4 +157,72 @@ test("接続元ごとの上限を超えたら、ルームを読まずに 429 を
   // ルームがなくても 404 にならないので、ルームより先に確かめている。
   await expectResponse(response, 429, "report_limit");
   expect(options.limiter.keys).toEqual(["report:192.0.2.1"]);
+});
+
+test("発言の写しを保存し、重複、自分の発言、消えた発言を見分ける", async () => {
+  const options = deps("chat-report");
+  const chatSession = { accountId: "chat-viewer" };
+  const chatRoomId = "0000000003";
+  const room = env.GAME_ROOM.getByName(chatRoomId);
+  expect((await room.create({ roomId: chatRoomId, name, gameId, hostId: "player0" })).ok).toBe(
+    true,
+  );
+  const message: ChatMessage = {
+    id: "message",
+    playerId: "player0",
+    seat: 0,
+    kind: "text",
+    text: "保存する本文",
+    sentAt: 123,
+  };
+  const send = (messageId: string) =>
+    reportResponse(
+      post({
+        target: { kind: "chat_message", roomId: chatRoomId, messageId, text: "画面で変えた本文" },
+        reason: "harassment",
+      }),
+      chatSession,
+      {
+        ...options,
+        rooms: {
+          getByName: () => ({
+            snapshot: (input) => room.snapshot(input),
+            async chatMessage({ messageId: requestedId }): Promise<RoomResult<ChatMessage>> {
+              if (requestedId === message.id) return { ok: true, value: message };
+              if (requestedId === "own")
+                return {
+                  ok: true,
+                  value: { ...message, id: "own", playerId: chatSession.accountId },
+                };
+              return { ok: false, error: { code: "chat_message_not_found" } };
+            },
+          }),
+        },
+      },
+    );
+  await expectResponse(await send(message.id), 201);
+  await expectResponse(await send(message.id), 200);
+  await expectResponse(await send("own"), 400, "cannot_report_self");
+  await expectResponse(await send("absent"), 404, "target_not_found");
+  const { results } = await env.DB.prepare(
+    "SELECT target_account_id, snapshot, dedup_key FROM reports WHERE target_kind = 'chat_message'",
+  ).all();
+  expect(results).toEqual([
+    {
+      target_account_id: message.playerId,
+      dedup_key: "chat_message:" + chatRoomId + ":" + message.id,
+      snapshot: JSON.stringify({
+        messageId: message.id,
+        playerId: message.playerId,
+        seat: 0,
+        kind: "text",
+        text: message.text,
+        sentAt: 123,
+        roomName: name,
+        gameId,
+        status: "waiting",
+      }),
+    },
+  ]);
+  expect(options.limiter.keys).toHaveLength(4);
 });

@@ -53,16 +53,21 @@ async function openSocket(roomId: string, session: Session | null, ip: string) {
   expect(upgrade.status).toBe(101);
   const socket = upgrade.webSocket;
   assert(socket);
-  const nextMessage = () =>
+  const nextMessage = (onType: "snapshot" | "chat" = "snapshot") =>
     new Promise<ServerMessage>((resolve) => {
-      socket.addEventListener(
-        "message",
-        (event) => resolve(JSON.parse(event.data) as ServerMessage),
-        { once: true },
-      );
+      function receive(event: MessageEvent) {
+        const message = JSON.parse(event.data as string) as ServerMessage;
+        if (message.type === onType) {
+          socket!.removeEventListener("message", receive);
+          resolve(message);
+        }
+      }
+      socket.addEventListener("message", receive);
     });
   const initial = nextMessage();
+  const history = nextMessage("chat");
   socket.accept();
+  await history;
   onTestFinished(() => socket.close());
   return { socket, initial, nextMessage };
 }
