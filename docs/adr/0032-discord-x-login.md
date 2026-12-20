@@ -88,4 +88,5 @@ X について、次のことを確かめた（[料金](https://docs.x.com/x-api
 ## まだ決めていないこと
 
 - **本番のリダイレクト先:** 2027 年 3 月の切り替えで、`https://tetraboard.net/api/auth/callback/discord` と `https://tetraboard.net/api/auth/callback/x` を、それぞれのアプリに足す。
+- **本番の X のアプリ:** 今の X のアプリ（TetraBoard Staging）は、ステージングとローカルの専用にする。本番の X のアプリは切り替えのときに用意する。名前 TetraBoard は旧版のアプリが使っている。
 - **X のクレジットの残高の見張り:** 残高が尽きると、X だけで登録した人はログインできない。運営の手順は別に決める。
