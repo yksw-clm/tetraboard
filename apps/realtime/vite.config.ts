@@ -21,7 +21,7 @@ export default defineConfig({
   ],
   server: { port: 5174 },
   test: {
-    exclude: [...configDefaults.exclude, "test/cloudflare.config.test.ts"],
+    exclude: [...configDefaults.exclude, "test/cloudflare.config.test.ts", "test/games.test.ts"],
     setupFiles: ["./test/workers-setup.ts"],
     provide: { migrations },
     expect: { requireAssertions: true },

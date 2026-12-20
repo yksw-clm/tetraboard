@@ -19,6 +19,7 @@ import {
 } from "@tetraboard/game-core";
 import { SIZE, winningLines, type Board, type Cell, type Square } from "@tetraboard/gomoku";
 
+import { chooseCpuAction, type CpuLevel } from "./cpu/choose.ts";
 import { defaultSettings, parseSettings, type FourGomokuSettings } from "./settings.ts";
 
 export const colors = ["black", "white", "red", "blue"] as const;
@@ -284,7 +285,7 @@ export const fourGomoku = defineGame<
     rejection: FourGomokuRejection;
     view: FourGomokuView;
     outcomeDetail: FourGomokuOutcomeDetail;
-    cpuLevel: never;
+    cpuLevel: CpuLevel;
   },
   "four-gomoku"
 >({
@@ -366,4 +367,5 @@ export const fourGomoku = defineGame<
     };
   },
   view: (state) => state,
+  cpu: { levels: [1, 2, 3], choose: chooseCpuAction },
 });
