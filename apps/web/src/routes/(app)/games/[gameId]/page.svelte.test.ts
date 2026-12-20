@@ -51,7 +51,10 @@ test("状態で絞り込むと対象のルームだけを出す", async () => {
   await expect
     .element(screen.getByRole("link", { name: "参加する" }))
     .toHaveAttribute("href", "/rooms/waiting");
-  await expect.element(screen.getByRole("link", { name: "観戦する" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("link", { name: "観戦する" }))
+    .toHaveAttribute("href", "/rooms/waiting");
+  await expect.element(screen.getByRole("listitem")).toHaveLength(1);
   await filters.getByRole("button", { name: "対局中" }).click();
   await expect
     .element(screen.getByRole("link", { name: "観戦する" }))

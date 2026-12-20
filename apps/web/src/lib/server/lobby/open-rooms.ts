@@ -23,6 +23,13 @@ export async function readOpenRooms(
 ): Promise<OpenRoom[]> {
   const lobby = typeof game !== "string";
   const gameFilter = lobby ? "game_id IN (SELECT value FROM json_each(?2))" : "game_id = ?2";
+  const hasHuman = `EXISTS (
+    SELECT 1 FROM json_each(open_rooms.seats)
+    WHERE json_extract(value, '$.kind') = 'human' AND json_extract(value, '$.left') IS NULL
+  )`;
+  const publicStatus = lobby
+    ? `(status = 'waiting' AND open_seats > 0) OR (status = 'playing' AND ${hasHuman})`
+    : `status = 'waiting' OR ${hasHuman}`;
   const query = db.prepare(`
     WITH own_rooms AS (
       SELECT room_id FROM open_room_seats WHERE account_id = ?1
@@ -34,7 +41,7 @@ export async function readOpenRooms(
       SELECT open_rooms.*, 0 AS mine
       FROM open_rooms
       WHERE listed = 1 AND ${gameFilter}
-        ${lobby ? "AND status = 'waiting' AND open_seats > 0" : ""}
+        AND (${publicStatus})
         AND room_id NOT IN (SELECT room_id FROM own_rooms)
     )
     SELECT room_id, game_id, name, status, open_seats, seats, host_id, settings, mine

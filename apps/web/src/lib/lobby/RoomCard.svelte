@@ -1,18 +1,26 @@
 <script lang="ts">
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
+  import type { Account } from "#lib/auth.ts";
   import { modeLabels } from "#lib/games/shared/mode.ts";
   import { timeOptionLabel } from "#lib/games/shared/time-control.ts";
   import GameArt from "./GameArt.svelte";
   import { lobbyGame } from "./catalog";
+  import { joinRoom } from "./join-room";
   import type { OpenRoom } from "./open-rooms";
 
-  let { room, showGame = false }: { room: OpenRoom; showGame?: boolean } = $props();
+  let {
+    room,
+    account,
+    showGame = false,
+  }: { room: OpenRoom; account: Account; showGame?: boolean } = $props();
+  let joining = $state(false);
   const game = $derived(lobbyGame(room.gameId));
   const playing = $derived(room.status === "playing");
-  const open = $derived(!playing && room.openSeats > 0);
+  const open = $derived(room.status === "waiting" && room.openSeats > 0);
+  const canJoin = $derived(open && !room.mine);
   const status = $derived(playing ? "対局中" : open ? "募集中" : "満席");
-  const action = $derived(room.mine ? "ルームへ戻る" : open ? "参加する" : "観戦する");
+  const href = $derived(`/rooms/${room.roomId}`);
   const time = $derived(room.timeControl);
   const settings = $derived(
     [
@@ -25,9 +33,27 @@
       .filter(Boolean)
       .join("・"),
   );
+
+  async function join(event: MouseEvent) {
+    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    event.preventDefault();
+    if (joining) return;
+    joining = true;
+    try {
+      await joinRoom(account, room.roomId);
+    } finally {
+      joining = false;
+    }
+  }
 </script>
 
-<article class="card" class:mine={room.mine} class:with-art={showGame && game}>
+<article
+  class="card"
+  class:mine={room.mine}
+  class:with-art={showGame && game}
+  class:can-join={canJoin}
+>
   {#if showGame && game}<div class="art"><GameArt game={game.id} /></div>{/if}
   <div class="heading">
     <h3><FitText text={room.name} minimum={0} /></h3>
@@ -40,7 +66,14 @@
     {/each}
     <span class="count">{room.seats.length - room.openSeats}/{room.seats.length}人</span>
   </div>
-  <a class="action" class:primary={open || room.mine} href={`/rooms/${room.roomId}`}>{action}</a>
+  {#if canJoin}
+    <div class="actions">
+      <a class="action" {href}>観戦する</a>
+      <a class="action primary" {href} onclick={join} aria-disabled={joining}>参加する</a>
+    </div>
+  {:else}
+    <a class="action" class:primary={room.mine} {href}>{room.mine ? "ルームへ戻る" : "観戦する"}</a>
+  {/if}
 </article>
 
 <style>
@@ -61,6 +94,20 @@
   .with-art {
     grid-template-columns: var(--lobby-room-art) minmax(0, 1fr) auto;
     grid-template-areas: "art heading heading" "art settings settings" "art seats action";
+  }
+  .can-join {
+    grid-template-areas: "heading heading" "settings settings" "seats seats" "action action";
+  }
+  .with-art.can-join {
+    grid-template-areas: "art heading heading" "art settings settings" "art seats seats" "action action action";
+  }
+  .actions {
+    grid-area: action;
+    justify-self: end;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: var(--s2);
   }
   .art {
     grid-area: art;
@@ -124,7 +171,6 @@
     color: var(--c-muted);
   }
   .action {
-    grid-area: action;
     display: grid;
     place-items: center;
     min-width: var(--lobby-room-action);
@@ -138,6 +184,9 @@
     font-weight: var(--fw-strong);
     font-size: var(--fs-note);
     white-space: nowrap;
+  }
+  .card > .action {
+    grid-area: action;
   }
   .primary {
     border-color: var(--c-accent);
