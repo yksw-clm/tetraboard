@@ -34,7 +34,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test.each(["reversi", "gomoku"])("%s のルームでは CPU を座らせられない", async (gameId) => {
+test.each(["reversi", "gomoku", "shogi"])("%s のルームでは CPU を座らせられない", async (gameId) => {
   const roomId = `${gameId}-cpu-unavailable`;
   const room: Room = exports.GameRoom.getByName(roomId);
   unwrap(await room.create({ name: "ルーム", roomId, gameId, hostId }));

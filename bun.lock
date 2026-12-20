@@ -23,6 +23,7 @@
         "@tetraboard/gomoku": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
         "@tetraboard/reversi": "workspace:*",
+        "@tetraboard/shogi": "workspace:*",
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "^2.0.3",

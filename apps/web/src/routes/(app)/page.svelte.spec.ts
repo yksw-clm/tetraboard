@@ -86,20 +86,23 @@ test("前回がリバーシの CPU 戦なら、前回の設定で人間用のル
   });
 });
 
-test("準備中のゲームも人数で絞り込み、押せるカードにはしない", async () => {
+test("ゲームを人数で絞り込み、どのカードも押せる", async () => {
   const screen = await lobby({ state: "none" });
   await expect.element(screen.getByRole("listitem")).toHaveLength(6);
-  await expect.element(screen.getByText("準備中", { exact: true })).toHaveLength(1);
+  await expect.element(screen.getByText("準備中", { exact: true })).toHaveLength(0);
   const filters = screen.getByRole("group", { name: "人数で絞り込む" });
   await filters.getByRole("button", { name: "2人", exact: true }).click();
   await expect
     .element(filters.getByRole("button", { name: "2人" }))
     .toHaveAttribute("aria-pressed", "true");
   await expect.element(screen.getByRole("listitem")).toHaveLength(3);
-  await expect.element(screen.getByRole("list").getByRole("link")).toHaveLength(2);
+  await expect.element(screen.getByRole("list").getByRole("link")).toHaveLength(3);
   await expect
     .element(screen.getByRole("link", { name: /五目並べ/ }))
     .toHaveAttribute("href", "/games/gomoku");
+  await expect
+    .element(screen.getByRole("link", { name: /^将棋/ }))
+    .toHaveAttribute("href", "/games/shogi");
   await expect
     .element(screen.getByRole("link", { name: /リバーシ/ }))
     .toHaveAttribute("href", "/games/reversi");

@@ -110,6 +110,10 @@
     background-size: var(--grid-size) var(--grid-size);
     background-position-y: calc(-1 * var(--top-height));
   }
+  main:global(.shogi-pair-layout) {
+    --room-stand-length: calc(var(--board-size) * 7 / 9.44 + 14px);
+    --hand-gap: 2px;
+  }
   .stage {
     position: relative;
     display: grid;
@@ -276,6 +280,42 @@
     .stage > :global(.status) {
       grid-area: 4 / var(--board-column);
     }
+    main.two-seats:not(.no-panel) {
+      /* 札 2 段・駒台 2 段・状態の帯と、段の間 5 つを引いて盤の一辺を求める。 */
+      --board-by-stack: calc(
+        (
+            100dvh - var(--top-height) - 2 * var(--pad) - 2 * var(--card-height) - 2 *
+              var(--stand-base) - var(--status-h) - 5 * var(--gap)
+          ) /
+          (1 + 2 * var(--stand-ratio))
+      );
+      --board-size: round(down, max(0px, min(var(--board-by-stack), var(--board-by-width))), 1px);
+      --row: calc(var(--board-size) * var(--stand-ratio) + var(--stand-base));
+    }
+    .two-seats:not(.no-panel) .stage {
+      grid-template-rows:
+        var(--card-height) var(--row) var(--board-size) var(--row)
+        var(--card-height) var(--status-h);
+    }
+    .two-seats:not(.no-panel) :is(.top-stand, .bottom-stand) {
+      width: var(--stand-length);
+      margin-inline: 0;
+    }
+    .two-seats:not(.no-panel) .top-stand {
+      grid-area: 2 / 1;
+    }
+    .two-seats:not(.no-panel) :is(.board, .lobby) {
+      grid-area: 3 / 1;
+    }
+    .two-seats:not(.no-panel) .bottom-stand {
+      grid-area: 4 / 1;
+    }
+    .two-seats:not(.no-panel) .bottom-card {
+      grid-area: 5 / 1;
+    }
+    .two-seats:not(.no-panel) .stage > :global(.status) {
+      grid-area: 6 / 1;
+    }
   }
   @media (min-width: 1024px) and (max-width: 1279px) {
     main {
@@ -321,6 +361,22 @@
       --stand-h: max(var(--stand-min), var(--board-size) * var(--stand-ratio) + var(--stand-base));
       min-height: calc(100dvh - var(--top-height));
       padding: var(--gap) var(--pad) var(--status-h);
+    }
+    main.two-seats:not(.no-panel) {
+      /* 将棋は盤上の駒と駒台の駒の大きさをそろえる（ADR 0035）。 */
+      --stand-h: calc(var(--board-size) * var(--stand-ratio) + var(--stand-base));
+      --board-size: round(
+        down,
+        min(
+          100vw - 2 * var(--pad),
+          (
+              100dvh - var(--top-height) - var(--status-h) - 2 *
+                (var(--card-h) + var(--stand-base)) - 6 * var(--gap)
+            ) /
+            (1 + 2 * var(--stand-ratio))
+        ),
+        1px
+      );
     }
     main.waiting {
       --status-h: 88px;

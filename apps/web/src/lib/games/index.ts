@@ -11,12 +11,16 @@ import { shape as gomokuShape } from "./gomoku/presentation";
 import ReversiRoom from "./reversi/ReversiRoom.svelte";
 import { shape as reversiShape } from "./reversi/presentation";
 
+import ShogiRoom from "./shogi/ShogiRoom.svelte";
+import { shape as shogiShape } from "./shogi/presentation";
+
 const games = new Map<string, GameEntry>([
   ["four-reversi", { shape: fourReversiShape, preload: [], component: FourReversiRoom }],
   ["four-gomoku", { shape: fourGomokuShape, preload: [], component: FourGomokuRoom }],
   ["four-shogi", { shape, preload: [wood, pieces], component: FourShogiRoom }],
   ["gomoku", { shape: gomokuShape, preload: [], component: GomokuRoom }],
   ["reversi", { shape: reversiShape, preload: [], component: ReversiRoom }],
+  ["shogi", { shape: shogiShape, preload: [wood, pieces], component: ShogiRoom }],
 ]);
 
 /** 表にあるゲームの ID。形と GameView の一致のテストで、すべてのゲームを回すのに使う。 */

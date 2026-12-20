@@ -4,6 +4,7 @@ import { fourShogi } from "@tetraboard/four-shogi";
 import type { GameDefinition, GameTypes } from "@tetraboard/game-core";
 import { gomoku } from "@tetraboard/gomoku";
 import { reversi } from "@tetraboard/reversi";
+import { shogi } from "@tetraboard/shogi";
 
 export type AnyGame = GameDefinition<GameTypes>;
 
@@ -19,6 +20,7 @@ const games = new Map(
   [
     roomReversi,
     registerGame(gomoku),
+    registerGame(shogi),
     registerGame(fourShogi),
     registerGame(fourReversi),
     registerGame(fourGomoku),

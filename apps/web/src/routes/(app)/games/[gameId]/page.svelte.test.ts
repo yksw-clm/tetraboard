@@ -139,6 +139,7 @@ test("作成に失敗したときはシートに文を出す", async () => {
 test.each([
   ["reversi", "リバーシ", {}],
   ["gomoku", "五目並べ", { forbiddenRules: true }],
+  ["shogi", "将棋", {}],
 ])("%s のゲームページからモードと CPU 席のないルームを作る", async (gameId, name, fixed) => {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ roomId: "room" }));
   vi.stubGlobal("fetch", fetchMock);

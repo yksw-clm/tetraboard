@@ -14,7 +14,7 @@ const definitions = [fourShogi, fourReversi, gomoku, shogi, reversi, fourGomoku]
 const rules = new Map(definitions.map((game) => [game.id, game] as const));
 const roomGames: readonly string[] = gameIds();
 // 規則に CPU があっても、ルームで提供を見送っているゲーム。
-const cpuDisabledInRooms: readonly string[] = ["reversi"];
+const cpuDisabledInRooms: readonly string[] = ["reversi", "shogi"];
 const timeControl = { mainMs: 300_000, byoyomiMs: 30_000 };
 
 describe("ロビーのゲームの一覧", () => {

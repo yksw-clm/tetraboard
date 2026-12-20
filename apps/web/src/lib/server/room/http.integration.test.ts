@@ -173,6 +173,7 @@ test.each([
   ["four-gomoku", "192.0.2.23"],
   ["reversi", "192.0.2.24"],
   ["gomoku", "192.0.2.25"],
+  ["shogi", "192.0.2.26"],
 ])("%s のルームを CPU 席つきで作ろうとすると 409 を返す", async (gameId, ip) => {
   const host = await guest(ip);
   const response = await createRoomResponse(
