@@ -471,7 +471,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
     // 別の Worker で考える場合も、思考後の期限・手番・版で確かめる。
     const moveCtx = decideContext();
-    const deadline = roomDeadline(this.#room);
+    const deadline = this.#room === null ? null : this.#gameDeadline(this.#room);
     if (deadline !== null && deadline <= moveCtx.now) {
       // 次の Alarm で、着手より先にこの期限を処理する。
       return;
@@ -724,11 +724,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             }
             if (write.kind === "start") {
               insertMatchPlayers(storage.sql, room.matchPlayers);
-              // 待機中から続く切断は、開始の時刻から猶予を数え直す（ADR 0044 決定 5）。
-              storage.sql.exec(
-                "UPDATE seats SET disconnected_at = ? WHERE disconnected_at IS NOT NULL",
-                now,
-              );
+              // 開始で付け直した切断の時刻（startRoom が決める）を、そのまま書く。
+              for (const [seat, at] of room.disconnectedAt.entries()) {
+                if (room.seats[seat]?.kind === "human") {
+                  storage.sql.exec("UPDATE seats SET disconnected_at = ? WHERE seat = ?", at, seat);
+                }
+              }
               storage.sql.exec(
                 "INSERT INTO match (id, started_at) VALUES (?, ?)",
                 write.matchId,
