@@ -17,17 +17,15 @@ import {
   type Placement,
   type Seat,
 } from "@tetraboard/game-core";
-import { SIZE, winningLines, type Board, type Cell, type Square } from "@tetraboard/gomoku";
+import { SIZE, winningLines, type Board, type Cell, type Square } from "@tetraboard/gomoku/board";
 
+import { colors, teamForColor, type Color } from "./colors.ts";
 import { chooseCpuAction, type CpuLevel } from "./cpu/choose.ts";
 import { defaultSettings, parseSettings, type FourGomokuSettings } from "./settings.ts";
 
-export const colors = ["black", "white", "red", "blue"] as const;
 const seats = [0, 1, 2, 3] as const;
 const SEAT_COUNT = seats.length;
-export const teamForColor = { black: 0, white: 1, red: 0, blue: 1 } as const;
 
-export type Color = (typeof colors)[number];
 export type EndReason = "ranked" | "last_player" | "board_full" | "five" | "team_eliminated";
 export type StandingReason = "five" | "last_player" | "board_full" | ForfeitReason;
 

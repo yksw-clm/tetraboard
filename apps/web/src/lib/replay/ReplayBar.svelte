@@ -1,0 +1,100 @@
+<script lang="ts">
+  import Button from "@tetraboard/ui/Button";
+
+  let {
+    step,
+    last,
+    go,
+    showResult,
+  }: {
+    step: number;
+    last: number;
+    go: (step: number) => void;
+    showResult?: (event: MouseEvent) => void;
+  } = $props();
+
+  function keydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest("input, textarea, select, [contenteditable], dialog, [role=dialog]")
+    )
+      return;
+    const destination = {
+      ArrowLeft: step - 1,
+      ArrowRight: step + 1,
+      Home: 0,
+      End: last,
+    };
+    const next = destination[event.key as keyof typeof destination];
+    if (typeof next !== "number") return;
+    event.preventDefault();
+    go(Math.max(0, Math.min(last, next)));
+  }
+</script>
+
+<svelte:window onkeydown={keydown} />
+
+<div class="status">
+  <Button size="icon" aria-label="1 手戻る" disabled={step === 0} onclick={() => go(step - 1)}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+  </Button>
+  <input
+    type="range"
+    min="0"
+    max={last}
+    value={step}
+    aria-label="手数"
+    oninput={(event) => go(event.currentTarget.valueAsNumber)}
+  />
+  <Button size="icon" aria-label="1 手進む" disabled={step === last} onclick={() => go(step + 1)}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg>
+  </Button>
+  <span class="count"><b>{step}</b> / {last} 手</span>
+  {#if showResult}
+    <Button size="small" onclick={showResult}>結果</Button>
+  {/if}
+</div>
+
+<style>
+  .status {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    padding: 0 var(--s2) 0 var(--s5);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-panel);
+    background: var(--c-surface);
+    box-shadow: var(--shadow-panel);
+    --control: var(--control-sm);
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    accent-color: var(--c-accent);
+  }
+  svg {
+    width: var(--s5);
+    height: var(--s5);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .count {
+    white-space: nowrap;
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 1023px) {
+    .status {
+      border-radius: 0;
+      padding-left: var(--s3);
+    }
+    .count {
+      font-size: var(--fs-note);
+    }
+  }
+</style>

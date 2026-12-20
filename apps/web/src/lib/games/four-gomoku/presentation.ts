@@ -80,3 +80,8 @@ export function describeResult(
     draw,
   };
 }
+
+// 終局は着手や脱落を当てたときに決まる。
+export function isAutomaticEvent(_event: { type: string }): boolean {
+  return false;
+}

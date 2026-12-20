@@ -1,6 +1,6 @@
 import type { GomokuEnd } from "@tetraboard/gomoku";
 import { expect, test } from "vitest";
-import { describeResult, forbiddenLabel, orderSeats } from "./presentation";
+import { describeResult, forbiddenLabel, orderSeats, isAutomaticEvent } from "./presentation";
 
 test("開始前は席 0、観戦時は黒、自分がいれば自分を手前に置く", () => {
   expect(orderSeats(null, 1)).toEqual([0, 1]);
@@ -50,4 +50,9 @@ test.each(cases)("終局理由 $end.reason の文、注記と引き分けを表�
   expect(result.notes).toEqual(new Map(notes));
   expect(result.draw).toBe(draw);
   expect(result.stats).toBeUndefined();
+});
+
+test("規則が自動で追加する出来事を判定する", () => {
+  const types = ["started", "placed", "blocked", "forfeited"];
+  expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual(["blocked"]);
 });

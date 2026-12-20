@@ -1,0 +1,87 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { violation } from "./errors.ts";
+
+export type Row = Record<string, unknown>;
+export type Location = { file: string; line: number };
+export type InputRow = Location & { row: Row };
+
+export function object(value: unknown): value is Row {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function readText(directory: string, file: string): string {
+  try {
+    return readFileSync(join(directory, file), "utf8");
+  } catch {
+    violation(file, 1, "ファイルを読めること");
+  }
+}
+
+function parse(content: string, file: string, line: number): Row {
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    violation(file, line, "JSON のオブジェクト");
+  }
+  if (!object(value)) violation(file, line, "JSON のオブジェクト");
+  return value;
+}
+
+export function readRows(directory: string, file: string): InputRow[] {
+  const content = readText(directory, file);
+  if (content === "") return [];
+  const lines = content.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  return lines.map((value, index) => ({
+    file,
+    line: index + 1,
+    row: parse(value, file, index + 1),
+  }));
+}
+
+export function invalid(location: Location, rule: string): never {
+  violation(location.file, location.line, rule);
+}
+
+export function stringField(input: InputRow, field: string): string {
+  const value = input.row[field];
+  if (typeof value !== "string" || value.length === 0) invalid(input, field + " は空でない文字列");
+  return value;
+}
+
+export function integer(value: unknown, location: Location, field: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value))
+    invalid(location, field + " は安全な整数");
+  return value;
+}
+
+export function readObject(directory: string, file: string): Row {
+  return parse(readText(directory, file), file, 1);
+}
+
+export function manifest(directory: string) {
+  const file = "manifest.json";
+  const row = readObject(directory, file);
+  if (row.format !== 1) violation(file, 1, "format は 1");
+  if (typeof row.synthetic !== "boolean") violation(file, 1, "synthetic は真偽値");
+  return {
+    exportedAt: integer(row.exportedAt, { file, line: 1 }, "exportedAt"),
+    synthetic: row.synthetic,
+  };
+}
+
+export function writeRows(directory: string, file: string, rows: Row[]): void {
+  writeFileSync(join(directory, file), rows.map((row) => JSON.stringify(row) + "\n").join(""), {
+    mode: 0o600,
+  });
+}
+
+export function json(value: unknown): string {
+  return JSON.stringify(value, null, 2) + "\n";
+}
+
+export function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}

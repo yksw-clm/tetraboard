@@ -1,6 +1,6 @@
 import type { FourGomokuOutcomeDetail } from "@tetraboard/four-gomoku";
 import { expect, test } from "vitest";
-import { cpuOptions, describeResult, orderSeats } from "./presentation";
+import { cpuOptions, describeResult, orderSeats, isAutomaticEvent } from "./presentation";
 
 test("自分を手前にして色の順に並べ、CPU の強さを 3 つ用意する", () => {
   const colors = ["red", "blue", "white", "black"] as const;
@@ -86,3 +86,8 @@ test.each(["five", "team_eliminated", "board_full"] as const)(
     expect(result.notes.get(1)).toBe(reason === "team_eliminated" ? "投了" : undefined);
   },
 );
+
+test("規則が自動で追加する出来事を判定する", () => {
+  const types = ["started", "placed", "forfeited"];
+  expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual([]);
+});

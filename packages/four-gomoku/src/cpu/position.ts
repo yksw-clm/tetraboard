@@ -1,6 +1,7 @@
 import type { Seat } from "@tetraboard/game-core";
-import { DIRECTIONS, SIZE } from "@tetraboard/gomoku";
-import { activeSeats, colors, teamForColor, type EndReason, type FourGomokuView } from "../game.ts";
+import { DIRECTIONS, SIZE } from "@tetraboard/gomoku/board";
+import { colors, teamForColor } from "../colors.ts";
+import { activeSeats, type EndReason, type FourGomokuView } from "../game.ts";
 import { addWork } from "../work.ts";
 
 export const CELL_COUNT = SIZE * SIZE;

@@ -10,8 +10,13 @@ if (group !== "browser" && group !== "node") {
   process.exit(2);
 }
 
+const { workspaces } = (await Bun.file("package.json").json()) as { workspaces: string[] };
+const manifests = workspaces.flatMap((pattern) => [
+  ...new Glob(`${pattern}/package.json`).scanSync(),
+]);
+
 const names: string[] = [];
-for (const manifest of new Glob("{apps,packages}/*/package.json").scanSync()) {
+for (const manifest of manifests) {
   const { name, scripts = {} } = (await Bun.file(manifest).json()) as {
     name: string;
     scripts?: Record<string, string>;

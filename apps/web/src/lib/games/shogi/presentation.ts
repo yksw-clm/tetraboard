@@ -118,3 +118,8 @@ export function describeResult(
     stats,
   };
 }
+
+// 終局の詳細は着手・引き分けの提案・宣言などの出来事に含まれる。
+export function isAutomaticEvent(_event: { type: string }): boolean {
+  return false;
+}

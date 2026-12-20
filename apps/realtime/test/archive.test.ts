@@ -6,6 +6,9 @@ import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
 import { assert, expect, test } from "vitest";
 
+import { archiveMatch } from "../src/room/archive.ts";
+import { isShortId } from "@tetraboard/short-id";
+
 type Room = DurableObjectStub & GameRoomRpc;
 
 const input = { name: "ルーム", gameId: reversi.id, hostId: "host" };
@@ -53,6 +56,7 @@ async function archived(name: string) {
     .bind(name)
     .all<{
       id: string;
+      public_id: string;
       room_id: string;
       game_id: string;
       rules_version: number;
@@ -115,6 +119,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   const [row] = results;
   assert(row && row.game_id === reversi.id);
   expect(row.room_id).toBe(name);
+  expect(isShortId(row.public_id)).toBe(true);
   expect(row.started_at).toBeLessThanOrEqual(row.ended_at);
   expect(JSON.parse(row.outcome_detail)).toEqual(outcome.detail);
   expect(
@@ -303,4 +308,45 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
     .bind(id)
     .first();
   expect(row).toEqual({ room_id: null, started_at: createdAt });
+});
+
+test("公開 ID が重なった書き込みを取り消し、別の ID で再試行する", async () => {
+  const match = {
+    id: "public-id-first",
+    roomId: null,
+    gameId: "reversi",
+    rulesVersion: 1,
+    seatCount: 2,
+    startedAt: 1,
+    endedAt: 2,
+    settingsJson: "{}",
+    eventsJson: "[]",
+    players: [
+      { kind: "human", playerId: "first" },
+      { kind: "cpu", level: 1 },
+    ],
+    outcome: {
+      placements: [
+        { seat: 0, rank: 1 },
+        { seat: 1, rank: 2 },
+      ],
+      detail: {},
+    },
+  } as const;
+  const firstId = "1111111111";
+  const secondId = "2222222222";
+  const other = { ...match, id: "public-id-second" };
+  await archiveMatch(env.DB, match, () => firstId);
+  await archiveMatch(env.DB, match, () => secondId);
+  await expect(archiveMatch(env.DB, other, () => firstId)).rejects.toThrow(/matches\.public_id/);
+  const readIds = () =>
+    env.DB.prepare("SELECT id, public_id FROM matches WHERE id IN (?, ?) ORDER BY id")
+      .bind(match.id, other.id)
+      .all();
+  expect((await readIds()).results).toEqual([{ id: match.id, public_id: firstId }]);
+  await archiveMatch(env.DB, other, () => secondId);
+  expect((await readIds()).results).toEqual([
+    { id: match.id, public_id: firstId },
+    { id: other.id, public_id: secondId },
+  ]);
 });

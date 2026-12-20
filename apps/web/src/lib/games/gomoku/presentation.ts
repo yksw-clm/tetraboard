@@ -1,8 +1,8 @@
-import type { EndReason, GomokuEnd, GomokuOutcomeDetail } from "@tetraboard/gomoku";
+import type { CpuLevels, EndReason, GomokuEnd, GomokuOutcomeDetail } from "@tetraboard/gomoku";
 import type { ForbiddenReason } from "@tetraboard/gomoku/forbidden";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
-import { forfeitCopy } from "../shared/presentation";
+import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
 
 export const shape = {
   title: "五目並べ",
@@ -11,7 +11,7 @@ export const shape = {
   icon: ["#8b6fd1", "#6b52a8", "#fbfbf7"],
 } as const;
 
-export const cpuOptions: GameView["cpuOptions"] = [];
+export const cpuOptions = optionsForLevels([1, 2, 3] satisfies CpuLevels);
 
 export function orderSeats(black: number | null, ownSeat: number | null) {
   const near = black === null ? 0 : (ownSeat ?? black);
@@ -58,4 +58,8 @@ export function describeResult(
     notes,
     draw: reason === "board_full",
   };
+}
+
+export function isAutomaticEvent(event: { type: string }): boolean {
+  return event.type === "blocked";
 }
