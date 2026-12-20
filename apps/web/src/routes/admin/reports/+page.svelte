@@ -171,7 +171,7 @@
         </ul>
       {/if}
     {:else}
-      <p class="admin-muted">左から対象を選んでください</p>
+      <p class="admin-muted">一覧から対象を選んでください</p>
     {/if}
   </section>
 </div>

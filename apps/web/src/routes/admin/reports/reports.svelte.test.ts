@@ -22,7 +22,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
   await expect
     .element(screen.getByRole("link", { name: /通報された名前/ }))
     .toHaveAttribute("href", "/admin/reports?status=open&target=room_name%3A0000000001");
-  await expect.element(screen.getByText("左から対象を選んでください")).toBeVisible();
+  await expect.element(screen.getByText("一覧から対象を選んでください")).toBeVisible();
 
   const selected = { ...item, reports: [], actions: [] };
   await screen.rerender({ data: { ...data, selected } });
