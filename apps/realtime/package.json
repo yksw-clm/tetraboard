@@ -14,6 +14,7 @@
     "@tetraboard/four-reversi": "workspace:*",
     "@tetraboard/four-shogi": "workspace:*",
     "@tetraboard/game-core": "workspace:*",
+    "@tetraboard/gomoku": "workspace:*",
     "@tetraboard/realtime-api": "workspace:*",
     "@tetraboard/reversi": "workspace:*"
   },

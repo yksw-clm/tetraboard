@@ -1,0 +1,61 @@
+import type { EndReason, GomokuEnd, GomokuOutcomeDetail } from "@tetraboard/gomoku";
+import type { ForbiddenReason } from "@tetraboard/gomoku/forbidden";
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { GameView } from "#lib/room/game-view.ts";
+import { forfeitCopy } from "../shared/presentation";
+
+export const shape = {
+  title: "五目並べ",
+  seatCount: 2,
+  panel: false,
+  icon: ["#8b6fd1", "#6b52a8", "#fbfbf7"],
+} as const;
+
+export const cpuOptions: GameView["cpuOptions"] = [];
+
+export function orderSeats(black: number | null, ownSeat: number | null) {
+  const near = black === null ? 0 : (ownSeat ?? black);
+  return [near, 1 - near];
+}
+
+const forbiddenNames: Record<ForbiddenReason, string> = {
+  double_three: "三三",
+  double_four: "四四",
+  overline: "長連",
+};
+
+export function forbiddenLabel(reasons: readonly ForbiddenReason[]) {
+  return (Object.keys(forbiddenNames) as ForbiddenReason[])
+    .filter((reason) => reasons.includes(reason))
+    .map((reason) => forbiddenNames[reason])
+    .join("・");
+}
+
+const reasons: Record<EndReason, string> = {
+  five: "5 つ並びました。",
+  board_full: "盤が埋まりました。引き分けです。",
+  no_legal_moves: "黒の打てる点がなくなりました。白の勝ちです。",
+  last_player: "相手が抜けたため、勝ちが決まりました。",
+};
+
+export function describeResult(
+  outcome: NonNullable<RoomSnapshot["outcome"]>,
+  end: GomokuEnd | null,
+): NonNullable<GameView["result"]> {
+  const { reason } = outcome.detail as GomokuOutcomeDetail;
+  const winner = outcome.placements.find(({ rank }) => rank === 1);
+  const notes = new Map<number, string>();
+  if (end?.reason === "five") notes.set(end.winner, "五連");
+  if (end?.reason === "last_player") notes.set(end.loser, forfeitCopy[end.forfeit].label);
+  if (end?.reason === "no_legal_moves") notes.set(end.loser, "打てる点なし");
+  return {
+    reason: (seatName) => {
+      const name = winner && reason !== "board_full" ? seatName(winner.seat) : undefined;
+      if (reason === "five" && name) return `5 つ並びました。${name}さんの勝ちです。`;
+      if (reason === "last_player" && name) return `相手が抜けたため、${name}さんの勝ちです。`;
+      return reasons[reason];
+    },
+    notes,
+    draw: reason === "board_full",
+  };
+}

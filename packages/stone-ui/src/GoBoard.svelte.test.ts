@@ -12,6 +12,7 @@ test("石と五連の輪、最後の手の印を描き、交点の座標を渡�
       { x: 7, y: 7 },
     ],
     lastMove: { x: 7, y: 7 },
+    forbidden: [{ x: 5, y: 5 }],
     label: ({ x, y }) => `${String.fromCharCode(65 + x)}${y + 1}`,
     onSquare,
   });
@@ -22,6 +23,12 @@ test("石と五連の輪、最後の手の印を描き、交点の座標を渡�
   await screen.getByRole("button", { name: "H8", exact: true }).click();
   expect(onSquare).toHaveBeenCalledExactlyOnceWith({ x: 7, y: 7 });
 
-  await screen.rerender({ onSquare: undefined });
+  expect(screen.container.querySelectorAll("path.forbidden")).toHaveLength(1);
+  expect(screen.container.querySelector("path.forbidden")?.getAttribute("d")).toMatch(
+    /^M4\.83 4\.83/,
+  );
+
+  await screen.rerender({ onSquare: undefined, forbidden: [] });
+  expect(screen.container.querySelectorAll("path.forbidden")).toHaveLength(0);
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
 });

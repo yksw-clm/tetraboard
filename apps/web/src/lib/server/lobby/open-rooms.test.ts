@@ -115,15 +115,18 @@ test("ゲームごとの一覧は先頭の50件までを読む", async () => {
   expect(rooms.at(-1)?.roomId).toBe("limit-3");
 });
 
-test("リバーシの公開ルームはモードなしで時計の設定を読む", async () => {
+test.each([
+  ["reversi", {}],
+  ["gomoku", { forbiddenRules: true }],
+])("%s の公開ルームはモードなしで時計の設定を読む", async (gameId, fixed) => {
   const timeControl = { mainMs: 60_000, byoyomiMs: 30_000 };
   await env.DB.prepare(`INSERT INTO open_rooms
       (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
-      VALUES ('reversi-test', 'reversi', '対局', ?, 'waiting', '[null,null]', 'host', 2, 1, 1)`)
-    .bind(JSON.stringify({ timeControl }))
+      VALUES (?, ?, '対局', ?, 'waiting', '[null,null]', 'host', 2, 1, 1)`)
+    .bind(`${gameId}-test`, gameId, JSON.stringify({ ...fixed, timeControl }))
     .run();
-  const rooms = await readOpenRooms(env.DB, null, "reversi");
+  const rooms = await readOpenRooms(env.DB, null, gameId);
   expect(rooms).toHaveLength(1);
-  expect(rooms[0]).toMatchObject({ gameId: "reversi", timeControl });
+  expect(rooms[0]).toMatchObject({ gameId, timeControl });
   expect(rooms[0]).not.toHaveProperty("mode");
 });
