@@ -149,3 +149,24 @@ test.each([
   viewOf(state);
   expect(readWork()).toBe(work);
 });
+
+test("レベル 3 は空き 14 マスの局面を固定の仕事量で終局まで読む", () => {
+  const view = viewOf(
+    withBoard(
+      board([
+        ".BWWB.W.",
+        ".BBWBBBB",
+        "BBBBB.B.",
+        "BBWBBB..",
+        "BBWWBB..",
+        "BWBBBBB.",
+        "BBWWWWWW",
+        "B.BBBB..",
+      ]),
+    ),
+  );
+  expect(view.board.filter((cell) => cell === null)).toHaveLength(14);
+  choose(view, 0, 3, () => 0);
+  expect(readSearchProgress().endgame).toBe("complete");
+  expect(readWork()).toBe(279_041);
+});

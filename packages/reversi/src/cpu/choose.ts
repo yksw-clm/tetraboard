@@ -3,7 +3,7 @@ import { legalMovesAt, type Square } from "../board.ts";
 import type { ReversiAction, ReversiView } from "../game.ts";
 import { readWork, resetWork, setWorkLimit, stopCountingWork, workLimitReached } from "../work.ts";
 import { evaluate, WIN } from "./evaluate.ts";
-import { advance, boardHash, type Position } from "./position.ts";
+import { advance, boardHashes, type Position } from "./position.ts";
 
 export type CpuLevels = readonly [1, 2, 3];
 export type CpuLevel = CpuLevels[number];
@@ -41,6 +41,18 @@ const priority = squareWeights.flat();
 type Candidate = { move: Square; position: Position; initial: number; score: number };
 const compare = (a: Candidate, b: Candidate) => b.score - a.score || b.initial - a.initial;
 
+const solvedCapacity = 1 << 16;
+
+function createSolvedTable() {
+  return {
+    valid: new Uint8Array(solvedCapacity),
+    hashes: new Int32Array(solvedCapacity),
+    checkHashes: new Int32Array(solvedCapacity),
+    lower: new Float64Array(solvedCapacity),
+    upper: new Float64Array(solvedCapacity),
+  };
+}
+
 function search(
   input: Position & { turn: Seat },
   empty: number,
@@ -65,7 +77,7 @@ function search(
   }
   if (level === 1 || readWork() >= workLimit) return rootCandidates;
 
-  const solved = new Map<number, { position: Position; lower: number; upper: number }>();
+  let solved: ReturnType<typeof createSolvedTable> | undefined;
 
   function read(
     position: Position,
@@ -77,14 +89,19 @@ function search(
   ): number {
     const side = position.turn;
     if (side === null || depth === 0) return evaluate(position, root, remaining);
-    const hash = full && remaining >= 4 ? position.hash! ^ side : undefined;
-    const previous = hash === undefined ? undefined : solved.get(hash);
+    const table = full && remaining >= 4 ? solved : undefined;
+    const hash = position.hash! ^ side;
+    const checkHash = position.checkHash!;
+    const slot = hash & (solvedCapacity - 1);
     if (
-      previous?.position.turn === side &&
-      position.board.every((cell, i) => cell === previous.position.board[i])
+      table?.valid[slot] &&
+      table.hashes[slot] === hash &&
+      table.checkHashes[slot] === checkHash
     ) {
-      if (previous.lower >= beta || previous.lower === previous.upper) return previous.lower;
-      if (previous.upper <= alpha) return previous.upper;
+      const lower = table.lower[slot]!;
+      const upper = table.upper[slot]!;
+      if (lower >= beta || lower === upper) return lower;
+      if (upper <= alpha) return upper;
     }
     const originalAlpha = alpha;
     const originalBeta = beta;
@@ -109,12 +126,12 @@ function search(
       }
       if (alpha >= beta) break;
     }
-    if (hash !== undefined) {
-      solved.set(hash, {
-        position,
-        lower: best <= originalAlpha ? -Infinity : best,
-        upper: best >= originalBeta ? Infinity : best,
-      });
+    if (table) {
+      table.valid[slot] = 1;
+      table.hashes[slot] = hash;
+      table.checkHashes[slot] = checkHash;
+      table.lower[slot] = best <= originalAlpha ? -Infinity : best;
+      table.upper[slot] = best >= originalBeta ? Infinity : best;
     }
     return best;
   }
@@ -125,7 +142,7 @@ function search(
     return selected
       .map((candidate) => {
         const position = full
-          ? { ...candidate.position, hash: boardHash(candidate.position.board) }
+          ? { ...candidate.position, ...boardHashes(candidate.position.board) }
           : candidate.position;
         const score = read(
           position,
@@ -150,7 +167,10 @@ function search(
     }
     if (level === 3 && empty <= 14) {
       progress.endgame = "incomplete";
-      if (empty > config.depth) candidates = readLayer(candidates, empty, true);
+      if (empty > config.depth) {
+        solved = createSolvedTable();
+        candidates = readLayer(candidates, empty, true);
+      }
       progress.endgame = "complete";
     }
   } catch (error) {

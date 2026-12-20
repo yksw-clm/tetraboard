@@ -4,16 +4,23 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chooseCpuAction } from "../src/cpu/choose.ts";
 import { play } from "./game.ts";
 import { measureCpu, type Measure } from "./measure.ts";
 
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
-  console.log("timing [--quick] [--chromium]");
+  console.log("timing [--quick] [--chromium | --heap (Node.js --expose-gc)]");
   process.exit(0);
 }
-if (args.some((arg) => arg !== "--quick" && arg !== "--chromium"))
+if (args.some((arg) => !["--quick", "--chromium", "--heap"].includes(arg)))
   throw new Error("Unknown timing option");
+const heap = args.includes("--heap");
+const chromiumTiming = args.includes("--chromium");
+const gc = globalThis.gc;
+if (heap && (chromiumTiming || !gc)) {
+  throw new Error("--heap requires Node.js --expose-gc and cannot be combined with --chromium");
+}
 const quick = args.includes("--quick");
 const corpus: Array<{ view: Parameters<Measure>[0]; seat: number }> = [];
 
@@ -89,7 +96,16 @@ async function benchmark(
   }
 }
 
-if (args.includes("--chromium")) {
+if (heap && gc) {
+  let maxHeapGrowthBytes = 0;
+  for (const { view, seat } of corpus) {
+    gc();
+    const before = process.memoryUsage().heapUsed;
+    chooseCpuAction(view, seat, 3, () => 0);
+    maxHeapGrowthBytes = Math.max(maxHeapGrowthBytes, process.memoryUsage().heapUsed - before);
+  }
+  console.log(JSON.stringify({ level: 3, positions: corpus.length, maxHeapGrowthBytes }));
+} else if (chromiumTiming) {
   // Playwright は apps/web が使っている版を使う。
   const requireWeb = createRequire(new URL("../../../apps/web/package.json", import.meta.url));
   const { chromium } = requireWeb(
