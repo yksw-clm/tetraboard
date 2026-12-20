@@ -15,11 +15,15 @@ import { findGame } from "../games.ts";
 import {
   actAsCpu,
   actInRoom,
+  activeSeatOf,
   addCpuToRoom,
   createRoom,
+  disconnectDeadline,
+  disconnectedSeats,
   joinRoom,
   leaveRoom,
   passDeadline,
+  passDisconnect,
   readRecord,
   readSnapshot,
   removeCpuFromRoom,
@@ -29,7 +33,7 @@ import {
   type LoadedRoom,
   type RoomDecision,
 } from "./room.ts";
-import { connectedHumans } from "./presence.ts";
+import { checkHeartbeats, connectedHumans } from "./presence.ts";
 import { roomRandom } from "./random.ts";
 import { hasRoomSchema, migrate } from "./schema.ts";
 import {
@@ -129,6 +133,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     if (!hasRoomSchema(ctx.storage)) {
       this.#room = null;
       return;
@@ -140,7 +145,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       finishMatch(ctx.storage.sql, Date.now());
     }
     const now = Date.now();
+    // 移行前から残っている接続にも、受け付け時刻の代わりになる印を持たせる。
+    for (const ws of ctx.getWebSockets()) {
+      const attachment = ws.deserializeAttachment() as RoomAttachment;
+      if (attachment.acceptedAt === undefined) {
+        ws.serializeAttachment({ ...attachment, acceptedAt: now } satisfies RoomAttachment);
+      }
+    }
     this.#updateCpuTurns(now, 0);
+    if (this.#syncConnections(now)) this.#broadcast();
     this.#syncPresence(now);
     void this.#scheduleAlarm();
   }
@@ -221,8 +234,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       return;
     }
 
+    this.#closeStaleConnections(Date.now());
     if (!(await this.#processDeadline())) return;
+    this.#processDisconnects();
     await this.#playCpuTurn();
+    this.#processDisconnects();
     await this.#archiveDueMatch();
     const now = Date.now();
     const presenceAt = this.#presenceCheckAt(readIndex(this.ctx.storage.sql).index_listed);
@@ -245,6 +261,62 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   #connectedHumans(room: LoadedRoom): ReadonlySet<PlayerId> {
     return connectedHumans(room, this.ctx.getWebSockets(), this.#closedSockets);
+  }
+
+  #syncConnections(now: number, lastSeen?: ReadonlyMap<PlayerId, number>): boolean {
+    const room = this.#room;
+    if (room === null) return false;
+    const connected = this.#connectedHumans(room);
+    const disconnectedAt = room.seats.map((occupant, seat) =>
+      occupant?.kind !== "human" || room.leftSeats.has(seat) || connected.has(occupant.playerId)
+        ? null
+        : (room.disconnectedAt[seat] ?? lastSeen?.get(occupant.playerId) ?? now),
+    );
+    if (disconnectedAt.every((at, seat) => at === room.disconnectedAt[seat])) return false;
+    const { storage } = this.ctx;
+    storage.transactionSync(() => {
+      for (const [seat, at] of disconnectedAt.entries()) {
+        if (at !== room.disconnectedAt[seat]) {
+          storage.sql.exec("UPDATE seats SET disconnected_at = ? WHERE seat = ?", at, seat);
+        }
+      }
+    });
+    this.#room = { ...room, disconnectedAt };
+    return true;
+  }
+
+  #heartbeats(room: LoadedRoom, now: number) {
+    return checkHeartbeats(
+      room,
+      this.ctx.getWebSockets(),
+      this.#closedSockets,
+      (ws) => this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime(),
+      now,
+    );
+  }
+
+  #closeStaleConnections(now: number): void {
+    const room = this.#room;
+    if (room === null) return;
+    const { stale } = this.#heartbeats(room, now);
+    const lastSeen = new Map<PlayerId, number>();
+    for (const { ws, playerId, lastSeen: at } of stale) {
+      this.#closedSockets.add(ws);
+      ws.close(4000, "heartbeat_timeout");
+      lastSeen.set(playerId, Math.max(lastSeen.get(playerId) ?? at, at));
+    }
+    const changed = this.#syncConnections(now, lastSeen);
+    if (changed) this.#broadcast();
+    if (changed || stale.length > 0) this.#syncPresence(now);
+  }
+
+  #processDisconnects(): void {
+    while (this.#room !== null) {
+      const ctx = decideContext();
+      const decision = passDisconnect(this.#room, ctx);
+      if (decision === null) return;
+      this.#save(decision, ctx.now, false);
+    }
   }
 
   #markVacatedIfEmpty(now: number): void {
@@ -484,8 +556,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const indexAt = index.index_retry_at;
     const cleanupAt = this.#cleanupAt();
     const cleanup = cleanupAt === null ? null : Math.max(cleanupAt, indexAt ?? 0);
+    const now = Date.now();
+    const heartbeat = this.#heartbeats(room, now);
     const times = [
       roomDeadline(room),
+      disconnectDeadline(room),
+      heartbeat.stale.length > 0 ? now : heartbeat.nextAt,
       ...cpuTimes,
       retryAt,
       indexAt,
@@ -514,19 +590,21 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (ticket === null) return new Response(null, { status: 401 });
 
     const { playerId } = ticket;
-    const result = readSnapshot(this.#room, playerId);
-    if (!result.ok) return new Response(null, { status: 404 });
-
+    const now = Date.now();
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ playerId } satisfies RoomAttachment);
-    sendRoomMessage(server, { type: "snapshot", serverNow: Date.now(), snapshot: result.value });
+    server.serializeAttachment({ playerId, acceptedAt: now } satisfies RoomAttachment);
+    const changed = this.#syncConnections(now);
+    const result = readSnapshot(this.#room, playerId);
+    if (!result.ok) return new Response(null, { status: 404 });
+    if (changed) this.#broadcast();
+    else sendRoomMessage(server, { type: "snapshot", serverNow: now, snapshot: result.value });
     // 退室していない席の人間が戻れば、片付けの予定を取り消す（ADR 0039 決定 5）。
     const seated = result.value.yourSeat !== null;
     if (seated) {
       this.ctx.storage.sql.exec("UPDATE room SET vacated_at = NULL WHERE vacated_at IS NOT NULL");
     }
-    if (this.#syncPresence(Date.now()) || seated) void this.#scheduleAlarm();
+    if (this.#syncPresence(now) || seated || changed) void this.#scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -541,7 +619,13 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   webSocketClose(ws: WebSocket): void {
     this.#closedSockets.add(ws);
-    if (this.#syncPresence(Date.now())) void this.#scheduleAlarm();
+    const now = Date.now();
+    const changed = this.#syncConnections(now);
+    if (changed) this.#broadcast();
+    const room = this.#room;
+    const { playerId } = ws.deserializeAttachment() as RoomAttachment;
+    const seated = room !== null && activeSeatOf(room, playerId) !== null;
+    if (this.#syncPresence(now) || changed || seated) void this.#scheduleAlarm();
   }
 
   webSocketError(ws: WebSocket): void {
@@ -620,6 +704,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             break;
           case "start":
           case "events":
+          case "drop":
+            if (write.kind === "drop") {
+              storage.sql.exec("UPDATE seats SET dropped_at = ? WHERE seat = ?", now, write.seat);
+            }
             if (write.kind === "start") {
               insertMatchPlayers(storage.sql, room.matchPlayers);
               storage.sql.exec(
@@ -632,7 +720,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             if (snapshot.outcome !== null) finishMatch(storage.sql, now);
             break;
         }
-        if (write.kind !== "events" || snapshot.status === "finished")
+        if ((write.kind !== "events" && write.kind !== "drop") || snapshot.status === "finished")
           this.#markIndex(this.#listed(room, now), now);
         storage.sql.exec(
           "UPDATE room SET host_id = ?, host_left = ?, updated_at = ? WHERE id = 1",
@@ -642,10 +730,17 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         );
       });
       this.#room = room;
+      const connectionsChanged = this.#syncConnections(now);
       if (write.kind === "leave") this.#markVacatedIfEmpty(now);
       this.#updateCpuTurns(now, room.values.cpuMoveDelayMs);
       if (scheduleAlarm) void this.#scheduleAlarm();
       this.#broadcast();
+      if (connectionsChanged && this.#room !== null) {
+        return {
+          ok: true,
+          value: { ...snapshot, disconnectedSeats: disconnectedSeats(this.#room) },
+        };
+      }
     }
     return { ok: true, value: snapshot };
   }

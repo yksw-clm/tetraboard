@@ -38,6 +38,7 @@ const snapshot: RoomSnapshot = {
   status: "playing",
   yourSeat: 0,
   leftSeats: [],
+  disconnectedSeats: [],
   pendingSeats: [0],
   version: "v",
   outcome: null,

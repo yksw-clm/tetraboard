@@ -25,12 +25,17 @@ export interface RoomValues {
   readonly cpuMoveDelayMs: number;
 }
 
+const PLAYING_DISCONNECT_MS = 60_000;
+const OUTSIDE_PLAY_DISCONNECT_MS = 180_000;
+
 export interface LoadedRoom {
   readonly values: RoomValues;
   readonly game: AnyGame;
   readonly seats: readonly (SeatOccupant | null)[];
   readonly seatJoinedAt: readonly (number | null)[];
   readonly leftSeats: ReadonlySet<Seat>;
+  readonly disconnectedAt: readonly (number | null)[];
+  readonly droppedSeats: ReadonlySet<Seat>;
   readonly matchPlayers: readonly SeatOccupant[];
   readonly events: readonly unknown[];
   readonly state: unknown;
@@ -46,7 +51,11 @@ type Write =
       readonly previousCount: number;
       readonly eventsJson: readonly string[];
     }
-  | (({ readonly kind: "events" } | { readonly kind: "start"; readonly matchId: string }) & {
+  | ((
+      | { readonly kind: "events" }
+      | { readonly kind: "start"; readonly matchId: string }
+      | { readonly kind: "drop"; readonly seat: Seat }
+    ) & {
       readonly previousCount: number;
       readonly eventsJson: readonly string[];
     });
@@ -107,6 +116,10 @@ function isStarted(room: LoadedRoom): boolean {
   return room.matchPlayers.length > 0;
 }
 
+export function disconnectedSeats(room: LoadedRoom): readonly Seat[] {
+  return room.disconnectedAt.flatMap((at, seat) => (at === null ? [] : [seat]));
+}
+
 function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot {
   const { values, state, seats, game } = room;
   const yourSeat = seatOf(room, playerId);
@@ -124,6 +137,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     seats,
     status: !started ? "waiting" : outcome === null ? "playing" : "finished",
     leftSeats: [...room.leftSeats].toSorted((left, right) => left - right),
+    disconnectedSeats: disconnectedSeats(room),
     yourSeat,
     pendingSeats: started && outcome === null ? game.pendingSeats(state) : [],
     game: view,
@@ -181,6 +195,45 @@ export function passDeadline(room: LoadedRoom, ctx: DecideContext): RoomDecision
   return withEvents(room, null, room.game.onDeadline(room.state, ctx), room.state);
 }
 
+function disconnectExpirations(room: LoadedRoom) {
+  const playing = isStarted(room) && room.game.outcome(room.state) === null;
+  const delay = playing ? PLAYING_DISCONNECT_MS : OUTSIDE_PLAY_DISCONNECT_MS;
+  const seats = room.seats.flatMap((occupant, seat) => {
+    const at = room.disconnectedAt[seat];
+    return occupant?.kind === "human" &&
+      !room.leftSeats.has(seat) &&
+      at != null &&
+      !(playing && room.droppedSeats.has(seat))
+      ? [{ seat, playerId: occupant.playerId, deadline: at + delay }]
+      : [];
+  });
+  return { playing, seats };
+}
+
+export function disconnectDeadline(room: LoadedRoom): number | null {
+  const { seats } = disconnectExpirations(room);
+  return seats.length === 0 ? null : Math.min(...seats.map(({ deadline }) => deadline));
+}
+
+/** 期限の来た席を、席の番号順に 1 つずつ処理する。 */
+export function passDisconnect(room: LoadedRoom, ctx: DecideContext): RoomDecision | null {
+  const { playing, seats } = disconnectExpirations(room);
+  const due = seats.find(({ deadline }) => deadline <= ctx.now);
+  if (due === undefined) return null;
+  if (!playing) return leaveRoom(room, due.playerId, ctx);
+
+  const { game, state } = room;
+  const eventsJson = game.forfeit(state, due.seat, "disconnected", ctx).map(encodeJson);
+  return changed(
+    {
+      ...applyEvents(room, eventsJson, state),
+      droppedSeats: new Set([...room.droppedSeats, due.seat]),
+    },
+    due.playerId,
+    { kind: "drop", seat: due.seat, previousCount: room.events.length, eventsJson },
+  );
+}
+
 export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): RoomDecision {
   if (room !== null) return reject("room_exists");
   const name = parseRoomName(input.name);
@@ -216,6 +269,8 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
       seats: Array.from({ length: seatCount }, () => null),
       seatJoinedAt: Array.from({ length: seatCount }, () => null),
       leftSeats: new Set(),
+      disconnectedAt: Array.from({ length: seatCount }, () => null),
+      droppedSeats: new Set(),
       matchPlayers: [],
       events: [],
       state: null,
@@ -264,6 +319,7 @@ export function leaveRoom(
       values: { ...room.values, hostLeft: room.values.hostLeft || room.values.hostId === playerId },
       seats: started ? room.seats : room.seats.with(seat, null),
       seatJoinedAt: started ? room.seatJoinedAt : room.seatJoinedAt.with(seat, null),
+      disconnectedAt: room.disconnectedAt.with(seat, null),
       leftSeats: started ? new Set([...room.leftSeats, seat]) : room.leftSeats,
     }),
     playerId,

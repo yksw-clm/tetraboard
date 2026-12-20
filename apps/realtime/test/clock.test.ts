@@ -80,7 +80,12 @@ async function expectTimeout(room: RoomStub, seat: number, at: number) {
     seat,
     reason: "timeout",
   });
-  expect(await readAlarm(room)).toBe(at + 24 * 60 * 60 * 1000);
+  const startedAt = await runInDurableObject(
+    room,
+    (_, { storage }) =>
+      storage.sql.exec<{ started_at: number }>("SELECT started_at FROM match").one().started_at,
+  );
+  expect(await readAlarm(room)).toBe(startedAt + 45_000);
 }
 
 test("開始時に Alarm を合わせ、期限ちょうどに時間切れで終局する", async () => {

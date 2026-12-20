@@ -35,7 +35,7 @@
     send: (command: RoomCommand) => void;
   } = $props();
   const { seatCount, cpuOptions, result, seats, board, play } = $derived(view);
-  const chairs = $derived(snapshot ? readSeats(snapshot) : []);
+  const chairs = $derived(snapshot ? readSeats(snapshot, ready) : []);
   const ownSeat = $derived(snapshot?.yourSeat ?? null);
   const ownChair = $derived(ownSeat === null ? undefined : chairs[ownSeat]);
   const host = $derived(ownChair?.kind === "self" && ownChair.host);

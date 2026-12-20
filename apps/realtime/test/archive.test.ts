@@ -133,7 +133,12 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   )
     .bind(row.id)
     .all();
-  expect(await readAlarm(room)).toBe(row.ended_at + retention);
+  const acceptedAt = await runInDurableObject(room, (_, ctx) => {
+    const [server] = ctx.getWebSockets();
+    assert(server);
+    return (server.deserializeAttachment() as { acceptedAt: number }).acceptedAt;
+  });
+  expect(await readAlarm(room)).toBe(acceptedAt + 45_000);
   expect(players.results).toEqual(
     ["host", "guest"].map((account_id, seat) => ({
       seat,

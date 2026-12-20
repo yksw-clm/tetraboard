@@ -85,12 +85,14 @@ test("CPU が null を返した版では再実行せず、局面が変わると�
   expect(choose).toHaveBeenCalledExactlyOnceWith(0, 0, level, expect.any(Function));
   expect(log).toHaveBeenCalledOnce();
   expect(unwrap(await room.record())).toEqual(record);
-  expect(await runInDurableObject(room, (_, { storage }) => storage.getAlarm())).toBeNull();
-  expect(await runDurableObjectAlarm(room)).toBe(false);
+  expect(await runInDurableObject(room, (_, { storage }) => storage.getAlarm())).toBe(now + 60_000);
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(choose).toHaveBeenCalledOnce();
 
   unwrap(await room.act({ playerId, action: "move" }));
   expect(await runDurableObjectAlarm(room)).toBe(true);
   expect(choose).toHaveBeenCalledTimes(2);
   expect(choose).toHaveBeenLastCalledWith(1, 0, level, expect.any(Function));
-  expect(await runDurableObjectAlarm(room)).toBe(false);
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(choose).toHaveBeenCalledTimes(2);
 });

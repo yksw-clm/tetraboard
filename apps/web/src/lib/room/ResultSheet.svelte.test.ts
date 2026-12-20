@@ -4,8 +4,8 @@ import ResultSheet from "./ResultSheet.svelte";
 import type { Chair } from "./presentation";
 
 const chairs: Chair[] = [
-  { kind: "other", name: "ゲスト1", host: true },
-  { kind: "other", name: "ゲスト2", host: false },
+  { kind: "other", connected: true, name: "ゲスト1", host: true },
+  { kind: "other", connected: true, name: "ゲスト2", host: false },
 ];
 
 test.each([

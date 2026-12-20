@@ -3,9 +3,11 @@ import type { AnyGame } from "../src/games.ts";
 import {
   actInRoom,
   createRoom,
+  disconnectDeadline,
   joinRoom,
   leaveRoom,
   passDeadline,
+  passDisconnect,
   readRecord,
   readSnapshot,
   startRoom,
@@ -112,4 +114,53 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
   expect(left.seats).toEqual(room.seats);
   expect(left.leftSeats.has(0)).toBe(true);
   expect(left.events).toEqual(room.events);
+});
+
+test("切断から 60 秒で脱落を処理し、同じ対局では 2 度処理しない", () => {
+  const ctx = { now: 60_100, random: () => 0 };
+  const ready = readyRoom();
+  const started = changedRoom(startRoom(ready, "host", ctx, "match-id"));
+  const forfeit = vi.fn<AnyGame["forfeit"]>(() => []);
+  const room = { ...started, disconnectedAt: [100, null], game: { ...started.game, forfeit } };
+  expect(disconnectDeadline(room)).toBe(ctx.now);
+  expect(passDisconnect(room, { ...ctx, now: ctx.now - 1 })).toBeNull();
+  const decision = passDisconnect(room, ctx);
+  assert(decision !== null);
+  const dropped = changedRoom(decision);
+  expect(forfeit).toHaveBeenCalledExactlyOnceWith(room.state, 0, "disconnected", ctx);
+  expect(dropped.seats).toEqual(room.seats);
+  expect(dropped.leftSeats.size).toBe(0);
+  expect(dropped.droppedSeats.has(0)).toBe(true);
+  expect(disconnectDeadline(dropped)).toBeNull();
+  expect(passDisconnect(dropped, ctx)).toBeNull();
+  expect(passDisconnect({ ...room, disconnectedAt: [null, null] }, ctx)).toBeNull();
+});
+
+function readyRoom() {
+  const created = changedRoom(
+    createRoom(null, { name: "ルーム", roomId: "test-room", gameId: "test-game", hostId: "host" }),
+  );
+  const joined = changedRoom(joinRoom(created, { playerId: "host" }, 100));
+  return changedRoom(joinRoom(joined, { playerId: "guest" }, 101));
+}
+
+test.each([false, true])("対局外の切断は 3 分で退室し、ホストが移る（終局後 %s）", (started) => {
+  const ctx = { now: 180_100, random: () => 0 };
+  const ready = readyRoom();
+  const original = started ? changedRoom(startRoom(ready, "host", ctx, "match-id")) : ready;
+  const room = {
+    ...original,
+    disconnectedAt: [100, null],
+    game: { ...original.game, outcome: () => ({ placements: [], detail: null }) },
+    droppedSeats: new Set([0]),
+  };
+  expect(disconnectDeadline(room)).toBe(ctx.now);
+  expect(passDisconnect(room, { ...ctx, now: ctx.now - 1 })).toBeNull();
+  const decision = passDisconnect(room, ctx);
+  assert(decision !== null);
+  const left = changedRoom(decision);
+  expect(left.values.hostId).toBe("guest");
+  expect(left.disconnectedAt[0]).toBeNull();
+  expect(left.leftSeats.has(0)).toBe(started);
+  expect(left.seats[0] === null).toBe(!started);
 });

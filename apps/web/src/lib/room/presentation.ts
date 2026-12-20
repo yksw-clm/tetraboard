@@ -7,14 +7,18 @@ export type Chair =
       kind: "self" | "other";
       name: string;
       host: boolean;
+      connected: boolean | undefined;
     };
-export function readSeats(snapshot: RoomSnapshot): Chair[] {
+export function readSeats(snapshot: RoomSnapshot, ready: boolean): Chair[] {
   return snapshot.seats.map((occupant, seat) => {
     if (!occupant) return { kind: "empty" };
     if (occupant.kind === "cpu") return occupant;
     return {
       kind: seat === snapshot.yourSeat ? "self" : "other",
       host: occupant.playerId === snapshot.hostId,
+      connected: snapshot.leftSeats.includes(seat)
+        ? undefined
+        : (seat !== snapshot.yourSeat || ready) && !snapshot.disconnectedSeats.includes(seat),
       name: `ゲスト${occupant.playerId.slice(-4)}`,
     };
   });
@@ -78,7 +82,7 @@ export function statusText({
 }): string {
   if (error) return error;
   if (copyError) return "URL をコピーできませんでした。";
-  if (!ready) return snapshotStatus ? "再接続中" : "";
+  if (!ready) return snapshotStatus ? "つなぎ直しています…" : "";
   if (snapshotStatus === "finished") return "対局終了";
   if (snapshotStatus === "waiting") {
     if (allSeated) return waitingReady;

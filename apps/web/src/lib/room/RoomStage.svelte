@@ -52,6 +52,13 @@
     host={chair?.kind === "self" || chair?.kind === "other" ? chair.host : false}
     mine={chair?.kind === "self" && waiting}
     empty={chair?.kind === "empty"}
+    connection={chair?.kind === "self" || chair?.kind === "other"
+      ? chair.connected === undefined
+        ? undefined
+        : chair.connected
+          ? "online"
+          : "offline"
+      : undefined}
   />
 {/snippet}
 

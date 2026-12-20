@@ -42,6 +42,7 @@ const waiting: RoomSnapshot = {
   status: "waiting",
   yourSeat: 0,
   leftSeats: [],
+  disconnectedSeats: [],
   pendingSeats: [],
   game: null,
   version: "waiting",
@@ -117,7 +118,7 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
   expect(transport.act).toHaveBeenCalledExactlyOnceWith({ type: "place", ...square });
 
   transport.ready?.(false);
-  await expect.element(screen.getByRole("status")).toHaveTextContent("再接続中");
+  await expect.element(screen.getByRole("status")).toHaveTextContent("つなぎ直しています…");
   expect(screen.container.querySelectorAll("[data-room-board] button, .dot")).toHaveLength(0);
 });
 

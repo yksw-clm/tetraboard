@@ -49,19 +49,31 @@ function occupantColumns(occupant: SeatOccupant): [string, string | null, string
 export function readSeats(
   sql: SqlStorage,
   seatCount: number,
-): Pick<LoadedRoom, "seats" | "seatJoinedAt" | "leftSeats"> {
+): Pick<LoadedRoom, "seats" | "seatJoinedAt" | "leftSeats" | "disconnectedAt" | "droppedSeats"> {
   const seats = Array.from<SeatOccupant | null>({ length: seatCount }).fill(null);
   const seatJoinedAt = Array.from<number | null>({ length: seatCount }).fill(null);
+  const disconnectedAt = Array.from<number | null>({ length: seatCount }).fill(null);
+  const droppedSeats = new Set<Seat>();
   const leftSeats = new Set<Seat>();
   for (const row of sql.exec<
-    OccupantRow & { seat: Seat; joined_at: number; left_at: number | null }
-  >("SELECT seat, kind, player_id, cpu_level, joined_at, left_at FROM seats")) {
+    OccupantRow & {
+      seat: Seat;
+      joined_at: number;
+      left_at: number | null;
+      disconnected_at: number | null;
+      dropped_at: number | null;
+    }
+  >(
+    "SELECT seat, kind, player_id, cpu_level, joined_at, left_at, disconnected_at, dropped_at FROM seats",
+  )) {
     if (seats[row.seat] === undefined) throw new Error(`保存した席の番号が範囲外: ${row.seat}`);
     seats[row.seat] = decodeOccupant(row);
     seatJoinedAt[row.seat] = row.joined_at;
     if (row.left_at !== null) leftSeats.add(row.seat);
+    else disconnectedAt[row.seat] = row.disconnected_at;
+    if (row.dropped_at !== null) droppedSeats.add(row.seat);
   }
-  return { seats, seatJoinedAt, leftSeats };
+  return { seats, seatJoinedAt, leftSeats, disconnectedAt, droppedSeats };
 }
 
 export function readEvents(sql: SqlStorage): readonly unknown[] {
@@ -123,7 +135,7 @@ export function writeDeparture(
   now: number,
 ): void {
   if (removeSeat) writeSeat(sql, seat, null, now);
-  else sql.exec("UPDATE seats SET left_at = ? WHERE seat = ?", now, seat);
+  else sql.exec("UPDATE seats SET left_at = ?, disconnected_at = NULL WHERE seat = ?", now, seat);
 }
 
 export function insertMatchPlayers(sql: SqlStorage, players: readonly SeatOccupant[]): void {

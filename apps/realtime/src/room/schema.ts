@@ -72,6 +72,8 @@ const migrations = [
   `ALTER TABLE seats ADD COLUMN left_at INTEGER;
   ALTER TABLE room ADD COLUMN vacated_at INTEGER;
   ALTER TABLE room ADD COLUMN host_left INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE seats ADD COLUMN disconnected_at INTEGER;
+  ALTER TABLE seats ADD COLUMN dropped_at INTEGER;`,
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {
