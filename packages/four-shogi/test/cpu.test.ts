@@ -28,15 +28,17 @@ function initial(mode: GameMode, restricted: boolean): FourShogiState {
 for (const mode of ["singles", "doubles"] as const) {
   for (const restricted of [true, false]) {
     test(
-      `${mode} / 三人攻撃禁止 ${restricted} で各レベルが合法手を指す`,
+      `${mode} / 三人攻撃禁止 ${restricted} で Lv1 と Lv2 が決めた手数まで合法手を指す`,
       { timeout: 60_000 },
       () => {
         let state = initial(mode, restricted);
         const random = seededRandom(31);
-        // 各レベルを 2 回ずつ使い、重い Lv3 の探索回数を抑える。
-        for (let ply = 0; ply < levels.length * 2 && state.status === "playing"; ply++) {
+        // 続けて指すのは軽い Lv1 と Lv2 だけにする。Lv3 の合法手は決めた局面のテストで確かめ、
+        // Lv3 で続けて指す対局は CI の外の `bench match` で回す（ADR 0054）。
+        const playing = [1, 2] as const;
+        for (let ply = 0; ply < 6 && state.status === "playing"; ply++) {
           const [seat] = fourShogi.pendingSeats(state);
-          const level = levels[ply % levels.length]!;
+          const level = playing[ply % playing.length]!;
           const view = fourShogi.view(state, { kind: "seat", seat: seat! });
           const action = choose(view, seat!, level, random);
           expect(action).not.toBeNull();
@@ -178,7 +180,7 @@ test(
   },
 );
 
-test("根が軽いときは読みを進めても上限を超えない", { timeout: 60_000 }, () => {
+test("根が軽いときは読みを進めても上限を超えず、合法手を選ぶ", { timeout: 60_000 }, () => {
   const view = fourShogi.view(initial("singles", true), { kind: "seat", seat: 2 });
   choose(view, 2, 1, seededRandom(0));
   const rootWork = readWork();
@@ -186,7 +188,7 @@ test("根が軽いときは読みを進めても上限を超えない", { timeou
     [2, 150_000],
     [3, 400_000],
   ] as const) {
-    choose(view, 2, level, seededRandom(0));
+    expect(view.legalActions).toContainEqual(choose(view, 2, level, seededRandom(0)));
     expect(readWork()).toBeGreaterThan(rootWork);
     expect(readWork()).toBeLessThanOrEqual(limit);
   }

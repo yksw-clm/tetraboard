@@ -46,8 +46,9 @@ test.each(levels)("Lv%i は手番の状態を守り、唯一の合法手を返�
 describe.each(modes)("%s", (mode) => {
   const settings = { ...fourReversi.defaultSettings, mode };
 
-  // CPU が毎手探索して終局まで打つため、時間がかかる。
-  test.each(levels)("Lv%i は合法手で終局まで打てる", { timeout: 60_000 }, (level) => {
+  // 終局まで打つのは軽い Lv1 と Lv2 だけにする。Lv3 の合法手は決めた局面のテストで確かめ、
+  // Lv3 の対局は CI の外の `bench match` で回す（ADR 0054）。
+  test.each([1, 2] as const)("Lv%i は合法手で終局まで打てる", { timeout: 60_000 }, (level) => {
     const random = seededRandom(942 + level);
     const context = { now: 0, random };
     let state = started(settings);
@@ -161,7 +162,8 @@ test("初期局面と合法手の多い中盤で仕事を数え、次の深さ�
     const view = fourReversi.view(state, spectator);
     expect(view.legalMoves).toHaveLength(expectedMoves);
     for (const [index, level] of levels.entries()) {
-      cpu.choose(view, view.turn!, level, seededRandom(9));
+      const action = cpu.choose(view, view.turn!, level, seededRandom(9));
+      expect(view.legalMoves).toContainEqual({ x: action!.x, y: action!.y });
       expect(readWork()).toBe(expectedWork[index]);
       expect(readWork()).toBeLessThanOrEqual([Infinity, 40_000, 600_000][index]!);
       fourReversi.view(state, spectator);
