@@ -31,17 +31,18 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 
 ## よく使うコマンド
 
-| コマンド                                      | すること                                                          |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| `bun run dev`                                 | 画面（5173）と realtime（5174）の 2 つの Worker を起動する        |
-| `bun run --filter @tetraboard/web db:migrate` | 開発用の D1 に未適用の migration を当てる                         |
-| `bun run check`                               | 整形・lint・型・テスト・ビルドをまとめて確かめる（CI の `check`） |
-| `bun run format`                              | 整形する                                                          |
-| `bun run lint`                                | lint を実行する                                                   |
-| `bun run typecheck`                           | 型を確かめる                                                      |
-| `bun run test`                                | テストを実行する                                                  |
-| `bun run test:webkit`                         | `.webkit` の印がついたテストを WebKit で実行する                  |
-| `bun run build`                               | ビルドする                                                        |
+| コマンド                                      | すること                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------- |
+| `bun run dev`                                 | 画面（5173）と realtime（5174）の 2 つの Worker を起動する          |
+| `bun run --filter @tetraboard/web db:migrate` | 開発用の D1 に未適用の migration を当てる                           |
+| `bun run check`                               | `check:static` のあとにテストを実行する（CI の `check` と同じ検査） |
+| `bun run check:static`                        | 整形・lint・型・ビルドをブラウザなしで確かめる                      |
+| `bun run format`                              | 整形する                                                            |
+| `bun run lint`                                | lint を実行する                                                     |
+| `bun run typecheck`                           | 型を確かめる                                                        |
+| `bun run test`                                | テストを実行する                                                    |
+| `bun run test:webkit`                         | `.webkit` の印がついたテストを WebKit で実行する                    |
+| `bun run build`                               | ビルドする                                                          |
 
 ## テストを書くときの決まり
 

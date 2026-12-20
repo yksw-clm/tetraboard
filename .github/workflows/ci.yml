@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 整形・lint・型・テスト（Chromium）・ビルド。
+  # 整形・lint・型・ビルド・テスト（Chromium）。
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -21,8 +21,16 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
-      - run: bun run check
+      # Chromium の OS 依存パッケージとヘッドレスシェルを並行して入れる。
+      - name: Start Playwright setup
+        run: bash scripts/ci/playwright-start.sh chromium --only-shell
+      # ブラウザを使わない検査を Playwright の準備と重ねる。
+      - run: bun run check:static
+      # 準備のログと終了コードを確認してからテストに進む。
+      - name: Wait for Playwright setup
+        run: bash scripts/ci/playwright-wait.sh
+      # ビルドとテストで SvelteKit の同期が重ならないようにする。
+      - run: bun run test
   # ファイル名に `.webkit` の印がついたテストだけを WebKit で走らせる（ADR 0019）。
   webkit:
     runs-on: ubuntu-latest
@@ -31,5 +39,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps webkit
+      # WebKit の OS 依存パッケージとブラウザを並行して入れる。
+      - name: Start Playwright setup
+        run: bash scripts/ci/playwright-start.sh webkit
+      # 両方のインストールが終わってからテストに進む。
+      - name: Wait for Playwright setup
+        run: bash scripts/ci/playwright-wait.sh
       - run: bun run test:webkit
