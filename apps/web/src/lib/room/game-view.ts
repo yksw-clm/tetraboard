@@ -34,7 +34,11 @@ export type GameView = {
     layoutClass?: string;
     overlay?: Snippet;
   };
-  play: { allowResign: boolean; detail?: string };
+  play: {
+    allowResign: boolean;
+    detail?: string;
+    actions?: readonly { label: string; onclick: () => void; disabled?: boolean }[];
+  };
   cpuOptions: readonly CpuOption[];
   result?: {
     reason: (seatName: (seat: number) => string | undefined) => string;

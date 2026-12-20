@@ -122,6 +122,10 @@ test("自分の手番にだけ置ける印と投了を表示する", async () =>
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent("あなたの番です。置ける場所は 4 か所です");
+  await expect
+    .element(screen.getByRole("button", { name: "持将棋を提案" }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "入玉宣言" })).not.toBeInTheDocument();
   expect(screen.container.querySelectorAll(".board .dot")).toHaveLength(4);
   await screen.getByRole("button", { name: "D5 黒" }).click();
   expect(transport.act).not.toHaveBeenCalled();

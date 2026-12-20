@@ -2,6 +2,7 @@
   import { pieces } from "./assets";
   let {
     kind,
+    variant,
     promoted = false,
     angle = 0,
     x = 0,
@@ -9,6 +10,7 @@
     size = 1,
   }: {
     kind: string;
+    variant?: "jewel";
     promoted?: boolean;
     angle?: number;
     x?: number;
@@ -25,6 +27,8 @@
     lance: 6,
     pawn: 7,
   };
+  // 素材では玉が成駒と同じ段にある。駒の見た目の違いは成りと別に指定する。
+  const row = $derived(variant === "jewel" || promoted ? 74 : 0);
 </script>
 
 <!--
@@ -37,7 +41,7 @@
     {y}
     width={size}
     height={size}
-    viewBox={`${(columns[kind] ?? 0) * 70} ${promoted ? 74 : 0} 70 74`}
+    viewBox={`${(columns[kind] ?? 0) * 70} ${row} 70 74`}
     aria-hidden="true"
   >
     <image href={pieces} width="560" height="296" />

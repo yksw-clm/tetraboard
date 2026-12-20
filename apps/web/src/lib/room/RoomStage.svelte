@@ -12,6 +12,7 @@
     serverTime,
     lobby,
     status,
+    statusActions = false,
   }: {
     view: GameView;
     chairs: readonly Chair[];
@@ -19,6 +20,8 @@
     serverTime: number;
     lobby?: Snippet;
     status: Snippet;
+    /** 状態の帯にゲームのボタンが並ぶか。スマホでは帯を 2 段にするので高くする。 */
+    statusActions?: boolean;
   } = $props();
   const { seats, board, cpuOptions } = $derived(view);
   const { render, panel, layoutClass } = $derived(board);
@@ -52,7 +55,13 @@
   />
 {/snippet}
 
-<main class={layoutClass} class:waiting class:two-seats={twoSeats} class:no-panel={!panel}>
+<main
+  class={layoutClass}
+  class:waiting
+  class:two-seats={twoSeats}
+  class:no-panel={!panel}
+  class:status-actions={statusActions}
+>
   <div class="stage" class:loading={!render}>
     {#if view.seatCount > top}<div class="top-card" data-room-card>{@render card(top)}</div>{/if}
     {#if !twoSeats && view.seatCount > 3}<div class="right-card" data-room-card>
@@ -276,6 +285,42 @@
     .stage > :global(.status) {
       grid-area: 4 / var(--board-column);
     }
+    main.two-seats:not(.no-panel) {
+      /* 札 2 段・駒台 2 段・状態の帯と、段の間 5 つを引いて盤の一辺を求める。 */
+      --board-by-stack: calc(
+        (
+            100dvh - var(--top-height) - 2 * var(--pad) - 2 * var(--card-height) - 2 *
+              var(--stand-base) - var(--status-h) - 5 * var(--gap)
+          ) /
+          (1 + 2 * var(--stand-ratio))
+      );
+      --board-size: round(down, max(0px, min(var(--board-by-stack), var(--board-by-width))), 1px);
+      --row: calc(var(--board-size) * var(--stand-ratio) + var(--stand-base));
+    }
+    .two-seats:not(.no-panel) .stage {
+      grid-template-rows:
+        var(--card-height) var(--row) var(--board-size) var(--row)
+        var(--card-height) var(--status-h);
+    }
+    .two-seats:not(.no-panel) :is(.top-stand, .bottom-stand) {
+      width: var(--stand-length);
+      margin-inline: 0;
+    }
+    .two-seats:not(.no-panel) .top-stand {
+      grid-area: 2 / 1;
+    }
+    .two-seats:not(.no-panel) :is(.board, .lobby) {
+      grid-area: 3 / 1;
+    }
+    .two-seats:not(.no-panel) .bottom-stand {
+      grid-area: 4 / 1;
+    }
+    .two-seats:not(.no-panel) .bottom-card {
+      grid-area: 5 / 1;
+    }
+    .two-seats:not(.no-panel) .stage > :global(.status) {
+      grid-area: 6 / 1;
+    }
   }
   @media (min-width: 1024px) and (max-width: 1279px) {
     main {
@@ -322,8 +367,28 @@
       min-height: calc(100dvh - var(--top-height));
       padding: var(--gap) var(--pad) var(--status-h);
     }
+    main.two-seats:not(.no-panel) {
+      /* 将棋は盤上の駒と駒台の駒の大きさをそろえる（ADR 0035）。 */
+      --stand-h: calc(var(--board-size) * var(--stand-ratio) + var(--stand-base));
+      --board-size: round(
+        down,
+        min(
+          100vw - 2 * var(--pad),
+          (
+              100dvh - var(--top-height) - var(--status-h) - 2 *
+                (var(--card-h) + var(--stand-base)) - 6 * var(--gap)
+            ) /
+            (1 + 2 * var(--stand-ratio))
+        ),
+        1px
+      );
+    }
     main.waiting {
       --status-h: 88px;
+    }
+    /* 帯にゲームのボタンが並ぶときは、文とボタンを 2 段にするので帯を高くする。盤の式もこの高さで解く。 */
+    main.status-actions {
+      --status-h: 72px;
     }
     .stage {
       width: var(--board-size);

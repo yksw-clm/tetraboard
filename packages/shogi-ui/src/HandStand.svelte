@@ -44,7 +44,8 @@
    * 置く側は --hand-size で駒の大きさを抑えられる。種類が多くて長さに入りきらないときは、
    * 1 枠を「長さ ÷ 種類の数」に縮める（ADR 0020）。
    * 持っている種類だけを、渡された順に始まりの側へ詰めて並べる。間は、すべての種類を
-   * 持つときに長さいっぱいになる幅にする。始まりの側は書字方向に従う（横の駒台は
+   * 持つときに長さいっぱいになる幅にする。置く側は --hand-gap で間を指定できる。
+   * 始まりの側は書字方向に従う（横の駒台は
    * direction: rtl なら右から）。縦の駒台はいつも上から。
    */
   .box {
@@ -62,7 +63,10 @@
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    gap: calc((100cqmax - 14px - var(--slots) * var(--size)) / max(var(--slots) - 1, 1));
+    gap: var(
+      --hand-gap,
+      calc((100cqmax - 14px - var(--slots) * var(--size)) / max(var(--slots) - 1, 1))
+    );
     padding: var(--s1) 6px;
     width: 100%;
     height: 100%;

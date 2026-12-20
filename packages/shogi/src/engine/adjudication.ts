@@ -8,10 +8,18 @@ import {
   type ShogiState,
   type Side,
 } from "./types.ts";
+/** 引き分けになる手数（この手数に達し、手番の側が王手されていなければ引き分け）。 */
+export const MOVE_LIMIT = 500;
+/** 持将棋と入玉宣言で、負けにならないための点数の下限。 */
+export const IMPASSE_MIN_POINTS = 24;
+/** 入玉宣言で勝ちになる点数の下限。 */
+export const DECLARATION_WIN_POINTS = 31;
+/** 入玉宣言に要る、敵陣にある玉以外の自分の駒の数。 */
+export const DECLARATION_MIN_PIECES = 10;
 function piecePoints(kind: PieceKind): number {
   return kind === "king" ? 0 : kind === "rook" || kind === "bishop" ? 5 : 1;
 }
-function impassePoints(
+export function impassePoints(
   state: Pick<ShogiState, "board" | "hands">,
   side: Side,
   enemyOnly = false,
@@ -45,17 +53,21 @@ export function declarationStatus(state: ShogiState, side: Side) {
   const points = impassePoints(state, side, true);
   const eligible =
     state.status === "playing" &&
-    state.moveNumber < 500 &&
+    state.moveNumber < MOVE_LIMIT &&
     kingInZone &&
-    count >= 10 &&
+    count >= DECLARATION_MIN_PIECES &&
     !isInCheck(state, side) &&
-    points >= 24;
+    points >= IMPASSE_MIN_POINTS;
   return {
     kingInZone,
     count,
     points,
     eligible,
-    outcome: eligible ? (points >= 31 ? ("win" as const) : ("draw" as const)) : ("loss" as const),
+    outcome: eligible
+      ? points >= DECLARATION_WIN_POINTS
+        ? ("win" as const)
+        : ("draw" as const)
+      : ("loss" as const),
   };
 }
 export function declareEnteringKing(state: ShogiState, side: Side): ApplyActionResult {
@@ -82,7 +94,7 @@ export function setDrawProposal(
   );
   let next: ShogiState = { ...state, drawProposals };
   if (drawProposals.length === 2) {
-    const loser = sides.find((s) => impassePoints(state, s) < 24);
+    const loser = sides.find((s) => impassePoints(state, s) < IMPASSE_MIN_POINTS);
     next = loser
       ? defeat(next, loser, "impasse")
       : finish(next, { winner: null, reason: "impasse" });
@@ -90,7 +102,9 @@ export function setDrawProposal(
   return { ok: true, state: next, captured: null, eliminations: next.eliminations };
 }
 export function settleMoveLimit(state: ShogiState): ShogiState {
-  return state.status === "playing" && state.moveNumber >= 500 && !isInCheck(state, state.turn)
+  return state.status === "playing" &&
+    state.moveNumber >= MOVE_LIMIT &&
+    !isInCheck(state, state.turn)
     ? finish(state, { winner: null, reason: "move_limit" })
     : state;
 }

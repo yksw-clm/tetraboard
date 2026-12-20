@@ -4,12 +4,19 @@
   import { wood } from "./assets";
   import Piece from "./Piece.svelte";
   type Square = { x: number; y: number };
-  type Cell = Square & { kind: string; angle: number; promoted?: boolean; eliminated?: boolean };
+  type Cell = Square & {
+    kind: string;
+    angle: number;
+    promoted?: boolean;
+    eliminated?: boolean;
+    variant?: "jewel";
+  };
   let {
     pieces = [],
     marks = [],
     selected,
     lastMove,
+    check,
     label,
     onSquare,
   }: {
@@ -17,6 +24,7 @@
     marks?: readonly (Square & { forbidden?: boolean })[];
     selected?: Square;
     lastMove?: Square;
+    check?: Square;
     label?: (square: Square) => string;
     onSquare?: (square: Square) => void;
   } = $props();
@@ -49,6 +57,9 @@
       {#each lines.slice(1, -1) as index (index)}
         <path d={`M${index} 0v9 M0 ${index}h9`} class="grid" />
       {/each}
+      {#if check}
+        <rect x={check.x + 0.04} y={check.y + 0.04} width=".92" height=".92" class="check" />
+      {/if}
       {#each pieces as { x, y, eliminated, ...piece } (y * 9 + x)}
         <g class:eliminated><Piece {...piece} x={x + 0.06} y={y + 0.06} size={0.88} /></g>
       {/each}
@@ -109,6 +120,11 @@
   }
   .last-move {
     fill: var(--c-last-move);
+  }
+  .check {
+    fill: rgb(179 38 30 / 18%);
+    stroke: var(--c-danger);
+    stroke-width: 0.07;
   }
   .eliminated {
     opacity: 0.6;

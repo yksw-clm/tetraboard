@@ -4,13 +4,11 @@ import {
   createClock,
   defineGame,
   isTimeUp,
-  parseTimeControl,
   passTurn,
   stopClock,
   type Clock,
   type ForfeitReason,
   type Seat,
-  type TimeControl,
 } from "@tetraboard/game-core";
 import { fromEngine, toEngine, type PlayAction } from "./action.ts";
 import {
@@ -32,11 +30,9 @@ import {
   type Side,
 } from "./engine/types.ts";
 
-const SEAT_COUNT = 2;
+import { defaultSettings, parseSettings, type ShogiSettings } from "./settings.ts";
 
-export interface ShogiSettings {
-  readonly timeControl: TimeControl;
-}
+const SEAT_COUNT = 2;
 
 export type ShogiState = EngineState & {
   readonly sides: readonly Side[] | null;
@@ -209,13 +205,8 @@ export const shogi = defineGame<
   rulesVersion: 1,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "elo",
-  defaultSettings: { timeControl: { mainMs: 5 * 60_000, byoyomiMs: 30_000 } },
-
-  parseSettings: (input) => {
-    if (!isObject(input)) return null;
-    const timeControl = parseTimeControl(input.timeControl);
-    return timeControl === null ? null : { timeControl };
-  },
+  defaultSettings,
+  parseSettings,
   parseAction,
 
   initialState: (settings, seatCount) => ({

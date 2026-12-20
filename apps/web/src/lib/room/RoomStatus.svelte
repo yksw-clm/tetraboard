@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
+  import type { GameView } from "./game-view";
 
   let {
     status,
@@ -10,6 +11,7 @@
     showResult,
     resign,
     myTurn,
+    actions,
   }: {
     status: string;
     waiting: boolean;
@@ -19,15 +21,27 @@
     showResult?: (event: MouseEvent) => void;
     resign?: () => void;
     myTurn: boolean;
+    actions?: GameView["play"]["actions"];
   } = $props();
 </script>
 
-<div class="status" class:waiting>
+<div class="status" class:waiting class:with-actions={!!actions?.length}>
   <span role="status">{status}</span>
   {#if start}
     <Button variant="primary" disabled={!ready || !allSeated} onclick={start}>対局を始める</Button>
   {:else if showResult}
     <Button onclick={showResult}>結果を見る</Button>
+  {:else if actions?.length}
+    <div class="actions">
+      {#each actions as { label, onclick, disabled } (label)}
+        <Button size="small" disabled={!ready || disabled} {onclick}>{label}</Button>
+      {/each}
+      {#if resign}
+        <Button size="small" variant="danger" disabled={!ready || !myTurn} onclick={resign}>
+          投了
+        </Button>
+      {/if}
+    </div>
   {:else if resign}
     <Button variant="danger" disabled={!ready || !myTurn} onclick={resign}>投了</Button>
   {/if}
@@ -49,10 +63,25 @@
     color: var(--c-accent-text);
     font-weight: var(--fw-strong);
   }
+  .actions {
+    display: flex;
+    gap: var(--s1);
+  }
   .status.waiting span {
     color: var(--c-muted);
     font-size: var(--fs-label);
     font-weight: var(--fw-text);
+  }
+  @media (min-width: 1024px) {
+    /* 2 人用の盤の幅でも、文を 2 行までにしてボタンと 1 行に並べるため、余白を詰め、文をスマホの帯と同じ大きさにする。 */
+    .status.with-actions {
+      gap: var(--s1);
+      padding-left: var(--s3);
+    }
+    .status.with-actions span {
+      font-size: var(--fs-note);
+      line-height: 1.2;
+    }
   }
   @media (max-width: 1023px) {
     .status {
@@ -70,6 +99,15 @@
       text-align: center;
       gap: 6px;
       padding: var(--s2) 10px;
+    }
+    .status.with-actions {
+      display: grid;
+      align-content: center;
+      gap: 2px;
+    }
+    .with-actions .actions {
+      --control-sm: 28px;
+      justify-content: end;
     }
   }
 </style>

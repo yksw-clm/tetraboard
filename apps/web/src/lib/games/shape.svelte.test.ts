@@ -7,11 +7,13 @@ import { fourShogi } from "@tetraboard/four-shogi";
 import { gomoku } from "@tetraboard/gomoku";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { reversi } from "@tetraboard/reversi";
+import { shogi } from "@tetraboard/shogi";
 import { createRawSnippet } from "svelte";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 import type { GameView } from "#lib/room/game-view.ts";
 import { gameEntry, gameIds } from "./index";
+import { snapshotOf, start, waiting } from "./shogi/test-fixtures";
 
 function fourShogiSamples(): RoomSnapshot[] {
   const ctx = { now: 1_000_000, random: () => 0.5 };
@@ -194,6 +196,16 @@ const samples: Record<string, () => RoomSnapshot[]> = {
   "four-gomoku": fourGomokuSamples,
   reversi: reversiSamples,
   gomoku: gomokuSamples,
+  shogi: () => {
+    const state = start();
+    const finished = shogi.apply(state, {
+      type: "forfeited",
+      at: Date.now(),
+      seat: 1,
+      reason: "timeout",
+    });
+    return [waiting, snapshotOf(state), snapshotOf(finished)];
+  },
 };
 
 test("表のすべてのゲームに確かめる局面がある", () => {
