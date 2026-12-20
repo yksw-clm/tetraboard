@@ -110,7 +110,7 @@
       "piece" in selection
         ? selection.piece
         : game?.board[selection.from.y]?.[selection.from.x]?.kind;
-    return piece ? `あなたの番です。${pieceNames[piece]}の動ける先を出しています` : undefined;
+    return piece ? `自分の番です。${pieceNames[piece]}の動ける先を出しています` : undefined;
   });
   let result = $derived(game && snapshot.outcome ? describeResult(snapshot.outcome) : undefined);
   const settings = $derived(

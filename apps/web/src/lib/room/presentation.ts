@@ -58,7 +58,11 @@ export function matchName(chair: Chair, options: readonly CpuOption[]) {
   return level ? `${name}（${level}）` : name;
 }
 
+/** ルームが閉じたあと（接続が `room_closed` で閉じたあと）に出す文。 */
+export const ROOM_CLOSED_TEXT = "このルームは閉じました。";
+
 export function statusText({
+  closed = false,
   error,
   copyError,
   ready,
@@ -71,6 +75,8 @@ export function statusText({
   detail,
   currentName,
 }: {
+  /** ルームが閉じたか。ほかのどの文よりも先に出す。 */
+  closed?: boolean;
   error: string;
   copyError: boolean;
   ready: boolean;
@@ -84,6 +90,7 @@ export function statusText({
   detail?: string;
   currentName?: string;
 }): string {
+  if (closed) return ROOM_CLOSED_TEXT;
   if (error) return error;
   if (copyError) return "URL をコピーできませんでした。";
   if (!ready) return snapshotStatus ? "つなぎ直しています…" : "";
@@ -93,6 +100,6 @@ export function statusText({
     return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると、ホストが始められます`;
   }
   if (ownOut) return `${ownOut.message}。ほかの人の対局は続いています`;
-  if (myTurn) return detail || "あなたの番です";
+  if (myTurn) return detail || "自分の番です";
   return currentName ? `${currentName}さんの番です` : "";
 }

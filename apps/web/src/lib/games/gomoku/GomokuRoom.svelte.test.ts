@@ -127,10 +127,10 @@ test("黒の手番は禁手に印とラベルを出し、禁手以外の着手�
   const state = doubleThree();
   const status = screen.getByRole("status");
   receive(playing(start()));
-  await expect.element(status).toHaveTextContent("あなたの番です");
+  await expect.element(status).toHaveTextContent("自分の番です");
   expect(screen.container.querySelectorAll(".board .forbidden")).toHaveLength(0);
   receive({ ...playing(state), version: "with-forbidden" });
-  const turn = "あなたの番です。× の点は禁手で打てません";
+  const turn = "自分の番です。× の点は禁手で打てません";
   const blocked = screen.getByRole("button", { name: "F6 禁手（三三）" });
   await expect.element(status).toHaveTextContent(turn);
   expect(screen.container.querySelector(".board .forbidden")).not.toBeNull();
@@ -174,7 +174,7 @@ test("相手の手番、観戦時、白の手番、禁手なしの局面には�
     { ...state, forbiddenRules: false },
   ]) {
     receive(playing(position));
-    await expect.element(screen.getByRole("status")).toHaveTextContent("あなたの番です");
+    await expect.element(screen.getByRole("status")).toHaveTextContent("自分の番です");
     const legal = screen.getByRole("button", { name: "F6", exact: true });
     await expect.element(legal).toBeVisible();
     expect(screen.container.querySelectorAll(".board .forbidden")).toHaveLength(0);

@@ -7,9 +7,11 @@
   import FitText from "@tetraboard/ui/FitText";
   import Sheet from "@tetraboard/ui/Sheet";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
-  import { chairName, type Chair } from "./presentation";
+  import { chairName, ROOM_CLOSED_TEXT, type Chair } from "./presentation";
   let {
     keyboard,
+    closed = false,
+    modal = true,
     outcome,
     reason,
     draw,
@@ -23,6 +25,9 @@
     home,
   }: {
     keyboard: boolean;
+    /** ルームが閉じたか。真なら見出しの下に一文を出す。 */
+    closed?: boolean;
+    modal?: boolean;
     outcome: NonNullable<RoomSnapshot["outcome"]>;
     reason: string;
     draw: boolean;
@@ -87,9 +92,15 @@
   {/if}
 {/snippet}
 
-<Sheet label="対局終了" {close} focusTarget={keyboard ? ".actions button" : ".result-content"}>
+<Sheet
+  label="対局終了"
+  {close}
+  {modal}
+  focusTarget={keyboard ? ".actions button" : ".result-content"}
+>
   <section class="result-content" tabindex="-1">
     <h2>対局終了</h2>
+    {#if closed}<p class="closed">{ROOM_CLOSED_TEXT}</p>{/if}
     {#if own}
       <div class="rank" class:winner={twoPlayer && !draw && own.rank === 1}>
         {#if twoPlayer || (own.team !== undefined && groups.has(own.team))}
@@ -154,6 +165,12 @@
   }
   p {
     font-size: var(--fs-note);
+  }
+  .closed {
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-chip);
+    color: var(--c-text);
+    background: var(--c-row);
   }
   .rank {
     font-size: var(--result-rank);

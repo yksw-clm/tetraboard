@@ -58,8 +58,8 @@
   const baseDetail = $derived(
     playable
       ? forbidden.size > 0
-        ? "あなたの番です。× の点は禁手で打てません"
-        : "あなたの番です"
+        ? "自分の番です。× の点は禁手で打てません"
+        : "自分の番です"
       : undefined,
   );
   const detail = $derived(playable && notice?.epoch === selectionEpoch ? notice.text : baseDetail);

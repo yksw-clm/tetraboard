@@ -87,7 +87,7 @@ test.each([
     { ownOut: { kind: "out", label: "投了", message: "投了しました" }, myTurn: true },
     "投了しました。ほかの人の対局は続いています",
   ],
-  ["自分の番", { myTurn: true }, "あなたの番です"],
+  ["自分の番", { myTurn: true }, "自分の番です"],
   ["自分の番の詳細", { myTurn: true, detail: "動ける先を表示中" }, "動ける先を表示中"],
   [
     "ほかの人の番",
@@ -96,7 +96,16 @@ test.each([
   ],
   ["手番なし", {}, ""],
   ["コピー失敗を優先", { copyError: true, ready: false }, "URL をコピーできませんでした。"],
-  ["エラーを最優先", { error: "接続できません", copyError: true, ready: false }, "接続できません"],
+  [
+    "エラーをほかの文より優先",
+    { error: "接続できません", copyError: true, ready: false },
+    "接続できません",
+  ],
+  [
+    "閉じたことを最優先",
+    { closed: true, error: "退室できませんでした。", ready: false },
+    "このルームは閉じました。",
+  ],
 ] as const)("状態の文 %s", (_case, input, expected) => {
   expect(statusText({ ...statusDefaults, ...input })).toBe(expected);
 });

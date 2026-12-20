@@ -16,6 +16,7 @@ type Events = {
   snapshot: (snapshot: RoomSnapshot, offset: number) => void;
   connected: (value: boolean) => void;
   error: (message: string) => void;
+  closed: () => void;
   stale: () => void;
   chat: (messages: readonly ChatMessage[], replace: boolean) => void;
   chatError: (message: string) => void;
@@ -179,7 +180,7 @@ export function connectRoom(roomId: string, events: Events) {
         if (attempt !== generation) return;
         if (event.reason === "room_closed") {
           close();
-          events.error("このルームは閉じました。");
+          events.closed();
         } else {
           retry();
         }

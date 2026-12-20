@@ -51,6 +51,7 @@ function setup() {
     snapshot: vi.fn<(value: RoomSnapshot, offset: number) => void>(),
     connected: vi.fn<(value: boolean) => void>(),
     error: vi.fn<(message: string) => void>(),
+    closed: vi.fn<() => void>(),
     stale: vi.fn<() => void>(),
     chat: vi.fn<(messages: readonly ChatMessage[], replace: boolean) => void>(),
     chatError: vi.fn<(message: string) => void>(),
@@ -165,8 +166,9 @@ test("ルームの削除で閉じた接続はつなぎ直さない", async () =>
   connectRoom("abc", events);
   await vi.advanceTimersByTimeAsync(0);
   Socket.instances[0]!.close("room_closed");
+  expect(events.closed).toHaveBeenCalledOnce();
   expect(events.connected).toHaveBeenLastCalledWith(false);
-  expect(events.error).toHaveBeenCalledWith("このルームは閉じました。");
+  expect(events.error).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(request).toHaveBeenCalledOnce();
 });

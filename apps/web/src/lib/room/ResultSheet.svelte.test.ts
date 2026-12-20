@@ -17,6 +17,7 @@ test.each([
   "2 人用の結果を表示する（ownSeat=$ownSeat, draw=$draw）",
   async ({ ownSeat, draw, heading, results }) => {
     const screen = await render(ResultSheet, {
+      closed: false,
       keyboard: false,
       outcome: {
         detail: null,
@@ -49,6 +50,7 @@ test.each([
 
 test("4 人用の個人戦では順位を表示する", async () => {
   const screen = await render(ResultSheet, {
+    closed: false,
     keyboard: false,
     outcome: {
       detail: null,

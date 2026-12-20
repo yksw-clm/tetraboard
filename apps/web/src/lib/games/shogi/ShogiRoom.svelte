@@ -87,9 +87,9 @@
   );
   const detail = $derived(
     selectedPiece
-      ? `あなたの番です。${pieceName(selectedPiece, ownSide)}の動ける先を出しています`
+      ? `自分の番です。${pieceName(selectedPiece, ownSide)}の動ける先を出しています`
       : allowResign && ownSide && game?.checks[ownSide]
-        ? "王手されています。あなたの番です"
+        ? "王手されています。自分の番です"
         : undefined,
   );
   const timeControl = $derived(

@@ -27,6 +27,7 @@
     ready,
     serverTime,
     error,
+    closed = false,
     home,
     join,
     send,
@@ -44,6 +45,7 @@
     ready: boolean;
     serverTime: number;
     error: string;
+    closed?: boolean;
     home: () => void;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
@@ -76,6 +78,7 @@
   let resign = $state(false);
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
+  const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
 
   const confirmLeave = $derived(
     snapshot?.status === "playing" && ownSeat !== null && ownNote?.kind !== "out",
@@ -174,6 +177,7 @@
 {#snippet status()}
   <RoomStatus
     status={statusText({
+      closed,
       error,
       copyError,
       ready,
@@ -191,7 +195,7 @@
     {allSeated}
     {myTurn}
     actions={statusActions}
-    start={waiting && host ? () => send({ type: "start" }) : undefined}
+    start={waiting && !closed && host ? () => send({ type: "start" }) : undefined}
     showResult={finished && hideResult && result ? showResult : undefined}
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
   />
@@ -202,6 +206,7 @@
     {messages}
     playerId={chatPlayerId}
     {ready}
+    {closed}
     seated={ownSeat !== null}
     {chatError}
     {cooldown}
@@ -211,7 +216,7 @@
   />
 {/snippet}
 
-<div class="room">
+<div class="room" class:result-open={resultOpen}>
   <RoomHeader
     header={view.header}
     roomName={snapshot?.name}
@@ -230,12 +235,34 @@
     {chairs}
     {snapshot}
     {serverTime}
-    lobby={waiting ? lobby : undefined}
+    lobby={waiting && !closed ? lobby : undefined}
+    inert={resultOpen}
     {status}
     statusActions={statusActions !== undefined}
   />
-  <RoomAside {chatPanel} bind:selected={selectedTab} />
-  {#if toast}<ChatToast message={toast} open={openChat} />{/if}
+  <RoomAside inert={resultOpen} {chatPanel} bind:selected={selectedTab} />
+  {#if toast && !resultOpen}<ChatToast message={toast} open={openChat} />{/if}
+  {#if resultOpen && result && snapshot?.outcome}
+    <ResultSheet
+      modal={false}
+      {closed}
+      keyboard={resultKeyboard}
+      outcome={snapshot.outcome}
+      reason={result.reason((seat) => {
+        const chair = chairs[seat];
+        return chair && matchName(chair, cpuOptions);
+      })}
+      draw={result.draw}
+      notes={result.notes}
+      stats={result.stats}
+      teams={result.teams}
+      {chairs}
+      badge={seats.resultBadge ?? seats.badge}
+      {ownSeat}
+      close={() => (hideResult = true)}
+      {home}
+    />
+  {/if}
 </div>
 
 {#if chatOpen}
@@ -272,25 +299,6 @@
     }}
   />
 {/if}
-{#if finished && !hideResult && result && snapshot?.outcome}
-  <ResultSheet
-    keyboard={resultKeyboard}
-    outcome={snapshot.outcome}
-    reason={result.reason((seat) => {
-      const chair = chairs[seat];
-      return chair && matchName(chair, cpuOptions);
-    })}
-    draw={result.draw}
-    notes={result.notes}
-    stats={result.stats}
-    teams={result.teams}
-    {chairs}
-    badge={seats.resultBadge ?? seats.badge}
-    {ownSeat}
-    close={() => (hideResult = true)}
-    {home}
-  />
-{/if}
 {@render board.overlay?.()}
 
 <style>
@@ -298,6 +306,19 @@
     display: contents;
     --top-height: 48px;
     --side-width: 300px;
+  }
+  /*
+   * 結果のシートは非モーダルで開き、上のバーだけを押せるように残す（ADR 0057 の決定 4）。
+   * 重なりの順は、下からスマホの状態の帯（RoomStage の 2）、幕とシート（5。幕が先に描かれて下になる）、
+   * 上のバー（6）。幕の下の盤と右の列は、RoomStage と RoomAside に渡す inert で止める。
+   */
+  .result-open {
+    --dialog-layer: 5;
+    --dialog-top: var(--top-height);
+  }
+  .result-open > :global(header) {
+    position: relative;
+    z-index: 6;
   }
   @media (min-width: 1024px) and (max-width: 1279px) {
     .room {

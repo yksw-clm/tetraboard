@@ -1,11 +1,25 @@
-import { expect, test } from "vitest";
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
+import RoomView from "./RoomView.svelte";
 import RoomFrame from "./RoomFrame.svelte";
 import type { GameView } from "./game-view";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
+
+const transport = vi.hoisted(() => ({
+  snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
+  connected: undefined as ((ready: boolean) => void) | undefined,
+}));
+vi.mock("#lib/room/connection.ts", () => ({
+  connectRoom: (_id: string, events: typeof transport) => {
+    transport.snapshot = events.snapshot;
+    transport.connected = events.connected;
+    return { close: () => {} };
+  },
+}));
 
 const view: GameView = {
   seatCount: 4,
@@ -99,6 +113,63 @@ test.each([
   expect(lobby.bottom).toBeLessThan(rect(".bottom-card").top);
   expect(lobby.top + lobby.height / 2).toBeCloseTo(board.top + board.height / 2, 0);
   expect(lobby.left + lobby.width / 2).toBeCloseTo(board.left + board.width / 2, 0);
+});
+
+test.each([
+  [375, 548],
+  [390, 664],
+])("%ix%i で四人用の待合せを盤の上に収め、札にも駒台にもかけない", async (width, height) => {
+  await page.viewport(width, height);
+  for (const gameId of ["four-reversi", "four-gomoku", "four-shogi"]) {
+    const screen = await render(RoomView, { roomId: "abc" });
+    transport.snapshot?.(
+      {
+        name: "ルーム",
+        gameId,
+        settings: {
+          mode: "doubles",
+          timeControl: { mainMs: 300_000, byoyomiMs: 30_000 },
+          threePlayerAttackProhibited: true,
+        },
+        status: "waiting",
+        seatCount: 4,
+        seats: [{ kind: "human", playerId: "host" }, null, null, null],
+        hostId: "host",
+        yourSeat: 0,
+        leftSeats: [],
+        disconnectedSeats: [],
+        pendingSeats: [],
+        game: null,
+        version: "waiting",
+        outcome: null,
+      },
+      0,
+    );
+    transport.connected?.(true);
+
+    const panel = screen.getByRole("region", { name: "対局前の席" });
+    await expect.element(panel).toBeVisible();
+    const rect = (selector: string) =>
+      screen.container.querySelector(selector)!.getBoundingClientRect();
+    const lobby = rect(".lobby");
+    const invite = panel
+      .getByRole("button", { name: /友達を呼ぶ/ })
+      .element()
+      .getBoundingClientRect();
+    const board = rect(".board");
+    expect(lobby.top).toBeGreaterThanOrEqual(board.top - 0.5);
+    expect(lobby.bottom).toBeLessThanOrEqual(board.bottom + 0.5);
+    for (const element of screen.container.querySelectorAll(
+      "[data-room-card], [data-room-panel]",
+    )) {
+      const other = element.getBoundingClientRect();
+      expect(other.bottom <= lobby.top || other.top >= lobby.bottom).toBe(true);
+    }
+    const gap = parseFloat(getComputedStyle(panel.element()).getPropertyValue("--s2"));
+    expect(invite.top - rect(".lobby .row:nth-last-child(2)").bottom).toBeGreaterThanOrEqual(gap);
+    expect(invite.bottom).toBeLessThan(lobby.bottom);
+    await screen.unmount();
+  }
 });
 
 // 帯のボタン（play.actions）はどのゲームでも渡せる。スマホの帯を高くするのは枠なので、
