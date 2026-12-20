@@ -98,3 +98,8 @@ export function describeResult(outcome: NonNullable<RoomSnapshot["outcome"]>) {
     ),
   };
 }
+
+// 自動の脱落は着手や脱落の出来事の eliminated に含まれる。
+export function isAutomaticEvent(_event: { type: string }): boolean {
+  return false;
+}

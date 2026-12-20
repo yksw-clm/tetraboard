@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Side } from "@tetraboard/four-shogi";
-import { pieceAngle, rotate, unrotate, sides } from "./presentation";
+import { pieceAngle, rotate, unrotate, sides, isAutomaticEvent } from "./presentation";
 test("自陣の王が手前に来て、座標と駒の向きが対応する", () => {
   const kings: Record<Side, { x: number; y: number }> = {
     south: { x: 4, y: 8 },
@@ -17,4 +17,9 @@ test("自陣の王が手前に来て、座標と駒の向きが対応する", ()
       }
   }
   expect(sides.map((side) => pieceAngle(side, "south"))).toEqual([0, 90, 180, 270]);
+});
+
+test("規則が自動で追加する出来事を判定する", () => {
+  const types = ["started", "played", "drawProposal", "forfeited"];
+  expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual([]);
 });

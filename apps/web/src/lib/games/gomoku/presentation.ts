@@ -59,3 +59,7 @@ export function describeResult(
     draw: reason === "board_full",
   };
 }
+
+export function isAutomaticEvent(event: { type: string }): boolean {
+  return event.type === "blocked";
+}

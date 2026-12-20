@@ -1,4 +1,5 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
+import { runAlarmLikeProduction } from "./alarm.ts";
 import { exports } from "cloudflare:workers";
 import type {
   ClientMessage,
@@ -330,7 +331,7 @@ test("Alarm で足した時間切れの出来事を、つないでいる全員�
   }
 
   vi.setSystemTime(startedAt + timeControl.mainMs + timeControl.byoyomiMs);
-  expect(await runDurableObjectAlarm(stub)).toBe(true);
+  expect(await runAlarmLikeProduction(stub)).toBe(true);
   for (const socket of sockets) {
     const snapshot = await socket.nextSnapshot();
     expect(snapshot.status).toBe("finished");

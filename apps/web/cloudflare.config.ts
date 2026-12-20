@@ -40,6 +40,12 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.roomShape,
           simple: { limit: 60, period: 60 },
         }),
+        // 通報は、ゲストを作り直してもアカウントごとの上限を超えないよう、接続元でも数える（ADR 0048）。
+        // period を変えたら、通報の API の Retry-After も合わせる。
+        REPORT_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.report,
+          simple: { limit: 10, period: 60 },
+        }),
         GAME_ROOM: bindings.durableObject(config.gameRoom),
       },
     },

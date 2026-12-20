@@ -1,4 +1,5 @@
-import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { runAlarmLikeProduction } from "./alarm.ts";
 import { exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult, RoomSnapshot } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
@@ -44,7 +45,7 @@ async function startGame(name: string) {
   webSocket.accept();
   onTestFinished(() => webSocket.close(1000));
   const snapshot = unwrap(await room.start({ playerId: hostId }));
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   return { room, snapshot, startedAt, deadline: startedAt + mainMs + byoyomiMs };
 }
 
@@ -69,7 +70,7 @@ function readAlarm(room: RoomStub) {
 }
 
 async function expectTimeout(room: RoomStub, seat: number, at: number) {
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   const finished = unwrap(await room.snapshot({ playerId: null }));
   expect(finished.status).toBe("finished");
   expect(finished.outcome?.placements).toContainEqual({ seat, rank: 2 });
@@ -133,7 +134,7 @@ test("期限前に Alarm が起きても棋譜を変えず、同じ期限に合�
   const { room, deadline } = await startGame("clock-early-alarm");
   const before = unwrap(await room.record());
   vi.setSystemTime(deadline - 1);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(unwrap(await room.record())).toEqual(before);
   expect(await readAlarm(room)).toBe(deadline);
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   import FitText from "@tetraboard/ui/FitText";
   import Button from "@tetraboard/ui/Button";
+  import type { Snippet } from "svelte";
   import type { GameView } from "./game-view";
 
   let {
@@ -11,7 +12,12 @@
     waitingSubtitle,
     layoutClass,
     home,
-    copyError = $bindable(),
+    report,
+    homeLabel = "退室",
+    homeIcon,
+    rightLabel,
+    mobileSubtitle,
+    copyError = $bindable(false),
   }: {
     roomName?: string;
     header: GameView["header"];
@@ -20,7 +26,12 @@
     waitingSubtitle: string;
     layoutClass?: string;
     home: () => void;
-    copyError: boolean;
+    report?: () => void;
+    homeLabel?: string;
+    homeIcon?: Snippet;
+    rightLabel?: string;
+    mobileSubtitle?: string;
+    copyError?: boolean;
   } = $props();
   const { title, subtitle, chips, icon } = $derived(header);
   let copied = $state(false);
@@ -40,13 +51,20 @@
     <path d="M12 5h6v14h-6M14 12H4m0 0 4-4m-4 4 4 4" />
   </svg>
 {/snippet}
+{#snippet reportIcon()}
+  <svg class="header-icon more-icon" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="5" cy="12" r="1.5" />
+    <circle cx="12" cy="12" r="1.5" />
+    <circle cx="19" cy="12" r="1.5" />
+  </svg>
+{/snippet}
 <header class={layoutClass}>
   <div class="desktop exit">
-    <Button onclick={home}>{@render exitIcon()}退室</Button>
+    <Button onclick={home}>{@render (homeIcon ?? exitIcon)()}{homeLabel}</Button>
   </div>
   <div class="mobile">
-    <Button variant="ghost" size="icon" aria-label="退室" onclick={home}>
-      {@render exitIcon()}
+    <Button variant="ghost" size="icon" aria-label={homeLabel} onclick={home}>
+      {@render (homeIcon ?? exitIcon)()}
     </Button>
   </div>
   <span class="desktop divider" aria-hidden="true"></span>
@@ -62,12 +80,24 @@
   <div class="heading">
     <h1><FitText text={roomName ?? title} minimum={0} /></h1>
     {#if roomName}<span class="desktop game-title">{title}</span>{/if}
-    <span class="mobile">{waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle}</span>
+    <span class="mobile">
+      {mobileSubtitle ?? (waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle)}
+    </span>
   </div>
   {#each chips as chip (chip)}
     <span class="desktop header-chip">{chip}</span>
   {/each}
-  <span class="desktop room-number">ルーム {roomId}</span>
+  <span class="desktop room-number">{rightLabel ?? `ルーム ${roomId}`}</span>
+  {#if report}
+    <div class="desktop">
+      <Button size="icon" aria-label="通報" onclick={report}>{@render reportIcon()}</Button>
+    </div>
+    <div class="mobile">
+      <Button variant="ghost" size="icon" aria-label="通報" onclick={report}>
+        {@render reportIcon()}
+      </Button>
+    </div>
+  {/if}
   <div class="desktop"><Button onclick={copy}>{copied ? "コピーしました" : "共有"}</Button></div>
   <div class="mobile">
     <Button
@@ -141,6 +171,10 @@
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .more-icon {
+    fill: currentColor;
+    stroke: none;
   }
   .icon {
     display: grid;

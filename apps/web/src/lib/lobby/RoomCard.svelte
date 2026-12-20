@@ -48,40 +48,40 @@
   }
 </script>
 
-<article
-  class="card"
-  class:mine={room.mine}
-  class:with-art={showGame && game}
-  class:can-join={canJoin}
->
+<article class="card" class:mine={room.mine} class:with-art={showGame && game}>
   {#if showGame && game}<div class="art"><GameArt game={game.id} /></div>{/if}
   <div class="heading">
     <h3><FitText text={room.name} minimum={0} /></h3>
     <span class="status" class:open class:playing>{status}</span>
   </div>
   <p class="settings">{settings}</p>
-  <div class="seats">
-    {#each room.seats as { kind, host }, index (index)}
-      <Avatar {kind} {host} />
-    {/each}
-    <span class="count">{room.seats.length - room.openSeats}/{room.seats.length}人</span>
-  </div>
-  {#if canJoin}
-    <div class="actions">
-      <a class="action" {href}>観戦する</a>
-      <a class="action primary" {href} onclick={join} aria-disabled={joining}>参加する</a>
+  <div class="room-footer">
+    <div class="seats">
+      {#each room.seats as { kind, host }, index (index)}
+        <Avatar {kind} {host} />
+      {/each}
+      <span class="count">{room.seats.length - room.openSeats}/{room.seats.length}人</span>
     </div>
-  {:else}
-    <a class="action" class:primary={room.mine} {href}>{room.mine ? "ルームへ戻る" : "観戦する"}</a>
-  {/if}
+    <div class="actions">
+      {#if canJoin}
+        <a class="action" {href}>観戦する</a>
+        <a class="action primary" {href} onclick={join} aria-disabled={joining}>参加する</a>
+      {:else}
+        <a class="action" class:primary={room.mine} {href}>
+          {room.mine ? "ルームへ戻る" : "観戦する"}
+        </a>
+      {/if}
+    </div>
+  </div>
 </article>
 
 <style>
   .card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "heading heading" "settings settings" "seats action";
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "heading" "settings" "footer";
+    align-content: start;
+    height: 100%;
     gap: var(--s1) var(--s3);
     padding: var(--s3);
     border-radius: var(--r-panel);
@@ -92,18 +92,12 @@
     background: var(--c-own);
   }
   .with-art {
-    grid-template-columns: var(--lobby-room-art) minmax(0, 1fr) auto;
-    grid-template-areas: "art heading heading" "art settings settings" "art seats action";
-  }
-  .can-join {
-    grid-template-areas: "heading heading" "settings settings" "seats seats" "action action";
-  }
-  .with-art.can-join {
-    grid-template-areas: "art heading heading" "art settings settings" "art seats seats" "action action action";
+    grid-template-columns: var(--lobby-room-art) minmax(0, 1fr);
+    grid-template-areas: "art heading" "art settings" "art footer";
   }
   .actions {
-    grid-area: action;
-    justify-self: end;
+    flex: none;
+    margin-inline-start: auto;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
@@ -154,13 +148,19 @@
     font-size: var(--fs-label);
     color: var(--c-muted);
   }
-  .seats {
-    grid-area: seats;
+  .room-footer {
+    grid-area: footer;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--s1);
     padding-top: var(--s2);
+  }
+  .seats {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--s1);
     --avatar-size: var(--lobby-room-avatar);
   }
   .count {
@@ -184,9 +184,6 @@
     font-weight: var(--fw-strong);
     font-size: var(--fs-note);
     white-space: nowrap;
-  }
-  .card > .action {
-    grid-area: action;
   }
   .primary {
     border-color: var(--c-accent);

@@ -1,10 +1,8 @@
+export { colors, teamForColor, type Color } from "./colors.ts";
 export {
   fourGomoku,
   legalMoves,
-  colors,
-  teamForColor,
   activeSeats,
-  type Color,
   type EndReason,
   type StandingReason,
   type Standing,
