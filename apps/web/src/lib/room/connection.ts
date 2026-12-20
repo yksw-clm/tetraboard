@@ -197,7 +197,8 @@ export function connectRoom(roomId: string, events: Events) {
           events.connected(true);
         } else if (message.type === "chat") {
           events.chat(message.messages, message.replace);
-        } else {
+        } else if (message.type === "result") {
+          // 知らない型は捨てる。サーバーが先に型を足しても、古いタブが落ちないようにする。
           const chat = message.requestId !== null && pendingChat.delete(message.requestId);
           if (message.result.ok) return;
           const { code } = message.result.error;

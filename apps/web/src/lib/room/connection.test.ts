@@ -259,6 +259,7 @@ test("チャットの履歴を渡し、発言の失敗はチャットに出す",
     result: { ok: false, error: { code: "chat_rate_limited" } },
   });
   expect(events.chatError).toHaveBeenCalledWith("少し待ってから送ってください。");
+  socket.message({ type: "unknown" } as unknown as ServerMessage);
   expect(events.error).not.toHaveBeenCalled();
   room.close();
 });

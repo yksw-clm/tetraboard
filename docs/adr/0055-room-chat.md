@@ -37,6 +37,7 @@
     - 接続元の上限を先に確かめ、ルームの `snapshot` と `chatMessage({ messageId })` を読む。RPC はルームがなければ `room_not_found`、発言がなければ `chat_message_not_found` を返す。どちらの読み取りに失敗しても通報は `404 target_not_found` とする。送り手はルームを読むまで分からないので、自分の発言かの確認（`400 cannot_report_self`）は接続元の上限のあとに行う。
     - `target_id` は発言の ID、`target_account_id` は送り手の ID。写しには `messageId`、`playerId`、`seat`、`kind`、`text` または `stamp`、`sentAt`、`roomName`、`gameId`、`status` を入れる。写しはルームから読んだ値で作る。
     - `dedup_key` は `chat_message:{roomId}:{messageId}`。0048 では中身が変わりうる対象の鍵に版を入れる。発言は編集できず、発言ごとの UUID が版を兼ねる。編集を足すときは、編集の版を鍵に含める。
+    - 管理画面（[0051](0051-admin.md)）は、発言を 1 つの対象としてまとめる（`target_id` が発言の ID なので、同じ発言への通報が 1 つにまとまる）。一覧の名前は送り手、詳細には送り手の内部 ID と、写しの本文かスタンプを出す。発言を伏せる操作はまだないので、操作は対応済みと却下だけ。
 
 ## 却下した案
 
@@ -58,7 +59,7 @@
 
 ## まだ決めていないこと
 
-- 運営が発言を伏せる操作。管理画面の ADR と一緒に決める。
+- 運営が発言を伏せる操作。管理画面の ADR と一緒に決める。足すときは行を `DELETE` せず、`hidden_at` のような印の列で伏せ、`chat` を `replace: true` で配り直す。連投の間隔は本人の最後の `sent_at` で数え、通報は `chatMessage` の RPC で行を引くので、行を消すと間隔がもどり、伏せた発言を通報できなくなるため。
 - 自分の画面で人を隠す操作。
 - 表示名ができたときのログの名前と通報の写し。
 - システム発言。
