@@ -23,6 +23,24 @@ export type SeatOccupant =
   | { readonly kind: "human"; readonly playerId: PlayerId }
   | { readonly kind: "cpu"; readonly level: unknown };
 
+/**
+ * 公開ルームの索引（D1 の `open_rooms.seats`）の 1 席（ADR 0033 決定 4、0039 決定 1、0042 決定 2）。
+ * 書くのはルームの Durable Object、読むのは画面の Worker。退室した人の席は `left: true` が付く。
+ * 形を変えるときは、`activeHumanSeatSql` も合わせて変える（realtime のテストが両方を確かめる）。
+ */
+export type IndexedSeat =
+  | { readonly kind: "human"; readonly playerId: PlayerId; readonly left?: true }
+  | { readonly kind: "cpu" }
+  | null;
+
+/**
+ * 索引の席の JSON の列（`IndexedSeat` の配列）に、退室していない人間の席があるかを調べる D1 の SQL の条件。
+ * 一覧に対局中のルームを出すかの判定に使う（ADR 0042 決定 2）。
+ */
+export function activeHumanSeatSql(seatsColumn: string): string {
+  return `EXISTS (SELECT 1 FROM json_each(${seatsColumn}) WHERE json_extract(value, '$.kind') = 'human' AND json_extract(value, '$.left') IS NULL)`;
+}
+
 /** ルームの進行状況。 */
 export type RoomStatus = "waiting" | "playing" | "finished";
 

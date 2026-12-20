@@ -1,3 +1,4 @@
+import type { IndexedSeat } from "@tetraboard/realtime-api";
 import type { LoadedRoom } from "./room.ts";
 
 export async function writeOpenRoom(
@@ -19,7 +20,7 @@ export async function writeOpenRoom(
   }
 
   // 退室した人の席は残るが、印（left）を付け、本人のルームの表には入れない（ADR 0039 決定 1）。
-  const seats = room.seats.map((seat, index) =>
+  const seats = room.seats.map((seat, index): IndexedSeat =>
     seat?.kind === "cpu"
       ? { kind: "cpu" }
       : seat !== null && room.leftSeats.has(index)
