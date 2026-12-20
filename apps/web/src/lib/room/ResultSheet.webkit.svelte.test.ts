@@ -5,8 +5,10 @@ import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
 import RoomFrame from "./RoomFrame.svelte";
+import ResultSheet from "./ResultSheet.svelte";
 import type { RoomCommand } from "./connection";
 import type { GameView } from "./game-view";
+import type { Chair } from "./presentation";
 
 const view: GameView = {
   seatCount: 2,
@@ -82,4 +84,40 @@ test("結果シートは自動表示とクリックでは枠を出さず、Enter
   (trigger.element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
   await expect.element(close).toHaveFocus();
+});
+
+test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記があっても短い名前は縮まない", async () => {
+  await page.viewport(375, 548);
+  for (const seatCount of [2, 4]) {
+    const chairs: Chair[] = Array.from({ length: seatCount }, (_, seat) => ({
+      kind: "other",
+      name: `ゲスト000${seat}`,
+      host: seat === 0,
+    }));
+    const screen = await render(ResultSheet, {
+      keyboard: false,
+      outcome: { detail: null, placements: chairs.map((_, seat) => ({ seat, rank: seat + 1 })) },
+      reason: "対局が終わりました",
+      draw: false,
+      notes: new Map([[1, "時間切れ"]]),
+      stats: new Map(chairs.map((_, seat) => [seat, seat === 0 ? "64 石" : "2 石"])),
+      chairs,
+      ownSeat: 0,
+      close: vi.fn<() => void>(),
+      home: vi.fn<() => void>(),
+    });
+    const dialog = screen.getByRole("dialog", { name: "対局終了" });
+    await expect.element(dialog).toBeVisible();
+    const table = dialog.element().querySelector("ol");
+    const stats = Array.from(table?.querySelectorAll(".stat") ?? []);
+    const results = Array.from(table?.querySelectorAll(".result") ?? []);
+    expect(stats).toHaveLength(seatCount);
+    expect(results).toHaveLength(seatCount);
+    expect(new Set(stats.map((cell) => cell.getBoundingClientRect().right)).size).toBe(1);
+    expect(new Set(results.map((cell) => cell.getBoundingClientRect().left)).size).toBe(1);
+    // 注記の列の分だけ名前の列は狭くなるが、今の名前（ゲスト＋4 桁）は FitText で縮めない。
+    const names = Array.from(table?.querySelectorAll<HTMLElement>(".player-name .label") ?? []);
+    expect(names.map((name) => name.style.fontSize)).toEqual(chairs.map(() => ""));
+    await screen.unmount();
+  }
 });
