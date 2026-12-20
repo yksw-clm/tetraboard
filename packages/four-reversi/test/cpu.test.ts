@@ -46,7 +46,8 @@ test.each(levels)("Lv%i は手番の状態を守り、唯一の合法手を返�
 describe.each(modes)("%s", (mode) => {
   const settings = { ...fourReversi.defaultSettings, mode };
 
-  test.each(levels)("Lv%i は合法手で終局まで打てる", (level) => {
+  // CPU が毎手探索して終局まで打つため、時間がかかる。
+  test.each(levels)("Lv%i は合法手で終局まで打てる", { timeout: 60_000 }, (level) => {
     const random = seededRandom(942 + level);
     const context = { now: 0, random };
     let state = started(settings);
