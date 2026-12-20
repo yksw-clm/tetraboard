@@ -6,6 +6,9 @@ shift
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
 rm -f "$RUNNER_TEMP/playwright.status" "$RUNNER_TEMP/playwright.status.tmp"
 
+# CI の使い捨てのランナーでは、dpkg の fsync を省いて OS の依存を早く入れる。
+echo force-unsafe-io | sudo tee /etc/dpkg/dpkg.cfg.d/force-unsafe-io > /dev/null
+
 # step が終わってもインストールを続け、ログは待機側の step で表示する。
 nohup bash -euo pipefail -c '
   browser=$1
