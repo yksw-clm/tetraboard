@@ -49,11 +49,10 @@ function occupantColumns(occupant: SeatOccupant): [string, string | null, string
 export function readSeats(
   sql: SqlStorage,
   seatCount: number,
-): Pick<LoadedRoom, "seats" | "seatJoinedAt" | "leftSeats" | "disconnectedAt" | "droppedSeats"> {
+): Pick<LoadedRoom, "seats" | "seatJoinedAt" | "leftSeats" | "disconnectedAt"> {
   const seats = Array.from<SeatOccupant | null>({ length: seatCount }).fill(null);
   const seatJoinedAt = Array.from<number | null>({ length: seatCount }).fill(null);
   const disconnectedAt = Array.from<number | null>({ length: seatCount }).fill(null);
-  const droppedSeats = new Set<Seat>();
   const leftSeats = new Set<Seat>();
   for (const row of sql.exec<
     OccupantRow & {
@@ -61,19 +60,15 @@ export function readSeats(
       joined_at: number;
       left_at: number | null;
       disconnected_at: number | null;
-      dropped_at: number | null;
     }
-  >(
-    "SELECT seat, kind, player_id, cpu_level, joined_at, left_at, disconnected_at, dropped_at FROM seats",
-  )) {
+  >("SELECT seat, kind, player_id, cpu_level, joined_at, left_at, disconnected_at FROM seats")) {
     if (seats[row.seat] === undefined) throw new Error(`保存した席の番号が範囲外: ${row.seat}`);
     seats[row.seat] = decodeOccupant(row);
     seatJoinedAt[row.seat] = row.joined_at;
     if (row.left_at !== null) leftSeats.add(row.seat);
     else disconnectedAt[row.seat] = row.disconnected_at;
-    if (row.dropped_at !== null) droppedSeats.add(row.seat);
   }
-  return { seats, seatJoinedAt, leftSeats, disconnectedAt, droppedSeats };
+  return { seats, seatJoinedAt, leftSeats, disconnectedAt };
 }
 
 export function readEvents(sql: SqlStorage): readonly unknown[] {
@@ -81,6 +76,16 @@ export function readEvents(sql: SqlStorage): readonly unknown[] {
     .exec<{ event: string }>("SELECT event FROM events ORDER BY seq")
     .toArray()
     .map(({ event }): unknown => JSON.parse(event));
+}
+
+/** 今の対局で、切断の脱落を処理した席。対局ごとの席の表に持ち、次の対局では残らない。 */
+export function readDroppedSeats(sql: SqlStorage): ReadonlySet<Seat> {
+  return new Set(
+    sql
+      .exec<{ seat: Seat }>("SELECT seat FROM match_players WHERE dropped_at IS NOT NULL")
+      .toArray()
+      .map(({ seat }) => seat),
+  );
 }
 
 export function readMatchPlayers(sql: SqlStorage): readonly SeatOccupant[] {

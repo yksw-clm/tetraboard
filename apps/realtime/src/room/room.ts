@@ -439,7 +439,13 @@ export function startRoom(
   if (!matchPlayers.some((player) => player.kind === "human")) return reject("no_humans_seated");
   const state = room.game.initialState(room.values.settings, room.values.seatCount);
   return withEvents(
-    { ...room, matchPlayers },
+    {
+      ...room,
+      matchPlayers,
+      // 待機中から続く切断は、開始の時刻から猶予を数え直す（ADR 0044 決定 5）。
+      disconnectedAt: room.disconnectedAt.map((at) => (at === null ? null : ctx.now)),
+      droppedSeats: new Set(),
+    },
     playerId,
     room.game.setup(state, ctx),
     state,

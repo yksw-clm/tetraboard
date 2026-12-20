@@ -344,9 +344,39 @@ test("切断の期限で脱落しても席と脱落の印が残る", async () =>
   await connect(room, guestId);
   expect(
     await runInDurableObject(room, (_, { storage }) =>
-      storage.sql.exec("SELECT disconnected_at, dropped_at FROM seats WHERE seat = 1").one(),
+      storage.sql
+        .exec(
+          "SELECT disconnected_at, dropped_at FROM seats JOIN match_players USING (seat) WHERE seat = 1",
+        )
+        .one(),
     ),
   ).toEqual({ disconnected_at: null, dropped_at: expect.any(Number) });
+});
+
+test("待機中から続く切断は、開始の時刻から猶予を数え直して保存する", async () => {
+  const name = "disconnect-start";
+  const room = roomByName(name);
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  await connect(room, hostId);
+  await ageDisconnect(room, 1, 120_000);
+  const before = Date.now();
+  unwrap(await room.start({ playerId: hostId }));
+  await runDurableObjectAlarm(room);
+  const guest = unwrap(await room.snapshot({ playerId: guestId }));
+  expect(guest).toMatchObject({ status: "playing", disconnectedSeats: [1] });
+  expect(
+    unwrap(await room.record()).events.some(
+      (event) => (event as { type?: string }).type === "forfeited",
+    ),
+  ).toBe(false);
+  const { disconnected_at } = await runInDurableObject(room, (_, { storage }) =>
+    storage.sql
+      .exec<{ disconnected_at: number }>("SELECT disconnected_at FROM seats WHERE seat = 1")
+      .one(),
+  );
+  expect(disconnected_at).toBeGreaterThanOrEqual(before);
 });
 
 test("待機中の切断の期限で席が空き、索引から席が外れる", async () => {

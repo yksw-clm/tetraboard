@@ -43,6 +43,7 @@ import {
   writeSeat,
   writeDeparture,
   readEvents,
+  readDroppedSeats,
   readMatchPlayers,
   readRoom,
   readSeats,
@@ -107,7 +108,8 @@ function loadRoom(sql: SqlStorage): LoadedRoom | null {
   );
   const seats = readSeats(sql, values.seatCount);
   const matchPlayers = readMatchPlayers(sql);
-  return { values, game, ...seats, matchPlayers, events, state };
+  const droppedSeats = readDroppedSeats(sql);
+  return { values, game, ...seats, droppedSeats, matchPlayers, events, state };
 }
 
 async function chooseCpuAction(
@@ -128,6 +130,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #indexGeneration = 0;
   #indexWriting = false;
   #lastPresenceCheck = 0;
+  /** onDeadline の事後条件に反した期限。この期限では Alarm を掛け直さない。 */
+  #brokenDeadline: number | null = null;
   readonly #closedSockets = new WeakSet<WebSocket>();
   readonly #cpuTurns = new Map<Seat, { at: number; failedVersion?: string }>();
 
@@ -235,7 +239,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
 
     this.#closeStaleConnections(Date.now());
-    if (!(await this.#processDeadline())) return;
+    this.#processDeadline();
     this.#processDisconnects();
     await this.#playCpuTurn();
     this.#processDisconnects();
@@ -403,19 +407,25 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
   }
 
-  async #processDeadline(): Promise<boolean> {
+  #processDeadline(): void {
     const room = this.#room;
-    if (room === null) return true;
+    if (room === null) return;
     const ctx = decideContext();
     const before = roomDeadline(room);
-    if (before === null || before > ctx.now) return true;
+    if (before === null || before > ctx.now || before === this.#brokenDeadline) return;
     this.#save(passDeadline(room, ctx), ctx.now, false);
     const deadline = roomDeadline(this.#room);
-    if (deadline === null || deadline > ctx.now) return true;
-    // onDeadline の事後条件に反する。同じ期限で起き続けないよう、Alarm を止める。
+    if (deadline === null || deadline > ctx.now) return;
+    // onDeadline の事後条件に反する。同じ期限で起き続けないよう、この期限だけ Alarm の時刻から外す。
+    // 心拍の見回り、切断の期限、在室の見直しなど、ほかの用途の Alarm は続ける（ADR 0044）。
     console.error("期限の処理後も過ぎた期限が残っています", room.values.gameId, deadline);
-    await this.ctx.storage.deleteAlarm();
-    return false;
+    this.#brokenDeadline = deadline;
+  }
+
+  /** 事後条件に反した期限を除いた、ゲームの次の期限。 */
+  #gameDeadline(room: LoadedRoom): number | null {
+    const deadline = roomDeadline(room);
+    return deadline === this.#brokenDeadline ? null : deadline;
   }
 
   #updateCpuTurns(now: number, delay: number): void {
@@ -559,7 +569,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const now = Date.now();
     const heartbeat = this.#heartbeats(room, now);
     const times = [
-      roomDeadline(room),
+      this.#gameDeadline(room),
       disconnectDeadline(room),
       heartbeat.stale.length > 0 ? now : heartbeat.nextAt,
       ...cpuTimes,
@@ -706,10 +716,19 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           case "events":
           case "drop":
             if (write.kind === "drop") {
-              storage.sql.exec("UPDATE seats SET dropped_at = ? WHERE seat = ?", now, write.seat);
+              storage.sql.exec(
+                "UPDATE match_players SET dropped_at = ? WHERE seat = ?",
+                now,
+                write.seat,
+              );
             }
             if (write.kind === "start") {
               insertMatchPlayers(storage.sql, room.matchPlayers);
+              // 待機中から続く切断は、開始の時刻から猶予を数え直す（ADR 0044 決定 5）。
+              storage.sql.exec(
+                "UPDATE seats SET disconnected_at = ? WHERE disconnected_at IS NOT NULL",
+                now,
+              );
               storage.sql.exec(
                 "INSERT INTO match (id, started_at) VALUES (?, ?)",
                 write.matchId,

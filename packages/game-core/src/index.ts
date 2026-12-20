@@ -128,7 +128,7 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
   /**
    * ctx.now が nextDeadline の時刻以後のときだけ呼ばれ、そのときの出来事を返す。
    * 返した出来事を当てはめたあとの nextDeadline は null か ctx.now より後でなければならない。
-   * この条件を満たさないと、対局ルームは同じ期限で起き続けないよう Alarm を止め、エラーを記録する。
+   * この条件を満たさないと、対局ルームは同じ期限で起き続けないよう、その期限を Alarm の時刻から外し、エラーを記録する。
    */
   readonly onDeadline: (state: T["state"], ctx: DecideContext) => readonly T["event"][];
   /** 終局していれば結果を返す。 */

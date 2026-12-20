@@ -136,6 +136,16 @@ test("切断から 60 秒で脱落を処理し、同じ対局では 2 度処理�
   expect(passDisconnect({ ...room, disconnectedAt: [null, null] }, ctx)).toBeNull();
 });
 
+test("待機中から続く切断は、開始の時刻から 60 秒を数え直す", () => {
+  const ctx = { now: 500_000, random: () => 0 };
+  const ready = { ...readyRoom(), disconnectedAt: [100, null] };
+  const started = changedRoom(startRoom(ready, "host", ctx, "match-id"));
+  expect(started.disconnectedAt).toEqual([ctx.now, null]);
+  expect(started.droppedSeats.size).toBe(0);
+  expect(disconnectDeadline(started)).toBe(ctx.now + 60_000);
+  expect(passDisconnect(started, ctx)).toBeNull();
+});
+
 function readyRoom() {
   const created = changedRoom(
     createRoom(null, { name: "ルーム", roomId: "test-room", gameId: "test-game", hostId: "host" }),
