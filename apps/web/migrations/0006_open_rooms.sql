@@ -13,3 +13,11 @@ CREATE TABLE open_rooms (
 
 CREATE INDEX open_rooms_by_game ON open_rooms (game_id, listed, status, updated_at);
 CREATE INDEX open_rooms_for_lobby ON open_rooms (listed, status, open_seats, updated_at);
+
+CREATE TABLE open_room_seats (
+  room_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  PRIMARY KEY (room_id, account_id)
+);
+
+CREATE INDEX open_room_seats_by_account ON open_room_seats (account_id);

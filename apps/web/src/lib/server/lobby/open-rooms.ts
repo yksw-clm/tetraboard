@@ -21,17 +21,26 @@ export async function readOpenRooms(
   game: string | readonly string[],
 ): Promise<OpenRoom[]> {
   const lobby = typeof game !== "string";
+  const gameFilter = lobby ? "game_id IN (SELECT value FROM json_each(?2))" : "game_id = ?2";
   const query = db.prepare(`
-    SELECT room_id, game_id, name, status, open_seats, seats, host_id, settings,
-      EXISTS (
-        SELECT 1 FROM json_each(seats) AS seat
-        WHERE seat.value ->> 'kind' = 'human' AND seat.value ->> 'playerId' = ?
-      ) AS mine
-    FROM open_rooms
-    WHERE listed = 1 AND ${lobby ? "status = 'waiting' AND open_seats > 0 AND game_id IN (SELECT value FROM json_each(?))" : "game_id = ?"}
+    WITH own_rooms AS (
+      SELECT room_id FROM open_room_seats WHERE account_id = ?1
+    ), rooms AS (
+      SELECT open_rooms.*, 1 AS mine
+      FROM own_rooms JOIN open_rooms USING (room_id)
+      WHERE ${gameFilter}
+      UNION ALL
+      SELECT open_rooms.*, 0 AS mine
+      FROM open_rooms
+      WHERE listed = 1 AND ${gameFilter}
+        ${lobby ? "AND status = 'waiting' AND open_seats > 0" : ""}
+        AND room_id NOT IN (SELECT room_id FROM own_rooms)
+    )
+    SELECT room_id, game_id, name, status, open_seats, seats, host_id, settings, mine
+    FROM rooms
     ORDER BY CASE WHEN mine THEN 0 WHEN status = 'playing' THEN 3 WHEN open_seats = 0 THEN 2 ELSE 1 END,
       updated_at DESC, room_id
-    LIMIT ?
+    LIMIT ?3
   `);
   const { results } = await query
     .bind(accountId, lobby ? JSON.stringify(game) : game, lobby ? 4 : 50)

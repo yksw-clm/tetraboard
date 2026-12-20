@@ -45,6 +45,7 @@ import { gameVersion } from "./version.ts";
 import { consumeRoomTicket, issueRoomTicket } from "./ticket.ts";
 
 const ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;
+const PRESENCE_CHECK_MS = 5 * 60 * 1000;
 const ARCHIVE_RETRY_MS = 10_000;
 const MAX_ARCHIVE_RETRY_MS = 60 * 60 * 1000;
 
@@ -119,6 +120,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #room: LoadedRoom | null;
   #indexGeneration = 0;
   #indexWriting = false;
+  #lastPresenceCheck = 0;
   readonly #closedSockets = new WeakSet<WebSocket>();
   readonly #cpuTurns = new Map<Seat, { at: number; failedVersion?: string }>();
 
@@ -210,12 +212,22 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (!(await this.#processDeadline())) return;
     await this.#playCpuTurn();
     await this.#archiveDueMatch();
+    const now = Date.now();
+    const presenceAt = this.#presenceCheckAt(readIndex(this.ctx.storage.sql).index_listed);
+    if (presenceAt !== null && presenceAt <= now) this.#syncPresence(now);
     if (await this.#writeDueIndex()) return;
     await this.#scheduleAlarm();
   }
 
-  #listed(room: LoadedRoom): number {
+  #presenceCheckAt(listed: number): number | null {
+    return this.#room?.matchPlayers.length === 0 && listed === 1
+      ? this.#lastPresenceCheck + PRESENCE_CHECK_MS
+      : null;
+  }
+
+  #listed(room: LoadedRoom, now: number): number {
     if (room.matchPlayers.length > 0) return 1;
+    this.#lastPresenceCheck = now;
     return Number(
       this.ctx.getWebSockets().some((ws) => {
         if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) return false;
@@ -239,7 +251,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #syncPresence(now: number): boolean {
     const room = this.#room;
     if (room === null) return false;
-    const listed = this.#listed(room);
+    const listed = this.#listed(room, now);
     if (listed === readIndex(this.ctx.storage.sql).index_listed) return false;
     this.#markIndex(listed, now);
     return true;
@@ -443,12 +455,18 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const cpuTimes = [...this.#cpuTurns].flatMap(([seat, turn]) =>
       this.#cpuTurnReady(room, seat, turn.failedVersion) ? [turn.at] : [],
     );
-    const indexAt = readIndex(storage.sql).index_retry_at;
+    const index = readIndex(storage.sql);
+    const indexAt = index.index_retry_at;
     const cleanupAt = this.#cleanupAt();
     const cleanup = cleanupAt === null ? null : Math.max(cleanupAt, indexAt ?? 0);
-    const times = [roomDeadline(room), ...cpuTimes, retryAt, indexAt, cleanup].filter(
-      (time): time is number => time !== null,
-    );
+    const times = [
+      roomDeadline(room),
+      ...cpuTimes,
+      retryAt,
+      indexAt,
+      cleanup,
+      this.#presenceCheckAt(index.index_listed),
+    ].filter((time): time is number => time !== null);
     return times.length === 0 ? storage.deleteAlarm() : storage.setAlarm(Math.min(...times));
   }
 
@@ -577,7 +595,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             break;
         }
         if (write.kind !== "events" || snapshot.status === "finished")
-          this.#markIndex(this.#listed(room), now);
+          this.#markIndex(this.#listed(room, now), now);
         storage.sql.exec("UPDATE room SET updated_at = ? WHERE id = 1", now);
       });
       this.#room = room;

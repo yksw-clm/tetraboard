@@ -9,14 +9,18 @@ export async function writeOpenRoom(
 ): Promise<void> {
   const { roomId, gameId, name, settings, hostId } = room.values;
   if (roomId === null) return;
+  const clearSeats = db.prepare("DELETE FROM open_room_seats WHERE room_id = ?").bind(roomId);
   if (remove) {
-    await db.prepare("DELETE FROM open_rooms WHERE room_id = ?").bind(roomId).run();
+    await db.batch([
+      clearSeats,
+      db.prepare("DELETE FROM open_rooms WHERE room_id = ?").bind(roomId),
+    ]);
     return;
   }
 
   const seats = room.seats.map((seat) => (seat?.kind === "cpu" ? { kind: "cpu" } : seat));
   const status = room.matchPlayers.length === 0 ? "waiting" : "playing";
-  await db
+  const upsertRoom = db
     .prepare(`INSERT INTO open_rooms
       (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -35,6 +39,10 @@ export async function writeOpenRoom(
       seats.filter((seat) => seat === null).length,
       listed,
       now,
-    )
-    .run();
+    );
+  const insertSeat = db.prepare("INSERT INTO open_room_seats (room_id, account_id) VALUES (?, ?)");
+  const humanSeats = room.seats.flatMap((seat) =>
+    seat?.kind === "human" ? [insertSeat.bind(roomId, seat.playerId)] : [],
+  );
+  await db.batch([upsertRoom, clearSeats, ...humanSeats]);
 }

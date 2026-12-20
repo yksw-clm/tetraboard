@@ -44,16 +44,27 @@ test("公開ルームは本人、空席あり、満席、対局中の順に読�
     row("hidden", 20, { hidden: true }),
     row("other-game", 7, { otherGame: true }),
     row("own-waiting", 0, { mine: true }),
+    row("own-hidden", -1, { mine: true, full: true, hidden: true }),
+    row("other-game-own-hidden", -2, { mine: true, otherGame: true, hidden: true }),
+    ...["own-playing", "own-waiting", "own-hidden", "other-game-own-hidden"].map((id) =>
+      env.DB.prepare("INSERT INTO open_room_seats (room_id, account_id) VALUES (?, ?)").bind(
+        id,
+        "me",
+      ),
+    ),
   ]);
 
   const lobby = await readOpenRooms(env.DB, "me", [fourShogi.id, fourReversi.id]);
   expect(lobby.map(({ roomId }) => roomId)).toEqual([
+    "own-playing",
     "own-waiting",
-    "other-game",
-    "waiting-new",
-    "waiting-middle",
+    "own-hidden",
+    "other-game-own-hidden",
   ]);
-  expect(lobby[0]).toMatchObject({
+  expect(
+    (await readOpenRooms(env.DB, null, [fourShogi.id, fourReversi.id])).map(({ roomId }) => roomId),
+  ).toEqual(["other-game", "waiting-new", "waiting-middle", "waiting-old"]);
+  expect(lobby[1]).toMatchObject({
     mine: true,
     seats: [
       { kind: "human", host: true },
@@ -66,6 +77,7 @@ test("公開ルームは本人、空席あり、満席、対局中の順に読�
   expect(games.map(({ roomId }) => roomId)).toEqual([
     "own-playing",
     "own-waiting",
+    "own-hidden",
     "waiting-new",
     "waiting-middle",
     "waiting-old",
@@ -87,8 +99,18 @@ test("ゲームごとの一覧は先頭の50件までを読む", async () => {
     FROM samples`)
     .bind(fourShogi.id, JSON.stringify(fourShogi.defaultSettings))
     .run();
-  const rooms = await readOpenRooms(env.DB, null, fourShogi.id);
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE open_rooms SET listed = 0, seats = ?, open_seats = 0 WHERE room_id = ?",
+    ).bind(JSON.stringify([{ kind: "human", playerId: "host" }]), "limit-1"),
+    env.DB.prepare("INSERT INTO open_room_seats (room_id, account_id) VALUES (?, ?)").bind(
+      "limit-1",
+      "host",
+    ),
+  ]);
+  const rooms = await readOpenRooms(env.DB, "host", fourShogi.id);
   expect(rooms).toHaveLength(50);
-  expect(rooms[0]?.roomId).toBe("limit-51");
-  expect(rooms.at(-1)?.roomId).toBe("limit-2");
+  expect(rooms[0]).toMatchObject({ roomId: "limit-1", mine: true });
+  expect(rooms[1]?.roomId).toBe("limit-51");
+  expect(rooms.at(-1)?.roomId).toBe("limit-3");
 });

@@ -18,6 +18,15 @@ function indexed(roomId: string) {
   return env.DB.prepare("SELECT * FROM open_rooms WHERE room_id = ?").bind(roomId).first();
 }
 
+async function indexedSeats(roomId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT account_id FROM open_room_seats WHERE room_id = ? ORDER BY account_id",
+  )
+    .bind(roomId)
+    .all<{ account_id: string }>();
+  return results.map(({ account_id }) => account_id);
+}
+
 test("ルーム名の形が合わないと create を断る", async () => {
   const roomId = "invalid-room-name";
   const room: DurableObjectStub & GameRoomRpc = exports.GameRoom.getByName(roomId);
@@ -41,6 +50,7 @@ test("作成、着席、CPU の出入り、開始、終局を索引に反映す�
     open_seats: 2,
     seats: "[null,null]",
   });
+  expect(await indexedSeats(id)).toEqual([]);
 
   unwrap(await room.join({ playerId: "host" }));
   unwrap(await room.addCpu({ playerId: "host", level: 1 }));
@@ -51,6 +61,7 @@ test("作成、着席、CPU の出入り、開始、終局を索引に反映す�
     open_seats: 0,
     seats: JSON.stringify([{ kind: "human", playerId: "host" }, { kind: "cpu" }]),
   });
+  expect(await indexedSeats(id)).toEqual(["host"]);
 
   unwrap(await room.removeCpu({ playerId: "host", seat: 1 }));
   await runDurableObjectAlarm(room);
@@ -61,12 +72,14 @@ test("作成、着席、CPU の出入り、開始、終局を索引に反映す�
   await runDurableObjectAlarm(room);
   const playing = await indexed(id);
   expect(playing).toMatchObject({ listed: 1, status: "playing", open_seats: 0 });
+  expect(await indexedSeats(id)).toEqual(["guest", "host"]);
 
   const turn = started.seats[started.pendingSeats[0]!];
   assert(turn?.kind === "human");
   unwrap(await room.resign({ playerId: turn.playerId }));
   await runDurableObjectAlarm(room);
   expect(await indexed(id)).toBeNull();
+  expect(await indexedSeats(id)).toEqual([]);
 });
 
 test("待機中の公開は着席済みの人間の接続だけで変わる", async () => {
@@ -110,9 +123,55 @@ test("待機中の公開は着席済みの人間の接続だけで変わる", as
   }
 });
 
+test("5分ごとの Alarm は通知がなくても着席者の接続を数え直す", async () => {
+  const id = "index-presence-recheck";
+  const now = Date.now() + 60_000;
+  const interval = 5 * 60_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  try {
+    const room = await create(id);
+    unwrap(await room.join({ playerId: "host" }));
+    const { ticket } = unwrap(await room.issueTicket({ playerId: "host" }));
+    const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
+      headers: { Upgrade: "websocket" },
+    });
+    assert(webSocket);
+    webSocket.accept();
+    try {
+      const alarmAt = () => runInDurableObject(room, (_, { storage }) => storage.getAlarm());
+      await runDurableObjectAlarm(room);
+      expect(await indexed(id)).toMatchObject({ listed: 1, updated_at: now });
+      expect(await alarmAt()).toBe(now + interval);
+
+      vi.setSystemTime(now + interval);
+      await runDurableObjectAlarm(room);
+      expect(await indexed(id)).toMatchObject({ listed: 1, updated_at: now });
+      expect(await alarmAt()).toBe(now + interval * 2);
+
+      await runInDurableObject(room, (_, ctx) => {
+        // close を発火させず、数え直すと着席者の接続が見つからない状態を作る。
+        const [socket] = ctx.getWebSockets();
+        assert(socket);
+        socket.serializeAttachment({ playerId: null });
+      });
+      expect(await indexed(id)).toMatchObject({ listed: 1 });
+      vi.setSystemTime(now + interval * 2);
+      await runDurableObjectAlarm(room);
+      expect(await indexed(id)).toMatchObject({ listed: 0, updated_at: now + interval * 2 });
+      expect(await alarmAt()).toBe(now + 24 * 60 * 60_000);
+    } finally {
+      webSocket.close(1000);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("D1 の失敗を Alarm で再試行し、索引を削除できてから片付ける", async () => {
   const id = "index-retry-cleanup";
   const room = await create(id);
+  unwrap(await room.join({ playerId: "host" }));
   await env.DB.exec("ALTER TABLE open_rooms RENAME TO unavailable_rooms");
   try {
     const before = Date.now();
@@ -137,6 +196,7 @@ test("D1 の失敗を Alarm で再試行し、索引を削除できてから片�
   });
   await runDurableObjectAlarm(room);
   expect(await indexed(id)).toMatchObject({ name: "公開ルーム" });
+  expect(await indexedSeats(id)).toEqual(["host"]);
 
   await runInDurableObject(room, (_, { storage }) => {
     storage.sql.exec("UPDATE room SET updated_at = 0");
@@ -148,6 +208,7 @@ test("D1 の失敗を Alarm で再試行し、索引を削除できてから片�
     expect(
       await env.DB.prepare("SELECT name FROM unavailable_rooms WHERE room_id = ?").bind(id).first(),
     ).toEqual({ name: "公開ルーム" });
+    expect(await indexedSeats(id)).toEqual(["host"]);
   } finally {
     await env.DB.exec("ALTER TABLE unavailable_rooms RENAME TO open_rooms");
   }
@@ -156,6 +217,7 @@ test("D1 の失敗を Alarm で再試行し、索引を削除できてから片�
   });
   await runDurableObjectAlarm(room);
   expect(await indexed(id)).toBeNull();
+  expect(await indexedSeats(id)).toEqual([]);
   expect(await room.snapshot({ playerId: null })).toEqual({
     ok: false,
     error: { code: "room_not_found" },
