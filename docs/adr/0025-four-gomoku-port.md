@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 一部を [0040](0040-four-gomoku-cpu.md) で変更: 決定 6 の CPU の入口を定義した
-- 一部を [0042](0042-gomoku-cpu.md) で変更: 四人五目並べが使う盤と連の書き出しを `@tetraboard/gomoku/board` から読むようにした
+- 一部を [0050](0050-gomoku-cpu.md) で変更: 四人五目並べが使う盤と連の書き出しを `@tetraboard/gomoku/board` から読むようにした
 - 日付: 2026-12-19
 
 ## 状況

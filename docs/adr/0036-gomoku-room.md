@@ -1,7 +1,7 @@
 # 0036 五目並べの対局画面
 
 - 状態: 採用
-- 一部を [0042](0042-gomoku-cpu.md) で変更: 五目並べの CPU をルームにつなぎ、cpuOptions と canAddCpu を開けた
+- 一部を [0050](0050-gomoku-cpu.md) で変更: 五目並べの CPU をルームにつなぎ、cpuOptions と canAddCpu を開けた
 - 日付: 2026-12-20
 
 ## 状況
