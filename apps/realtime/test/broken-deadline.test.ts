@@ -1,4 +1,5 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
+import { runAlarmLikeProduction } from "./alarm.ts";
 import { exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
@@ -63,7 +64,7 @@ test("事後条件に反した期限は外し、CPU の手番とほかの Alarm 
   unwrap(await room.join({ playerId }));
   unwrap(await room.start({ playerId }));
 
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(log).toHaveBeenCalledWith("期限の処理後も過ぎた期限が残っています", roomId, 1);
   // 外した期限で止まらず、CPU が打って人間の手番に移る。
   expect(unwrap(await room.record()).events).toHaveLength(1);

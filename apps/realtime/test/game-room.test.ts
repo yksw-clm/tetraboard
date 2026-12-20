@@ -1,4 +1,5 @@
-import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { runAlarmLikeProduction } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import {
   fourShogi,
@@ -333,7 +334,7 @@ test("切断の期限で脱落しても席と脱落の印が残る", async () =>
   const { room } = await startGame("disconnect-drop");
   await connect(room, hostId);
   await ageDisconnect(room, 1, 60_000);
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   const guest = unwrap(await room.snapshot({ playerId: guestId }));
   expect(guest).toMatchObject({ yourSeat: 1, leftSeats: [], disconnectedSeats: [1] });
   expect(unwrap(await room.record()).events.at(-1)).toMatchObject({
@@ -363,7 +364,7 @@ test("待機中から続く切断は、開始の時刻から猶予を数え直�
   await ageDisconnect(room, 1, 120_000);
   const before = Date.now();
   unwrap(await room.start({ playerId: hostId }));
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   const guest = unwrap(await room.snapshot({ playerId: guestId }));
   expect(guest).toMatchObject({ status: "playing", disconnectedSeats: [1] });
   expect(
@@ -386,9 +387,9 @@ test("待機中の切断の期限で席が空き、索引から席が外れる",
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
   await connect(room, guestId);
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   await ageDisconnect(room, 0, 180_000);
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
 
   expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
     hostId: guestId,
@@ -414,9 +415,9 @@ test("心拍の切れた接続を閉じ、最後の印から切断の期限を�
     unwrap(await room.join({ playerId: hostId }));
     const host = await connect(room, hostId);
     const closed = new Promise<CloseEvent>((resolve) => host.addEventListener("close", resolve));
-    await runDurableObjectAlarm(room);
+    await runAlarmLikeProduction(room);
     vi.setSystemTime(now + 45_000);
-    await runDurableObjectAlarm(room);
+    await runAlarmLikeProduction(room);
     expect(await closed).toMatchObject({ code: 4000, reason: "heartbeat_timeout" });
     expect(unwrap(await room.snapshot({ playerId: hostId })).disconnectedSeats).toEqual([0]);
     expect(
