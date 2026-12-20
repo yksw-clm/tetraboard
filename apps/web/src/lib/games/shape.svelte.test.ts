@@ -15,6 +15,7 @@ function fourShogiSamples(): RoomSnapshot[] {
   let state = fourShogi.initialState(fourShogi.defaultSettings, 4);
   for (const event of fourShogi.setup(state, ctx)) state = fourShogi.apply(state, event);
   const base = {
+    name: "ルーム",
     gameId: "four-shogi",
     settings: fourShogi.defaultSettings,
     hostId: "host",

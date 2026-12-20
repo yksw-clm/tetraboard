@@ -1,4 +1,7 @@
 import { clientAddress } from "@tetraboard/client-address";
+import { parseRoomName } from "@tetraboard/realtime-api";
+import { defaultRoomName, isBlankRoomName } from "#lib/lobby/room-name.ts";
+import type { Account } from "#lib/auth.ts";
 import type { GameRoomRpc, RoomError, RoomSnapshot } from "@tetraboard/realtime-api";
 import type {
   ApiError,
@@ -24,6 +27,7 @@ interface RateLimiter {
 interface CreateDeps extends RoomDeps {
   createLimiter: RateLimiter;
   newRoomId(): string;
+  accountState(session: Session): Promise<Account["state"]>;
 }
 
 interface AccessDeps extends RoomDeps {
@@ -92,6 +96,7 @@ function roomError(error: RoomError): Response {
       return json({ error }, 404);
     case "unknown_game":
     case "invalid_settings":
+    case "invalid_room_name":
     case "invalid_seat_count":
     case "invalid_seat":
     case "invalid_cpu_level":
@@ -132,7 +137,7 @@ function parseCpus(input: unknown) {
 export async function createRoomResponse(
   request: Request,
   session: Session | null,
-  { rooms, createLimiter, newRoomId }: CreateDeps,
+  { rooms, createLimiter, newRoomId, accountState }: CreateDeps,
 ): Promise<Response> {
   const body = await readBody(request, false);
   if (
@@ -146,17 +151,22 @@ export async function createRoomResponse(
   const cpus = parseCpus(body.cpus);
   if (cpus === null) return json({ error: { code: "invalid_request" } }, 400);
   if (session === null) return json({ error: { code: "unauthenticated" } }, 401);
+  const blank = isBlankRoomName(body.name);
+  const parsedName = blank ? null : parseRoomName(body.name);
+  if (!blank && parsedName === null) return roomError({ code: "invalid_room_name" });
   const { success } = await createLimiter.limit({
     key: `room-create:${clientAddress(request) ?? "unknown"}`,
   });
   if (!success) return limited();
 
+  const name = parsedName ?? defaultRoomName(await accountState(session));
   const { gameId, settings, seatCount, seat } = body;
   for (let attempt = 0; attempt < 3; attempt++) {
     const roomId = newRoomId();
     const room = rooms.getByName(roomId);
     const created = await room.create({
       roomId,
+      name,
       gameId,
       settings,
       seatCount,

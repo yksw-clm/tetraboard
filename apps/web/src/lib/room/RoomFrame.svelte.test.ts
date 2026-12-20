@@ -23,6 +23,7 @@ const view: GameView = {
 };
 
 const snapshot: RoomSnapshot = {
+  name: "ルーム",
   gameId: "test",
   settings: null,
   hostId: "player0000",

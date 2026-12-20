@@ -1,11 +1,11 @@
 <script lang="ts">
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
-  import Crown from "@tetraboard/ui/Crown";
   import FitText from "@tetraboard/ui/FitText";
   import type { RoomCommand } from "./connection";
   import { chairName, cpuLabel, type Chair, type CpuOption } from "./presentation";
   let {
+    roomName,
     chairs,
     note,
     options,
@@ -15,6 +15,7 @@
     join,
     send,
   }: {
+    roomName: string;
     chairs: readonly Chair[];
     note: string;
     options: readonly CpuOption[];
@@ -41,7 +42,8 @@
 
 <section class="panel" aria-label="対局前の席">
   <h2>
-    {filled === chairs.length ? "そろいました" : "友達を待っています"}<span>
+    <div class="room-name"><FitText text={roomName} minimum={0} /></div>
+    <span>
       {filled}/{chairs.length}人
     </span>
   </h2>
@@ -49,11 +51,13 @@
   {#each chairs as chair, seat (seat)}
     <div class="row" class:mine={chair.kind === "self"}>
       <span class="number">席{seat + 1}</span>
-      <Avatar kind={chair.kind === "cpu" ? "cpu" : chair.kind === "empty" ? "empty" : "human"} />
+      <Avatar
+        host={(chair.kind === "self" || chair.kind === "other") && chair.host}
+        kind={chair.kind === "cpu" ? "cpu" : chair.kind === "empty" ? "empty" : "human"}
+      />
       <div class="name">
         <FitText text={chairName(chair)} />
-        {#if chair.kind === "cpu"}<span class="level">{cpuLabel(options, chair.level)}</span>
-        {:else if (chair.kind === "self" || chair.kind === "other") && chair.host}<Crown />{/if}
+        {#if chair.kind === "cpu"}<span class="level">{cpuLabel(options, chair.level)}</span>{/if}
       </div>
       {#if chair.kind === "empty"}
         {#if !seated}<Button size="small" disabled={!ready} onclick={() => join(seat)}>
@@ -128,7 +132,12 @@
     font-size: var(--fs-heading);
     font-weight: var(--fw-strong);
   }
-  h2 span {
+  .room-name {
+    flex: 1;
+    min-width: 0;
+    --fit-base: var(--fs-heading);
+  }
+  h2 > span {
     color: var(--c-accent-text);
     font-size: var(--fs-count);
     white-space: nowrap;

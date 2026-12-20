@@ -40,7 +40,7 @@ vi.mock("../src/games.ts", () => {
 test("期限に達しても出来事が空なら観戦者のスナップショットだけを返す", () => {
   const ctx = { now: 100, random: () => 0 };
   const created = changedRoom(
-    createRoom(null, { roomId: "test-room", gameId: "test-game", hostId: "host" }),
+    createRoom(null, { name: "ルーム", roomId: "test-room", gameId: "test-game", hostId: "host" }),
   );
   const joined = changedRoom(joinRoom(created, { playerId: "host" }));
   const ready = changedRoom(joinRoom(joined, { playerId: "guest" }));
@@ -64,7 +64,7 @@ function changedRoom(decision: RoomDecision) {
 test("開始の出来事が空でも対局を始め、参加者を棋譜に残す", () => {
   const ctx = { now: 0, random: () => 0 };
   const created = changedRoom(
-    createRoom(null, { roomId: "test-room", gameId: "test-game", hostId: "host" }),
+    createRoom(null, { name: "ルーム", roomId: "test-room", gameId: "test-game", hostId: "host" }),
   );
   const joined = changedRoom(joinRoom(created, { playerId: "host" }));
   const ready = changedRoom(joinRoom(joined, { playerId: "guest" }));

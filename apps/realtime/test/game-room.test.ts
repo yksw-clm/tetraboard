@@ -49,7 +49,9 @@ test("作成時の設定は待合せの参加者と観戦者に届く", async ()
     mode: "doubles",
     timeControl: { mainMs: 0, byoyomiMs: 10_000 },
   } satisfies FourShogiSettings;
-  const created = unwrap(await room.create({ roomId, gameId: fourShogi.id, hostId, settings }));
+  const created = unwrap(
+    await room.create({ name: "ルーム", roomId, gameId: fourShogi.id, hostId, settings }),
+  );
   expect(created).toMatchObject({ status: "waiting", game: null, settings });
   expect(unwrap(await room.join({ playerId: hostId })).settings).toEqual(settings);
   expect(unwrap(await room.snapshot({ playerId: null })).settings).toEqual(settings);
@@ -57,7 +59,7 @@ test("作成時の設定は待合せの参加者と観戦者に届く", async ()
 
 async function startGame(name: string) {
   const room = roomByName(name);
-  unwrap(await room.create({ roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
   const snapshot = unwrap(await room.start({ playerId: hostId }));
@@ -156,7 +158,7 @@ test("手番、参加者、形、規則に合わない操作を断り、棋譜�
 test("ルームの作成、参加、開始の条件を確かめる", async () => {
   const roomId = "lifecycle";
   const room = roomByName(roomId);
-  const createInput = { roomId, gameId: reversi.id, hostId };
+  const createInput = { name: "ルーム", roomId, gameId: reversi.id, hostId };
   expect(await room.snapshot({ playerId: null })).toEqual(refusal("room_not_found"));
   expect(await room.record()).toEqual(refusal("room_not_found"));
   expect(await room.join({ playerId: hostId })).toEqual(refusal("room_not_found"));
@@ -233,7 +235,7 @@ test("席の参加者に自分の席を返し、観戦者には null を返す",
 test("名前と異なるルーム ID では作成せず、ストレージにも書かない", async () => {
   const room = roomByName("expected-name");
   await expect(async () => {
-    await room.create({ roomId: "other-name", gameId: reversi.id, hostId });
+    await room.create({ name: "ルーム", roomId: "other-name", gameId: reversi.id, hostId });
   }).rejects.toThrow("create に渡されたルームの ID が正しくありません");
   expect(await room.snapshot({ playerId: null })).toEqual(refusal("room_not_found"));
   expect(
@@ -251,7 +253,7 @@ test("四人将棋を4人で始めて着手し、投了後の棋譜から同じ�
   const roomId = "four-shogi-complete";
   const room = roomByName(roomId);
   const players = [hostId, guestId, "third", "fourth"];
-  unwrap(await room.create({ roomId, gameId: fourShogi.id, hostId }));
+  unwrap(await room.create({ name: "ルーム", roomId, gameId: fourShogi.id, hostId }));
   for (const playerId of players) unwrap(await room.join({ playerId }));
   let snapshot = unwrap(await room.start({ playerId: hostId }));
   const [action] = (snapshot.game as FourShogiView).legalActions;

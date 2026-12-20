@@ -1,4 +1,5 @@
 import type { DecideContext, Seat } from "@tetraboard/game-core";
+import { parseRoomName } from "@tetraboard/realtime-api";
 import type {
   CreateRoomInput,
   PlayerId,
@@ -12,6 +13,7 @@ import { findGame, type AnyGame } from "../games.ts";
 import { gameVersion } from "./version.ts";
 
 export interface RoomValues {
+  readonly name: string;
   readonly roomId: string | null;
   readonly gameId: string;
   readonly rulesVersion: number;
@@ -72,6 +74,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     ? game.view(state, yourSeat === null ? { kind: "spectator" } : { kind: "seat", seat: yourSeat })
     : null;
   return {
+    name: values.name,
     gameId: values.gameId,
     settings: values.settings,
     hostId: values.hostId,
@@ -137,6 +140,8 @@ export function passDeadline(room: LoadedRoom, ctx: DecideContext): RoomDecision
 
 export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): RoomDecision {
   if (room !== null) return reject("room_exists");
+  const name = parseRoomName(input.name);
+  if (name === null) return reject("invalid_room_name");
   const game = findGame(input.gameId);
   if (game === null) return reject("unknown_game");
   const settings =
@@ -154,6 +159,7 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
   return changed(
     {
       values: {
+        name,
         roomId: input.roomId,
         gameId: game.id,
         rulesVersion: game.rulesVersion,

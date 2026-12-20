@@ -2,23 +2,23 @@
   import GameArt from "./GameArt.svelte";
   import type { LobbyGame } from "./catalog";
 
-  let { game, open }: { game: LobbyGame; open?: (event: MouseEvent) => void } = $props();
+  let { game, href }: { game: LobbyGame; href?: string } = $props();
 </script>
 
 {#snippet content()}
-  <div class="illustration" class:upcoming={!open}>
+  <div class="illustration" class:upcoming={!href}>
     <div class="art"><GameArt game={game.id} /></div>
     <span class="seats">{game.seats}人</span>
-    {#if !open}<span class="badge">準備中</span>{/if}
+    {#if !href}<span class="badge">準備中</span>{/if}
   </div>
   <span class="name">{game.name}</span>
-  {#if !open}<span class="note">もうすぐ遊べます</span>{/if}
+  {#if !href}<span class="note">もうすぐ遊べます</span>{/if}
 {/snippet}
 
-{#if open}
-  <button type="button" class="card" aria-haspopup="dialog" onclick={open}>
+{#if href}
+  <a class="card" {href}>
     {@render content()}
-  </button>
+  </a>
 {:else}
   <div class="card">{@render content()}</div>
 {/if}
@@ -36,8 +36,9 @@
     background: var(--c-surface);
     box-shadow: var(--shadow-panel);
   }
-  button {
-    cursor: pointer;
+  a {
+    color: inherit;
+    text-decoration: none;
   }
   .illustration {
     position: relative;

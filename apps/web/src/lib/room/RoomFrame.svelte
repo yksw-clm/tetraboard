@@ -60,6 +60,7 @@
 
 {#snippet lobby()}
   <WaitingPanel
+    roomName={snapshot?.name ?? ""}
     {chairs}
     note={view.waiting.note}
     options={cpuOptions}
@@ -98,6 +99,7 @@
 <div class="room">
   <RoomHeader
     header={view.header}
+    roomName={snapshot?.name}
     {roomId}
     {waiting}
     waitingSubtitle={view.waiting.subtitle}

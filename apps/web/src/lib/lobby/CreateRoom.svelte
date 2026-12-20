@@ -2,24 +2,28 @@
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
+  import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { modeHints, modeLabels as modes } from "../games/shared/mode";
   import { timeOptionLabel } from "../games/shared/time-control";
+  import { validRoomName } from "./room-name";
   import GameArt from "./GameArt.svelte";
   import { lobbySettings, type LobbyGame, type LobbyMode } from "./catalog";
 
   let {
     game,
+    initialName,
     keyboard,
     busy,
     close,
     create,
   }: {
     game: LobbyGame;
+    initialName: string;
     keyboard: boolean;
     busy: boolean;
     close: () => void;
-    create: (settings: ReturnType<typeof lobbySettings>) => Promise<void>;
+    create: (settings: ReturnType<typeof lobbySettings>, name: string) => Promise<void>;
   } = $props();
 
   const desktop = new MediaQuery("min-width: 1024px");
@@ -28,6 +32,8 @@
   const minutes = [0, 1, 3, 5, 10];
   const seconds = [0, 10, 30];
 
+  let name = $state(untrack(() => initialName));
+  let invalidName = $derived(!validRoomName(name));
   let mode = $state<LobbyMode>("singles");
   let main = $state(5);
   let byoyomi = $state(30);
@@ -35,11 +41,12 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || invalidName) return;
     error = false;
     try {
       await create(
         lobbySettings(game, mode, { mainMs: main * 60_000, byoyomiMs: byoyomi * 1_000 }),
+        name,
       );
     } catch {
       error = true;
@@ -56,6 +63,25 @@
         <span>{game.seats}人・CPU も入れられます</span>
       </div>
     </div>
+    <label class="room-name">
+      ルーム名
+      <input
+        type="text"
+        name="name"
+        bind:value={name}
+        aria-invalid={invalidName}
+        aria-describedby={invalidName ? "room-name-error" : "room-name-hint"}
+      />
+    </label>
+    {#if invalidName}
+      <p id="room-name-error" role="alert">
+        ルーム名は20文字までです。改行、制御文字、URLは使えません。
+      </p>
+    {:else}
+      <p class="name-hint" id="room-name-hint">
+        20文字まで。一覧に出ます。空にすると「{initialName}」になります。
+      </p>
+    {/if}
     {#if game.modes.length > 1}
       <fieldset>
         <legend>モード</legend>
@@ -107,7 +133,9 @@
       </div>
     </fieldset>
     {#if error}<p role="alert">ルームを作れませんでした。</p>{/if}
-    <Button type="submit" variant="primary" size="large" disabled={busy}>ルームを作る</Button>
+    <Button type="submit" variant="primary" size="large" disabled={busy || invalidName}>
+      ルームを作る
+    </Button>
     <Button variant="ghost" onclick={close}>閉じる</Button>
   </form>
 </Overlay>
@@ -117,6 +145,11 @@
     display: grid;
     gap: var(--s3);
     padding: var(--s4);
+  }
+  @media (max-width: 1023px) {
+    .create-room {
+      padding-block: 0;
+    }
   }
   .create-room:focus {
     outline: none;
@@ -140,6 +173,27 @@
     border-radius: var(--r-chip);
     --lobby-art-ratio: 1;
     --lobby-art-inset: 0;
+  }
+  .room-name {
+    display: grid;
+    gap: var(--s1);
+    color: var(--c-muted);
+    font-size: var(--fs-label);
+    font-weight: var(--fw-strong);
+  }
+  .room-name input {
+    width: 100%;
+    min-height: var(--control);
+    padding-inline: var(--s3);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-button);
+    background: var(--c-surface);
+    color: var(--c-text);
+    font-size: var(--fs-body);
+    font-weight: var(--fw-ui);
+  }
+  .room-name input[aria-invalid="true"] {
+    border-color: var(--c-danger-border);
   }
   fieldset {
     min-width: 0;
@@ -217,10 +271,14 @@
     color: var(--c-text);
     box-shadow: var(--shadow-panel);
   }
+  .name-hint,
   .hint {
     margin: var(--s1) 0 0;
     font-size: var(--fs-small);
     color: var(--c-muted);
+  }
+  .name-hint {
+    margin: 0;
   }
   p[role="alert"] {
     margin: 0;

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { playwright } from "@vitest/browser-playwright";
+import { defineBrowserCommand, playwright } from "@vitest/browser-playwright";
 import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { browserInstances } from "../../vitest.browser.ts";
@@ -33,7 +33,12 @@ export default defineConfig({
           name: "client",
           browser: {
             enabled: true,
-            provider: playwright(),
+            provider: playwright({ contextOptions: { hasTouch: true } }),
+            commands: {
+              tapButton: defineBrowserCommand(({ iframe }, name: string) =>
+                iframe.getByRole("button", { name, exact: true }).tap(),
+              ),
+            },
             instances: browserInstances(),
           },
           include: ["src/**/*.svelte.{test,spec}.{js,ts}"],

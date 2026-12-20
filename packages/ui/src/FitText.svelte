@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  let { text, base }: { text: string; base?: number } = $props();
+  let { text, base, minimum = 9 }: { text: string; base?: number; minimum?: number } = $props();
   let box: HTMLSpanElement;
   let label: HTMLSpanElement;
   function measure() {
@@ -11,11 +11,12 @@
     const need = range.getBoundingClientRect().width;
     const room = box.getBoundingClientRect().width;
     if (room > 0 && need > room)
-      label.style.fontSize = `${Math.max(9, Math.floor(((size * room) / need) * 2) / 2)}px`;
+      label.style.fontSize = `${Math.max(minimum, Math.floor(((size * room) / need) * 2) / 2)}px`;
   }
   $effect(() => {
     void text;
     void base;
+    void minimum;
     measure();
   });
   onMount(() => {

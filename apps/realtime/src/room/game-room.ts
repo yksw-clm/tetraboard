@@ -9,6 +9,7 @@ import type {
   RoomResult,
   RoomSnapshot,
 } from "@tetraboard/realtime-api";
+import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch } from "./archive.ts";
 import { findGame } from "../games.ts";
 import {
@@ -60,6 +61,18 @@ function readMatch(sql: SqlStorage) {
     .toArray()[0];
 }
 
+function readIndex(sql: SqlStorage) {
+  return sql
+    .exec<{ index_listed: number; index_retry_at: number | null; index_attempts: number }>(
+      "SELECT index_listed, index_retry_at, index_attempts FROM room",
+    )
+    .one();
+}
+
+function retryDelay(attempts: number): number {
+  return Math.min(ARCHIVE_RETRY_MS * 2 ** (attempts - 1), MAX_ARCHIVE_RETRY_MS);
+}
+
 function finishMatch(sql: SqlStorage, now: number): void {
   sql.exec("UPDATE match SET ended_at = ?, archive_retry_at = ? WHERE ended_at IS NULL", now, now);
 }
@@ -104,6 +117,9 @@ async function chooseCpuAction(
 
 export class GameRoom extends DurableObject implements GameRoomRpc {
   #room: LoadedRoom | null;
+  #indexGeneration = 0;
+  #indexWriting = false;
+  readonly #closedSockets = new WeakSet<WebSocket>();
   readonly #cpuTurns = new Map<Seat, { at: number; failedVersion?: string }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -120,6 +136,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
     const now = Date.now();
     this.#updateCpuTurns(now, 0);
+    this.#syncPresence(now);
     void this.#scheduleAlarm();
   }
 
@@ -193,18 +210,95 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (!(await this.#processDeadline())) return;
     await this.#playCpuTurn();
     await this.#archiveDueMatch();
-    const cleanupAt = this.#cleanupAt();
-    if (cleanupAt !== null && cleanupAt <= Date.now()) {
-      // deleteAll と deleteAlarm の間に新しいルームを作らせない。
-      await this.ctx.blockConcurrencyWhile(async () => {
-        for (const ws of this.ctx.getWebSockets()) ws.close(1000, "room_closed");
-        this.#room = null;
-        await this.ctx.storage.deleteAll();
-        await this.ctx.storage.deleteAlarm();
-      });
-      return;
-    }
+    if (await this.#writeDueIndex()) return;
     await this.#scheduleAlarm();
+  }
+
+  #listed(room: LoadedRoom): number {
+    if (room.matchPlayers.length > 0) return 1;
+    return Number(
+      this.ctx.getWebSockets().some((ws) => {
+        if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) return false;
+        const attachment = ws.deserializeAttachment() as RoomAttachment;
+        return room.seats.some(
+          (seat) => seat?.kind === "human" && seat.playerId === attachment.playerId,
+        );
+      }),
+    );
+  }
+
+  #markIndex(listed: number, now: number): void {
+    this.ctx.storage.sql.exec(
+      "UPDATE room SET index_listed = ?, index_retry_at = COALESCE(index_retry_at, ?) WHERE id = 1",
+      listed,
+      now,
+    );
+    this.#indexGeneration++;
+  }
+
+  #syncPresence(now: number): boolean {
+    const room = this.#room;
+    if (room === null) return false;
+    const listed = this.#listed(room);
+    if (listed === readIndex(this.ctx.storage.sql).index_listed) return false;
+    this.#markIndex(listed, now);
+    return true;
+  }
+
+  async #writeDueIndex(): Promise<boolean> {
+    const room = this.#room;
+    if (room === null || this.#indexWriting) return false;
+    const { sql } = this.ctx.storage;
+    const index = readIndex(sql);
+    const now = Date.now();
+    const cleanupAt = this.#cleanupAt();
+    const cleanup = cleanupAt !== null && cleanupAt <= now;
+    if (index.index_retry_at === null ? !cleanup : index.index_retry_at > now) return false;
+
+    this.#indexWriting = true;
+    const generation = this.#indexGeneration;
+    try {
+      try {
+        await writeOpenRoom(
+          this.env.DB,
+          room,
+          index.index_listed,
+          cleanup || readMatch(sql)?.ended_at != null,
+          now,
+        );
+      } catch (error) {
+        const attempts = index.index_attempts + 1;
+        sql.exec(
+          "UPDATE room SET index_attempts = ?, index_retry_at = ?",
+          attempts,
+          Date.now() + retryDelay(attempts),
+        );
+        console.error("公開ルームの索引を更新できませんでした", room.values.roomId, error);
+        return false;
+      }
+
+      if (cleanup) {
+        // D1 を待つ間にルームが更新されていれば、削除した行を次の Alarm で書き直す。
+        const currentCleanupAt = this.#cleanupAt();
+        if (currentCleanupAt !== null && currentCleanupAt <= Date.now()) {
+          await this.ctx.blockConcurrencyWhile(async () => {
+            this.#room = null;
+            for (const ws of this.ctx.getWebSockets()) ws.close(1000, "room_closed");
+            await this.ctx.storage.deleteAll();
+            await this.ctx.storage.deleteAlarm();
+          });
+          return true;
+        }
+      }
+
+      sql.exec(
+        "UPDATE room SET index_attempts = 0, index_retry_at = ?",
+        !cleanup && generation === this.#indexGeneration ? null : Date.now(),
+      );
+      return false;
+    } finally {
+      this.#indexWriting = false;
+    }
   }
 
   async #processDeadline(): Promise<boolean> {
@@ -317,7 +411,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       });
     } catch (error) {
       const attempts = match.archive_attempts + 1;
-      const delay = Math.min(ARCHIVE_RETRY_MS * 2 ** (attempts - 1), MAX_ARCHIVE_RETRY_MS);
+      const delay = retryDelay(attempts);
       sql.exec(
         "UPDATE match SET archive_attempts = ?, archive_retry_at = ? WHERE id = ?",
         attempts,
@@ -349,7 +443,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const cpuTimes = [...this.#cpuTurns].flatMap(([seat, turn]) =>
       this.#cpuTurnReady(room, seat, turn.failedVersion) ? [turn.at] : [],
     );
-    const times = [roomDeadline(room), ...cpuTimes, retryAt, this.#cleanupAt()].filter(
+    const indexAt = readIndex(storage.sql).index_retry_at;
+    const cleanupAt = this.#cleanupAt();
+    const cleanup = cleanupAt === null ? null : Math.max(cleanupAt, indexAt ?? 0);
+    const times = [roomDeadline(room), ...cpuTimes, retryAt, indexAt, cleanup].filter(
       (time): time is number => time !== null,
     );
     return times.length === 0 ? storage.deleteAlarm() : storage.setAlarm(Math.min(...times));
@@ -381,6 +478,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ playerId } satisfies RoomAttachment);
     sendRoomMessage(server, { type: "snapshot", serverNow: Date.now(), snapshot: result.value });
+    if (this.#syncPresence(Date.now())) void this.#scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -393,9 +491,14 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     sendRoomMessage(ws, { type: "result", requestId, result });
   }
 
-  webSocketClose(): void {}
+  webSocketClose(ws: WebSocket): void {
+    this.#closedSockets.add(ws);
+    if (this.#syncPresence(Date.now())) void this.#scheduleAlarm();
+  }
 
-  webSocketError(): void {}
+  webSocketError(ws: WebSocket): void {
+    this.webSocketClose(ws);
+  }
 
   async #handleMessage(
     { playerId }: RoomAttachment,
@@ -473,6 +576,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             if (snapshot.outcome !== null) finishMatch(storage.sql, now);
             break;
         }
+        if (write.kind !== "events" || snapshot.status === "finished")
+          this.#markIndex(this.#listed(room), now);
         storage.sql.exec("UPDATE room SET updated_at = ? WHERE id = 1", now);
       });
       this.#room = room;

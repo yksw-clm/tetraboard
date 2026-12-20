@@ -7,7 +7,7 @@ import { assert, expect, test } from "vitest";
 
 type Room = DurableObjectStub & GameRoomRpc;
 
-const input = { gameId: reversi.id, hostId: "host" };
+const input = { name: "ルーム", gameId: reversi.id, hostId: "host" };
 const retention = 24 * 60 * 60 * 1000;
 const missing = { ok: false, error: { code: "room_not_found" } };
 
@@ -163,6 +163,7 @@ test("待機中のルームは期限前に残り、期限後に接続とスト�
 
 test("対局中のルームは 24 時間たっても片付けない", async () => {
   const { room } = await start("archive-playing");
+  await runDurableObjectAlarm(room);
   const deadline = await readAlarm(room);
   await ageRoom(room);
   expect(await runDurableObjectAlarm(room)).toBe(true);
@@ -247,6 +248,10 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
       ALTER TABLE room DROP COLUMN updated_at;
       ALTER TABLE room DROP COLUMN room_id;
       ALTER TABLE room DROP COLUMN cpu_move_delay_ms;
+      ALTER TABLE room DROP COLUMN name;
+      ALTER TABLE room DROP COLUMN index_listed;
+      ALTER TABLE room DROP COLUMN index_retry_at;
+      ALTER TABLE room DROP COLUMN index_attempts;
       ALTER TABLE seats RENAME TO new_seats;
       CREATE TABLE seats (seat INTEGER PRIMARY KEY, player_id TEXT NOT NULL UNIQUE, joined_at INTEGER NOT NULL);
       INSERT INTO seats SELECT seat, player_id, joined_at FROM new_seats;
@@ -261,7 +266,10 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
   });
 
   await evictDurableObject(room);
-  expect(unwrap(await room.snapshot({ playerId })).outcome).toEqual(finished.outcome);
+  expect(unwrap(await room.snapshot({ playerId }))).toMatchObject({
+    name: "ルーム",
+    outcome: finished.outcome,
+  });
   expect(await runDurableObjectAlarm(room)).toBe(true);
   const { id } = await runInDurableObject(room, (_, { storage }) =>
     storage.sql.exec<{ id: string }>("SELECT id FROM match").one(),

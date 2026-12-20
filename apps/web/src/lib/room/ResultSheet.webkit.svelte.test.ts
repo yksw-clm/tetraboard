@@ -19,6 +19,7 @@ const view: GameView = {
   result: { reason: () => "対局が終わりました", draw: false, notes: new Map() },
 };
 const snapshot: RoomSnapshot = {
+  name: "ルーム",
   gameId: "test",
   settings: null,
   hostId: "host",

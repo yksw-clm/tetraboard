@@ -2,7 +2,6 @@
   import Avatar from "./Avatar.svelte";
   import type { Snippet } from "svelte";
   import SeatBadge from "./SeatBadge.svelte";
-  import Crown from "./Crown.svelte";
   import FitText from "./FitText.svelte";
   let {
     name,
@@ -39,12 +38,12 @@
   class:mine
 >
   {#if name}
-    <Avatar kind={cpu ? "cpu" : empty ? "empty" : "human"}>
+    <Avatar {host} kind={cpu ? "cpu" : empty ? "empty" : "human"}>
       {#if badge}<SeatBadge>{@render badge()}</SeatBadge>{/if}
     </Avatar>
     <div class="info">
       <div class="name">
-        <FitText text={name} />{#if host}<Crown />{/if}
+        <FitText text={name} />
         {#if cpu}<span class="chip level">{cpu}</span>{/if}
       </div>
       {#if clock || turn || elimination || note}
