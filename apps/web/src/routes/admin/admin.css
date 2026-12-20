@@ -1,3 +1,18 @@
+:where(.admin-shell main) a:where(:not(nav a)) {
+  color: var(--c-accent-text);
+  text-decoration: none;
+}
+
+:where(.admin-shell main) a:where(:not(nav a)):where(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.admin-subheading {
+  margin-block: var(--s2) var(--s1);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-strong);
+}
+
 .admin-panel {
   min-width: 0;
   padding: var(--s4);
@@ -38,7 +53,7 @@
   padding-block: var(--s3);
 }
 
-.admin-list > li + li {
+.admin-list > li:not(:first-child) {
   border-top: var(--bw) solid var(--c-border);
 }
 

@@ -61,7 +61,9 @@
                 <strong>{item.name}</strong>
               </span>
               <span class="count admin-muted">
-                ログイン {item.members} 人・ゲスト {item.guests} 人
+                <span class:members-present={item.members > 0}>
+                  ログイン {item.members} 人
+                </span>・ゲスト {item.guests} 人
               </span>
               <span class="context admin-muted">
                 {gameName(item.gameId)}・ルーム {item.roomId}・最新 {adminTime(item.createdAt)}
@@ -153,7 +155,7 @@
           {/if}
         {/key}
       {:else}
-        <h3>対応の記録</h3>
+        <h3 class="admin-subheading">対応の記録</h3>
         {#if item.actions.length === 0}<p class="admin-muted">対応の記録はありません。</p>{/if}
         <ul class="admin-list">
           {#each item.actions as action (action.id)}
@@ -212,14 +214,16 @@
     gap: var(--s1) var(--s3);
     padding: var(--s2);
     border-radius: var(--r-button);
-    color: var(--c-text);
-    text-decoration: none;
   }
   .context {
     width: 100%;
   }
   .count {
     white-space: nowrap;
+  }
+  .members-present {
+    color: var(--c-text);
+    font-weight: var(--fw-strong);
   }
   .snapshot {
     background: var(--c-row);
@@ -238,6 +242,9 @@
   }
   textarea {
     display: block;
+    min-height: var(--control);
+    font: inherit;
+    font-size: var(--fs-body);
     width: 100%;
     margin-block: var(--s2) var(--s3);
     padding: var(--s2);

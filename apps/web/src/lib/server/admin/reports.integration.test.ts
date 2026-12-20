@@ -77,6 +77,11 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
   const user = await findAdminAccount(env.DB, source, now);
   expect(user).toMatchObject({ id: member, mergedInto: member, providers: ["google"] });
   expect(user?.sent.map((row) => row.id)).toEqual(["newest", "from-source", "from-member"]);
+  expect(user?.sent).toMatchObject([
+    { target_kind: "account", room_name: null },
+    { target_kind: "room_name", room_name: before },
+    { target_kind: "room_name", room_name: before },
+  ]);
   expect(user?.sent[0]).not.toHaveProperty("note");
 
   const memo = " 改名\r\n確認 ";

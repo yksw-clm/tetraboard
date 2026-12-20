@@ -23,6 +23,7 @@ interface ReportSummary {
   reason: ReportReason;
   target_kind: ReportTargetKind;
   target_id: string;
+  room_name: string | null;
   status: ReportStatus;
   created_at: number;
 }
@@ -43,7 +44,8 @@ export async function findAdminAccount(db: D1Database, query: string, now: numbe
   const reports = (column: "target_account_id" | "reporter_id") =>
     db
       .prepare(`
-    SELECT id, reason, target_kind, target_id, status, created_at
+    SELECT id, reason, target_kind, target_id, status, created_at,
+      CASE WHEN target_kind = 'room_name' THEN json_extract(snapshot, '$.name') END AS room_name
     FROM reports WHERE ${column} IN (${accountIds}) AND created_at >= ?2
     ORDER BY created_at DESC, id DESC LIMIT 20
   `)

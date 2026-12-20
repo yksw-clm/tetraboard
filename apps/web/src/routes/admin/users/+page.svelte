@@ -35,7 +35,7 @@
     <section class="admin-panel">
       <h2>{room.name}</h2>
       <p>{gameName(room.gameId)}・{roomStatuses[room.status]}</p>
-      <h3>席の人間</h3>
+      <h3 class="admin-subheading">席の人間</h3>
       {#if !room.players.length}<p class="admin-muted">席に人間はいません。</p>{/if}
       <ul class="admin-list">
         {#each room.players as id (id)}
@@ -83,17 +83,20 @@
       </section>
       <section class="admin-panel" aria-label="通報">
         {#each [{ title: "受けた通報", reports: user.received }, { title: "送った通報", reports: user.sent }] as group (group.title)}
-          <h2>{group.title}</h2>
+          <h2 class="admin-subheading">{group.title}</h2>
           {#if !group.reports.length}<p class="admin-muted">通報はありません。</p>{/if}
           <ul class="admin-list">
             {#each group.reports as report (report.id)}
               <li>
+                <span class="admin-chip">{targetLabels[report.target_kind]}</span>
                 <span class="admin-chip">{reportReasonLabels[report.reason] ?? report.reason}</span>
                 <time class="admin-muted" datetime={new Date(report.created_at).toISOString()}>
                   {adminTime(report.created_at)}
                 </time>
                 <a href={reportsHref(report.status, report.target_kind, report.target_id)}>
-                  {targetLabels[report.target_kind]}
+                  {report.target_kind === "account"
+                    ? guestName(report.target_id)
+                    : (report.room_name ?? report.target_id)}
                 </a>
                 <span class="admin-muted">{statusLabels[report.status]}</span>
               </li>
@@ -109,14 +112,11 @@
 
 <style>
   h1,
-  h2 {
+  h2:not(.admin-subheading) {
     margin: 0 0 var(--s3);
   }
   .admin-chip + h2 {
     margin-top: var(--s2);
-  }
-  .admin-list + h2 {
-    margin-top: var(--s4);
   }
   form {
     margin-bottom: var(--s4);
@@ -128,6 +128,9 @@
   }
   input {
     width: 24rem;
+    height: var(--control);
+    font: inherit;
+    font-size: var(--fs-body);
     min-width: 0;
     padding: var(--s2) var(--s3);
     border: var(--bw) solid var(--c-border);
