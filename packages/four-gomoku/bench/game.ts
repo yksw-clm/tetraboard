@@ -7,9 +7,10 @@ import {
   type FourGomokuState,
   type FourGomokuView,
 } from "../src/index.ts";
+import { chooseSimple } from "./simple.ts";
 const seats = [0, 1, 2, 3] as const;
 
-export type BenchLevel = 0 | CpuLevel;
+export type BenchLevel = -1 | 0 | CpuLevel;
 type Turn = { view: FourGomokuView; seat: Seat };
 
 export function* play(
@@ -40,7 +41,9 @@ export function* play(
             type: "place" as const,
             ...moves[Math.floor(random() * moves.length)]!,
           }
-        : fourGomoku.cpu!.choose(view, seat, level, random);
+        : level === -1
+          ? chooseSimple(view, random)
+          : fourGomoku.cpu!.choose(view, seat, level, random);
     if (!action) throw new Error(`No CPU action at seed ${seed}, ply ${state.moveCount}`);
     const decision = fourGomoku.decide(state, seat, action, context);
     if (!decision.ok) throw new Error(`Seed ${seed}, ply ${state.moveCount}: ${decision.reason}`);

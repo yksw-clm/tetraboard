@@ -1,6 +1,6 @@
 import { seededRandom } from "@tetraboard/game-core";
-import { expect, test } from "vitest";
-import { readSearchProgress } from "../src/cpu/choose.ts";
+import { expect, test, vi } from "vitest";
+import { readSearchProgress, settings } from "../src/cpu/choose.ts";
 import { CELL_COUNT, Position, squares } from "../src/cpu/position.ts";
 import { forbiddenReasons, gomoku, legalMoves, SIZE, winningLines } from "../src/index.ts";
 import { readWork } from "../src/work.ts";
@@ -99,7 +99,7 @@ test.each([0, 1])("全レベルで席 %i の即五連を選ぶ", (black) => {
   for (const level of levels) expect(cpu.choose(state, black, level, first)).toEqual(place(center));
 });
 
-test("Lv2 と Lv3 は四を止める", () => {
+test("各レベルは四を止める", () => {
   const state = withBoard(
     board(
       [
@@ -116,14 +116,22 @@ test("Lv2 と Lv3 は四を止める", () => {
       ],
     ),
   );
-  for (const level of [2, 3] as const)
-    expect(cpu.choose(state, 0, level, first)).toEqual(place(center));
+  for (const level of levels)
+    for (const seed of [1, 3, 8, 19])
+      expect(cpu.choose(state, 0, level, seededRandom(seed))).toEqual(place(center));
+  const random = vi.fn<() => number>(first);
+  expect(cpu.choose(state, 0, 1, random)).toEqual(place(center));
+  expect(random).not.toHaveBeenCalled();
 });
 
-test("Lv3 は活三を止める", () => {
+test("Lv1 と Lv3 は活三を止め、Lv1 は見落とすこともある", () => {
   const state = withBoard(
     board(
-      [[7, 4]],
+      [
+        [5, 3],
+        [6, 3],
+        [5, 4],
+      ],
       [
         [5, 7],
         [6, 7],
@@ -131,8 +139,35 @@ test("Lv3 は活三を止める", () => {
       ],
     ),
   );
+  const blocks = [place({ x: 4, y: 7 }), place({ x: 8, y: 7 })];
+  for (const level of [1, 3] as const)
+    expect(blocks).toContainEqual(cpu.choose(state, 0, level, seededRandom(4)));
+  // 活三の守りを外すと、自分の形を伸ばす手も評価に残る。
+  const missed = cpu.choose(state, 0, 1, first);
+  expect(missed).not.toBeNull();
+  expect(blocks).not.toContainEqual(missed);
+});
+
+test("Lv2 は自分の形を伸ばす手より相手の活三を止める手を選ぶ", () => {
+  const state = withBoard(
+    board(
+      [
+        [3, 12],
+        [4, 12],
+        [7, 12],
+        [8, 12],
+      ],
+      [
+        [5, 5],
+        [5, 7],
+        [6, 7],
+        [7, 7],
+        [9, 9],
+      ],
+    ),
+  );
   expect([place({ x: 4, y: 7 }), place({ x: 8, y: 7 })]).toContainEqual(
-    cpu.choose(state, 0, 3, first),
+    cpu.choose(state, 0, 2, first),
   );
 });
 
@@ -304,17 +339,17 @@ test("初期局面と候補の多い中盤の仕事の量を固定する", () =>
     return [readWork(), readSearchProgress().depth];
   });
   expect(samples).toEqual([
-    [12891, 1],
-    [61504, 2],
+    [15540, 1],
+    [311501, 4],
     [9000000, 5],
   ]);
 });
 
-// 禁手の有無で読みの中身が変わる。Lv3 の深い読みを、禁手なしでも一度は通す（ADR 0054）。
-test("禁手なしの中盤でも、Lv3 は上限を超えずに合法手を選ぶ", () => {
+// 禁手の有無で読みの中身が変わるため、禁手なしでも反復深化を通す（ADR 0054）。
+test.each([2, 3] as const)("禁手なしの中盤でも、Lv%i は深く読んで合法手を選ぶ", (level) => {
   const state = midgame(false);
-  const action = cpu.choose(state, 0, 3, first);
+  const action = cpu.choose(state, 0, level, first);
   expect(legalMoves(state)).toContainEqual({ x: action!.x, y: action!.y });
-  expect(readSearchProgress().depth).toBeGreaterThanOrEqual(3);
-  expect(readWork()).toBeLessThanOrEqual(9_000_000);
+  expect(readSearchProgress().depth).toBeGreaterThanOrEqual(level === 2 ? settings[2].depth : 3);
+  expect(readWork()).toBeLessThanOrEqual(settings[level].work);
 });

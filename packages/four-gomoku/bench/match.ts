@@ -8,6 +8,7 @@ type Result = { score: number; moves: number };
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
   console.log("match [singles|doubles] [level] [opponent-level] [games] [start-seed] [parallel]");
+  console.log("Levels: -1 simple, 1–3 CPU, or 0 random for the opponent.");
   process.exit(0);
 }
 const [
@@ -27,7 +28,7 @@ const [count, startSeed, parallel] = [countArg, seedArg, parallelArg].map(Number
 const rotations = mode === "singles" ? 4 : 2;
 
 function isLevel(value: number): value is BenchLevel {
-  return value === 0 || value === 1 || value === 2 || value === 3;
+  return value === -1 || value === 0 || value === 1 || value === 2 || value === 3;
 }
 if (
   (mode !== "singles" && mode !== "doubles") ||
@@ -93,6 +94,15 @@ if (args[6] === "--worker") {
   const mean = results.reduce((sum, { score }) => sum + score, 0) / count;
   const variance = results.reduce((sum, { score }) => sum + (score - mean) ** 2, 0) / (count - 1);
   const halfWidth = 1.96 * Math.sqrt(variance / count);
+  const losses = results
+    .filter(({ score }) => score === 0)
+    .map(({ moves }) => moves)
+    .toSorted((a, b) => a - b);
+  const wins = results.filter(({ score }) => score === 1).length;
+  const middle = Math.floor(losses.length / 2);
+  const medianLossMoves = losses.length
+    ? (losses[middle]! + losses[Math.floor((losses.length - 1) / 2)]!) / 2
+    : null;
   console.log(
     JSON.stringify(
       {
@@ -101,9 +111,14 @@ if (args[6] === "--worker") {
         opponent,
         games: count,
         startSeed,
+        wins,
+        draws: count - wins - losses.length,
+        losses: losses.length,
         meanScore: mean,
         confidence95: [Math.max(0, mean - halfWidth), Math.min(1, mean + halfWidth)],
         meanMoves: results.reduce((sum, { moves }) => sum + moves, 0) / count,
+        minLossMoves: losses[0] ?? null,
+        medianLossMoves,
       },
       null,
       2,

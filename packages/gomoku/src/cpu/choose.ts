@@ -8,9 +8,9 @@ export type CpuLevels = readonly [1, 2, 3];
 export type CpuLevel = CpuLevels[number];
 
 export const settings = {
-  1: { depth: 1, rootWidth: Infinity, work: Infinity, margin: 490, temperature: 155 },
-  2: { depth: 2, rootWidth: 12, work: 1_000_000, margin: 24, temperature: 7 },
-  3: { depth: 6, rootWidth: 24, work: 9_000_000, margin: 15, temperature: 4 },
+  1: { depth: 1, rootWidth: Infinity, work: Infinity, margin: 170, temperature: 50, miss: 0.2 },
+  2: { depth: 4, rootWidth: 12, width: 4, work: 1_000_000, margin: 24, temperature: 7 },
+  3: { depth: 6, rootWidth: 24, width: 10, work: 9_000_000, margin: 15, temperature: 4 },
 } as const;
 
 type SearchProgress = { depth: number; shortcut: "forced" | "immediate_win" | null };
@@ -37,15 +37,18 @@ function leafScore(position: Position, seat: Seat, ply: number): number {
   return evaluate(position, seat);
 }
 
-function search(position: Position, moves: number[], root: Seat, level: CpuLevel): Candidate[] {
-  const config = settings[level];
+function search(
+  position: Position,
+  moves: number[],
+  root: Seat,
+  level: CpuLevel,
+  random: () => number,
+): Candidate[] {
   const opponent = 1 - root;
   const forks: number[] = [];
-  if (level === 3) {
-    // Include possible opposing forks even if the point is forbidden for us.
-    for (let index = 0; index < squares.length; index++) {
-      if (position.createsFork(index, opponent, false)) forks.push(index);
-    }
+  // Include possible opposing forks even if the point is forbidden for us.
+  for (let index = 0; index < squares.length; index++) {
+    if (position.createsFork(index, opponent, false)) forks.push(index);
   }
   const candidates = moves
     .map((index) => {
@@ -61,12 +64,18 @@ function search(position: Position, moves: number[], root: Seat, level: CpuLevel
     })
     .toSorted(byScore);
   progress.depth = 1;
-  if (level === 1) return candidates;
   const safe = candidates.filter((candidate) => candidate.safe);
+  const fallback = safe.length ? safe : candidates;
   const stopsFork = safe.filter((candidate) => candidate.stopsFork);
-  let selected: Candidate[] = (
-    stopsFork.length ? stopsFork : safe.length ? safe : candidates
-  ).slice(0, config.rootWidth);
+  const rootMoves =
+    stopsFork.length > 0 &&
+    stopsFork.length < fallback.length &&
+    (level !== 1 || random() >= settings[1].miss)
+      ? stopsFork
+      : fallback;
+  if (level === 1) return rootMoves;
+  const config = settings[level];
+  let selected: Candidate[] = rootMoves.slice(0, config.rootWidth);
   const table = level === 3 ? createTable() : null;
 
   function read(seat: Seat, depth: number, ply: number, alpha: number, beta: number): number {
@@ -74,7 +83,7 @@ function search(position: Position, moves: number[], root: Seat, level: CpuLevel
     if (depth === 0) return leafScore(position, seat, ply);
     if (position.winningCounts[seat]! > 0) return WIN - ply - 1;
     const other = 1 - seat;
-    const threat = depth >= 2 || level === 3 ? position.winningMove(other) : -1;
+    const threat = position.winningMove(other);
     const hash = position.hash ^ seat;
     const check = position.checkHash;
     const slot = hash & (capacity - 1);
@@ -91,16 +100,14 @@ function search(position: Position, moves: number[], root: Seat, level: CpuLevel
     } else {
       replies = position.moves(seat);
       if (replies.length === 0) return -WIN + ply;
-      if (level === 3) {
-        replies = replies
-          .map((index) => ({
-            index,
-            score: index === hint ? Infinity : position.priority(index, seat),
-          }))
-          .toSorted(byScore)
-          .slice(0, 10)
-          .map(({ index }) => index);
-      }
+      replies = replies
+        .map((index) => ({
+          index,
+          score: index === hint ? Infinity : position.priority(index, seat),
+        }))
+        .toSorted(byScore)
+        .slice(0, config.width)
+        .map(({ index }) => index);
     }
     let best = -Infinity;
     let bestMove = replies[0]!;
@@ -170,7 +177,7 @@ export function chooseCpuAction(
       progress = { depth: 1, shortcut: "immediate_win" };
       candidates = wins.map((index) => ({ index, score: WIN }));
     } else {
-      candidates = search(position, moves, seat, level);
+      candidates = search(position, moves, seat, level, random);
     }
   } finally {
     stopCountingWork();
