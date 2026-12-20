@@ -10,5 +10,5 @@ export type {
   ReversiView,
 } from "./game.ts";
 export { SIZE, legalMoves, type Board, type Cell, type Square } from "./board.ts";
-export type { CpuLevel } from "./cpu.ts";
+export type { CpuLevel, CpuLevels } from "./cpu/choose.ts";
 export type { ReversiSettings } from "./settings.ts";

@@ -5,13 +5,14 @@ import { gomoku } from "@tetraboard/gomoku";
 import { reversi } from "@tetraboard/reversi";
 import { shogi } from "@tetraboard/shogi";
 import { describe, expect, it } from "vitest";
+import { cpuOptions as fourGomokuCpuOptions } from "#lib/games/four-gomoku/presentation.ts";
+import { cpuOptions as fourReversiCpuOptions } from "#lib/games/four-reversi/presentation.ts";
+import { cpuOptions as fourShogiCpuOptions } from "#lib/games/four-shogi/presentation.ts";
+import { cpuOptions as gomokuCpuOptions } from "#lib/games/gomoku/presentation.ts";
+import { cpuOptions as reversiCpuOptions } from "#lib/games/reversi/presentation.ts";
+import { cpuOptions as shogiCpuOptions } from "#lib/games/shogi/presentation.ts";
 import { gameIds } from "#lib/games/index.ts";
-import { cpuOptions as fourGomokuOptions } from "#lib/games/four-gomoku/presentation.ts";
-import { cpuOptions as fourReversiOptions } from "#lib/games/four-reversi/presentation.ts";
-import { cpuOptions as fourShogiOptions } from "#lib/games/four-shogi/presentation.ts";
-import { cpuOptions as gomokuOptions } from "#lib/games/gomoku/presentation.ts";
-import { cpuOptions as reversiOptions } from "#lib/games/reversi/presentation.ts";
-import { cpuOptions as shogiOptions } from "#lib/games/shogi/presentation.ts";
+import type { GameView } from "#lib/room/game-view.ts";
 import { parseSavedSettings } from "#lib/server/lobby/rules.ts";
 import { lobbyGame, lobbyGames, lobbySettings } from "./catalog";
 
@@ -21,8 +22,14 @@ const rules = new Map<string, (typeof definitions)[number]>(
   definitions.map((game) => [game.id, game] as const),
 );
 const roomGames: readonly string[] = gameIds();
-// 規則に CPU があっても、ルームで提供を見送っているゲーム。
-const cpuDisabledInRooms: readonly string[] = ["reversi"];
+const cpuOptionsByGame = new Map<string, GameView["cpuOptions"]>([
+  ["four-gomoku", fourGomokuCpuOptions],
+  ["four-reversi", fourReversiCpuOptions],
+  ["four-shogi", fourShogiCpuOptions],
+  ["gomoku", gomokuCpuOptions],
+  ["reversi", reversiCpuOptions],
+  ["shogi", shogiCpuOptions],
+]);
 const timeControl = { mainMs: 300_000, byoyomiMs: 30_000 };
 
 describe("ロビーのゲームの一覧", () => {
@@ -46,26 +53,15 @@ describe("ロビーのゲームの一覧", () => {
 
   it("対局画面があり、規則に CPU があるゲームだけ CPU 席を案内する", () => {
     for (const { id, canAddCpu } of lobbyGames) {
-      expect(canAddCpu).toBe(
-        roomGames.includes(id) &&
-          !cpuDisabledInRooms.includes(id) &&
-          rules.get(id)?.cpu !== undefined,
-      );
+      expect(canAddCpu).toBe(roomGames.includes(id) && rules.get(id)?.cpu !== undefined);
     }
   });
 
-  it("ルームの画面と規則で CPU の強さの一覧が一致する", () => {
-    const options = new Map([
-      ["four-gomoku", fourGomokuOptions],
-      ["four-reversi", fourReversiOptions],
-      ["four-shogi", fourShogiOptions],
-      ["gomoku", gomokuOptions],
-      ["reversi", reversiOptions],
-      ["shogi", shogiOptions],
-    ]);
-    for (const id of gameIds()) {
-      const levels = cpuDisabledInRooms.includes(id) ? [] : (rules.get(id)?.cpu?.levels ?? []);
-      expect({ id, levels: options.get(id)?.map(({ level }) => level) }).toEqual({ id, levels });
+  it("CPU の選択肢の順は、ルームで CPU を使えるゲームの規則と一致する", () => {
+    expect([...cpuOptionsByGame.keys()].toSorted()).toEqual(gameIds().toSorted());
+    for (const { id, canAddCpu } of lobbyGames) {
+      const levels = cpuOptionsByGame.get(id)?.map(({ level }) => level) ?? [];
+      expect(levels).toEqual(canAddCpu ? rules.get(id)?.cpu?.levels : []);
     }
   });
 

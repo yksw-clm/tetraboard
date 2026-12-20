@@ -7,7 +7,7 @@ import { shogi } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
 import { findGame } from "../src/games.ts";
 
-test.each([fourGomoku, fourReversi, fourShogi, gomoku, shogi])(
+test.each([fourGomoku, fourReversi, fourShogi, gomoku, reversi, shogi])(
   "$id の CPU の強さは規則の定義と一致する",
   (game) => {
     const registered = findGame(game.id);
@@ -15,10 +15,3 @@ test.each([fourGomoku, fourReversi, fourShogi, gomoku, shogi])(
     expect(registered?.cpu?.levels).toEqual(game.cpu?.levels);
   },
 );
-
-test("リバーシは規則に CPU があり、ルームの登録では外している", () => {
-  expect(reversi.cpu).toBeDefined();
-  const registered = findGame(reversi.id);
-  expect(registered).not.toBeNull();
-  expect(registered).not.toHaveProperty("cpu");
-});

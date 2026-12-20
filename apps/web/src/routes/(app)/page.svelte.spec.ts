@@ -72,17 +72,19 @@ test.each([true, false])("前回の設定で作成する（CPU を引き継ぐ: 
   });
 });
 
-test("前回がリバーシの CPU 戦なら、前回の設定で人間用のルームを作る", async () => {
+test("前回がリバーシの CPU 戦なら、前回の設定と CPU 席でもう一局できる", async () => {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ roomId: "room" }));
   vi.stubGlobal("fetch", fetchMock);
   const settings = { timeControl: { mainMs: 60_000, byoyomiMs: 30_000 } };
   const screen = await lobby(guest, { ...previous, gameId: "reversi", settings, seat: 1 });
-  await expect.element(screen.getByRole("button", { name: "もう一局" })).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "友達を呼ぶ" }).click();
+  await expect.element(screen.getByRole("button", { name: "もう一局" })).toBeVisible();
+  await screen.getByRole("button", { name: "もう一局" }).click();
   await vi.waitFor(() => expect(goto).toHaveBeenCalledWith("/rooms/room"));
   expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
     gameId: "reversi",
     settings,
+    seat: 1,
+    cpus: previous.cpus,
   });
 });
 

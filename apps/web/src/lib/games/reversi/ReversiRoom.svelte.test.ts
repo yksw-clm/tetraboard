@@ -76,7 +76,7 @@ function receive(snapshot: RoomSnapshot) {
   transport.ready?.(true);
 }
 
-test("待合せは初期配置と選んだ時間を見せ、モードと CPU の案内は出さない", async () => {
+test("待合せは初期配置と選んだ時間、CPU の案内を見せる", async () => {
   await page.viewport(375, 548);
   const screen = await render(RoomView, { roomId: "abc" });
   receive({
@@ -90,9 +90,7 @@ test("待合せは初期配置と選んだ時間を見せ、モードと CPU の
     .toBeVisible();
   await expect.element(screen.getByText("ルーム abc・3分＋30秒")).toBeVisible();
   await expect.element(screen.getByText("シングルス", { exact: true })).not.toBeInTheDocument();
-  await expect
-    .element(screen.getByRole("button", { name: "CPU を入れる" }))
-    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "CPU を入れる" })).toBeVisible();
   expect(screen.container.querySelectorAll(".board.waiting .stone-disc")).toHaveLength(4);
 
   receive(waiting);

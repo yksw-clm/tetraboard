@@ -13,12 +13,9 @@ function registerGame<T extends GameTypes>(def: GameDefinition<T>): AnyGame {
   return def as unknown as AnyGame;
 }
 
-// リバーシの CPU は作り直すまでルームで使わない。
-const { cpu: _reversiCpu, ...roomReversi } = registerGame(reversi);
-
 const games = new Map(
   [
-    roomReversi,
+    registerGame(reversi),
     registerGame(gomoku),
     registerGame(shogi),
     registerGame(fourShogi),

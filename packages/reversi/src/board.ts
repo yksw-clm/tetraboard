@@ -5,6 +5,8 @@
 
 import type { Seat } from "@tetraboard/game-core";
 
+import { addWork } from "./work.ts";
+
 export const SIZE = 8;
 
 /** マス。石がなければ null、あればその石の持ち主の席。 */
@@ -45,27 +47,41 @@ export function initialBoard(black: Seat, white: Seat): Board {
   return board;
 }
 
-/**
- * seat が square に置いたときに返る石。8 方向それぞれで、相手の石が続いたあとに
- * 自分の石があれば、その間の石を返す。空きマスか盤の端で止まった方向は返さない。
- */
-function capturedBy(board: Board, seat: Seat, square: Square): Square[] {
-  const captured: Square[] = [];
-  for (const direction of DIRECTIONS) {
-    const line: Square[] = [];
-    let current = { x: square.x + direction.x, y: square.y + direction.y };
-    while (isOnBoard(current)) {
-      const cell = cellAt(board, current);
-      if (cell === null) break;
-      if (cell === seat) {
-        captured.push(...line);
-        break;
-      }
-      line.push(current);
-      current = { x: current.x + direction.x, y: current.y + direction.y };
+const squares = Array.from({ length: SIZE * SIZE }, (_, i) => ({
+  x: i % SIZE,
+  y: Math.floor(i / SIZE),
+}));
+const rays = squares.map(({ x, y }) =>
+  DIRECTIONS.map(({ x: dx, y: dy }) => {
+    const ray: number[] = [];
+    for (let step = 1; isOnBoard({ x: x + step * dx, y: y + step * dy }); step++) {
+      ray.push((y + step * dy) * SIZE + x + step * dx);
+    }
+    return ray;
+  }),
+);
+export const neighbors = rays.map((lines) => lines.flatMap((ray) => ray.slice(0, 1)));
+const captureRays = rays.map((lines) => lines.filter((ray) => ray.length >= 2));
+const allIndices = squares.map((_, i) => i);
+
+/** 返せる石を探す。合法手の検査だけなら、最初の方向で止める。 */
+function captures(board: Board, seat: Seat, target: number, flipped?: Square[]): boolean {
+  addWork(1);
+  let found = false;
+  for (const ray of captureRays[target]!) {
+    const first = board[ray[0]!];
+    if (first == null || first === seat) continue;
+    for (let step = 1; step < ray.length; step++) {
+      const cell = board[ray[step]!];
+      if (cell == null) break;
+      if (cell !== seat) continue;
+      if (!flipped) return true;
+      found = true;
+      for (let i = 0; i < step; i++) flipped.push({ ...squares[ray[i]!]! });
+      break;
     }
   }
-  return captured;
+  return found;
 }
 
 /** seat が square に石を置く。1 枚も返せない手は打てない。 */
@@ -78,25 +94,26 @@ export function placeStone(
   | { readonly ok: false; readonly reason: PlaceError } {
   if (!isOnBoard(square)) return { ok: false, reason: "out_of_bounds" };
   if (cellAt(board, square) !== null) return { ok: false, reason: "occupied" };
-  const flipped = capturedBy(board, seat, square);
-  if (flipped.length === 0) return { ok: false, reason: "no_capture" };
+  const flipped: Square[] = [];
+  if (!captures(board, seat, index(square), flipped)) return { ok: false, reason: "no_capture" };
 
+  addWork(5);
   const next = [...board];
   next[index(square)] = seat;
   for (const stone of flipped) next[index(stone)] = seat;
   return { ok: true, board: next, flipped };
 }
 
-/** seat が打てるマス。上の行から、行の中は左から並べる（CPU の同点の扱いがこの順に頼る）。 */
+/** seat が打てるマス。上の行から、行の中は左から並べる。 */
 export function legalMoves(board: Board, seat: Seat): Square[] {
+  return legalMovesAt(board, seat, allIndices);
+}
+
+/** 探索の根で埋まっていたマスは、その先でも空かない。 */
+export function legalMovesAt(board: Board, seat: Seat, indices: readonly number[]): Square[] {
   const moves: Square[] = [];
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const square = { x, y };
-      if (cellAt(board, square) === null && capturedBy(board, seat, square).length > 0) {
-        moves.push(square);
-      }
-    }
+  for (const i of indices) {
+    if (board[i] == null && captures(board, seat, i)) moves.push({ ...squares[i]! });
   }
   return moves;
 }
