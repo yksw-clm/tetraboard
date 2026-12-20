@@ -1,6 +1,13 @@
+import { fourGomoku } from "@tetraboard/four-gomoku";
 import type { FourGomokuOutcomeDetail } from "@tetraboard/four-gomoku";
 import { expect, test } from "vitest";
-import { cpuOptions, describeResult, orderSeats, isAutomaticEvent } from "./presentation";
+import {
+  describeStep,
+  cpuOptions,
+  describeResult,
+  orderSeats,
+  isAutomaticEvent,
+} from "./presentation";
 
 test("自分を手前にして色の順に並べ、CPU の強さを 3 つ用意する", () => {
   const colors = ["red", "blue", "white", "black"] as const;
@@ -90,4 +97,26 @@ test.each(["five", "team_eliminated", "board_full"] as const)(
 test("規則が自動で追加する出来事を判定する", () => {
   const types = ["started", "placed", "forfeited"];
   expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual([]);
+});
+
+test("着手と退室を色で表す", () => {
+  const initial = fourGomoku.initialState(fourGomoku.defaultSettings, 4);
+  const state = fourGomoku.apply(initial, {
+    type: "started",
+    at: 0,
+    colors: ["blue", "black", "red", "white"],
+  });
+  const before = fourGomoku.view(state, { kind: "spectator" });
+  expect(
+    describeStep({
+      before,
+      events: [{ type: "placed", seat: 1, x: 7, y: 7, at: 1 }],
+    }),
+  ).toMatchObject({ mark: "黒", text: "H8", move: true });
+  expect(
+    describeStep({
+      before,
+      events: [{ type: "forfeited", seat: 1, reason: "left", at: 2 }],
+    }),
+  ).toMatchObject({ mark: "黒", text: "退室", move: false });
 });

@@ -1,6 +1,7 @@
+import { fourReversi } from "@tetraboard/four-reversi";
 import type { Color, FourReversiOutcomeDetail } from "@tetraboard/four-reversi";
 import { expect, test } from "vitest";
-import { describeResult, orderSeats, isAutomaticEvent } from "./presentation";
+import { describeStep, describeResult, orderSeats, isAutomaticEvent } from "./presentation";
 
 test("自分か黒の席を手前にして黒・白・赤・青の順に並べる", () => {
   const colors: Color[] = ["red", "blue", "white", "black"];
@@ -72,4 +73,33 @@ test("全員が同じ順位なら引分とする", () => {
 test("規則が自動で追加する出来事を判定する", () => {
   const types = ["started", "placed", "passed", "forfeited"];
   expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual(["passed"]);
+});
+
+test("着手と退室を色で表し、自動の出来事を添える", () => {
+  const initial = fourReversi.initialState(fourReversi.defaultSettings, 4);
+  const state = fourReversi.apply(initial, {
+    type: "started",
+    at: 0,
+    colors: ["blue", "black", "red", "white"],
+  });
+  const before = fourReversi.view(state, { kind: "spectator" });
+  expect(
+    describeStep({
+      before,
+      events: [
+        { type: "placed", seat: 1, x: 3, y: 2, at: 1 },
+        { type: "passed", seat: 2, at: 1 },
+        { type: "passed", seat: 0, at: 1 },
+      ],
+    }),
+  ).toMatchObject({ mark: "黒", text: "D3", move: true, note: "赤パス・青パス" });
+  expect(
+    describeStep({
+      before,
+      events: [
+        { type: "forfeited", seat: 1, reason: "left", at: 2 },
+        { type: "passed", seat: 2, at: 2 },
+      ],
+    }),
+  ).toMatchObject({ mark: "黒", text: "退室", move: false, note: "赤パス" });
 });

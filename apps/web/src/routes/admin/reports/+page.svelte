@@ -1,0 +1,255 @@
+<script lang="ts">
+  import { enhance } from "$app/forms";
+  import Button from "@tetraboard/ui/Button";
+  import Dialog from "@tetraboard/ui/Dialog";
+  import {
+    actionLabels,
+    adminTime,
+    gameName,
+    reportStatuses,
+    reportsHref,
+    resetName,
+    statusLabels,
+    targetLabels,
+    usersHref,
+  } from "#lib/admin/presentation.ts";
+  import { reportReasonLabels } from "#lib/report/reasons.ts";
+  import type { PageProps } from "./$types";
+  // oxlint-disable-next-line import/no-unassigned-import -- 管理画面の共通の枠。
+  import "../admin.css";
+
+  let { data, form }: PageProps = $props();
+  let confirming = $state(false);
+  const roomStatuses = { waiting: "待機中", playing: "対局中", finished: "終局後" };
+
+  function actionUrl(action: string, target: string) {
+    return `?/${action}&${new URLSearchParams({ status: data.status, target })}`;
+  }
+</script>
+
+<svelte:head><title>通報 | TetraBoard 管理</title></svelte:head>
+
+<h1>通報</h1>
+<nav class="tabs" aria-label="通報の状態">
+  {#each reportStatuses as status (status)}
+    <a href={reportsHref(status)} aria-current={data.status === status ? "page" : undefined}>
+      {statusLabels[status]}{status === "open" ? ` ${data.openCount}` : ""}
+    </a>
+  {/each}
+</nav>
+
+{#if form?.message}
+  <p class="error" role="alert">{form.message}</p>
+{/if}
+
+<div class="admin-grid">
+  <section class="admin-panel" aria-label="通報の対象">
+    {#if data.list.length === 0}
+      <p class="admin-muted">通報はありません。</p>
+    {:else}
+      <ul class="admin-list">
+        {#each data.list as item (`${item.kind}:${item.id}`)}
+          {@const selected = data.selected?.kind === item.kind && data.selected.id === item.id}
+          <li>
+            <a
+              class="target"
+              href={reportsHref(data.status, item.kind, item.id)}
+              aria-current={selected ? "true" : undefined}
+            >
+              <span class="target-title">
+                <span class="admin-chip">{targetLabels[item.kind]}</span>
+                <strong>{item.name}</strong>
+              </span>
+              <span class="count admin-muted">
+                <span class:members-present={item.members > 0}>
+                  ログイン {item.members} 人
+                </span>・ゲスト {item.guests} 人
+              </span>
+              <span class="context admin-muted">
+                {gameName(item.gameId)}・ルーム {item.roomId}・最新 {adminTime(item.createdAt)}
+              </span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
+
+  <section class="admin-panel" aria-label="通報の詳細">
+    {#if data.selected}
+      {@const item = data.selected}
+      {@const target = `${item.kind}:${item.id}`}
+      <span class="admin-chip">{targetLabels[item.kind]}</span>
+      <h2>{item.name}</h2>
+      <p class="admin-muted">{gameName(item.gameId)}・ルーム {item.roomId}</p>
+      {#if item.kind === "room_name" && item.snapshot.hostId}
+        <p>ホスト <a href={usersHref(item.snapshot.hostId)}>{item.snapshot.hostId}</a></p>
+      {:else if item.kind === "account"}
+        <p>内部 ID <a href={usersHref(item.id)}>{item.id}</a></p>
+      {/if}
+      <div class="snapshot">
+        <strong>通報の時点の中身</strong>
+        {#if item.kind === "room_name"}
+          <div>{item.snapshot.name}・{roomStatuses[item.snapshot.status]}</div>
+        {:else}
+          <div>
+            {item.snapshot.roomName}・{roomStatuses[item.snapshot.status]}{item.snapshot.seat !==
+            undefined
+              ? `・席 ${item.snapshot.seat + 1}`
+              : ""}
+          </div>
+        {/if}
+      </div>
+      <ul class="admin-list">
+        {#each item.reports as report (report.id)}
+          <li>
+            <span class="admin-chip">{reportReasonLabels[report.reason] ?? report.reason}</span>
+            <time class="admin-muted" datetime={new Date(report.createdAt).toISOString()}>
+              {adminTime(report.createdAt)}
+            </time>
+            <a href={usersHref(report.accountId)}>
+              {report.member ? "ログイン" : "ゲスト"}
+              {report.accountId.slice(-4)}
+            </a>
+            {#if report.note}<p class="note">{report.note}</p>{/if}
+          </li>
+        {/each}
+      </ul>
+
+      {#if data.status === "open"}
+        {#key target}
+          <form
+            id="moderation-form"
+            method="POST"
+            action={actionUrl("resolve", target)}
+            use:enhance={() => {
+              confirming = false;
+            }}
+          >
+            <input type="hidden" name="target" value={target} />
+            <label for="memo">運営メモ（任意）</label>
+            <textarea id="memo" name="memo" rows="3"></textarea>
+            <div class="buttons">
+              <Button type="submit" variant="primary">対応済みにする</Button>
+              <Button type="submit" formaction={actionUrl("dismiss", target)}>却下</Button>
+              {#if item.kind === "room_name"}
+                <Button variant="danger" onclick={() => (confirming = true)}>ルーム名を戻す</Button>
+              {/if}
+            </div>
+          </form>
+          {#if confirming && item.kind === "room_name"}
+            <Dialog label="ルーム名を戻す" close={() => (confirming = false)} focusTarget="h2">
+              <h2>ルーム名を「{resetName(item.gameId)}」に戻しますか？</h2>
+              <div class="buttons">
+                <Button onclick={() => (confirming = false)}>戻る</Button>
+                <Button
+                  type="submit"
+                  variant="danger"
+                  form="moderation-form"
+                  formaction={actionUrl("reset", target)}
+                >
+                  ルーム名を戻す
+                </Button>
+              </div>
+            </Dialog>
+          {/if}
+        {/key}
+      {:else}
+        <h3 class="admin-subheading">対応の記録</h3>
+        {#if item.actions.length === 0}<p class="admin-muted">対応の記録はありません。</p>{/if}
+        <ul class="admin-list">
+          {#each item.actions as action (action.id)}
+            <li>
+              <strong>{actionLabels[action.action]}</strong>
+              <time class="admin-muted" datetime={new Date(action.created_at).toISOString()}>
+                {adminTime(action.created_at, true)}
+              </time>
+              <div><a href={usersHref(action.admin_id)}>{action.admin_id}</a></div>
+              {#if action.memo}<p class="note">{action.memo}</p>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {:else}
+      <p class="admin-muted">一覧から対象を選んでください</p>
+    {/if}
+  </section>
+</div>
+
+<style>
+  h1,
+  h2 {
+    margin: 0 0 var(--s3);
+  }
+  h2 {
+    margin-top: var(--s2);
+  }
+  .tabs,
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+  }
+  .tabs {
+    margin-bottom: var(--s4);
+  }
+  .tabs a {
+    border-radius: 999px;
+    padding: var(--s2) var(--s4);
+    background: var(--c-surface);
+    color: var(--c-text);
+    text-decoration: none;
+  }
+  .tabs a:hover,
+  .tabs a[aria-current],
+  .target:hover,
+  .target[aria-current] {
+    background: var(--c-accent-soft);
+  }
+  .target {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--s1) var(--s3);
+    padding: var(--s2);
+    border-radius: var(--r-button);
+  }
+  .context {
+    width: 100%;
+  }
+  .count {
+    white-space: nowrap;
+  }
+  .members-present {
+    color: var(--c-text);
+    font-weight: var(--fw-strong);
+  }
+  .snapshot {
+    background: var(--c-row);
+    border-radius: var(--r-chip);
+    padding: var(--s3);
+  }
+  .note {
+    white-space: pre-wrap;
+    margin: var(--s2) 0 0;
+  }
+  .error {
+    color: var(--c-danger);
+  }
+  form {
+    margin-top: var(--s4);
+  }
+  textarea {
+    display: block;
+    min-height: var(--control);
+    font: inherit;
+    font-size: var(--fs-body);
+    width: 100%;
+    margin-block: var(--s2) var(--s3);
+    padding: var(--s2);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-button);
+    resize: vertical;
+  }
+</style>

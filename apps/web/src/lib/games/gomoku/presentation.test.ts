@@ -1,6 +1,13 @@
+import { gomoku } from "@tetraboard/gomoku";
 import type { GomokuEnd } from "@tetraboard/gomoku";
 import { expect, test } from "vitest";
-import { describeResult, forbiddenLabel, orderSeats, isAutomaticEvent } from "./presentation";
+import {
+  describeStep,
+  describeResult,
+  forbiddenLabel,
+  orderSeats,
+  isAutomaticEvent,
+} from "./presentation";
 
 test("開始前は席 0、観戦時は黒、自分がいれば自分を手前に置く", () => {
   expect(orderSeats(null, 1)).toEqual([0, 1]);
@@ -55,4 +62,25 @@ test.each(cases)("終局理由 $end.reason の文、注記と引き分けを表�
 test("規則が自動で追加する出来事を判定する", () => {
   const types = ["started", "placed", "blocked", "forfeited"];
   expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual(["blocked"]);
+});
+
+test("着手と退室を色で表し、自動の出来事を添える", () => {
+  const initial = gomoku.initialState(gomoku.defaultSettings, 2);
+  const state = gomoku.apply(initial, { type: "started", at: 0, black: 1 });
+  const before = gomoku.view(state, { kind: "spectator" });
+  expect(
+    describeStep({
+      before,
+      events: [
+        { type: "placed", seat: 1, x: 7, y: 7, at: 1 },
+        { type: "blocked", seat: 1, at: 1 },
+      ],
+    }),
+  ).toMatchObject({ mark: "黒", text: "H8", move: true, note: "黒の打てる点なし" });
+  expect(
+    describeStep({
+      before,
+      events: [{ type: "forfeited", seat: 1, reason: "left", at: 2 }],
+    }),
+  ).toMatchObject({ mark: "黒", text: "退室", move: false });
 });

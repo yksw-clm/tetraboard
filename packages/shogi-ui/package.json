@@ -19,7 +19,8 @@
       "svelte": "./src/PromotionDialog.svelte",
       "default": "./src/PromotionDialog.svelte"
     },
-    "./assets": "./src/assets.ts"
+    "./assets": "./src/assets.ts",
+    "./notation": "./src/notation.ts"
   },
   "scripts": {
     "test": "vitest --run",

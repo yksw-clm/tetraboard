@@ -1,4 +1,7 @@
 <script lang="ts">
+  // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
+  import "#lib/room/layout.css";
+  import { tick } from "svelte";
   import { goto } from "$app/navigation";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { GameView } from "#lib/room/game-view.ts";
@@ -8,6 +11,8 @@
   import RoomHeader from "#lib/room/RoomHeader.svelte";
   import RoomStage from "#lib/room/RoomStage.svelte";
   import type { ReplayPosition } from "./frames";
+  import type { MoveLabel } from "./moves";
+  import MoveList from "./MoveList.svelte";
   import ReplayBar from "./ReplayBar.svelte";
 
   let {
@@ -18,6 +23,7 @@
     step,
     last,
     go,
+    moves,
   }: {
     publicId: string;
     endedAt: number;
@@ -26,6 +32,7 @@
     step: number;
     last: number;
     go: (step: number) => void;
+    moves?: readonly MoveLabel[] | null;
   } = $props();
 
   const dateFormat = new Intl.DateTimeFormat("ja-JP", {
@@ -48,6 +55,35 @@
   const canShowResult = $derived(snapshot.status === "finished" && !!result && !!snapshot.outcome);
   let resultOpen = $state(false);
   let resultKeyboard = $state(false);
+  const listId = $props.id();
+  let listOpen = $state(false);
+  let listButton = $state<HTMLButtonElement>();
+  let popup = $state<HTMLElement>();
+
+  async function toggleList(event: MouseEvent) {
+    listOpen = !listOpen;
+    if (listOpen && openedByKeyboard(event)) {
+      await tick();
+      popup
+        ?.querySelector<HTMLButtonElement>('[aria-current="step"]')
+        ?.focus({ preventScroll: true });
+    }
+  }
+
+  function closeOnOutsidePress(event: PointerEvent) {
+    if (!listOpen || !(event.target instanceof Node)) return;
+    // 帯の操作（進む・戻る・つまみ・手数）では閉じない。今の手の行が付いて動く（ADR 0053）。
+    if (popup?.contains(event.target)) return;
+    if (event.target instanceof Element && event.target.closest("[data-replay-bar]")) return;
+    listOpen = false;
+  }
+
+  function closeOnEscape(event: KeyboardEvent) {
+    if (!listOpen || event.key !== "Escape" || !popup?.clientHeight) return;
+    event.preventDefault();
+    listOpen = false;
+    listButton?.focus();
+  }
 
   function home() {
     void goto("/");
@@ -59,6 +95,7 @@
   }
 
   function showResult(event: MouseEvent) {
+    listOpen = false;
     resultKeyboard = openedByKeyboard(event);
     resultOpen = true;
   }
@@ -74,7 +111,26 @@
 {/snippet}
 
 {#snippet status()}
-  <ReplayBar {step} {last} go={goToStep} showResult={canShowResult ? showResult : undefined} />
+  <ReplayBar
+    {step}
+    {last}
+    go={goToStep}
+    showResult={canShowResult ? showResult : undefined}
+    {listOpen}
+    {toggleList}
+    {listId}
+    bind:listButton
+  />
+{/snippet}
+
+<svelte:window onpointerdown={closeOnOutsidePress} onkeydown={closeOnEscape} />
+
+{#snippet record()}
+  {#if moves}
+    <MoveList {moves} {step} go={goToStep} />
+  {:else if moves === null}
+    <p class="unavailable">手の一覧を出せません</p>
+  {/if}
 {/snippet}
 
 <div class="room">
@@ -92,7 +148,16 @@
     mobileSubtitle="対局の再生"
   />
   <RoomStage {view} {chairs} {snapshot} {serverTime} {status} statusActions={false} />
-  <RoomAside />
+  <RoomAside {record} selected={1} />
+  <section
+    class="move-popup"
+    id={listId}
+    aria-label="手の一覧"
+    hidden={!listOpen}
+    bind:this={popup}
+  >
+    {#if listOpen}{@render record()}{/if}
+  </section>
 </div>
 
 {#if resultOpen && canShowResult && result && snapshot.outcome}
@@ -120,6 +185,31 @@
     display: contents;
     --top-height: 48px;
     --side-width: 300px;
+  }
+  .move-popup {
+    display: none;
+  }
+  .unavailable {
+    margin: 0;
+    padding: var(--s3);
+    color: var(--c-muted);
+    font-size: var(--fs-small);
+  }
+  @media (max-width: 1023px) {
+    .move-popup:not([hidden]) {
+      display: block;
+      position: fixed;
+      z-index: 3;
+      right: var(--s2);
+      bottom: calc(var(--room-status-mobile) + var(--s2));
+      width: 216px;
+      height: min(336px, 56vh);
+      overflow: auto;
+      border: var(--bw) solid var(--c-border);
+      border-radius: var(--r-panel);
+      background: var(--c-surface);
+      box-shadow: var(--shadow-overlay);
+    }
   }
   @media (min-width: 1024px) and (max-width: 1279px) {
     .room {

@@ -1,3 +1,6 @@
+import type { FourReversiEvent, FourReversiView } from "@tetraboard/four-reversi";
+import type { DescribeStep } from "#lib/replay/moves.ts";
+import { stoneMoveLabel } from "../shared/move-label";
 import {
   colors as colorOrder,
   teamForColor,
@@ -89,3 +92,20 @@ export function describeResult(
 export function isAutomaticEvent(event: { type: string }): boolean {
   return event.type === "passed";
 }
+
+export const describeStep: DescribeStep<FourReversiEvent, FourReversiView> = ({
+  events: [event, ...automatic],
+  before,
+}) => {
+  if (event?.type !== "placed" && event?.type !== "forfeited")
+    throw new Error("手の出来事が正しくありません");
+  const mark = (seat: number) => {
+    const color = before.colors?.[seat];
+    if (!color) throw new Error("席に色が割り当てられていません");
+    return colorNames[color];
+  };
+  const notes = automatic.flatMap((entry) =>
+    entry.type === "passed" ? [`${mark(entry.seat)}パス`] : [],
+  );
+  return stoneMoveLabel(event, mark(event.seat), notes);
+};

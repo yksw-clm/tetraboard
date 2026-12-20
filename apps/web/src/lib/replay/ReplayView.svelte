@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { replayMoves, type DescribeStep } from "./moves";
   import type { GameDefinition, GameTypes } from "@tetraboard/game-core";
   import type { GameView, GameEntry } from "#lib/room/game-view.ts";
   import { replayPosition, type ReplayStep } from "./frames";
@@ -9,16 +11,24 @@
     record,
     definition,
     steps,
+    describeStep,
     start,
     component: Game,
   }: {
     record: ReplayRecord;
     definition: GameDefinition<GameTypes>;
     steps: readonly ReplayStep[];
+    describeStep: DescribeStep;
     /** 開く手。 */
     start: number;
     component: GameEntry["component"];
   } = $props();
+
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+  const moves = $derived(mounted ? replayMoves(definition, describeStep, steps) : undefined);
 
   let selected = $state<number>();
   const last = $derived(steps.length - 1);
@@ -43,6 +53,7 @@
       {step}
       {last}
       {go}
+      {moves}
     />
   {/if}
 {/snippet}

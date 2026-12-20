@@ -1,7 +1,8 @@
 import { reversi, type ReversiEvent } from "@tetraboard/reversi";
 import { assert, expect, test } from "vitest";
-import { isAutomaticEvent } from "../games/reversi/presentation";
+import { describeStep, isAutomaticEvent } from "../games/reversi/presentation";
 import { initialStep, replayPosition, replaySteps } from "./frames";
+import { replayMoves } from "./moves";
 import type { ReplayRecord } from "./record";
 
 function recordWithPass(): ReplayRecord {
@@ -77,6 +78,13 @@ test("着手と自動パスを同じ手にまとめ、その手の最後の時�
   assert(steps);
   const positions = steps.map((step, index) => replayPosition(reversi, replayed, step, index));
   expect(positions).toHaveLength(20);
+  expect(steps[0]?.events).toEqual([events[0]]);
+  expect(steps[18]?.events).toEqual(events.slice(18, 20));
+  const labels = replayMoves(reversi, describeStep, steps);
+  expect(labels).toHaveLength(steps.length);
+  expect(labels?.[0]).toEqual({ mark: "", text: "開始", move: false });
+  expect(labels?.[18]).toMatchObject({ mark: "白", text: "G1", move: true, note: "黒パス" });
+  expect(labels?.[19]).toMatchObject({ mark: "白", text: "投了", move: false });
   expect(positions[0]).toMatchObject({
     serverTime: 0,
     snapshot: { version: "0", pendingSeats: [0] },

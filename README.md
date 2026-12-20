@@ -29,6 +29,9 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 (set -a; . apps/web/.env.local; set +a; bun run dev)
 ```
 
+ローカルで管理画面を試すには、ログインしたブラウザーで `GET /api/session` を開き、`account.id` を確かめます。
+`apps/web/.env.local` に `ADMIN_ACCOUNT_IDS=<自分の内部 ID>` を書き、上のコマンドで起動し直して、ログインした状態で `/admin` を開きます。
+
 ## よく使うコマンド
 
 | コマンド                                      | すること                                                            |

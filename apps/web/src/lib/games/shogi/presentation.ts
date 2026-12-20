@@ -1,4 +1,7 @@
-import type { Position, ShogiView, Side } from "@tetraboard/shogi";
+import type { DescribeStep } from "#lib/replay/moves.ts";
+import { forfeitLabel } from "../shared/move-label";
+import { describeShogiMove } from "../shared/shogi-move-label";
+import type { Position, ShogiEvent, ShogiView, Side } from "@tetraboard/shogi";
 import { impassePoints, MOVE_LIMIT } from "@tetraboard/shogi/adjudication";
 import type { GameEntry, GameView, SeatNote } from "#lib/room/game-view.ts";
 import { forfeitCopy } from "../shared/presentation";
@@ -123,3 +126,27 @@ export function describeResult(
 export function isAutomaticEvent(_event: { type: string }): boolean {
   return false;
 }
+
+export const describeStep: DescribeStep<ShogiEvent, ShogiView> = ({ events: [event], before }) => {
+  if (!event || event.type === "started") throw new Error("手の出来事が正しくありません");
+  const side = before.sides?.[event.seat];
+  if (!side) throw new Error("席に方角が割り当てられていません");
+  const mark = side === "south" ? "▲" : "△";
+  const markLabel = side === "south" ? "先手" : "後手";
+  switch (event.type) {
+    case "played":
+      return { mark, markLabel, text: describeShogiMove(event.action, before, side), move: true };
+    case "drawProposal": {
+      const text = !event.proposed
+        ? "持将棋の提案の取り消し"
+        : before.drawProposals.some((proposer) => proposer !== side)
+          ? "持将棋に同意"
+          : "持将棋の提案";
+      return { mark, markLabel, text, move: false };
+    }
+    case "declared":
+      return { mark, markLabel, text: "入玉宣言", move: false };
+    case "forfeited":
+      return { mark, markLabel, text: forfeitLabel(event.reason), move: false };
+  }
+};

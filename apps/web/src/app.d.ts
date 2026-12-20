@@ -7,6 +7,7 @@ declare global {
   namespace App {
     // interface Error {}
     interface Locals {
+      admin?: string;
       session: { accountId: string } | null;
     }
     // interface PageData {}
@@ -16,6 +17,7 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DEPLOY_ENV?: string;
+      ADMIN_ACCOUNT_IDS?: string;
       GOOGLE_CLIENT_ID?: string;
       GOOGLE_CLIENT_SECRET?: string;
       DISCORD_CLIENT_ID?: string;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { squareName } from "../shared/square";
   import type { GomokuView, Square } from "@tetraboard/gomoku";
   import { SIZE as size } from "@tetraboard/gomoku/board";
   import { forbiddenReasons, type ForbiddenReason } from "@tetraboard/gomoku/forbidden";
@@ -77,7 +78,7 @@
     act({ type: "place", ...square });
   }
   function squareLabel({ x, y }: Square) {
-    const base = `${String.fromCharCode(65 + x)}${y + 1}`;
+    const base = squareName({ x, y });
     const seat = board[y * size + x];
     if (seat != null) return `${base} ${colorNames[colorOf(seat)]}`;
     const reasons = forbidden.get(y * size + x);
