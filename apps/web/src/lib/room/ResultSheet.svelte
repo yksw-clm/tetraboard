@@ -53,23 +53,36 @@
   const individual = $derived(
     groups.size ? placements.filter(({ team }) => team === undefined) : placements,
   );
+  const twoPlayer = $derived(chairs.length === 2 && groups.size === 0);
+
+  function resultLabel(rank: number | undefined) {
+    return draw ? "引き分け" : rank === 1 ? "勝ち" : "負け";
+  }
 </script>
 
 {#snippet row({ seat, rank }: Placement, grouped: boolean)}
   {@const chair = chairs[seat]}
   {@const stat = stats?.get(seat)}
+  {@const note = notes.get(seat)}
   {#if chair}
     <li class:mine={seat === ownSeat}>
-      {#if !grouped}<b class:first={rank === 1}>{rank}</b>{/if}
-      <Avatar
-        host={(chair.kind === "self" || chair.kind === "other") && chair.host}
-        kind={chair.kind === "cpu" ? "cpu" : "human"}
-      >
-        {#if badge}<SeatBadge>{@render badge(seat)}</SeatBadge>{/if}
-      </Avatar>
-      <FitText text={chairName(chair)} />
+      {#if !grouped && !twoPlayer}<b class:first={rank === 1}>{rank}</b>{/if}
+      <div class="player-avatar">
+        <Avatar
+          host={(chair.kind === "self" || chair.kind === "other") && chair.host}
+          kind={chair.kind === "cpu" ? "cpu" : "human"}
+        >
+          {#if badge}<SeatBadge>{@render badge(seat)}</SeatBadge>{/if}
+        </Avatar>
+      </div>
+      <div class="player-name"><FitText text={chairName(chair)} /></div>
       {#if stat !== undefined}<strong class="stat">{stat}</strong>{/if}
-      <span>{notes.get(seat) ?? (draw ? "引き分け" : rank === 1 ? "勝ち" : "")}</span>
+      {#if twoPlayer}
+        {#if note}<span class="note">{note}</span>{/if}
+        <span class="result" class:winner={!draw && rank === 1}>{resultLabel(rank)}</span>
+      {:else}
+        <span class="result">{note ?? (draw || rank === 1 ? resultLabel(rank) : "")}</span>
+      {/if}
     </li>
   {/if}
 {/snippet}
@@ -78,9 +91,9 @@
   <section class="result-content" tabindex="-1">
     <h2>対局終了</h2>
     {#if own}
-      <div class="rank">
-        {#if own.team !== undefined && groups.has(own.team)}
-          {draw ? "引き分け" : own.rank === 1 ? "勝ち" : "負け"}
+      <div class="rank" class:winner={twoPlayer && !draw && own.rank === 1}>
+        {#if twoPlayer || (own.team !== undefined && groups.has(own.team))}
+          {resultLabel(own.rank)}
         {:else}
           {own.rank}<small>位</small>
         {/if}
@@ -91,9 +104,9 @@
       {@const info = teams?.get(team)}
       <ol>
         <li class="team" class:mine={own?.team === team}>
-          <strong>{info?.label ?? team} チーム</strong>
+          <strong class="team-name">{info?.label ?? team} チーム</strong>
           {#if info?.stat !== undefined}<strong class="stat">{info.stat}</strong>{/if}
-          <span>{draw ? "引き分け" : members[0]?.rank === 1 ? "勝ち" : "負け"}</span>
+          <span class="result">{resultLabel(members[0]?.rank)}</span>
         </li>
         {#each members as member (member.seat)}
           {@render row(member, true)}
@@ -151,6 +164,8 @@
     font-size: calc(var(--result-rank) / 2);
   }
   ol {
+    display: grid;
+    grid-template-columns: max-content max-content minmax(0, 1fr) repeat(3, max-content);
     list-style: none;
     margin: 0;
     padding: 0;
@@ -159,12 +174,14 @@
     overflow: hidden;
     --avatar-size: var(--result-avatar);
     --seat-badge-size: 16px;
+    --column-space: 10px;
   }
   li {
-    display: flex;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
     align-items: center;
     height: var(--result-row);
-    gap: 10px;
     padding: 0 var(--s3);
     border-bottom: var(--bw) solid var(--c-border);
   }
@@ -176,22 +193,52 @@
     font-size: var(--fs-label);
     white-space: nowrap;
   }
+  .player-avatar {
+    grid-column: 2;
+    display: flex;
+    padding-right: var(--column-space);
+  }
+  .player-name {
+    grid-column: 3;
+  }
   .stat {
+    grid-column: 4;
+    padding-left: var(--column-space);
+    text-align: right;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .team > strong:first-child {
-    flex: 1;
+  .note {
+    grid-column: 5;
+    padding-left: var(--column-space);
+    text-align: right;
+  }
+  .result {
+    grid-column: 6;
+    text-align: right;
+  }
+  .result:not(:empty) {
+    padding-left: var(--column-space);
+  }
+  .team-name {
+    grid-column: 1 / 4;
   }
   .mine {
     background: var(--c-own);
   }
   b {
+    grid-column: 1;
     color: var(--c-muted);
-    width: var(--s4);
+    min-width: var(--s4);
+    margin-right: var(--column-space);
   }
-  .first {
+  .first,
+  .rank.winner,
+  .result.winner {
     color: var(--c-gold-text);
+  }
+  .result.winner {
+    font-weight: var(--fw-strong);
   }
   .actions {
     display: grid;
