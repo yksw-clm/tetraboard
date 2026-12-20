@@ -1,4 +1,5 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
+import { runAlarmLikeProduction } from "./alarm.ts";
 import { exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
@@ -81,18 +82,18 @@ test("CPU が null を返した版では再実行せず、局面が変わると�
   unwrap(await room.start({ playerId }));
   const record = unwrap(await room.record());
 
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(choose).toHaveBeenCalledExactlyOnceWith(0, 0, level, expect.any(Function));
   expect(log).toHaveBeenCalledOnce();
   expect(unwrap(await room.record())).toEqual(record);
   expect(await runInDurableObject(room, (_, { storage }) => storage.getAlarm())).toBe(now + 60_000);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(choose).toHaveBeenCalledOnce();
 
   unwrap(await room.act({ playerId, action: "move" }));
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(choose).toHaveBeenCalledTimes(2);
   expect(choose).toHaveBeenLastCalledWith(1, 0, level, expect.any(Function));
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(choose).toHaveBeenCalledTimes(2);
 });

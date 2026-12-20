@@ -1,4 +1,5 @@
-import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { runAlarmLikeProduction } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import { activeHumanSeatSql, type GameRoomRpc, type RoomResult } from "@tetraboard/realtime-api";
 import { assert, expect, test, vi } from "vitest";
@@ -79,13 +80,13 @@ test.each([0, 1])(
         const left = unwrap(await room.leave({ playerId: "host" }));
         expect(left).toMatchObject({ status: "waiting", hostId: nextHost, yourSeat: null });
         expect(left.seats[0]).toBeNull();
-        await runDurableObjectAlarm(room);
+        await runAlarmLikeProduction(room);
         expect(await indexed(id)).toMatchObject({ host_id: nextHost, open_seats: 1, listed: 1 });
         expect(await indexedSeats(id)).toEqual(["first", "second"]);
 
         socket.close(1000);
         await vi.waitFor(async () => {
-          await runDurableObjectAlarm(room);
+          await runAlarmLikeProduction(room);
           expect(await indexed(id)).toMatchObject({ listed: 0 });
         });
         expect(unwrap(await room.snapshot({ playerId: nextHost })).yourSeat).not.toBeNull();
@@ -105,16 +106,16 @@ test("最後の人間が退室すると観戦者が接続中でもルームと�
   unwrap(await room.join({ playerId: "host" }));
   const watcher = await connect(room, "watcher");
   const closed = new Promise<CloseEvent>((resolve) => watcher.addEventListener("close", resolve));
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await indexedSeats(id)).toEqual(["host"]);
 
   const before = unwrap(await room.snapshot({ playerId: "watcher" }));
   expect(unwrap(await room.leave({ playerId: "watcher" }))).toEqual(before);
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(unwrap(await room.snapshot({ playerId: "watcher" }))).toEqual(before);
 
   expect(unwrap(await room.leave({ playerId: "host" })).hostId).toBe("host");
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await room.snapshot({ playerId: null })).toEqual({
     ok: false,
     error: { code: "room_not_found" },
@@ -146,13 +147,13 @@ test("対局中の退室で終局し、退室した席と棋譜を残す", async
     expect(
       record.events.filter((event) => (event as { type: string }).type === "forfeited"),
     ).toMatchObject([{ seat: 0, reason: "left" }]);
-    await runDurableObjectAlarm(room);
+    await runAlarmLikeProduction(room);
     expect(unwrap(await room.snapshot({ playerId: "host" }))).toEqual(left);
 
     const finished = unwrap(await room.leave({ playerId: "guest" }));
     expect(finished).toMatchObject({ status: "finished", seats: before.seats, hostId: "guest" });
     expect(unwrap(await room.record())).toEqual(record);
-    await runDurableObjectAlarm(room);
+    await runAlarmLikeProduction(room);
     expect(await room.snapshot({ playerId: null })).toEqual({
       ok: false,
       error: { code: "room_not_found" },
@@ -175,7 +176,7 @@ test("ルーム名の形が合わないと create を断る", async () => {
 test("作成、着席、CPU の出入り、開始、終局を索引に反映する", async () => {
   const id = "index-lifecycle";
   const room = await create(id, "four-reversi");
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await indexed(id)).toMatchObject({
     game_id: "four-reversi",
     name: "公開ルーム",
@@ -189,7 +190,7 @@ test("作成、着席、CPU の出入り、開始、終局を索引に反映す�
 
   unwrap(await room.join({ playerId: "host" }));
   unwrap(await room.addCpu({ playerId: "host", level: 1 }));
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await indexed(id)).toMatchObject({
     listed: 0,
     status: "waiting",
@@ -199,12 +200,12 @@ test("作成、着席、CPU の出入り、開始、終局を索引に反映す�
   expect(await indexedSeats(id)).toEqual(["host"]);
 
   unwrap(await room.removeCpu({ playerId: "host", seat: 1 }));
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await indexed(id)).toMatchObject({ open_seats: 3 });
 
   for (const playerId of ["guest1", "guest2", "guest3"]) unwrap(await room.join({ playerId }));
   const started = unwrap(await room.start({ playerId: "host" }));
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   const playing = await indexed(id);
   expect(playing).toMatchObject({ listed: 1, status: "playing", open_seats: 0 });
   expect(await indexedSeats(id)).toEqual(["guest1", "guest2", "guest3", "host"]);
@@ -212,7 +213,7 @@ test("作成、着席、CPU の出入り、開始、終局を索引に反映す�
   const turn = started.seats[started.pendingSeats[0]!];
   assert(turn?.kind === "human");
   unwrap(await room.resign({ playerId: turn.playerId }));
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await indexed(id)).toBeNull();
   expect(await indexedSeats(id)).toEqual([]);
 });
@@ -224,21 +225,21 @@ test("待機中の公開は着席済みの人間の接続だけで変わる", as
   const watcher = await connect(room, null);
   const host = await connect(room, "host");
   try {
-    await runDurableObjectAlarm(room);
+    await runAlarmLikeProduction(room);
     expect(await indexed(id)).toMatchObject({ listed: 0 });
 
     unwrap(await room.join({ playerId: "host" }));
-    await runDurableObjectAlarm(room);
+    await runAlarmLikeProduction(room);
     expect(await indexed(id)).toMatchObject({ listed: 1 });
 
     host.close(1000);
     await vi.waitFor(async () => {
-      await runDurableObjectAlarm(room);
+      await runAlarmLikeProduction(room);
       expect(await indexed(id)).toMatchObject({ listed: 0 });
     });
     const reconnected = await connect(room, "host");
     try {
-      await runDurableObjectAlarm(room);
+      await runAlarmLikeProduction(room);
       expect(await indexed(id)).toMatchObject({ listed: 1 });
     } finally {
       reconnected.close(1000);
@@ -265,7 +266,7 @@ test("5分ごとの Alarm は通知がなくても着席者の接続を数え直
     webSocket.accept();
     try {
       const alarmAt = () => runInDurableObject(room, (_, { storage }) => storage.getAlarm());
-      await runDurableObjectAlarm(room);
+      await runAlarmLikeProduction(room);
       expect(await indexed(id)).toMatchObject({ listed: 1, updated_at: now });
       expect(await alarmAt()).toBe(now + 45_000);
 
@@ -276,7 +277,7 @@ test("5分ごとの Alarm は通知がなくても着席者の接続を数え直
         assert(socket);
         socket.serializeAttachment({ playerId: "host", acceptedAt: Date.now() });
       });
-      await runDurableObjectAlarm(room);
+      await runAlarmLikeProduction(room);
       expect(await indexed(id)).toMatchObject({ listed: 1, updated_at: now });
       expect(await alarmAt()).toBe(now + interval + 45_000);
 
@@ -288,7 +289,7 @@ test("5分ごとの Alarm は通知がなくても着席者の接続を数え直
       });
       expect(await indexed(id)).toMatchObject({ listed: 1 });
       vi.setSystemTime(now + interval * 2);
-      await runDurableObjectAlarm(room);
+      await runAlarmLikeProduction(room);
       expect(await indexed(id)).toMatchObject({ listed: 0, updated_at: now + interval * 2 });
       expect(await alarmAt()).toBe(now + interval * 2 + 180_000);
     } finally {
@@ -306,7 +307,7 @@ test("D1 の失敗を Alarm で再試行し、索引を削除できてから片�
   await env.DB.exec("ALTER TABLE open_rooms RENAME TO unavailable_rooms");
   try {
     const before = Date.now();
-    await runDurableObjectAlarm(room);
+    await runAlarmLikeProduction(room);
     const retryAt = await runInDurableObject(room, async (_, { storage }) => {
       const pending = storage.sql
         .exec<{ index_attempts: number; index_retry_at: number }>(
@@ -325,7 +326,7 @@ test("D1 の失敗を Alarm で再試行し、索引を削除できてから片�
   await runInDurableObject(room, (_, { storage }) => {
     storage.sql.exec("UPDATE room SET index_retry_at = 0");
   });
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await indexed(id)).toMatchObject({ name: "公開ルーム" });
   expect(await indexedSeats(id)).toEqual(["host"]);
 
@@ -334,7 +335,7 @@ test("D1 の失敗を Alarm で再試行し、索引を削除できてから片�
   });
   await env.DB.exec("ALTER TABLE open_rooms RENAME TO unavailable_rooms");
   try {
-    await runDurableObjectAlarm(room);
+    await runAlarmLikeProduction(room);
     expect(unwrap(await room.snapshot({ playerId: null })).name).toBe("公開ルーム");
     expect(
       await env.DB.prepare("SELECT name FROM unavailable_rooms WHERE room_id = ?").bind(id).first(),
@@ -346,7 +347,7 @@ test("D1 の失敗を Alarm で再試行し、索引を削除できてから片�
   await runInDurableObject(room, (_, { storage }) => {
     storage.sql.exec("UPDATE room SET index_retry_at = 0");
   });
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await indexed(id)).toBeNull();
   expect(await indexedSeats(id)).toEqual([]);
   expect(await room.snapshot({ playerId: null })).toEqual({
@@ -380,7 +381,7 @@ test("対局中に退室した人は観戦者として見え、索引の本人�
     ok: false,
     error: { code: "not_seated" },
   });
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await indexedSeats(id)).toEqual(["host"]);
   expect(JSON.parse(((await indexed(id)) as { seats: string }).seats)).toEqual([
     { kind: "human", playerId: "host" },
@@ -391,7 +392,7 @@ test("対局中に退室した人は観戦者として見え、索引の本人�
   expect(await hasActiveHuman(id)).toBe(1);
 
   unwrap(await room.leave({ playerId: "host" }));
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   expect(await hasActiveHuman(id)).toBe(0);
 });
 

@@ -132,8 +132,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #lastPresenceCheck = 0;
   /** onDeadline の事後条件に反した期限。この期限では Alarm を掛け直さない。 */
   #brokenDeadline: number | null = null;
+  #alarmStartedAt: number | null = null;
   readonly #closedSockets = new WeakSet<WebSocket>();
-  readonly #cpuTurns = new Map<Seat, { at: number; failedVersion?: string }>();
+  readonly #cpuTurns = new Map<Seat, { at: number; version: string; failedVersion?: string }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -232,23 +233,27 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   async alarm(): Promise<void> {
-    const room = this.#room;
-    if (room === null) {
-      await this.#scheduleAlarm();
-      return;
-    }
+    this.#alarmStartedAt = Date.now();
+    try {
+      if (this.#room === null) {
+        await this.#scheduleAlarm();
+        return;
+      }
 
-    this.#closeStaleConnections(Date.now());
-    this.#processDeadline();
-    this.#processDisconnects();
-    await this.#playCpuTurn();
-    this.#processDisconnects();
-    await this.#archiveDueMatch();
-    const now = Date.now();
-    const presenceAt = this.#presenceCheckAt(readIndex(this.ctx.storage.sql).index_listed);
-    if (presenceAt !== null && presenceAt <= now) this.#syncPresence(now);
-    if (await this.#writeDueIndex()) return;
-    await this.#scheduleAlarm();
+      this.#closeStaleConnections(Date.now());
+      this.#processDeadline();
+      this.#processDisconnects();
+      await this.#playCpuTurn();
+      this.#processDisconnects();
+      await this.#archiveDueMatch();
+      const now = Date.now();
+      const presenceAt = this.#presenceCheckAt(readIndex(this.ctx.storage.sql).index_listed);
+      if (presenceAt !== null && presenceAt <= now) this.#syncPresence(now);
+      if (await this.#writeDueIndex()) return;
+      await this.#scheduleAlarm();
+    } finally {
+      this.#alarmStartedAt = null;
+    }
   }
 
   #presenceCheckAt(listed: number): number | null {
@@ -439,8 +444,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     for (const seat of this.#cpuTurns.keys()) {
       if (!pending.includes(seat)) this.#cpuTurns.delete(seat);
     }
+    if (room === null) return;
     for (const seat of pending) {
-      if (!this.#cpuTurns.has(seat)) this.#cpuTurns.set(seat, { at: now + delay });
+      const version = gameVersion(room.game.view(room.state, { kind: "seat", seat }));
+      if (this.#cpuTurns.get(seat)?.version !== version) {
+        this.#cpuTurns.set(seat, { at: now + delay, version });
+      }
     }
   }
 
@@ -578,7 +587,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       cleanup,
       this.#presenceCheckAt(index.index_listed),
     ].filter((time): time is number => time !== null);
-    return times.length === 0 ? storage.deleteAlarm() : storage.setAlarm(Math.min(...times));
+    if (times.length === 0) return storage.deleteAlarm();
+    const at = Math.min(...times);
+    const startedAt = this.#alarmStartedAt;
+    // 本番では同じ時刻を入れると次の Alarm が鳴らない。過ぎた時刻は 1 ms 後にずらす。
+    return storage.setAlarm(startedAt !== null && at <= startedAt ? startedAt + 1 : at);
   }
 
   async issueTicket({
