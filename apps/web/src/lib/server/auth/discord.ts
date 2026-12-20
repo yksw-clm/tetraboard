@@ -41,7 +41,8 @@ export function discord(
       if (!tokenResponse.ok) throw new Error("Discord のトークンの取得に失敗しました");
       const token = await tokenResponse.json<{ access_token?: unknown }>().catch(() => null);
       const accessToken = token?.access_token;
-      if (typeof accessToken !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(accessToken)) {
+      // トークンの形はプロバイダーが決める。ヘッダーに入れられない文字だけを断る。
+      if (typeof accessToken !== "string" || !/^[\x21-\x7e]+$/.test(accessToken)) {
         throw new Error("Discord のトークンの形式が違います");
       }
 

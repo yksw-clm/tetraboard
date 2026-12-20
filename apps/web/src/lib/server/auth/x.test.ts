@@ -25,7 +25,7 @@ function fakeProvider(
 }
 
 function token() {
-  return Response.json({ access_token: "test-token" });
+  return Response.json({ access_token: "dGVzdA:MTowOmF0OjE" });
 }
 
 function user(id: unknown) {
@@ -76,7 +76,7 @@ test("X に認可コードを送り、アクセストークンで本人 ID を�
 
   expect(userRequest!.url).toBe("https://api.x.com/2/users/me");
   expect(userRequest!.method).toBe("GET");
-  expect(userRequest!.headers.get("Authorization")).toBe("Bearer test-token");
+  expect(userRequest!.headers.get("Authorization")).toBe("Bearer dGVzdA:MTowOmF0OjE");
 });
 
 test.each([302, 502])("トークンの窓口が %i を返すと本人の窓口を呼ばない", async (status) => {
