@@ -2,7 +2,9 @@ import { matchScore, play, type BenchLevel } from "./game.ts";
 
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
-  console.log("match <level> <opponent-level> <games> [seed]");
+  console.log(
+    "match <level> <opponent-level> <games> [seed]  (opponent 0: uniform random, -1: simple reader)",
+  );
   process.exit(0);
 }
 const [levelArg = "3", opponentArg = "2", countArg = "200", seedArg = "1"] = args;
@@ -11,12 +13,12 @@ const opponent = Number(opponentArg);
 const games = Number(countArg);
 const startSeed = Number(seedArg);
 function isLevel(value: number): value is BenchLevel {
-  return value === 0 || value === 1 || value === 2 || value === 3;
+  return value === -1 || value === 0 || value === 1 || value === 2 || value === 3;
 }
 if (
   args.length > 4 ||
   !isLevel(level) ||
-  level === 0 ||
+  level <= 0 ||
   !isLevel(opponent) ||
   ![games, startSeed, startSeed + games - 1].every(Number.isSafeInteger) ||
   games < 2 ||
@@ -26,6 +28,8 @@ if (
 
 const scores: number[] = [];
 let moves = 0;
+// 終わり方を、調べるレベルの勝ち・引分・負けに分けて数える（500 手は move_limit）。
+const endings: Record<string, number> = {};
 for (let index = 0; index < games; index++) {
   const seat = index % 2;
   const game = play(startSeed + index, (turn) => (turn === seat ? level : opponent));
@@ -33,6 +37,10 @@ for (let index = 0; index < games; index++) {
   while (!next.done) next = game.next();
   scores.push(matchScore(next.value, seat));
   moves += next.value.moveNumber;
+  const score = scores.at(-1)!;
+  const outcome = score === 1 ? "win" : score === 0 ? "loss" : "draw";
+  const reason = next.value.result?.reason ?? "move_limit";
+  endings[`${outcome}:${reason}`] = (endings[`${outcome}:${reason}`] ?? 0) + 1;
 }
 const meanScore = scores.reduce((sum, score) => sum + score, 0) / games;
 const variance = scores.reduce((sum, score) => sum + (score - meanScore) ** 2, 0) / (games - 1);
@@ -56,6 +64,7 @@ console.log(
       draws: scores.filter((score) => score === 0.5).length,
       losses: scores.filter((score) => score === 0).length,
       meanMoves: moves / games,
+      endings,
     },
     null,
     2,

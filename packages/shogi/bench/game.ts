@@ -1,8 +1,10 @@
 import { seededRandom, type Seat } from "@tetraboard/game-core";
 import { shogi, type CpuLevel, type ShogiState, type ShogiView } from "../src/index.ts";
 import { MOVE_LIMIT } from "../src/engine/adjudication.ts";
+import { chooseSimple } from "./simple.ts";
 
-export type BenchLevel = 0 | CpuLevel;
+/** 0 は一様な乱数、-1 は簡単な読みの相手（simple.ts）。 */
+export type BenchLevel = -1 | 0 | CpuLevel;
 export type Turn = { view: ShogiView; seat: Seat };
 
 export function* play(
@@ -21,7 +23,9 @@ export function* play(
     const action =
       level === 0
         ? view.legalActions[Math.floor(random() * view.legalActions.length)]
-        : shogi.cpu!.choose(view, seat, level, random);
+        : level === -1
+          ? chooseSimple(view, random)
+          : shogi.cpu!.choose(view, seat, level, random);
     if (!action) throw new Error(`No CPU action at seed ${seed}, ply ${state.moveNumber}`);
     const decision = shogi.decide(state, seat, action, context);
     if (!decision.ok) throw new Error(`Seed ${seed}, ply ${state.moveNumber}: ${decision.reason}`);

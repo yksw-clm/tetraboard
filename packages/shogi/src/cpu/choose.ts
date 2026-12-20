@@ -11,12 +11,12 @@ export type CpuLevel = CpuLevels[number];
 export const settings = {
   1: {
     depth: 1,
-    quietDepth: 0,
+    quietDepth: 1,
     rootWidth: Infinity,
     width: Infinity,
-    work: Infinity,
-    margin: 650,
-    temperature: 210,
+    work: 1_000_000,
+    margin: 300,
+    temperature: 100,
   },
   2: {
     depth: 2,
@@ -84,7 +84,6 @@ function readPosition(
   }
   progress.depth = 1;
   const rootOrder = (safe.length > 0 ? safe : roots).toSorted(byScore);
-  if (level === 1) return rootOrder;
 
   let selected = rootOrder.slice(0, config.rootWidth);
   const table = level === 3 ? createTable() : null;
@@ -179,7 +178,8 @@ function readPosition(
 
   setWorkLimit(config.work);
   try {
-    for (let depth = 2; depth <= config.depth; depth++) {
+    // 1 手だけ読むレベルは、静止探索だけを足した段を 1 回読む。
+    for (let depth = config.depth === 1 ? 1 : 2; depth <= config.depth; depth++) {
       let best = -Infinity;
       const layer = selected
         .map(({ move }) => {
