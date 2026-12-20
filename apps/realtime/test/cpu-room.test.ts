@@ -34,10 +34,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("リバーシのルームでは CPU を座らせられない", async () => {
-  const roomId = "reversi-cpu-unavailable";
+test.each(["reversi", "gomoku"])("%s のルームでは CPU を座らせられない", async (gameId) => {
+  const roomId = `${gameId}-cpu-unavailable`;
   const room: Room = exports.GameRoom.getByName(roomId);
-  unwrap(await room.create({ name: "ルーム", roomId, gameId: "reversi", hostId }));
+  unwrap(await room.create({ name: "ルーム", roomId, gameId, hostId }));
   expect(await room.addCpu({ playerId: hostId, level: 1 })).toEqual(refusal("cpu_unavailable"));
 });
 

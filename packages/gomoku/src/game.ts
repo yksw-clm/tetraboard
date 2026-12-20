@@ -12,13 +12,11 @@ import {
   createClock,
   defineGame,
   isTimeUp,
-  parseTimeControl,
   passTurn,
   stopClock,
   type Clock,
   type ForfeitReason,
   type Seat,
-  type TimeControl,
 } from "@tetraboard/game-core";
 import {
   SIZE,
@@ -33,13 +31,11 @@ import {
   type Square,
 } from "./board.ts";
 import { forbiddenReasons, type ForbiddenReason } from "./forbidden.ts";
+import { defaultSettings, parseSettings, type GomokuSettings } from "./settings.ts";
+
+export type { GomokuSettings };
 
 const SEAT_COUNT = 2;
-
-export interface GomokuSettings {
-  readonly forbiddenRules: boolean;
-  readonly timeControl: TimeControl;
-}
 
 export type EndReason = "five" | "board_full" | "no_legal_moves" | "last_player";
 
@@ -233,13 +229,8 @@ export const gomoku = defineGame<
   rulesVersion: 1,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "none",
-  defaultSettings: { forbiddenRules: true, timeControl: { mainMs: 5 * 60_000, byoyomiMs: 30_000 } },
-
-  parseSettings: (input) => {
-    if (!isObject(input) || typeof input["forbiddenRules"] !== "boolean") return null;
-    const timeControl = parseTimeControl(input["timeControl"]);
-    return timeControl === null ? null : { forbiddenRules: input["forbiddenRules"], timeControl };
-  },
+  defaultSettings,
+  parseSettings,
   parseAction: (input) => {
     if (!isObject(input) || input["type"] !== "place") return null;
     const { x, y } = input;

@@ -172,6 +172,7 @@ test("ルーム作成時に本人の席と CPU の席・強さを指定できる
 test.each([
   ["four-gomoku", "192.0.2.23"],
   ["reversi", "192.0.2.24"],
+  ["gomoku", "192.0.2.25"],
 ])("%s のルームを CPU 席つきで作ろうとすると 409 を返す", async (gameId, ip) => {
   const host = await guest(ip);
   const response = await createRoomResponse(

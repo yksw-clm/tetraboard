@@ -4,6 +4,7 @@ import { fourReversi } from "@tetraboard/four-reversi";
 // 読み込みの前後で盤と札が動く（ADR 0015 の決定 5、ADR 0026 の決定 6）。
 // 表のすべてのゲームについて、待合せ・対局中・終局の局面で形がそろうことを確かめる。
 import { fourShogi } from "@tetraboard/four-shogi";
+import { gomoku } from "@tetraboard/gomoku";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { reversi } from "@tetraboard/reversi";
 import { createRawSnippet } from "svelte";
@@ -152,12 +153,47 @@ function reversiSamples(): RoomSnapshot[] {
   ];
 }
 
+function gomokuSamples(): RoomSnapshot[] {
+  const ctx = { now: 1_000_000, random: () => 0.5 };
+  const settings = gomoku.defaultSettings;
+  const base = {
+    ...fourShogiSamples()[0]!,
+    gameId: gomoku.id,
+    seatCount: 2,
+    seats: [0, 1].map((seat) => ({ kind: "human" as const, playerId: `player${seat}` })),
+    settings,
+  };
+  let state = gomoku.initialState(settings, 2);
+  for (const event of gomoku.setup(state, ctx)) state = gomoku.apply(state, event);
+  let finished = state;
+  for (const event of gomoku.forfeit(state, 1, "timeout", ctx)) {
+    finished = gomoku.apply(finished, event);
+  }
+  return [
+    base,
+    {
+      ...base,
+      status: "playing",
+      pendingSeats: [...gomoku.pendingSeats(state)],
+      game: gomoku.view(state, { kind: "spectator" }),
+    },
+    {
+      ...base,
+      status: "finished",
+      pendingSeats: [],
+      game: gomoku.view(finished, { kind: "spectator" }),
+      outcome: gomoku.outcome(finished),
+    },
+  ];
+}
+
 // 表にゲームを足したら、ここにも局面を足す。
 const samples: Record<string, () => RoomSnapshot[]> = {
   "four-shogi": fourShogiSamples,
   "four-reversi": fourReversiSamples,
   "four-gomoku": fourGomokuSamples,
   reversi: reversiSamples,
+  gomoku: gomokuSamples,
 };
 
 test("表のすべてのゲームに確かめる局面がある", () => {

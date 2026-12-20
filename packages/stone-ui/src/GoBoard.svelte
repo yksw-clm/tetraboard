@@ -11,6 +11,7 @@
     marks = [],
     lastMove,
     highlights = [],
+    forbidden = [],
     label,
     onSquare,
   }: {
@@ -19,6 +20,8 @@
     marks?: readonly Square[];
     lastMove?: Square;
     highlights?: readonly Square[];
+    /** 打てない点（五目並べの黒の禁手）。交点に × を描く。 */
+    forbidden?: readonly Square[];
     label?: (square: Square) => string;
     onSquare?: (square: Square) => void;
   } = $props();
@@ -56,6 +59,12 @@
       {#if lastMove}
         <circle cx={lastMove.x} cy={lastMove.y} r="0.1" class="last" />
       {/if}
+      {#each forbidden as { x, y } (y * size + x)}
+        <path
+          d={`M${x - 0.17} ${y - 0.17}l0.34 0.34M${x + 0.17} ${y - 0.17}l-0.34 0.34`}
+          class="forbidden"
+        />
+      {/each}
       {#each marks as { x, y } (y * size + x)}
         <circle cx={x} cy={y} r="0.12" class="dot" />
       {/each}
@@ -91,6 +100,12 @@
     fill: none;
     stroke: #ffd34d;
     stroke-width: 0.09;
+  }
+  .forbidden {
+    fill: none;
+    stroke: var(--c-danger);
+    stroke-width: 0.08;
+    stroke-linecap: round;
   }
   .dot {
     fill: rgb(255 255 255 / 70%);
