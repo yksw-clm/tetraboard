@@ -11,3 +11,8 @@
   --c-felt-dark: #23714a;
   --c-felt-line: #1a5737;
 }
+
+:where(.grid-board) {
+  --c-grid-board: #e7c48c;
+  --c-grid-board-line: #72502e;
+}

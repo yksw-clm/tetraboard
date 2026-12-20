@@ -11,7 +11,9 @@ import { isRoomId } from "./room-id";
 
 interface RoomDeps {
   rooms: {
-    getByName(name: string): Pick<GameRoomRpc, "create" | "join" | "issueTicket" | "snapshot">;
+    getByName(
+      name: string,
+    ): Pick<GameRoomRpc, "create" | "join" | "issueTicket" | "snapshot" | "addCpu">;
   };
 }
 
@@ -92,10 +94,39 @@ function roomError(error: RoomError): Response {
     case "invalid_settings":
     case "invalid_seat_count":
     case "invalid_seat":
+    case "invalid_cpu_level":
       return json({ error }, 400);
     default:
       return json({ error }, 409);
   }
+}
+
+/**
+ * 形と席の重なりだけを見る。席の数と範囲、CPU の強さは realtime の addCpu が断る（ADR 0014）。
+ * 断られたところで止めるので、addCpu を呼ぶのは多くても「席の数 + 1」回。
+ */
+function parseCpus(input: unknown) {
+  if (input === undefined) return [];
+  if (!Array.isArray(input)) return null;
+
+  const cpus: { seat: number; level: unknown }[] = [];
+  const seats = new Set<number>();
+  for (const cpu of input as unknown[]) {
+    if (
+      cpu === null ||
+      typeof cpu !== "object" ||
+      !("seat" in cpu) ||
+      typeof cpu.seat !== "number" ||
+      !Number.isInteger(cpu.seat) ||
+      !("level" in cpu) ||
+      seats.has(cpu.seat)
+    ) {
+      return null;
+    }
+    seats.add(cpu.seat);
+    cpus.push({ seat: cpu.seat, level: cpu.level });
+  }
+  return cpus;
 }
 
 export async function createRoomResponse(
@@ -112,6 +143,8 @@ export async function createRoomResponse(
   ) {
     return json({ error: { code: "invalid_request" } }, 400);
   }
+  const cpus = parseCpus(body.cpus);
+  if (cpus === null) return json({ error: { code: "invalid_request" } }, 400);
   if (session === null) return json({ error: { code: "unauthenticated" } }, 401);
   const { success } = await createLimiter.limit({
     key: `room-create:${clientAddress(request) ?? "unknown"}`,
@@ -134,7 +167,14 @@ export async function createRoomResponse(
       return roomError(created.error);
     }
     const joined = await room.join({ playerId: session.accountId, seat });
-    return joined.ok ? json({ roomId, snapshot: joined.value }, 201) : roomError(joined.error);
+    if (!joined.ok) return roomError(joined.error);
+    let snapshot = joined.value;
+    for (const cpu of cpus) {
+      const added = await room.addCpu({ playerId: session.accountId, ...cpu });
+      if (!added.ok) return roomError(added.error);
+      snapshot = added.value;
+    }
+    return json({ roomId, snapshot }, 201);
   }
   return json({ error: { code: "room_id_unavailable" } }, 503);
 }

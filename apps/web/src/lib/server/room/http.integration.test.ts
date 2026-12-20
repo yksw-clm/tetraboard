@@ -135,3 +135,29 @@ test("セッションなしの入室券で観戦できる", async () => {
     snapshot: { yourSeat: null, seats: [{ kind: "human", playerId: host.accountId }, null] },
   });
 });
+
+test("ルーム作成時に本人の席と CPU の席・強さを指定できる", async () => {
+  const ip = "192.0.2.22";
+  const host = await guest(ip);
+  const response = await createRoomResponse(
+    post("rooms", ip, {
+      gameId: "four-reversi",
+      seat: 2,
+      cpus: [
+        { seat: 3, level: 1 },
+        { seat: 0, level: 3 },
+      ],
+    }),
+    host,
+    { rooms: env.GAME_ROOM, createLimiter: env.ROOM_CREATE_RATE_LIMITER, newRoomId },
+  );
+  expect(response.status).toBe(201);
+  const { snapshot } = await response.json<CreateRoomResponse>();
+  expect(snapshot.yourSeat).toBe(2);
+  expect(snapshot.seats).toEqual([
+    { kind: "cpu", level: 3 },
+    null,
+    { kind: "human", playerId: host.accountId },
+    { kind: "cpu", level: 1 },
+  ]);
+});

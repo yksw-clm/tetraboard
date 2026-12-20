@@ -37,6 +37,7 @@ function fakeDeps(success = true) {
   const stub = {
     snapshot: vi.fn<GameRoomRpc["snapshot"]>().mockResolvedValue({ ok: true, value: snapshot }),
     create: vi.fn<GameRoomRpc["create"]>().mockResolvedValue({ ok: true, value: snapshot }),
+    addCpu: vi.fn<GameRoomRpc["addCpu"]>().mockResolvedValue({ ok: true, value: snapshot }),
     join: vi.fn<GameRoomRpc["join"]>().mockResolvedValue({ ok: true, value: snapshot }),
     issueTicket: vi
       .fn<GameRoomRpc["issueTicket"]>()
@@ -270,3 +271,67 @@ test("形の読み込みに失敗しても null を返す", async () => {
   deps.stub.snapshot.mockRejectedValueOnce(new Error("snapshot"));
   expect(await roomShape(request(), roomId, deps)).toBeNull();
 });
+
+test.each(
+  [
+    null,
+    {},
+    [{ seat: "1", level: 1 }],
+    [{ seat: 1.5, level: 1 }],
+    [{ seat: 1 }],
+    [
+      { seat: 1, level: null },
+      { seat: 1, level: 1 },
+    ],
+  ].map((cpus) => ({ cpus })),
+)("CPU 席の指定 $cpus が不正ならルームを作らない", async ({ cpus }) => {
+  const deps = fakeDeps();
+  const body = request(JSON.stringify({ gameId: "reversi", cpus }));
+  await expectError(await createRoomResponse(body, session, deps), 400, {
+    code: "invalid_request",
+  });
+  expect(deps.rooms.getByName).not.toHaveBeenCalled();
+});
+
+test("作成者を座らせたあと、指定の順に CPU を入れ、最後の状態を返す", async () => {
+  const deps = fakeDeps();
+  const cpus = [
+    { seat: 3, level: 1 },
+    { seat: 1, level: 3 },
+  ];
+  const finalSnapshot = { ...snapshot, version: "after-cpus" };
+  deps.stub.addCpu.mockResolvedValueOnce({ ok: true, value: snapshot });
+  deps.stub.addCpu.mockResolvedValueOnce({ ok: true, value: finalSnapshot });
+
+  const response = await createRoomResponse(
+    request(JSON.stringify({ gameId: "four-shogi", seat: 2, cpus })),
+    session,
+    deps,
+  );
+
+  expect(response.status).toBe(201);
+  expect(deps.stub.join).toHaveBeenCalledExactlyOnceWith({ playerId: "account", seat: 2 });
+  expect(deps.stub.join).toHaveBeenCalledBefore(deps.stub.addCpu);
+  expect(deps.stub.addCpu.mock.calls).toEqual(cpus.map((cpu) => [{ playerId: "account", ...cpu }]));
+  expect(await response.json()).toEqual({ roomId, snapshot: finalSnapshot });
+});
+
+test.each(["invalid_seat", "invalid_cpu_level"] as const)(
+  "CPU を座らせるときの誤り %s を返す",
+  async (code) => {
+    const deps = fakeDeps();
+    deps.stub.addCpu.mockResolvedValueOnce({ ok: false, error: { code } });
+    const body = request(
+      JSON.stringify({
+        gameId: "four-reversi",
+        cpus: [
+          { seat: 12, level: null },
+          { seat: 2, level: 3 },
+        ],
+      }),
+    );
+    await expectError(await createRoomResponse(body, session, deps), 400, { code });
+    expect(deps.stub.create).toHaveBeenCalledTimes(1);
+    expect(deps.stub.addCpu).toHaveBeenCalledTimes(1);
+  },
+);
