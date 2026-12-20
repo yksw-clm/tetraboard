@@ -34,7 +34,8 @@ export function google(
           redirect_uri: redirectUri,
           grant_type: "authorization_code",
         }),
-        redirect: "error",
+        // Workers は redirect: "error" を受け付けない。転送の応答は ok でないので、下で失敗にする。
+        redirect: "manual",
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) throw new Error("Google の認証に失敗しました");

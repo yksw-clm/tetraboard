@@ -23,7 +23,11 @@ function tokenResponse(overrides: Record<string, unknown> = {}) {
 }
 
 test("Google に認可コードと PKCE の検証値を送り、本人 ID を読む", async () => {
-  const fakeFetch = vi.fn<typeof fetch>(async () => tokenResponse({ iss: "accounts.google.com" }));
+  const fakeFetch = vi.fn<typeof fetch>(async (url, init) => {
+    // 本物の Workers が受け付ける設定かを、Request を作って確かめる。
+    expect(new Request(url, init).method).toBe("POST");
+    return tokenResponse({ iss: "accounts.google.com" });
+  });
   const provider = google("test-client", "test-secret", fakeFetch, () => now);
   await expect(provider.subject(input)).resolves.toBe(claims.sub);
   const [url, init] = fakeFetch.mock.calls[0]!;
