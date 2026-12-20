@@ -1,6 +1,12 @@
 import type { GameRoomRpc, RoomError, RoomSnapshot } from "@tetraboard/realtime-api";
 import { expect, test, vi } from "vitest";
-import { createRoomResponse, joinRoomResponse, roomShape, ticketResponse } from "./http";
+import {
+  createRoomResponse,
+  joinRoomResponse,
+  leaveRoomResponse,
+  roomShape,
+  ticketResponse,
+} from "./http";
 import { isRoomId, newRoomId } from "./room-id";
 
 const roomId = "0000000001";
@@ -15,6 +21,7 @@ const snapshot: RoomSnapshot = {
   seats: [{ kind: "human", playerId: session.accountId }, null],
   status: "waiting",
   yourSeat: 0,
+  leftSeats: [],
   pendingSeats: [],
   game: null,
   version: "test",
@@ -41,6 +48,7 @@ function fakeDeps(success = true) {
     create: vi.fn<GameRoomRpc["create"]>().mockResolvedValue({ ok: true, value: snapshot }),
     addCpu: vi.fn<GameRoomRpc["addCpu"]>().mockResolvedValue({ ok: true, value: snapshot }),
     join: vi.fn<GameRoomRpc["join"]>().mockResolvedValue({ ok: true, value: snapshot }),
+    leave: vi.fn<GameRoomRpc["leave"]>().mockResolvedValue({ ok: true, value: snapshot }),
     issueTicket: vi
       .fn<GameRoomRpc["issueTicket"]>()
       .mockResolvedValue({ ok: true, value: { ticket: "ticket" } }),
@@ -103,6 +111,30 @@ test("本人のいない作成と参加は上限も RPC も呼ばずに断る", 
   });
   expect(deps.createLimiter.limit).not.toHaveBeenCalled();
   expect(deps.rooms.getByName).not.toHaveBeenCalled();
+});
+
+test("本人のいない退室は上限も RPC も呼ばずに断る", async () => {
+  const deps = fakeDeps();
+  await expectError(await leaveRoomResponse(request(), roomId, null, deps), 401, {
+    code: "unauthenticated",
+  });
+  expect(deps.accessLimiter.limit).not.toHaveBeenCalled();
+  expect(deps.stub.leave).not.toHaveBeenCalled();
+});
+
+test("セッションの本人が退室し、ルームがなければ 404 を返す", async () => {
+  const deps = fakeDeps();
+  const left = await leaveRoomResponse(request('{"playerId":"other"}'), roomId, session, deps);
+  expect(left.status).toBe(200);
+  expect(await left.json()).toEqual({ snapshot });
+  expect(deps.accessLimiter.limit).toHaveBeenCalledWith({ key: "room-access:192.0.2.1" });
+  expect(deps.rooms.getByName).toHaveBeenCalledWith(roomId);
+  expect(deps.stub.leave).toHaveBeenCalledWith({ playerId: session.accountId });
+
+  deps.stub.leave.mockResolvedValueOnce({ ok: false, error: { code: "room_not_found" } });
+  await expectError(await leaveRoomResponse(request(), roomId, session, deps), 404, {
+    code: "room_not_found",
+  });
 });
 
 test("形の合わない ID は本文や上限を確かめる前に断る", async () => {

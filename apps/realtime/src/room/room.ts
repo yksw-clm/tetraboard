@@ -20,6 +20,8 @@ export interface RoomValues {
   readonly settings: unknown;
   readonly seatCount: number;
   readonly hostId: PlayerId;
+  /** ホストが退室し、まだ移す先がいない。作っただけで座っていないホストとは区別する。 */
+  readonly hostLeft: boolean;
   readonly cpuMoveDelayMs: number;
 }
 
@@ -27,6 +29,8 @@ export interface LoadedRoom {
   readonly values: RoomValues;
   readonly game: AnyGame;
   readonly seats: readonly (SeatOccupant | null)[];
+  readonly seatJoinedAt: readonly (number | null)[];
+  readonly leftSeats: ReadonlySet<Seat>;
   readonly matchPlayers: readonly SeatOccupant[];
   readonly events: readonly unknown[];
   readonly state: unknown;
@@ -35,6 +39,13 @@ export interface LoadedRoom {
 type Write =
   | { readonly kind: "create"; readonly settingsJson: string }
   | { readonly kind: "seat"; readonly seat: Seat; readonly occupant: SeatOccupant | null }
+  | {
+      readonly kind: "leave";
+      readonly seat: Seat;
+      readonly removeSeat: boolean;
+      readonly previousCount: number;
+      readonly eventsJson: readonly string[];
+    }
   | (({ readonly kind: "events" } | { readonly kind: "start"; readonly matchId: string }) & {
       readonly previousCount: number;
       readonly eventsJson: readonly string[];
@@ -53,12 +64,43 @@ function reject(code: RoomErrorCode): RoomResult<never> {
   return { ok: false, error: { code } };
 }
 
-function seatOf(room: LoadedRoom, playerId: PlayerId | null): Seat | null {
+/**
+ * 退室していない人間の席。退室した人は観戦者と同じに扱うため、席が残っていても null を返す。
+ */
+export function activeSeatOf(room: LoadedRoom, playerId: PlayerId | null): Seat | null {
   if (playerId === null) return null;
   const seat = room.seats.findIndex(
-    (occupant) => occupant?.kind === "human" && occupant.playerId === playerId,
+    (occupant, index) =>
+      occupant?.kind === "human" && occupant.playerId === playerId && !room.leftSeats.has(index),
   );
   return seat === -1 ? null : seat;
+}
+
+const seatOf = activeSeatOf;
+
+/**
+ * ホストが退室していれば、退室していない席の人間のうち最も早く席に着いた人
+ * （同じ時刻なら席の番号が小さい人）へ移す。候補がいなければ退室の印を残し、
+ * 次に人間が座ったときに移す。退室と着席の両方から呼び、ホストのいないルームを作らない。
+ * 作っただけでまだ座っていないホストは、退室していないので動かさない。
+ */
+function settleHost(room: LoadedRoom): LoadedRoom {
+  if (!room.values.hostLeft) return room;
+  let hostId: PlayerId | null = null;
+  let earliest = Infinity;
+  for (const [seat, occupant] of room.seats.entries()) {
+    const joinedAt = room.seatJoinedAt[seat];
+    if (
+      occupant?.kind === "human" &&
+      !room.leftSeats.has(seat) &&
+      joinedAt != null &&
+      joinedAt < earliest
+    ) {
+      earliest = joinedAt;
+      hostId = occupant.playerId;
+    }
+  }
+  return hostId === null ? room : { ...room, values: { ...room.values, hostId, hostLeft: false } };
 }
 
 function isStarted(room: LoadedRoom): boolean {
@@ -81,6 +123,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     seatCount: values.seatCount,
     seats,
     status: !started ? "waiting" : outcome === null ? "playing" : "finished",
+    leftSeats: [...room.leftSeats].toSorted((left, right) => left - right),
     yourSeat,
     pendingSeats: started && outcome === null ? game.pendingSeats(state) : [],
     game: view,
@@ -99,6 +142,15 @@ function encodeJson(value: unknown): string {
   return json;
 }
 
+function applyEvents(room: LoadedRoom, eventsJson: readonly string[], state: unknown): LoadedRoom {
+  const decoded = eventsJson.map((json): unknown => JSON.parse(json));
+  return {
+    ...room,
+    events: [...room.events, ...decoded],
+    state: decoded.reduce((current, event) => room.game.apply(current, event), state),
+  };
+}
+
 function withEvents(
   room: LoadedRoom,
   playerId: PlayerId | null,
@@ -109,20 +161,11 @@ function withEvents(
   if (matchId === undefined && events.length === 0)
     return ok({ snapshot: makeSnapshot(room, playerId) });
   const eventsJson = events.map(encodeJson);
-  const decoded = eventsJson.map((json): unknown => JSON.parse(json));
-  return changed(
-    {
-      ...room,
-      events: [...room.events, ...decoded],
-      state: decoded.reduce((current, event) => room.game.apply(current, event), state),
-    },
-    playerId,
-    {
-      ...(matchId === undefined ? { kind: "events" } : { kind: "start", matchId }),
-      previousCount: room.events.length,
-      eventsJson,
-    },
-  );
+  return changed(applyEvents(room, eventsJson, state), playerId, {
+    ...(matchId === undefined ? { kind: "events" } : { kind: "start", matchId }),
+    previousCount: room.events.length,
+    eventsJson,
+  });
 }
 
 export function roomDeadline(room: LoadedRoom | null): number | null {
@@ -166,10 +209,13 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
         settings: JSON.parse(settingsJson),
         seatCount,
         hostId: input.hostId,
+        hostLeft: false,
         cpuMoveDelayMs,
       },
       game,
       seats: Array.from({ length: seatCount }, () => null),
+      seatJoinedAt: Array.from({ length: seatCount }, () => null),
+      leftSeats: new Set(),
       matchPlayers: [],
       events: [],
       state: null,
@@ -182,6 +228,7 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
 export function joinRoom(
   room: LoadedRoom | null,
   { playerId, seat }: { readonly playerId: PlayerId; readonly seat?: Seat },
+  now: number,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
   if (isStarted(room)) return reject("already_started");
@@ -193,7 +240,41 @@ export function joinRoom(
 
   const open = openSeat(room, seat);
   if (!open.ok) return open;
-  return changeSeat(room, playerId, open.value, { kind: "human", playerId });
+  return changeSeat(room, playerId, open.value, { kind: "human", playerId }, now);
+}
+
+export function leaveRoom(
+  room: LoadedRoom | null,
+  playerId: PlayerId,
+  ctx: DecideContext,
+): RoomDecision {
+  if (room === null) return reject("room_not_found");
+  const seat = seatOf(room, playerId);
+  if (seat === null) return ok({ snapshot: makeSnapshot(room, playerId) });
+
+  const started = isStarted(room);
+  const { game, state } = room;
+  const eventsJson =
+    started && game.outcome(state) === null
+      ? game.forfeit(state, seat, "left", ctx).map(encodeJson)
+      : [];
+  return changed(
+    settleHost({
+      ...applyEvents(room, eventsJson, state),
+      values: { ...room.values, hostLeft: room.values.hostLeft || room.values.hostId === playerId },
+      seats: started ? room.seats : room.seats.with(seat, null),
+      seatJoinedAt: started ? room.seatJoinedAt : room.seatJoinedAt.with(seat, null),
+      leftSeats: started ? new Set([...room.leftSeats, seat]) : room.leftSeats,
+    }),
+    playerId,
+    {
+      kind: "leave",
+      seat,
+      removeSeat: !started,
+      previousCount: room.events.length,
+      eventsJson,
+    },
+  );
 }
 
 function openSeat(room: LoadedRoom, seat: Seat | undefined): RoomResult<Seat> {
@@ -212,17 +293,27 @@ function changeSeat(
   playerId: PlayerId,
   seat: Seat,
   occupant: SeatOccupant | null,
+  joinedAt: number | null,
 ): RoomDecision {
-  return changed({ ...room, seats: room.seats.with(seat, occupant) }, playerId, {
-    kind: "seat",
-    seat,
-    occupant,
-  });
+  return changed(
+    settleHost({
+      ...room,
+      seats: room.seats.with(seat, occupant),
+      seatJoinedAt: room.seatJoinedAt.with(seat, joinedAt),
+    }),
+    playerId,
+    { kind: "seat", seat, occupant },
+  );
+}
+
+/** ホストの操作をしてよいか。退室したホスト（移す先を待つ間を含む）はホストとして扱わない。 */
+function isHost(room: LoadedRoom, playerId: PlayerId): boolean {
+  return playerId === room.values.hostId && !room.values.hostLeft;
 }
 
 function waitingHost(room: LoadedRoom | null, playerId: PlayerId): RoomResult<LoadedRoom> {
   if (room === null) return reject("room_not_found");
-  if (playerId !== room.values.hostId) return reject("not_host");
+  if (!isHost(room, playerId)) return reject("not_host");
   if (isStarted(room)) return reject("already_started");
   return ok(room);
 }
@@ -234,6 +325,7 @@ export function addCpuToRoom(
     seat,
     level,
   }: { readonly playerId: PlayerId; readonly seat?: Seat; readonly level: unknown },
+  now: number,
 ): RoomDecision {
   const waiting = waitingHost(room, playerId);
   if (!waiting.ok) return waiting;
@@ -253,10 +345,16 @@ export function addCpuToRoom(
   }
   const open = openSeat(waiting.value, seat);
   if (!open.ok) return open;
-  return changeSeat(waiting.value, playerId, open.value, {
-    kind: "cpu",
-    level: JSON.parse(levelJson),
-  });
+  return changeSeat(
+    waiting.value,
+    playerId,
+    open.value,
+    {
+      kind: "cpu",
+      level: JSON.parse(levelJson),
+    },
+    now,
+  );
 }
 
 export function removeCpuFromRoom(
@@ -268,7 +366,7 @@ export function removeCpuFromRoom(
   if (!Number.isInteger(seat) || waiting.value.seats[seat]?.kind !== "cpu") {
     return reject("not_cpu_seat");
   }
-  return changeSeat(waiting.value, playerId, seat, null);
+  return changeSeat(waiting.value, playerId, seat, null, null);
 }
 
 export function startRoom(
@@ -278,7 +376,7 @@ export function startRoom(
   matchId: string,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
-  if (playerId !== room.values.hostId) return reject("not_host");
+  if (!isHost(room, playerId)) return reject("not_host");
   if (isStarted(room)) return reject("already_started");
   const matchPlayers = room.seats.filter((player) => player !== null);
   if (matchPlayers.length !== room.values.seatCount) return reject("seats_not_filled");

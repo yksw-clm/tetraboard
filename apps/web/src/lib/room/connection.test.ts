@@ -10,9 +10,9 @@ class Socket extends EventTarget {
     super();
     Socket.instances.push(this);
   }
-  close() {
+  close(reason = "") {
     this.readyState = 3;
-    this.dispatchEvent(new Event("close"));
+    this.dispatchEvent(new CloseEvent("close", { reason }));
   }
   message(message: ServerMessage) {
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) }));
@@ -27,6 +27,7 @@ const snapshot: RoomSnapshot = {
   seats: [],
   status: "waiting",
   yourSeat: null,
+  leftSeats: [],
   pendingSeats: [],
   game: null,
   version: "latest",
@@ -115,4 +116,48 @@ test("観戦者が席に着くときにゲストを作り、接続を切り替�
   expect(request.mock.calls[3]?.[1]).toMatchObject({ body: '{"seat":2}' });
   expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("player");
   room.close();
+});
+
+test("退室は POST を送り、成功したときかルームがもうないときだけ接続を閉じる", async () => {
+  const events = setup();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "player" }))
+    .mockResolvedValueOnce(new Response(null, { status: 500 }))
+    .mockRejectedValueOnce(new Error("network"))
+    .mockResolvedValueOnce(Response.json({ snapshot }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+
+  expect(await room.leave()).toBe(false);
+  expect(await room.leave()).toBe(false);
+  expect(socket.readyState).toBe(Socket.OPEN);
+  expect(await room.leave()).toBe(true);
+  expect(socket.readyState).toBe(3);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(request.mock.calls.slice(1)).toEqual(
+    Array.from({ length: 3 }, () => ["/api/rooms/abc/leave", { method: "POST" }]),
+  );
+
+  request.mockResolvedValueOnce(Response.json({ ticket: "player" }));
+  const gone = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  request.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  expect(await gone.leave()).toBe(true);
+  expect(Socket.instances.at(-1)!.readyState).toBe(3);
+});
+
+test("ルームの削除で閉じた接続はつなぎ直さない", async () => {
+  const events = setup();
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ticket: "player" }));
+  vi.stubGlobal("fetch", request);
+  connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  Socket.instances[0]!.close("room_closed");
+  expect(events.connected).toHaveBeenLastCalledWith(false);
+  expect(events.error).toHaveBeenCalledWith("このルームは閉じました。");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(request).toHaveBeenCalledOnce();
 });

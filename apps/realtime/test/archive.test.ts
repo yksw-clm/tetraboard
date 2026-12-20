@@ -25,6 +25,16 @@ async function start(name: string) {
   return { room, snapshot };
 }
 
+async function connect(room: Room, playerId: string) {
+  const { ticket } = unwrap(await room.issueTicket({ playerId }));
+  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
+    headers: { Upgrade: "websocket" },
+  });
+  assert(webSocket);
+  webSocket.accept();
+  return webSocket;
+}
+
 function ageRoom(room: Room) {
   return runInDurableObject(room, (_, { storage }) => {
     storage.sql.exec("UPDATE room SET updated_at = ?", Date.now() - retention);
@@ -71,6 +81,8 @@ async function expectRemoved(room: Room) {
 test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を再生できる (%s)", async (how) => {
   const name = "archive-" + how;
   const { room, snapshot } = await start(name);
+  const socket = await connect(room, "host");
+  const closed = new Promise<CloseEvent>((resolve) => socket.addEventListener("close", resolve));
   let current = snapshot;
   if (how === "resign") {
     const [seat] = current.pendingSeats;
@@ -134,6 +146,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   );
   await ageRoom(room);
   expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
   await expectRemoved(room);
   expect((await archived(name)).results).toEqual(results);
 });
@@ -209,6 +222,8 @@ test("D1 の失敗後に再試行し、追い出しと再送を経ても対局�
     await env.DB.exec("ALTER TABLE unavailable_events RENAME TO match_events");
   }
 
+  const socket = await connect(room, "host");
+  const closed = new Promise<CloseEvent>((resolve) => socket.addEventListener("close", resolve));
   await runInDurableObject(room, (_, { storage }) => {
     storage.sql.exec("UPDATE room SET updated_at = ?", Date.now());
     storage.sql.exec("UPDATE match SET archive_retry_at = ?", Date.now());
@@ -221,6 +236,7 @@ test("D1 の失敗後に再試行し、追い出しと再送を経ても対局�
   });
   await ageRoom(room);
   expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
   await expectRemoved(room);
   expect(unwrap(await room.create({ ...input, roomId: name })).status).toBe("waiting");
   expect((await archived(name)).results).toEqual(before.results);
@@ -252,6 +268,8 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
       ALTER TABLE room DROP COLUMN index_listed;
       ALTER TABLE room DROP COLUMN index_retry_at;
       ALTER TABLE room DROP COLUMN index_attempts;
+      ALTER TABLE room DROP COLUMN vacated_at;
+      ALTER TABLE room DROP COLUMN host_left;
       ALTER TABLE seats RENAME TO new_seats;
       CREATE TABLE seats (seat INTEGER PRIMARY KEY, player_id TEXT NOT NULL UNIQUE, joined_at INTEGER NOT NULL);
       INSERT INTO seats SELECT seat, player_id, joined_at FROM new_seats;
@@ -270,10 +288,11 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
     name: "ルーム",
     outcome: finished.outcome,
   });
-  expect(await runDurableObjectAlarm(room)).toBe(true);
   const { id } = await runInDurableObject(room, (_, { storage }) =>
     storage.sql.exec<{ id: string }>("SELECT id FROM match").one(),
   );
+  expect(await runDurableObjectAlarm(room)).toBe(true);
+  await expectRemoved(room);
   const row = await env.DB.prepare("SELECT room_id, started_at FROM matches WHERE id = ?")
     .bind(id)
     .first();

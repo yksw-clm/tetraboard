@@ -8,6 +8,7 @@ import type {
   ApiError,
   CreateRoomResponse,
   JoinRoomResponse,
+  LeaveRoomResponse,
   TicketResponse,
 } from "../../room-api";
 import type { Session } from "../account/session";
@@ -17,7 +18,7 @@ interface RoomDeps {
   rooms: {
     getByName(
       name: string,
-    ): Pick<GameRoomRpc, "create" | "join" | "issueTicket" | "snapshot" | "addCpu">;
+    ): Pick<GameRoomRpc, "create" | "join" | "leave" | "issueTicket" | "snapshot" | "addCpu">;
   };
 }
 
@@ -43,7 +44,7 @@ const MAX_BODY_BYTES = 8192;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 function json(
-  body: ApiError | CreateRoomResponse | JoinRoomResponse | TicketResponse,
+  body: ApiError | CreateRoomResponse | JoinRoomResponse | LeaveRoomResponse | TicketResponse,
   status: number,
 ): Response {
   return Response.json(body, { status, headers: NO_STORE });
@@ -214,6 +215,24 @@ export async function joinRoomResponse(
     .getByName(roomId)
     .join({ playerId: session.accountId, seat: body.seat });
   return joined.ok ? json({ snapshot: joined.value }, 200) : roomError(joined.error);
+}
+
+export async function leaveRoomResponse(
+  request: Request,
+  roomId: string,
+  session: Session | null,
+  { rooms, accessLimiter }: AccessDeps,
+): Promise<Response> {
+  if (!isRoomId(roomId)) return roomError({ code: "room_not_found" });
+  if ((await readBody(request, true)) === null) {
+    return json({ error: { code: "invalid_request" } }, 400);
+  }
+  if (session === null) return json({ error: { code: "unauthenticated" } }, 401);
+  const { success } = await accessLimiter.limit({ key: roomAccessKey(request) });
+  if (!success) return limited();
+
+  const left = await rooms.getByName(roomId).leave({ playerId: session.accountId });
+  return left.ok ? json({ snapshot: left.value }, 200) : roomError(left.error);
 }
 
 export async function ticketResponse(

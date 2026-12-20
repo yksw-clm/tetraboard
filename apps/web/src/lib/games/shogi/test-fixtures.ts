@@ -13,6 +13,7 @@ export const waiting: RoomSnapshot = {
   ],
   status: "waiting",
   yourSeat: 0,
+  leftSeats: [],
   pendingSeats: [],
   game: null,
   version: "waiting",

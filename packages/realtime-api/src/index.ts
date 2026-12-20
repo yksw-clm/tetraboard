@@ -37,7 +37,9 @@ export interface RoomSnapshot {
   /** 席の番号ごとの参加者。空いている席は null。 */
   readonly seats: readonly (SeatOccupant | null)[];
   readonly status: RoomStatus;
-  /** 見ている人の席。席に着いていなければ null（観戦者として見る）。 */
+  /** 対局中か終局後に退室した席。席は seats に残る。番号の小さい順。 */
+  readonly leftSeats: readonly Seat[];
+  /** 見ている人の席。席に着いていないか退室していれば null（観戦者として見る）。 */
   readonly yourSeat: Seat | null;
   /** 操作を待っている席。始まる前と終局後は空。 */
   readonly pendingSeats: readonly Seat[];
@@ -122,6 +124,8 @@ export interface GameRoomRpc {
     readonly playerId: PlayerId;
     readonly seat?: Seat;
   }): Promise<RoomResult<RoomSnapshot>>;
+  /** 退室する。対局中なら脱落し、席がない場合や退室済みの場合も成功する。 */
+  leave(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>>;
   /** ホストが対局前に CPU を座らせる。 */
   addCpu(input: {
     readonly playerId: PlayerId;

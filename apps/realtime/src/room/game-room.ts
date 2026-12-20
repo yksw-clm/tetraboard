@@ -18,6 +18,7 @@ import {
   addCpuToRoom,
   createRoom,
   joinRoom,
+  leaveRoom,
   passDeadline,
   readRecord,
   readSnapshot,
@@ -28,6 +29,7 @@ import {
   type LoadedRoom,
   type RoomDecision,
 } from "./room.ts";
+import { connectedHumans } from "./presence.ts";
 import { roomRandom } from "./random.ts";
 import { hasRoomSchema, migrate } from "./schema.ts";
 import {
@@ -35,6 +37,7 @@ import {
   insertMatchPlayers,
   insertRoom,
   writeSeat,
+  writeDeparture,
   readEvents,
   readMatchPlayers,
   readRoom,
@@ -100,7 +103,7 @@ function loadRoom(sql: SqlStorage): LoadedRoom | null {
   );
   const seats = readSeats(sql, values.seatCount);
   const matchPlayers = readMatchPlayers(sql);
-  return { values, game, seats, matchPlayers, events, state };
+  return { values, game, ...seats, matchPlayers, events, state };
 }
 
 async function chooseCpuAction(
@@ -154,11 +157,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     readonly playerId: PlayerId;
     readonly seat?: Seat;
   }): Promise<RoomResult<RoomSnapshot>> {
-    return this.#save(joinRoom(this.#room, input), decideContext().now);
+    const now = Date.now();
+    return this.#save(joinRoom(this.#room, input, now), now);
+  }
+
+  async leave({
+    playerId,
+  }: Parameters<GameRoomRpc["leave"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    const ctx = decideContext();
+    return this.#save(leaveRoom(this.#room, playerId, ctx), ctx.now);
   }
 
   async addCpu(input: Parameters<GameRoomRpc["addCpu"]>[0]): Promise<RoomResult<RoomSnapshot>> {
-    return this.#save(addCpuToRoom(this.#room, input), Date.now());
+    const now = Date.now();
+    return this.#save(addCpuToRoom(this.#room, input, now), now);
   }
 
   async removeCpu(
@@ -228,15 +240,21 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #listed(room: LoadedRoom, now: number): number {
     if (room.matchPlayers.length > 0) return 1;
     this.#lastPresenceCheck = now;
-    return Number(
-      this.ctx.getWebSockets().some((ws) => {
-        if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) return false;
-        const attachment = ws.deserializeAttachment() as RoomAttachment;
-        return room.seats.some(
-          (seat) => seat?.kind === "human" && seat.playerId === attachment.playerId,
-        );
-      }),
-    );
+    return Number(this.#connectedHumans(room).size > 0);
+  }
+
+  #connectedHumans(room: LoadedRoom): ReadonlySet<PlayerId> {
+    return connectedHumans(room, this.ctx.getWebSockets(), this.#closedSockets);
+  }
+
+  #markVacatedIfEmpty(now: number): void {
+    const room = this.#room;
+    if (room === null || (room.matchPlayers.length > 0 && room.game.outcome(room.state) === null)) {
+      return;
+    }
+    if (this.#connectedHumans(room).size === 0) {
+      this.ctx.storage.sql.exec("UPDATE room SET vacated_at = ? WHERE id = 1", now);
+    }
   }
 
   #markIndex(listed: number, now: number): void {
@@ -433,7 +451,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       console.error("対局を D1 に保存できませんでした", match.id, error);
       return;
     }
-    sql.exec("UPDATE match SET archived_at = ? WHERE id = ?", Date.now(), match.id);
+    const archivedAt = Date.now();
+    sql.exec("UPDATE match SET archived_at = ? WHERE id = ?", archivedAt, match.id);
+    this.#markVacatedIfEmpty(archivedAt);
   }
 
   #cleanupAt(): number | null {
@@ -441,7 +461,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (room === null) return null;
     const { sql } = this.ctx.storage;
     if (room.matchPlayers.length > 0 && readMatch(sql)?.archived_at == null) return null;
-    const { updated_at } = sql.exec<{ updated_at: number }>("SELECT updated_at FROM room").one();
+    const { updated_at, vacated_at } = sql
+      .exec<{ updated_at: number; vacated_at: number | null }>(
+        "SELECT updated_at, vacated_at FROM room",
+      )
+      .one();
+    if (vacated_at !== null && this.#connectedHumans(room).size === 0) return vacated_at;
     return updated_at + ROOM_RETENTION_MS;
   }
 
@@ -496,7 +521,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ playerId } satisfies RoomAttachment);
     sendRoomMessage(server, { type: "snapshot", serverNow: Date.now(), snapshot: result.value });
-    if (this.#syncPresence(Date.now())) void this.#scheduleAlarm();
+    // 退室していない席の人間が戻れば、片付けの予定を取り消す（ADR 0039 決定 5）。
+    const seated = result.value.yourSeat !== null;
+    if (seated) {
+      this.ctx.storage.sql.exec("UPDATE room SET vacated_at = NULL WHERE vacated_at IS NOT NULL");
+    }
+    if (this.#syncPresence(Date.now()) || seated) void this.#scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -579,6 +609,14 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             break;
           case "seat":
             writeSeat(storage.sql, write.seat, write.occupant, now);
+            if (write.occupant?.kind === "human") {
+              storage.sql.exec("UPDATE room SET vacated_at = NULL WHERE id = 1");
+            }
+            break;
+          case "leave":
+            writeDeparture(storage.sql, write.seat, write.removeSeat, now);
+            appendEvents(storage.sql, write.previousCount, write.eventsJson);
+            if (snapshot.outcome !== null) finishMatch(storage.sql, now);
             break;
           case "start":
           case "events":
@@ -596,9 +634,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         }
         if (write.kind !== "events" || snapshot.status === "finished")
           this.#markIndex(this.#listed(room, now), now);
-        storage.sql.exec("UPDATE room SET updated_at = ? WHERE id = 1", now);
+        storage.sql.exec(
+          "UPDATE room SET host_id = ?, host_left = ?, updated_at = ? WHERE id = 1",
+          room.values.hostId,
+          Number(room.values.hostLeft),
+          now,
+        );
       });
       this.#room = room;
+      if (write.kind === "leave") this.#markVacatedIfEmpty(now);
       this.#updateCpuTurns(now, room.values.cpuMoveDelayMs);
       if (scheduleAlarm) void this.#scheduleAlarm();
       this.#broadcast();

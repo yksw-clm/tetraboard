@@ -17,6 +17,7 @@ test("席を空き、自分、ほかの人、CPU に分類する", () => {
       null,
       { kind: "human", playerId: "other5678" },
     ],
+    leftSeats: [],
     pendingSeats: [],
     game: null,
     version: "v",

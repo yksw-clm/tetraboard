@@ -18,7 +18,14 @@ export async function writeOpenRoom(
     return;
   }
 
-  const seats = room.seats.map((seat) => (seat?.kind === "cpu" ? { kind: "cpu" } : seat));
+  // 退室した人の席は残るが、印（left）を付け、本人のルームの表には入れない（ADR 0039 決定 1）。
+  const seats = room.seats.map((seat, index) =>
+    seat?.kind === "cpu"
+      ? { kind: "cpu" }
+      : seat !== null && room.leftSeats.has(index)
+        ? { ...seat, left: true }
+        : seat,
+  );
   const status = room.matchPlayers.length === 0 ? "waiting" : "playing";
   const upsertRoom = db
     .prepare(`INSERT INTO open_rooms
@@ -41,8 +48,10 @@ export async function writeOpenRoom(
       now,
     );
   const insertSeat = db.prepare("INSERT INTO open_room_seats (room_id, account_id) VALUES (?, ?)");
-  const humanSeats = room.seats.flatMap((seat) =>
-    seat?.kind === "human" ? [insertSeat.bind(roomId, seat.playerId)] : [],
+  const humanSeats = room.seats.flatMap((seat, index) =>
+    seat?.kind === "human" && !room.leftSeats.has(index)
+      ? [insertSeat.bind(roomId, seat.playerId)]
+      : [],
   );
   await db.batch([upsertRoom, clearSeats, ...humanSeats]);
 }

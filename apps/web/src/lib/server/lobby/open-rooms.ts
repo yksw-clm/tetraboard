@@ -2,7 +2,8 @@ import type { PlayerId } from "@tetraboard/realtime-api";
 import type { OpenRoom } from "#lib/lobby/open-rooms.ts";
 import { parseSavedSettings } from "./rules";
 
-type IndexedSeat = { kind: "human"; playerId: PlayerId } | { kind: "cpu" } | null;
+/** 索引の席。退室した人の席は `left: true` が付く（ADR 0039 決定 1）。 */
+type IndexedSeat = { kind: "human"; playerId: PlayerId; left?: true } | { kind: "cpu" } | null;
 type Row = {
   room_id: string;
   game_id: string;

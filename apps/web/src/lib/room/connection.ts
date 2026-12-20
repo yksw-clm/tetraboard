@@ -68,8 +68,14 @@ export function connectRoom(roomId: string, events: Events) {
       endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
       endpoint.searchParams.set("ticket", ticket);
       socket = new WebSocket(endpoint);
-      socket.addEventListener("close", () => {
-        if (attempt === generation) retry();
+      socket.addEventListener("close", (event) => {
+        if (attempt !== generation) return;
+        if (event.reason === "room_closed") {
+          close();
+          events.error("このルームは閉じました。");
+        } else {
+          retry();
+        }
       });
       socket.addEventListener("message", (event) => {
         if (attempt !== generation) return;
@@ -96,11 +102,24 @@ export function connectRoom(roomId: string, events: Events) {
     socket.send(JSON.stringify({ ...command, requestId: crypto.randomUUID() }));
   }
 
+  function close() {
+    closed = true;
+    disconnect();
+  }
+
   void open();
   return {
-    close() {
-      closed = true;
-      disconnect();
+    close,
+    async leave(): Promise<boolean> {
+      try {
+        const response = await post(`${url}/leave`);
+        // ルームがもう消えていれば、席も残っていない。
+        if (!response.ok && response.status !== 404) return false;
+      } catch {
+        return false;
+      }
+      close();
+      return true;
     },
     send,
     act(action: unknown) {

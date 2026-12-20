@@ -69,6 +69,9 @@ const migrations = [
   ALTER TABLE room ADD COLUMN index_retry_at INTEGER;
   ALTER TABLE room ADD COLUMN index_attempts INTEGER NOT NULL DEFAULT 0;
   UPDATE room SET index_retry_at = created_at;`,
+  `ALTER TABLE seats ADD COLUMN left_at INTEGER;
+  ALTER TABLE room ADD COLUMN vacated_at INTEGER;
+  ALTER TABLE room ADD COLUMN host_left INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {

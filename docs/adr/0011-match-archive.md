@@ -5,6 +5,7 @@
 - 一部を [0016](0016-staging-deploy.md) で変更: 決定 1 の `DB` の D1 の名前（`staging` は `tetraboard-staging`、`production` は `tetraboard-prod`。開発とテストは `tetraboard` のまま）
 - 一部を [0028](0028-legacy-data-migration.md) で変更: 旧版から移す対局に、人間 1 人のレート戦を加える。`matches` に出どころの列 `origin`（`'room'` か `'legacy'`）を足し、移した対局は `room_id IS NULL` ではなく `origin` で見分ける
 - 一部を [0030](0030-lobby.md) で変更: `match_players` に終局の時刻 `ended_at` を足し、席の行にも書く
+- 一部を [0039](0039-room-leave.md) で変更: 決定 5 の片付けに、つながっている人間が 0 人になったルームをすぐ消す道を足す（退室と保存の直後に確かめる）
 - 日付: 2026-12-16
 
 ## 状況

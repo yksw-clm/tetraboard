@@ -5,6 +5,7 @@
 - 一部を [0016](0016-staging-deploy.md) で変更: 決定 7 の Vitest の auxiliary Worker の名前（`tetraboard-realtime` → `tetraboard-local-realtime`）
 - 一部を [0026](0026-room-game-slots.md) で変更: 決定 4 の上限の表に、読み込み用の形の取得の上限（`ROOM_SHAPE_RATE_LIMITER`、`room-shape:<接続元>`）を足す。参加と券の上限（`ROOM_ACCESS_RATE_LIMITER`）では数えない
 - 一部を [0033](0033-room-list.md) で変更: 公開ルームの一覧（まだ決めていないこと）。`POST /api/rooms` の体に任意のルーム名を足す（決定 3）
+- 一部を [0039](0039-room-leave.md) で変更: 決定 3 の API に退室（`POST /api/rooms/:roomId/leave`）を足す。回数の上限は参加と券と同じ `ROOM_ACCESS_RATE_LIMITER`
 - 日付: 2026-12-16
 
 ## 状況
