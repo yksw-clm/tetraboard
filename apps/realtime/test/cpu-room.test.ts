@@ -1,4 +1,5 @@
-import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { runAlarmLikeProduction } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import { fourGomoku } from "@tetraboard/four-gomoku";
 import { fourReversi } from "@tetraboard/four-reversi";
@@ -125,15 +126,15 @@ function readAlarm(room: Room) {
 test("CPU は既定の 1 秒を待ち、早く鳴った Alarm では打たない", async () => {
   const now = freezeTime();
   const room = await startFourReversi("cpu-delay");
-  await runDurableObjectAlarm(room);
+  await runAlarmLikeProduction(room);
   const record = unwrap(await room.record());
   expect(await readAlarm(room)).toBe(now + 1000);
   vi.setSystemTime(now + 999);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(unwrap(await room.record())).toEqual(record);
   expect(await readAlarm(room)).toBe(now + 1000);
   vi.setSystemTime(now + 1000);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(unwrap(await room.record()).events).toHaveLength(record.events.length + 1);
 });
 
@@ -142,7 +143,7 @@ test("同時刻に CPU が打てても、時計の期限を先に処理する", 
   const room = await startFourReversi("cpu-deadline", 1500);
   const before = unwrap(await room.record());
   vi.setSystemTime(now + 1500);
-  expect(await runDurableObjectAlarm(room)).toBe(true);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   const playing = unwrap(await room.snapshot({ playerId: null }));
   expect(playing.status).toBe("playing");
   expect(playing.pendingSeats).not.toContain(0);
@@ -165,7 +166,7 @@ test("追い出されて起き直したら待ち時間を延ばさず CPU が打
     human,
   ]);
   expect(await readAlarm(restored)).toBe(now);
-  expect(await runDurableObjectAlarm(restored)).toBe(true);
+  expect(await runAlarmLikeProduction(restored)).toBe(true);
   expect(unwrap(await restored.record()).events).toHaveLength(before.events.length + 1);
 });
 
@@ -190,7 +191,7 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
   // 席の抽選がテストと同じモジュールの乱数を使うことを確かめる。
   expect(random).toHaveBeenCalledTimes(3);
   while (!snapshot.pendingSeats.includes(0)) {
-    assert(await runDurableObjectAlarm(room));
+    assert(await runAlarmLikeProduction(room));
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));
   }
   const proposed = unwrap(
@@ -203,7 +204,7 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
   expect(snapshot.pendingSeats).not.toContain(0);
   for (let moves = 0; moves < 3; moves++) {
     const before = unwrap(await room.record()).events.length;
-    assert(await runDurableObjectAlarm(room));
+    assert(await runAlarmLikeProduction(room));
     expect(unwrap(await room.record()).events.slice(before)).toEqual([
       expect.objectContaining({ type: "played" }),
     ]);
@@ -211,7 +212,7 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
   snapshot = unwrap(await room.snapshot({ playerId: hostId }));
   while (snapshot.status === "playing") {
     expect(snapshot.pendingSeats).not.toContain(0);
-    assert(await runDurableObjectAlarm(room));
+    assert(await runAlarmLikeProduction(room));
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));
   }
   expect(snapshot.status).toBe("finished");
@@ -259,7 +260,7 @@ test("人間 1 人と CPU Lv1 3 席で四人リバーシのダブルスを終局
   // この抽選では黒・白・赤が CPU で、青の人間の手番までに全 CPU が打つ。
   for (const seat of [2, 1, 3]) {
     expect(snapshot.pendingSeats).toEqual([seat]);
-    assert(await runDurableObjectAlarm(room));
+    assert(await runAlarmLikeProduction(room));
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));
   }
   expect(snapshot.pendingSeats).toEqual([0]);
@@ -285,7 +286,7 @@ test("人間 1 人と CPU Lv1 3 席で四人リバーシのダブルスを終局
     { type: "placed", seat: 3 },
     { type: "forfeited", seat: 0, reason: "resigned" },
   ]);
-  assert(await runDurableObjectAlarm(room));
+  assert(await runAlarmLikeProduction(room));
   const match = await env.DB.prepare(
     "SELECT game_id, outcome_detail FROM matches WHERE room_id = ?",
   )
@@ -325,7 +326,7 @@ test("人間が退室したあと、CPU だけで終局し、保存してルー�
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   let snapshot = unwrap(await room.start({ playerId: hostId }));
   while (!snapshot.pendingSeats.includes(0)) {
-    assert(await runDurableObjectAlarm(room));
+    assert(await runAlarmLikeProduction(room));
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));
   }
   snapshot = unwrap(await room.leave({ playerId: hostId }));
@@ -333,7 +334,7 @@ test("人間が退室したあと、CPU だけで終局し、保存してルー�
   expect(snapshot.seats).toEqual([human, cpu, cpu, cpu]);
 
   for (let turn = 0; turn < 100; turn++) {
-    assert(await runDurableObjectAlarm(room));
+    assert(await runAlarmLikeProduction(room));
     const current = await room.snapshot({ playerId: hostId });
     if (!current.ok) break;
     expect(current.value.status).toBe("playing");
