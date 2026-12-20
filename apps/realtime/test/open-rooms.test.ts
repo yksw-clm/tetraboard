@@ -8,9 +8,19 @@ function unwrap<T>(result: RoomResult<T>): T {
   return result.value;
 }
 
-async function create(roomId: string) {
+async function create(roomId: string, gameId = "reversi") {
   const room: DurableObjectStub & GameRoomRpc = exports.GameRoom.getByName(roomId);
-  unwrap(await room.create({ roomId, gameId: "reversi", hostId: "host", name: "公開ルーム" }));
+  unwrap(
+    await room.create({
+      roomId,
+      gameId,
+      hostId: "host",
+      name: "公開ルーム",
+      ...(gameId === "four-reversi"
+        ? { settings: { mode: "doubles", timeControl: { mainMs: 300000, byoyomiMs: 30000 } } }
+        : {}),
+    }),
+  );
   return room;
 }
 
@@ -39,16 +49,16 @@ test("ルーム名の形が合わないと create を断る", async () => {
 
 test("作成、着席、CPU の出入り、開始、終局を索引に反映する", async () => {
   const id = "index-lifecycle";
-  const room = await create(id);
+  const room = await create(id, "four-reversi");
   await runDurableObjectAlarm(room);
   expect(await indexed(id)).toMatchObject({
-    game_id: "reversi",
+    game_id: "four-reversi",
     name: "公開ルーム",
     host_id: "host",
     listed: 0,
     status: "waiting",
-    open_seats: 2,
-    seats: "[null,null]",
+    open_seats: 4,
+    seats: "[null,null,null,null]",
   });
   expect(await indexedSeats(id)).toEqual([]);
 
@@ -58,21 +68,21 @@ test("作成、着席、CPU の出入り、開始、終局を索引に反映す�
   expect(await indexed(id)).toMatchObject({
     listed: 0,
     status: "waiting",
-    open_seats: 0,
-    seats: JSON.stringify([{ kind: "human", playerId: "host" }, { kind: "cpu" }]),
+    open_seats: 2,
+    seats: JSON.stringify([{ kind: "human", playerId: "host" }, { kind: "cpu" }, null, null]),
   });
   expect(await indexedSeats(id)).toEqual(["host"]);
 
   unwrap(await room.removeCpu({ playerId: "host", seat: 1 }));
   await runDurableObjectAlarm(room);
-  expect(await indexed(id)).toMatchObject({ open_seats: 1 });
+  expect(await indexed(id)).toMatchObject({ open_seats: 3 });
 
-  unwrap(await room.join({ playerId: "guest" }));
+  for (const playerId of ["guest1", "guest2", "guest3"]) unwrap(await room.join({ playerId }));
   const started = unwrap(await room.start({ playerId: "host" }));
   await runDurableObjectAlarm(room);
   const playing = await indexed(id);
   expect(playing).toMatchObject({ listed: 1, status: "playing", open_seats: 0 });
-  expect(await indexedSeats(id)).toEqual(["guest", "host"]);
+  expect(await indexedSeats(id)).toEqual(["guest1", "guest2", "guest3", "host"]);
 
   const turn = started.seats[started.pendingSeats[0]!];
   assert(turn?.kind === "human");

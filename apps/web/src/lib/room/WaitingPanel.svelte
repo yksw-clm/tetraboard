@@ -40,7 +40,7 @@
   }
 </script>
 
-<section class="panel" aria-label="対局前の席">
+<section class="panel" class:two-seats={chairs.length === 2} aria-label="対局前の席">
   <h2>
     <div class="room-name"><FitText text={roomName} minimum={0} /></div>
     <span>
@@ -122,6 +122,12 @@
     display: flex;
     flex-direction: column;
     --avatar-size: var(--row-avatar);
+  }
+  .two-seats {
+    height: auto;
+  }
+  .two-seats .actions {
+    margin-top: var(--s3);
   }
   h2 {
     display: flex;

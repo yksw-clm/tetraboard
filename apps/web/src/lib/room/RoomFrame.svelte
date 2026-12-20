@@ -81,6 +81,7 @@
       snapshotStatus: snapshot?.status,
       allSeated,
       waitingReady: view.waiting.ready,
+      cpuAvailable: cpuOptions.length > 0,
       ownOut: ownNote?.kind === "out" ? ownNote : undefined,
       myTurn,
       detail: play.detail,

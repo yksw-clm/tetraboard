@@ -143,6 +143,9 @@
     width: var(--wait-width);
     height: min(var(--wait-height), 100%);
   }
+  .two-seats .lobby {
+    height: auto;
+  }
   /*
    * PC: 盤の上下左右の各辺に、札と駒台を 1 組ずつすき間なく並べる（ADR 0020）。
    * 上下の段の高さ（左右では列の中の駒台の幅）は、札の高さと駒台の太さの大きいほう。
@@ -407,6 +410,13 @@
     .two-seats .stage {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "tc" "ts" "bd" "bs" "bc";
+    }
+    .two-seats .lobby {
+      position: relative;
+      grid-area: bd;
+      place-self: center;
+      inset: auto;
+      transform: none;
     }
     .two-seats.no-panel .stage {
       grid-template-areas: "tc" "bd" "bc";

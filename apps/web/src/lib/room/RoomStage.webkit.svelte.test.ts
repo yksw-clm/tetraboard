@@ -57,3 +57,43 @@ test.each([
   expect(top.width).toBe(cardWidth);
   expect(bottom.width).toBe(cardWidth);
 });
+
+test.each([
+  [375, 548],
+  [1024, 900],
+])("%ix%i で 2 席の待合せの板を盤に収める", async (width, height) => {
+  await page.viewport(width, height);
+  const screen = await render(RoomFrame, {
+    ...props,
+    ready: true,
+    view: {
+      ...view,
+      seatCount: 2,
+      waiting: { ...view.waiting, note: "石の色（黒・白）は始めるときに抽選で決まります。" },
+    },
+    snapshot: {
+      name: "リバーシのルーム",
+      gameId: "reversi",
+      settings: null,
+      status: "waiting",
+      seatCount: 2,
+      seats: [{ kind: "human", playerId: "host" }, null],
+      hostId: "host",
+      yourSeat: 0,
+      pendingSeats: [],
+      game: null,
+      version: "waiting",
+      outcome: null,
+    },
+  });
+  const rect = (selector: string) =>
+    screen.container.querySelector(selector)!.getBoundingClientRect();
+  const board = rect(".board");
+  const lobby = rect(".lobby");
+  expect(lobby.height).toBeLessThan(350);
+  expect(lobby.height).toBe(rect(".lobby .panel").height);
+  expect(lobby.top).toBeGreaterThan(rect(".top-card").bottom);
+  expect(lobby.bottom).toBeLessThan(rect(".bottom-card").top);
+  expect(lobby.top + lobby.height / 2).toBeCloseTo(board.top + board.height / 2, 0);
+  expect(lobby.left + lobby.width / 2).toBeCloseTo(board.left + board.width / 2, 0);
+});

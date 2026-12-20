@@ -72,10 +72,24 @@ test.each([true, false])("前回の設定で作成する（CPU を引き継ぐ: 
   });
 });
 
+test("前回がリバーシの CPU 戦なら、前回の設定で人間用のルームを作る", async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ roomId: "room" }));
+  vi.stubGlobal("fetch", fetchMock);
+  const settings = { timeControl: { mainMs: 60_000, byoyomiMs: 30_000 } };
+  const screen = await lobby(guest, { ...previous, gameId: "reversi", settings, seat: 1 });
+  await expect.element(screen.getByRole("button", { name: "もう一局" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "友達を呼ぶ" }).click();
+  await vi.waitFor(() => expect(goto).toHaveBeenCalledWith("/rooms/room"));
+  expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+    gameId: "reversi",
+    settings,
+  });
+});
+
 test("準備中のゲームも人数で絞り込み、押せるカードにはしない", async () => {
   const screen = await lobby({ state: "none" });
   await expect.element(screen.getByRole("listitem")).toHaveLength(6);
-  await expect.element(screen.getByText("準備中", { exact: true })).toHaveLength(3);
+  await expect.element(screen.getByText("準備中", { exact: true })).toHaveLength(2);
   const filters = screen.getByRole("group", { name: "人数で絞り込む" });
   await filters.getByRole("button", { name: "2人", exact: true }).click();
   await expect
@@ -83,7 +97,10 @@ test("準備中のゲームも人数で絞り込み、押せるカードには�
     .toHaveAttribute("aria-pressed", "true");
   await expect.element(screen.getByRole("listitem")).toHaveLength(3);
   await expect.element(screen.getByText("五目並べ", { exact: true })).toBeVisible();
-  await expect.element(screen.getByRole("list").getByRole("link")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("list").getByRole("link")).toHaveLength(1);
+  await expect
+    .element(screen.getByRole("link", { name: /リバーシ/ }))
+    .toHaveAttribute("href", "/games/reversi");
   await filters.getByRole("button", { name: "4人", exact: true }).click();
   await expect.element(screen.getByRole("listitem")).toHaveLength(3);
   await expect.element(screen.getByRole("list").getByRole("link")).toHaveLength(3);

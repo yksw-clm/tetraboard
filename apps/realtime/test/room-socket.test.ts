@@ -25,10 +25,10 @@ function unwrap<T>(result: RoomResult<T>): T {
   return result.value;
 }
 
-async function createRoom(name: string) {
+async function createRoom(name: string, gameId: string = reversi.id) {
   const stub = exports.GameRoom.getByName(name);
   const room: GameRoomRpc = stub;
-  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId, hostId }));
   return { room, stub };
 }
 
@@ -107,7 +107,7 @@ function resultMessage(requestId: string | null, error?: string) {
 
 test("WebSocket でホストが CPU を座らせ、外す", async () => {
   const name = "WebSocket CPU";
-  const { room } = await createRoom(name);
+  const { room } = await createRoom(name, "four-reversi");
   const host = await connect(name, room, hostId);
   const spectator = await connect(name, room, null);
   await host.nextSnapshot();
@@ -116,14 +116,19 @@ test("WebSocket でホストが CPU を座らせ、外す", async () => {
   spectator.send({ type: "addCpu", requestId: "spectator-add", level: 1 });
   expect(await spectator.nextMessage()).toEqual(resultMessage("spectator-add", "not_host"));
   host.send({ type: "addCpu", requestId: "add", seat: 1, level: 1 });
-  expect((await host.nextSnapshot()).seats).toEqual([null, { kind: "cpu", level: 1 }]);
+  expect((await host.nextSnapshot()).seats).toEqual([null, { kind: "cpu", level: 1 }, null, null]);
   expect(await host.nextMessage()).toEqual(resultMessage("add"));
-  expect((await spectator.nextSnapshot()).seats).toEqual([null, { kind: "cpu", level: 1 }]);
+  expect((await spectator.nextSnapshot()).seats).toEqual([
+    null,
+    { kind: "cpu", level: 1 },
+    null,
+    null,
+  ]);
 
   host.send({ type: "removeCpu", requestId: "remove", seat: 1 });
-  expect((await host.nextSnapshot()).seats).toEqual([null, null]);
+  expect((await host.nextSnapshot()).seats).toEqual([null, null, null, null]);
   expect(await host.nextMessage()).toEqual(resultMessage("remove"));
-  expect((await spectator.nextSnapshot()).seats).toEqual([null, null]);
+  expect((await spectator.nextSnapshot()).seats).toEqual([null, null, null, null]);
 });
 
 test("WebSocket で着席から終局まで進め、毎手の盤を両方の接続に配る", async () => {

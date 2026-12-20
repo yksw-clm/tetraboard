@@ -55,6 +55,7 @@ const statusDefaults = {
   snapshotStatus: "playing",
   allSeated: false,
   waitingReady: "準備完了",
+  cpuAvailable: true,
   myTurn: false,
 } satisfies Parameters<typeof statusText>[0];
 
@@ -65,6 +66,11 @@ test.each([
     "空き席あり",
     { snapshotStatus: "waiting" },
     "空き席に友達か CPU が入ると、ホストが始められます",
+  ],
+  [
+    "空き席あり（CPU のないゲーム）",
+    { snapshotStatus: "waiting", cpuAvailable: false },
+    "空き席に友達が入ると、ホストが始められます",
   ],
   ["全員着席", { snapshotStatus: "waiting", allSeated: true }, "準備完了"],
   ["終局", { snapshotStatus: "finished", myTurn: true }, "対局終了"],

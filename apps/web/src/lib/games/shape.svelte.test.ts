@@ -5,6 +5,7 @@ import { fourReversi } from "@tetraboard/four-reversi";
 // 表のすべてのゲームについて、待合せ・対局中・終局の局面で形がそろうことを確かめる。
 import { fourShogi } from "@tetraboard/four-shogi";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { reversi } from "@tetraboard/reversi";
 import { createRawSnippet } from "svelte";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
@@ -117,11 +118,46 @@ function fourGomokuSamples(): RoomSnapshot[] {
   });
 }
 
+function reversiSamples(): RoomSnapshot[] {
+  const ctx = { now: 1_000_000, random: () => 0.5 };
+  const settings = reversi.defaultSettings;
+  const base = {
+    ...fourShogiSamples()[0]!,
+    gameId: reversi.id,
+    seatCount: 2,
+    seats: [0, 1].map((seat) => ({ kind: "human" as const, playerId: `player${seat}` })),
+    settings,
+  };
+  let state = reversi.initialState(settings, 2);
+  for (const event of reversi.setup(state, ctx)) state = reversi.apply(state, event);
+  let finished = state;
+  for (const event of reversi.forfeit(state, 1, "timeout", ctx)) {
+    finished = reversi.apply(finished, event);
+  }
+  return [
+    base,
+    {
+      ...base,
+      status: "playing",
+      pendingSeats: [...reversi.pendingSeats(state)],
+      game: reversi.view(state, { kind: "spectator" }),
+    },
+    {
+      ...base,
+      status: "finished",
+      pendingSeats: [],
+      game: reversi.view(finished, { kind: "spectator" }),
+      outcome: reversi.outcome(finished),
+    },
+  ];
+}
+
 // 表にゲームを足したら、ここにも局面を足す。
 const samples: Record<string, () => RoomSnapshot[]> = {
   "four-shogi": fourShogiSamples,
   "four-reversi": fourReversiSamples,
   "four-gomoku": fourGomokuSamples,
+  reversi: reversiSamples,
 };
 
 test("表のすべてのゲームに確かめる局面がある", () => {

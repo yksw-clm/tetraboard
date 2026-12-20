@@ -36,8 +36,8 @@ export function resolveMatchSettings(
   return view ? { mode: view.mode, timeControl: view.clock.timeControl } : rules.defaultSettings;
 }
 
-export function timeControlLabels(mode: MatchSettings["mode"], timeControl: TimeControl) {
-  const modeLabel = modeLabels[mode];
+export function timeControlLabels(mode: Mode | null, timeControl: TimeControl) {
+  const modeLabel = mode === null ? null : modeLabels[mode];
   const main = timeOptionLabel("main", timeControl.mainMs);
   const byoyomi = timeOptionLabel("byoyomi", timeControl.byoyomiMs);
   const mainLabel = timeControl.mainMs === 0 ? `持ち時間${main}` : main;
@@ -46,8 +46,8 @@ export function timeControlLabels(mode: MatchSettings["mode"], timeControl: Time
   const chip =
     timeControl.mainMs > 0 && timeControl.byoyomiMs > 0 ? `${main}＋秒読み${byoyomi}` : heading;
   return {
-    subtitle: `${modeLabel}・${heading}`,
-    chips: [modeLabel, chip],
+    subtitle: modeLabel ? `${modeLabel}・${heading}` : heading,
+    chips: modeLabel ? [modeLabel, chip] : [chip],
     waitingSubtitle: heading,
   };
 }

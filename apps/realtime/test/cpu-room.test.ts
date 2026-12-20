@@ -4,7 +4,6 @@ import { fourReversi } from "@tetraboard/four-reversi";
 import { fourShogi } from "@tetraboard/four-shogi";
 import { seededRandom } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
-import { reversi, type ReversiView } from "@tetraboard/reversi";
 import { afterEach, assert, expect, test, vi } from "vitest";
 import { setRoomRandomForTest } from "../src/room/random.ts";
 
@@ -35,10 +34,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+test("リバーシのルームでは CPU を座らせられない", async () => {
+  const roomId = "reversi-cpu-unavailable";
+  const room: Room = exports.GameRoom.getByName(roomId);
+  unwrap(await room.create({ name: "ルーム", roomId, gameId: "reversi", hostId }));
+  expect(await room.addCpu({ playerId: hostId, level: 1 })).toEqual(refusal("cpu_unavailable"));
+});
+
 test("ホストだけが対局前に CPU の席を変更できる", async () => {
   const roomId = "cpu-permissions";
   const room: Room = exports.GameRoom.getByName(roomId);
-  const input = { name: "ルーム", roomId, gameId: reversi.id, hostId };
+  const input = { name: "ルーム", roomId, gameId: fourReversi.id, hostId };
   for (const cpuMoveDelayMs of [-1, 10001, 0.5]) {
     expect(await room.create({ ...input, cpuMoveDelayMs })).toEqual(
       refusal("invalid_cpu_move_delay"),
@@ -48,19 +54,30 @@ test("ホストだけが対局前に CPU の席を変更できる", async () => 
   expect(await room.addCpu({ playerId: "guest", level: 1 })).toEqual(refusal("not_host"));
   expect(await room.removeCpu({ playerId: "guest", seat: 1 })).toEqual(refusal("not_host"));
   expect(await room.addCpu({ playerId: hostId, level: "1" })).toEqual(refusal("invalid_cpu_level"));
-  expect(await room.addCpu({ playerId: hostId, seat: 2, level: 1 })).toEqual(
+  expect(await room.addCpu({ playerId: hostId, seat: 4, level: 1 })).toEqual(
     refusal("invalid_seat"),
   );
-  expect(unwrap(await room.addCpu({ playerId: hostId, level: 1 })).seats).toEqual([cpu, null]);
+  expect(unwrap(await room.addCpu({ playerId: hostId, level: 1 })).seats).toEqual([
+    cpu,
+    null,
+    null,
+    null,
+  ]);
   expect(unwrap(await room.addCpu({ playerId: hostId, level: 2 })).seats).toEqual([
     cpu,
     { kind: "cpu", level: 2 },
+    null,
+    null,
   ]);
+  unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
+  unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   expect(await room.start({ playerId: hostId })).toEqual(refusal("no_humans_seated"));
   expect(await room.addCpu({ playerId: hostId, level: 1 })).toEqual(refusal("room_full"));
   expect(unwrap(await room.removeCpu({ playerId: hostId, seat: 0 })).seats).toEqual([
     null,
     { kind: "cpu", level: 2 },
+    cpu,
+    cpu,
   ]);
   expect(await room.removeCpu({ playerId: hostId, seat: 0 })).toEqual(refusal("not_cpu_seat"));
   unwrap(await room.join({ playerId: hostId }));
@@ -71,26 +88,22 @@ test("ホストだけが対局前に CPU の席を変更できる", async () => 
   expect(await room.removeCpu({ playerId: hostId, seat: 1 })).toEqual(refusal("already_started"));
 });
 
-async function startReversi(roomId: string, cpuMoveDelayMs?: number) {
+async function startFourReversi(roomId: string, cpuMoveDelayMs?: number) {
   const room: Room = exports.GameRoom.getByName(roomId);
+  setRoomRandomForTest(() => 0.999); // 黒の席を 0 にして、最初の手を CPU に渡す。
   unwrap(
     await room.create({
       name: "ルーム",
       roomId,
-      gameId: reversi.id,
+      gameId: fourReversi.id,
       hostId,
       ...(cpuMoveDelayMs === undefined ? {} : { cpuMoveDelayMs }),
-      settings: { timeControl: { mainMs: 1000, byoyomiMs: 500 } },
+      settings: { mode: "singles", timeControl: { mainMs: 1000, byoyomiMs: 500 } },
     }),
   );
-  unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
+  for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   unwrap(await room.join({ playerId: hostId }));
-  const started = unwrap(await room.start({ playerId: hostId }));
-  if (started.pendingSeats[0] === started.yourSeat) {
-    const [square] = (started.game as ReversiView).legalMoves;
-    assert(square);
-    unwrap(await room.act({ playerId: hostId, action: { type: "place", ...square } }));
-  }
+  unwrap(await room.start({ playerId: hostId }));
   expect(unwrap(await room.snapshot({ playerId: null })).pendingSeats).toEqual([0]);
   return room;
 }
@@ -101,7 +114,7 @@ function readAlarm(room: Room) {
 
 test("CPU は既定の 1 秒を待ち、早く鳴った Alarm では打たない", async () => {
   const now = freezeTime();
-  const room = await startReversi("cpu-delay");
+  const room = await startFourReversi("cpu-delay");
   await runDurableObjectAlarm(room);
   const record = unwrap(await room.record());
   expect(await readAlarm(room)).toBe(now + 1000);
@@ -116,12 +129,13 @@ test("CPU は既定の 1 秒を待ち、早く鳴った Alarm では打たない
 
 test("同時刻に CPU が打てても、時計の期限を先に処理する", async () => {
   const now = freezeTime();
-  const room = await startReversi("cpu-deadline", 1500);
+  const room = await startFourReversi("cpu-deadline", 1500);
   const before = unwrap(await room.record());
   vi.setSystemTime(now + 1500);
   expect(await runDurableObjectAlarm(room)).toBe(true);
-  const finished = unwrap(await room.snapshot({ playerId: null }));
-  expect(finished.outcome?.placements).toContainEqual({ seat: 0, rank: 2 });
+  const playing = unwrap(await room.snapshot({ playerId: null }));
+  expect(playing.status).toBe("playing");
+  expect(playing.pendingSeats).not.toContain(0);
   expect(unwrap(await room.record()).events.slice(before.events.length)).toEqual([
     expect.objectContaining({ type: "forfeited", seat: 0, reason: "timeout" }),
   ]);
@@ -130,11 +144,16 @@ test("同時刻に CPU が打てても、時計の期限を先に処理する", 
 test("追い出されて起き直したら待ち時間を延ばさず CPU が打つ", async () => {
   const now = freezeTime();
   const roomId = "cpu-evict";
-  const room = await startReversi(roomId);
+  const room = await startFourReversi(roomId);
   const before = unwrap(await room.record());
   await evictDurableObject(room);
   const restored: Room = exports.GameRoom.getByName(roomId);
-  expect(unwrap(await restored.snapshot({ playerId: hostId })).seats).toEqual([cpu, human]);
+  expect(unwrap(await restored.snapshot({ playerId: hostId })).seats).toEqual([
+    cpu,
+    cpu,
+    cpu,
+    human,
+  ]);
   expect(await readAlarm(restored)).toBe(now);
   expect(await runDurableObjectAlarm(restored)).toBe(true);
   expect(unwrap(await restored.record()).events).toHaveLength(before.events.length + 1);
