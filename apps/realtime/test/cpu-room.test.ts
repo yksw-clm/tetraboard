@@ -1,10 +1,15 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
+import { fourGomoku } from "@tetraboard/four-gomoku";
 import { fourReversi } from "@tetraboard/four-reversi";
 import { fourShogi } from "@tetraboard/four-shogi";
 import { seededRandom } from "@tetraboard/game-core";
+import { gomoku } from "@tetraboard/gomoku";
+import { reversi } from "@tetraboard/reversi";
+import { shogi } from "@tetraboard/shogi";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
+import { findGame } from "../src/games.ts";
 import { setRoomRandomForTest } from "../src/room/random.ts";
 
 type Room = DurableObjectStub & GameRoomRpc;
@@ -34,7 +39,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test.each(["gomoku", "shogi"])("%s のルームでは CPU を座らせられない", async (gameId) => {
+// CPU を出さないゲームは名前で持たず、ルームの登録に CPU があるかどうかから導く（ADR 0041 の決定 5）。
+const gamesWithoutCpu = [fourGomoku, fourReversi, fourShogi, gomoku, reversi, shogi]
+  .map(({ id }) => id)
+  .filter((id) => findGame(id)?.cpu === undefined);
+
+test.each(gamesWithoutCpu)("%s のルームでは CPU を座らせられない", async (gameId) => {
   const roomId = `${gameId}-cpu-unavailable`;
   const room: Room = exports.GameRoom.getByName(roomId);
   unwrap(await room.create({ name: "ルーム", roomId, gameId, hostId }));
