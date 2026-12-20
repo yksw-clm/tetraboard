@@ -1,5 +1,5 @@
 import type { Seat } from "@tetraboard/game-core";
-import { DIRECTIONS, SIZE } from "@tetraboard/gomoku";
+import { DIRECTIONS, SIZE } from "@tetraboard/gomoku/board";
 import { colors, teamForColor } from "../colors.ts";
 import { activeSeats, type EndReason, type FourGomokuView } from "../game.ts";
 import { addWork } from "../work.ts";

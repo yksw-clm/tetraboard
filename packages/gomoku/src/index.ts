@@ -22,3 +22,4 @@ export {
   type GomokuState,
   type GomokuView,
 } from "./game.ts";
+export type { CpuLevel, CpuLevels } from "./cpu/choose.ts";

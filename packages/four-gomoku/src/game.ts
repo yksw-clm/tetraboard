@@ -17,7 +17,7 @@ import {
   type Placement,
   type Seat,
 } from "@tetraboard/game-core";
-import { SIZE, winningLines, type Board, type Cell, type Square } from "@tetraboard/gomoku";
+import { SIZE, winningLines, type Board, type Cell, type Square } from "@tetraboard/gomoku/board";
 
 import { colors, teamForColor, type Color } from "./colors.ts";
 import { chooseCpuAction, type CpuLevel } from "./cpu/choose.ts";

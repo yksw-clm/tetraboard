@@ -111,9 +111,7 @@ test("待合せは空の盤、石の色と禁手の案内、選んだ時間を�
     .toBeVisible();
   await expect.element(screen.getByText("ルーム abc・3分＋30秒")).toBeVisible();
   await expect.element(screen.getByText("シングルス", { exact: true })).not.toBeInTheDocument();
-  await expect
-    .element(screen.getByRole("button", { name: "CPU を入れる" }))
-    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "CPU を入れる" })).toBeVisible();
   expect(screen.container.querySelectorAll(".board.waiting .stone-disc")).toHaveLength(0);
   receive(waiting);
   await expect
