@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { squareName } from "../shared/square";
   import type { ReversiView } from "@tetraboard/reversi";
   import { SIZE as size, initialBoard, type Square } from "@tetraboard/reversi/board";
   import { defaultSettings, parseSettings } from "@tetraboard/reversi/settings";
@@ -51,7 +52,7 @@
     if (canPlace(square)) act({ type: "place", ...square });
   }
   function squareLabel({ x, y }: Square) {
-    const base = `${String.fromCharCode(65 + x)}${y + 1}`;
+    const base = squareName({ x, y });
     const seat = board[y * size + x];
     if (seat != null) return `${base} ${colorNames[colorOf(seat)]}`;
     return canPlace({ x, y }) ? `${base} 置ける` : base;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-reversi/settings";
   import {
     SIZE as size,
@@ -67,7 +68,7 @@
     if (canPlace(square)) act({ type: "place", ...square });
   }
   function squareLabel({ x, y }: Square) {
-    const base = `${String.fromCharCode(65 + x)}${y + 1}`;
+    const base = squareName({ x, y });
     const seat = game?.board[y * size + x];
     const color = seat == null ? undefined : colors?.[seat];
     if (color) return `${base} ${colorNames[color]}`;

@@ -1,6 +1,13 @@
-import { expect, test } from "vitest";
-import type { Side } from "@tetraboard/four-shogi";
-import { pieceAngle, rotate, unrotate, sides, isAutomaticEvent } from "./presentation";
+import { assert, expect, test } from "vitest";
+import { fourShogi, type Side } from "@tetraboard/four-shogi";
+import {
+  describeStep,
+  pieceAngle,
+  rotate,
+  unrotate,
+  sides,
+  isAutomaticEvent,
+} from "./presentation";
 test("自陣の王が手前に来て、座標と駒の向きが対応する", () => {
   const kings: Record<Side, { x: number; y: number }> = {
     south: { x: 4, y: 8 },
@@ -22,4 +29,42 @@ test("自陣の王が手前に来て、座標と駒の向きが対応する", ()
 test("規則が自動で追加する出来事を判定する", () => {
   const types = ["started", "played", "drawProposal", "forfeited"];
   expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual([]);
+});
+
+test("南の着手に自動の脱落を添え、西の引き分け提案を表示する", () => {
+  const initial = fourShogi.initialState(fourShogi.defaultSettings, 4);
+  const state = fourShogi.apply(initial, { type: "started", at: 0, sides });
+  const before = fourShogi.view(state, { kind: "spectator" });
+  const action = before.legalActions.find(
+    (entry) => entry.type === "move" && before.board[entry.from.y]?.[entry.from.x]?.kind === "pawn",
+  );
+  assert(action);
+  expect(
+    describeStep({
+      before,
+      events: [
+        {
+          type: "played",
+          seat: 0,
+          at: 1,
+          action,
+          eliminated: [
+            { seat: 1, reason: "checkmate" },
+            { seat: 3, reason: "no_legal_actions" },
+          ],
+        },
+      ],
+    }),
+  ).toMatchObject({
+    mark: "南",
+    text: expect.stringMatching(/^[1-9][一二三四五六七八九]歩$/),
+    move: true,
+    note: "西が詰み・東が合法手なし",
+  });
+  expect(
+    describeStep({
+      before,
+      events: [{ type: "drawProposal", seat: 1, at: 2, proposed: true }],
+    }),
+  ).toEqual({ mark: "西", text: "引き分けの提案", move: false });
 });

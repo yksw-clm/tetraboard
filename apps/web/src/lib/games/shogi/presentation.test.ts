@@ -1,6 +1,6 @@
 import { shogi, type ShogiView } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
-import { describeResult, orderSeats, isAutomaticEvent } from "./presentation";
+import { describeStep, describeResult, orderSeats, isAutomaticEvent } from "./presentation";
 import { enteringKing, start } from "./test-fixtures";
 
 const seatName = (seat: number) => ["後手太郎", "先手花子"][seat];
@@ -62,4 +62,37 @@ test.each([
 test("規則が自動で追加する出来事を判定する", () => {
   const types = ["started", "played", "drawProposal", "declared", "forfeited"];
   expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual([]);
+});
+
+test("指した側の印と、持将棋の提案・同意・取り消しを表示する", () => {
+  const state = start();
+  const before = shogi.view(state, { kind: "spectator" });
+  expect(
+    describeStep({
+      before,
+      events: [
+        {
+          type: "played",
+          seat: 1,
+          at: 1,
+          end: null,
+          action: { type: "move", from: { x: 2, y: 6 }, to: { x: 2, y: 5 }, promote: false },
+        },
+      ],
+    }),
+  ).toEqual({ mark: "▲", markLabel: "先手", text: "7六歩", move: true });
+
+  const proposal = { type: "drawProposal", seat: 0, at: 2, proposed: true, end: null } as const;
+  expect(describeStep({ before, events: [proposal] })).toEqual({
+    mark: "△",
+    markLabel: "後手",
+    text: "持将棋の提案",
+    move: false,
+  });
+  expect(
+    describeStep({ before: { ...before, drawProposals: ["south"] }, events: [proposal] }).text,
+  ).toBe("持将棋に同意");
+  expect(describeStep({ before, events: [{ ...proposal, proposed: false }] }).text).toBe(
+    "持将棋の提案の取り消し",
+  );
 });

@@ -1,5 +1,6 @@
+import { reversi } from "@tetraboard/reversi";
 import { expect, test } from "vitest";
-import { describeResult, orderSeats, isAutomaticEvent } from "./presentation";
+import { describeStep, describeResult, orderSeats, isAutomaticEvent } from "./presentation";
 
 test("開始前は席 0、観戦時は黒、自分がいれば自分を手前に置く", () => {
   expect(orderSeats(null, 1)).toEqual([0, 1]);
@@ -53,4 +54,22 @@ test("脱落で決まる結果は勝者名と脱落理由を表示する", () =>
 test("規則が自動で追加する出来事を判定する", () => {
   const types = ["started", "placed", "passed", "forfeited"];
   expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual(["passed"]);
+});
+
+test("着手と退室を色で表す", () => {
+  const initial = reversi.initialState(reversi.defaultSettings, 2);
+  const state = reversi.apply(initial, { type: "started", at: 0, black: 1 });
+  const before = reversi.view(state, { kind: "spectator" });
+  expect(
+    describeStep({
+      before,
+      events: [{ type: "placed", seat: 1, x: 3, y: 2, at: 1 }],
+    }),
+  ).toMatchObject({ mark: "黒", text: "D3", move: true });
+  expect(
+    describeStep({
+      before,
+      events: [{ type: "forfeited", seat: 1, reason: "left", at: 2 }],
+    }),
+  ).toMatchObject({ mark: "黒", text: "退室", move: false });
 });

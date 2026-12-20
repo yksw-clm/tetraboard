@@ -1,3 +1,7 @@
+import type { FourShogiEvent } from "@tetraboard/four-shogi";
+import type { DescribeStep } from "#lib/replay/moves.ts";
+import { forfeitLabel } from "../shared/move-label";
+import { describeShogiMove } from "../shared/shogi-move-label";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type {
   CpuLevels,
@@ -103,3 +107,27 @@ export function describeResult(outcome: NonNullable<RoomSnapshot["outcome"]>) {
 export function isAutomaticEvent(_event: { type: string }): boolean {
   return false;
 }
+
+export const describeStep: DescribeStep<FourShogiEvent, FourShogiView> = ({
+  events: [event],
+  before,
+}) => {
+  if (!event || event.type === "started") throw new Error("手の出来事が正しくありません");
+  const side = before.sides?.[event.seat];
+  if (!side) throw new Error("席に方角が割り当てられていません");
+  const mark = directions[side];
+  if (event.type === "drawProposal") {
+    const text = event.proposed ? "引き分けの提案" : "引き分けの提案の取り消し";
+    return { mark, text, move: false };
+  }
+
+  const notes = event.eliminated.map(({ seat, reason }) => {
+    const eliminatedSide = before.sides?.[seat];
+    if (!eliminatedSide) throw new Error("脱落した席に方角が割り当てられていません");
+    return `${directions[eliminatedSide]}が${reason === "checkmate" ? "詰み" : "合法手なし"}`;
+  });
+  const note = notes.length ? notes.join("・") : undefined;
+  return event.type === "played"
+    ? { mark, text: describeShogiMove(event.action, before, side, true), move: true, note }
+    : { mark, text: forfeitLabel(event.reason), move: false, note };
+};

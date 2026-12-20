@@ -1,0 +1,103 @@
+<script lang="ts">
+  import type { MoveLabel } from "./moves";
+
+  let {
+    moves,
+    step,
+    go,
+  }: {
+    moves: readonly MoveLabel[];
+    step: number;
+    go: (step: number) => void;
+  } = $props();
+
+  let list = $state<HTMLOListElement>();
+
+  $effect(() => {
+    const index = step;
+    const labels = moves;
+    const scroller = list?.parentElement;
+    if (!scroller || !list || !labels[index]) return;
+    const row = list.children[index];
+    if (!row) return;
+    function center() {
+      if (!scroller?.clientHeight) return;
+      const frame = scroller.getBoundingClientRect();
+      const item = row!.getBoundingClientRect();
+      scroller.scrollTop +=
+        item.top - frame.top - scroller.clientTop + (item.height - scroller.clientHeight) / 2;
+    }
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  });
+</script>
+
+<ol bind:this={list}>
+  {#each moves as { mark, markLabel, text, move, note }, index (index)}
+    {@const separator = mark && !move ? " " : ""}
+    <li>
+      <button
+        type="button"
+        aria-current={index === step ? "step" : undefined}
+        aria-label={markLabel
+          ? `${index} ${markLabel} ${text}${note ? ` ${note}` : ""}`
+          : undefined}
+        onclick={() => go(index)}
+      >
+        <span class="number">{index}</span>
+        <span class="move">{mark}{separator}{text}</span>
+        {#if note}<span class="note">{note}</span>{/if}
+      </button>
+    </li>
+  {/each}
+</ol>
+
+<style>
+  ol {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  button {
+    display: grid;
+    grid-template-columns: minmax(3ch, max-content) max-content minmax(0, 1fr);
+    align-items: center;
+    gap: var(--s2);
+    width: 100%;
+    min-height: calc(var(--control-sm) + var(--s1));
+    padding: var(--s1) var(--s2);
+    border: 0;
+    background: transparent;
+    color: var(--c-text);
+    font: inherit;
+    font-size: var(--fs-label);
+    text-align: left;
+    cursor: pointer;
+  }
+  button[aria-current="step"] {
+    background: var(--c-accent-soft);
+    color: var(--c-accent-text);
+    box-shadow: inset calc(var(--s1) - var(--bw)) 0 0 var(--c-accent);
+    font-weight: var(--fw-strong);
+  }
+  button:focus-visible {
+    outline-offset: calc(-1 * var(--bw-strong));
+  }
+  .number,
+  .note {
+    color: var(--c-muted);
+    font-size: var(--fs-small);
+    text-align: right;
+  }
+  .number {
+    font-variant-numeric: tabular-nums;
+  }
+  .move {
+    white-space: nowrap;
+  }
+  .note {
+    overflow-wrap: anywhere;
+  }
+</style>

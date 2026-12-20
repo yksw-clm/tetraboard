@@ -1,4 +1,6 @@
 <script lang="ts">
+  // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
+  import "./layout.css";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
   import type { Snippet } from "svelte";
@@ -349,7 +351,7 @@
       --gap: var(--s1);
       --card-h: 40px;
       --stand-min: 32px;
-      --status-h: 52px;
+      --status-h: var(--room-status-mobile);
       --avatar-size: 30px;
       --seat-badge-size: 18px;
       --card-name: 12px;

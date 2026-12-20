@@ -1,0 +1,41 @@
+import { createRawSnippet } from "svelte";
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { GameView } from "#lib/room/game-view.ts";
+
+const content = createRawSnippet(() => ({ render: () => "<div></div>" }));
+
+export function replayLayout(seatCount: number) {
+  const view: GameView = {
+    seatCount,
+    header: { title: "対局", subtitle: "", chips: [] },
+    waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+    seats: { order: [], notes: [] },
+    board:
+      seatCount === 4
+        ? { render: content, panel: content, layoutClass: "shogi-layout" }
+        : { render: content },
+    play: { allowResign: false },
+    cpuOptions: [],
+    result: { reason: () => "", draw: false, notes: new Map() },
+  };
+  const snapshot: RoomSnapshot = {
+    name: "",
+    gameId: seatCount === 4 ? "four-shogi" : "reversi",
+    settings: null,
+    status: "playing",
+    seatCount,
+    hostId: "",
+    yourSeat: null,
+    seats: Array.from({ length: seatCount }, (_, seat) => ({
+      kind: "human",
+      playerId: String(seat),
+    })),
+    leftSeats: [],
+    disconnectedSeats: [],
+    pendingSeats: [0],
+    game: null,
+    version: "0",
+    outcome: null,
+  };
+  return { view, snapshot };
+}
