@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { describeResult, orderSeats } from "./presentation";
+import { describeResult, orderSeats, isAutomaticEvent } from "./presentation";
 
 test("開始前は席 0、観戦時は黒、自分がいれば自分を手前に置く", () => {
   expect(orderSeats(null, 1)).toEqual([0, 1]);
@@ -48,4 +48,9 @@ test("脱落で決まる結果は勝者名と脱落理由を表示する", () =>
   );
   expect(result.notes).toEqual(new Map([[0, "切断"]]));
   expect(result.draw).toBe(false);
+});
+
+test("規則が自動で追加する出来事を判定する", () => {
+  const types = ["started", "placed", "passed", "forfeited"];
+  expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual(["passed"]);
 });

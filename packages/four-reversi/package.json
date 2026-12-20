@@ -2,8 +2,10 @@
   "name": "@tetraboard/four-reversi",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./game": "./src/game.ts",
     "./settings": "./src/settings.ts"
   },
   "scripts": {

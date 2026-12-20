@@ -44,3 +44,7 @@ export function describeResult(
     draw: outcome.placements.every(({ rank }) => rank === outcome.placements[0]?.rank),
   };
 }
+
+export function isAutomaticEvent(event: { type: string }): boolean {
+  return event.type === "passed";
+}

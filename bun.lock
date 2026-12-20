@@ -24,6 +24,7 @@
         "@tetraboard/realtime-api": "workspace:*",
         "@tetraboard/reversi": "workspace:*",
         "@tetraboard/shogi": "workspace:*",
+        "@tetraboard/short-id": "workspace:*",
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "^2.0.3",
@@ -45,6 +46,7 @@
         "@tetraboard/gomoku": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
         "@tetraboard/shogi-ui": "workspace:*",
+        "@tetraboard/short-id": "workspace:*",
         "@tetraboard/stone-ui": "workspace:*",
         "@tetraboard/ui": "workspace:*",
       },
@@ -165,6 +167,13 @@
       },
       "peerDependencies": {
         "svelte": "^5.57.3",
+      },
+    },
+    "packages/short-id": {
+      "name": "@tetraboard/short-id",
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
       },
     },
     "packages/stone-ui": {
@@ -509,6 +518,8 @@
     "@tetraboard/shogi": ["@tetraboard/shogi@workspace:packages/shogi"],
 
     "@tetraboard/shogi-ui": ["@tetraboard/shogi-ui@workspace:packages/shogi-ui"],
+
+    "@tetraboard/short-id": ["@tetraboard/short-id@workspace:packages/short-id"],
 
     "@tetraboard/stone-ui": ["@tetraboard/stone-ui@workspace:packages/stone-ui"],
 

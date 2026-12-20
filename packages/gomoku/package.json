@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./forbidden": "./src/forbidden.ts",
+    "./game": "./src/game.ts",
     "./settings": "./src/settings.ts"
   },
   "scripts": {
