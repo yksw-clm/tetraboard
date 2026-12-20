@@ -86,12 +86,12 @@ test("結果シートは自動表示とクリックでは枠を出さず、Enter
   await expect.element(close).toHaveFocus();
 });
 
-test("2 人用と 4 人用の結果表で数と結果の列がそろう", async () => {
+test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記があっても短い名前は縮まない", async () => {
   await page.viewport(375, 548);
   for (const seatCount of [2, 4]) {
     const chairs: Chair[] = Array.from({ length: seatCount }, (_, seat) => ({
       kind: "other",
-      name: `ゲスト${seat + 1}`,
+      name: `ゲスト000${seat}`,
       host: seat === 0,
     }));
     const screen = await render(ResultSheet, {
@@ -99,8 +99,8 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろう", async 
       outcome: { detail: null, placements: chairs.map((_, seat) => ({ seat, rank: seat + 1 })) },
       reason: "対局が終わりました",
       draw: false,
-      notes: new Map([[1, "投了"]]),
-      stats: new Map(chairs.map((_, seat) => [seat, seat === 0 ? "12 石" : "2 石"])),
+      notes: new Map([[1, "時間切れ"]]),
+      stats: new Map(chairs.map((_, seat) => [seat, seat === 0 ? "64 石" : "2 石"])),
       chairs,
       ownSeat: 0,
       close: vi.fn<() => void>(),
@@ -115,6 +115,9 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろう", async 
     expect(results).toHaveLength(seatCount);
     expect(new Set(stats.map((cell) => cell.getBoundingClientRect().right)).size).toBe(1);
     expect(new Set(results.map((cell) => cell.getBoundingClientRect().left)).size).toBe(1);
+    // 注記の列の分だけ名前の列は狭くなるが、今の名前（ゲスト＋4 桁）は FitText で縮めない。
+    const names = Array.from(table?.querySelectorAll<HTMLElement>(".player-name .label") ?? []);
+    expect(names.map((name) => name.style.fontSize)).toEqual(chairs.map(() => ""));
     await screen.unmount();
   }
 });
