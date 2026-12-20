@@ -82,20 +82,39 @@ function firstMove(snapshot: RoomSnapshot): ReversiAction {
   return { type: "place", ...square };
 }
 
-async function playMove(room: RoomStub, snapshot: RoomSnapshot): Promise<RoomSnapshot> {
+async function playMove(
+  room: RoomStub,
+  snapshot: RoomSnapshot,
+  action?: ReversiAction,
+): Promise<RoomSnapshot> {
   const { seat, playerId } = turn(snapshot);
   const own = unwrap(await room.snapshot({ playerId }));
   expect(own.yourSeat).toBe(seat);
-  const moved = unwrap(await room.act({ playerId, action: firstMove(own) }));
+  const moved = unwrap(await room.act({ playerId, action: action ?? firstMove(own) }));
   expect(moved.yourSeat).toBe(seat);
   return moved;
 }
 
+// 黒が 9 手で白の石をすべて返して終わる、最短の手順（x, y）。
+// 60 手まで打つと、ルームへの呼び出しが多く、CI で 5 秒を超えることがあった（ADR 0054）。
+const shortestGame = [
+  [3, 2],
+  [2, 2],
+  [1, 2],
+  [3, 1],
+  [4, 0],
+  [3, 5],
+  [3, 6],
+  [4, 2],
+  [5, 3],
+] as const;
+
 test("リバーシを最後まで打ち、棋譜から同じ局面を再生できる", async () => {
   const { room, snapshot } = await startGame("complete");
   let current = snapshot;
-  for (let moves = 0; moves < 60 && current.status === "playing"; moves += 1) {
-    current = await playMove(room, current);
+  for (const [x, y] of shortestGame) {
+    expect(current.status).toBe("playing");
+    current = await playMove(room, current, { type: "place", x, y });
   }
   expect(current.status).toBe("finished");
   expect(current.outcome?.placements).toHaveLength(2);
