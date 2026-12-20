@@ -39,6 +39,7 @@ test.each([2, 4])("375×548 で %i 席の盤の大きさを保ち、再生の帯
       playerId: String(seat),
     })),
     leftSeats: [],
+    disconnectedSeats: [],
     pendingSeats: [0],
     game: null,
     version: "0",

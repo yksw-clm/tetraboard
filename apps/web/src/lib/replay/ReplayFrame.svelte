@@ -38,7 +38,12 @@
   });
   const { snapshot, serverTime } = $derived(position);
   const { board, seats, result, cpuOptions } = $derived(view);
-  const chairs = $derived(readSeats(snapshot));
+  // 再生では接続の印を出さない（終わった対局で、つながりは関係ないため）。
+  const chairs = $derived(
+    readSeats(snapshot, true).map((chair) =>
+      "connected" in chair ? { ...chair, connected: undefined } : chair,
+    ),
+  );
   const ownSeat = $derived(snapshot.yourSeat);
   const canShowResult = $derived(snapshot.status === "finished" && !!result && !!snapshot.outcome);
   let resultOpen = $state(false);

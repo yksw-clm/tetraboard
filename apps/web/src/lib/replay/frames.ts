@@ -93,6 +93,7 @@ export function replayPosition<T extends GameTypes>(
       seats: record.players,
       status: outcome ? "finished" : "playing",
       leftSeats: [],
+      disconnectedSeats: [],
       yourSeat: record.viewerSeat,
       pendingSeats: def.pendingSeats(state),
       game: def.view(state, { kind: "spectator" }),
