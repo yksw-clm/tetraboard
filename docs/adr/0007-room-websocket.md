@@ -4,7 +4,7 @@
 - 一部を [0014](0014-room-cpu-seats.md) で変更: ブラウザから送る操作に `addCpu`、`removeCpu` を足す
 - 一部を [0015](0015-room-page.md) で変更: ブラウザへの `snapshot` のメッセージに、送ったときのルームの時刻 `serverNow` を足す
 - 一部を [0016](0016-staging-deploy.md) で変更: 決定 1 の WebSocket の route と Worker 名（ステージングでは `next.tetraboard.net/ws/*` を `tetraboard-staging-realtime` に向ける。本番の route は切り替えのときに決める）
-- 一部を [0054](0054-room-chat.md) で変更: ブラウザからの `chat`、`stamp` とサーバーからの `chat` を足す
+- 一部を [0055](0055-room-chat.md) で変更: ブラウザからの `chat`、`stamp` とサーバーからの `chat` を足す
 - 日付: 2026-12-16
 
 ## 状況
