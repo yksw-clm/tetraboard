@@ -6,6 +6,8 @@ import { readBody } from "../read-body";
 import { isRoomId } from "../room/room-id";
 import { resolveTarget, type Target } from "./targets";
 
+import { cleanupReports, REPORT_RETENTION_MS } from "./retention";
+
 interface ReportDeps {
   db: D1Database;
   rooms: { getByName(name: string): Pick<GameRoomRpc, "snapshot"> };
@@ -90,7 +92,8 @@ export async function reportResponse(
   const createdAt = now();
   // 件数の確認と書き込みを同じ SQL にして、同時に送っても上限を超えないようにする。
   // 書かなかったときは、同じ通報があるかで重複と上限を見分ける。
-  const [insert, existing] = await db.batch([
+  const [, , insert, existing] = await db.batch([
+    ...cleanupReports(db, createdAt, { reporterId, dedupKey }),
     db
       .prepare(
         `INSERT INTO reports (
@@ -99,7 +102,7 @@ export async function reportResponse(
       )
       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
       WHERE NOT EXISTS (
-        SELECT 1 FROM reports WHERE reporter_id = ?2 AND dedup_key = ?11
+        SELECT 1 FROM reports WHERE reporter_id = ?2 AND dedup_key = ?11 AND created_at >= ?15
       ) AND NOT EXISTS (
         SELECT 1 FROM reports WHERE reporter_id = ?2 AND created_at > ?13
         LIMIT 1 OFFSET ?14
@@ -121,10 +124,11 @@ export async function reportResponse(
         createdAt,
         createdAt - HOUR_MS,
         REPORT_LIMIT - 1,
+        createdAt - REPORT_RETENTION_MS,
       ),
     db
-      .prepare("SELECT 1 FROM reports WHERE reporter_id = ? AND dedup_key = ?")
-      .bind(reporterId, dedupKey),
+      .prepare("SELECT 1 FROM reports WHERE reporter_id = ? AND dedup_key = ? AND created_at >= ?")
+      .bind(reporterId, dedupKey, createdAt - REPORT_RETENTION_MS),
   ]);
   if (insert!.meta.changes > 0) return json({ status: "accepted" }, 201);
   if (existing!.results.length > 0) return json({ status: "accepted" }, 200);

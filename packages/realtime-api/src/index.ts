@@ -169,6 +169,7 @@ export interface GameRoomRpc {
   /** 席の参加者が投了する。 */
   resign(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>>;
   /** 席の参加者または観戦者から見た状態を読む。 */
+  rename(input: { readonly name: string }): Promise<RoomResult<RoomSnapshot>>;
   snapshot(input: { readonly playerId: PlayerId | null }): Promise<RoomResult<RoomSnapshot>>;
   /** 始まった対局の棋譜を読む。 */
   record(): Promise<RoomResult<RoomRecord>>;

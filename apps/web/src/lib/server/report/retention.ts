@@ -1,0 +1,35 @@
+const DAY_MS = 86_400_000;
+export const REPORT_RETENTION_MS = 180 * DAY_MS;
+export const ACTION_RETENTION_MS = 365 * DAY_MS;
+
+export function cleanupReports(
+  db: D1Database,
+  now: number,
+  incoming?: { reporterId: string; dedupKey: string },
+): [D1PreparedStatement, D1PreparedStatement] {
+  const cutoff = now - REPORT_RETENTION_MS;
+  // 同じ通報を受け直せるよう、期限を過ぎた重複の行があれば先に消す。
+  const reports = incoming
+    ? db
+        .prepare(`WITH duplicate AS (
+        SELECT id FROM reports WHERE created_at < ?1 AND reporter_id = ?2 AND dedup_key = ?3
+      ), expired AS (
+        SELECT id FROM reports WHERE created_at < ?1 AND id NOT IN (SELECT id FROM duplicate)
+        LIMIT (100 - (SELECT COUNT(*) FROM duplicate))
+      )
+      DELETE FROM reports WHERE id IN (SELECT id FROM duplicate UNION ALL SELECT id FROM expired)`)
+        .bind(cutoff, incoming.reporterId, incoming.dedupKey)
+    : db
+        .prepare(`DELETE FROM reports WHERE id IN (
+        SELECT id FROM reports WHERE created_at < ? LIMIT 100
+      )`)
+        .bind(cutoff);
+  return [
+    reports,
+    db
+      .prepare(`DELETE FROM moderation_actions WHERE id IN (
+      SELECT id FROM moderation_actions WHERE created_at < ? LIMIT 100
+    )`)
+      .bind(now - ACTION_RETENTION_MS),
+  ];
+}

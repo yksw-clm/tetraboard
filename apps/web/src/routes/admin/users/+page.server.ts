@@ -1,0 +1,18 @@
+import { env } from "cloudflare:workers";
+import { error } from "@sveltejs/kit";
+import { isRoomId } from "#lib/server/room/room-id.ts";
+import { findAdminAccount, findAdminRoom } from "#lib/server/admin/users.ts";
+import type { PageServerLoad } from "./$types";
+
+export const load: PageServerLoad = async ({ url, locals }) => {
+  if (!locals.admin) error(404);
+  const q = url.searchParams.get("q")?.trim() ?? "";
+  if (!q) return { q, result: { kind: "empty" } as const };
+  if (isRoomId(q)) {
+    return { q, result: { kind: "room", room: await findAdminRoom(env.GAME_ROOM, q) } as const };
+  }
+  return {
+    q,
+    result: { kind: "account", account: await findAdminAccount(env.DB, q, Date.now()) } as const,
+  };
+};

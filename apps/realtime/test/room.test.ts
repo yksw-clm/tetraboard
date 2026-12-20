@@ -10,6 +10,7 @@ import {
   passDisconnect,
   readRecord,
   readSnapshot,
+  renameRoom,
   startRoom,
   type RoomDecision,
 } from "../src/room/room.ts";
@@ -55,6 +56,29 @@ test("期限に達しても出来事が空なら観戦者のスナップショ�
 
   expect(passDeadline(room, ctx)).toEqual({ ok: true, value: { snapshot: snapshot.value } });
   expect(onDeadline).toHaveBeenCalledWith(room.state, ctx);
+});
+
+test("ルーム名を変え、観戦者の見え方を返す", () => {
+  const room = changedRoom(
+    createRoom(null, {
+      name: "前の名前",
+      roomId: "test-room",
+      gameId: "test-game",
+      hostId: "host",
+    }),
+  );
+  const renamed = renameRoom(room, "新しい名前");
+  assert(renamed.ok);
+  expect(renamed.value.snapshot).toMatchObject({ name: "新しい名前", yourSeat: null });
+  expect(renamed.value.change?.write.kind).toBe("rename");
+  expect(renameRoom(changedRoom(renamed), "新しい名前")).toEqual({
+    ok: true,
+    value: { snapshot: renamed.value.snapshot },
+  });
+});
+
+test("ルームがなければ名前を変えられない", () => {
+  expect(renameRoom(null, "新しい名前")).toEqual({ ok: false, error: { code: "room_not_found" } });
 });
 
 function changedRoom(decision: RoomDecision) {

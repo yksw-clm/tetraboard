@@ -1,0 +1,176 @@
+import { env } from "cloudflare:workers";
+import { expect, test } from "vitest";
+import { actions } from "../../../routes/admin/reports/+page.server";
+import { reportResponse } from "../report/http";
+import { ACTION_RETENTION_MS, REPORT_RETENTION_MS } from "../report/retention";
+import { listReports, moderateReports, openTargetCount, reportDetails } from "./reports";
+import { findAdminAccount } from "./users";
+
+const roomId = "0000000451";
+const target = { kind: "room_name", id: roomId } as const;
+const gameId = "four-reversi";
+const now = Date.now();
+const adminId = "test-admin";
+const member = "test-member";
+const guest = "test-guest";
+const source = "test-merged";
+const before = "前の名前";
+
+function fixture(
+  id: string,
+  reporterId: string,
+  createdAt: number,
+  kind = "room_name",
+  targetId = roomId,
+) {
+  return env.DB.prepare(`INSERT INTO reports
+    (id, reporter_id, target_kind, target_id, target_account_id, room_id, game_id, snapshot, reason, note, dedup_key, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'other', '自由記述', ?, ?)
+  `).bind(
+    id,
+    reporterId,
+    kind,
+    targetId,
+    kind === "account" ? targetId : null,
+    roomId,
+    gameId,
+    JSON.stringify({ name: before, hostId: "test-host", status: "waiting" }),
+    kind === "room_name" ? `room_name:${targetId}` : `account:${roomId}:${targetId}`,
+    createdAt,
+  );
+}
+
+function oldAction(id: string, createdAt: number) {
+  return env.DB.prepare(`INSERT INTO moderation_actions
+    (id, admin_id, action, target_kind, target_id, report_count, created_at)
+    VALUES (?, ?, 'resolve', 'room_name', ?, 1, ?)
+  `).bind(id, adminId, roomId, createdAt);
+}
+
+test("集計は統合後の通報者を数え、ルーム名を戻して対応をまとめて記録する", async () => {
+  const room = env.GAME_ROOM.getByName(roomId);
+  expect(await room.create({ roomId, name: before, gameId, hostId: "test-host" })).toMatchObject({
+    ok: true,
+  });
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(member, guest),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, member),
+    env.DB.prepare("INSERT INTO account_identities VALUES ('google', 'test-subject', ?, 0)").bind(
+      member,
+    ),
+    fixture("from-source", source, now),
+    fixture("from-member", member, now - 1),
+    fixture("from-guest", guest, now - 2),
+    fixture("newest", member, now + 1, "account", guest),
+    fixture("old", "old-reporter", now - REPORT_RETENTION_MS - 1),
+    oldAction("old-action", now - ACTION_RETENTION_MS - 1),
+  ]);
+  expect(await openTargetCount(env.DB, now)).toBe(2);
+  expect(await listReports(env.DB, "open", now)).toMatchObject([
+    { id: guest, members: 1, guests: 0 },
+    { id: roomId, name: before, members: 1, guests: 1 },
+  ]);
+  expect(
+    (await reportDetails(env.DB, "open", target, now))?.reports.map((row) => row.accountId),
+  ).toEqual([member, member, guest]);
+
+  const user = await findAdminAccount(env.DB, source, now);
+  expect(user).toMatchObject({ id: member, mergedInto: member, providers: ["google"] });
+  expect(user?.sent.map((row) => row.id)).toEqual(["newest", "from-source", "from-member"]);
+  expect(user?.sent[0]).not.toHaveProperty("note");
+
+  const memo = " 改名\r\n確認 ";
+  const send = () => {
+    const form = new FormData();
+    form.set("target", `room_name:${roomId}`);
+    form.set("memo", memo);
+    return actions.reset({
+      request: new Request("https://example.com/admin/reports?/reset", {
+        method: "POST",
+        body: form,
+      }),
+      locals: { session: { accountId: adminId }, admin: adminId },
+    } as Parameters<typeof actions.reset>[0]);
+  };
+  await expect(send()).rejects.toMatchObject({ status: 303 });
+  expect(await send()).toMatchObject({
+    status: 409,
+    data: { message: "すでに対応されています。" },
+  });
+  expect(await room.snapshot({ playerId: null })).toMatchObject({
+    ok: true,
+    value: { name: "四人リバーシの部屋" },
+  });
+  await expect
+    .poll(() =>
+      env.DB.prepare("SELECT name FROM open_rooms WHERE room_id = ?").bind(roomId).first("name"),
+    )
+    .toBe("四人リバーシの部屋");
+  expect(await env.DB.prepare("SELECT id FROM reports WHERE id = 'old'").first()).toBeNull();
+  expect(
+    await env.DB.prepare("SELECT id FROM moderation_actions WHERE id = 'old-action'").first(),
+  ).toBeNull();
+  const record = await env.DB.prepare("SELECT * FROM moderation_actions").first();
+  expect(record).toMatchObject({
+    action: "reset_room_name",
+    admin_id: adminId,
+    target_id: roomId,
+    report_count: 3,
+    memo: "改名\n確認",
+    detail: JSON.stringify({ from: before, to: "四人リバーシの部屋" }),
+  });
+  expect((await reportDetails(env.DB, "resolved", target, now))?.actions).toHaveLength(1);
+  expect(
+    await env.DB.prepare(
+      "SELECT COUNT(*) FROM reports WHERE action_id = ? AND handled_at IS NOT NULL AND status = 'resolved'",
+    )
+      .bind(record?.id)
+      .first("COUNT(*)"),
+  ).toBe(3);
+
+  const gone = "0000000452";
+  await fixture("gone", guest, now, "room_name", gone).run();
+  const missing = { kind: "room_name", id: gone } as const;
+  const input = { target: missing, adminId, memo: null, now };
+  expect(
+    await moderateReports(env.DB, env.GAME_ROOM, { ...input, action: "reset_room_name" }),
+  ).toBe("room_not_found");
+  expect((await reportDetails(env.DB, "open", missing, now))?.reports).toHaveLength(1);
+  const outcomes = await Promise.all([
+    moderateReports(env.DB, env.GAME_ROOM, { ...input, action: "resolve" }),
+    moderateReports(env.DB, env.GAME_ROOM, { ...input, action: "dismiss" }),
+  ]);
+  expect(outcomes.toSorted()).toEqual(["already_handled", "handled"]);
+  expect(
+    await env.DB.prepare("SELECT COUNT(*) FROM moderation_actions WHERE target_id = ?")
+      .bind(gone)
+      .first("COUNT(*)"),
+  ).toBe(1);
+
+  await env.DB.batch([
+    fixture("expired-duplicate", "test-new-reporter", now - REPORT_RETENTION_MS - 1),
+    oldAction("expired-log", now - ACTION_RETENTION_MS - 1),
+  ]);
+  const received = await reportResponse(
+    new Request("https://example.com/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target: { kind: "room_name", roomId }, reason: "other" }),
+    }),
+    { accountId: "test-new-reporter" },
+    {
+      db: env.DB,
+      rooms: env.GAME_ROOM,
+      limiter: { limit: async () => ({ success: true }) },
+      now: () => now,
+      newId: () => "received",
+    },
+  );
+  expect(received.status).toBe(201);
+  expect(
+    await env.DB.prepare("SELECT id FROM reports WHERE id = 'expired-duplicate'").first(),
+  ).toBeNull();
+  expect(
+    await env.DB.prepare("SELECT id FROM moderation_actions WHERE id = 'expired-log'").first(),
+  ).toBeNull();
+});

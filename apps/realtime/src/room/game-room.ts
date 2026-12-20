@@ -27,6 +27,7 @@ import {
   readRecord,
   readSnapshot,
   removeCpuFromRoom,
+  renameRoom,
   resignFromRoom,
   roomDeadline,
   startRoom,
@@ -218,6 +219,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   async resign({ playerId }: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
     const ctx = decideContext();
     return this.#save(resignFromRoom(this.#room, playerId, ctx), ctx.now);
+  }
+
+  async rename({ name }: Parameters<GameRoomRpc["rename"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    return this.#save(renameRoom(this.#room, name), Date.now());
   }
 
   async snapshot({
@@ -713,6 +718,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         switch (write.kind) {
           case "create":
             insertRoom(storage.sql, room.values, write.settingsJson, now);
+            break;
+          case "rename":
+            storage.sql.exec("UPDATE room SET name = ? WHERE id = 1", room.values.name);
             break;
           case "seat":
             writeSeat(storage.sql, write.seat, write.occupant, now);

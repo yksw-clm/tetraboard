@@ -1,0 +1,222 @@
+import type { GameRoomRpc } from "@tetraboard/realtime-api";
+import { resetName, type ReportStatus } from "#lib/admin/presentation.ts";
+import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
+import { guestName } from "#lib/room/presentation.ts";
+import { ACTION_RETENTION_MS, cleanupReports, REPORT_RETENTION_MS } from "../report/retention";
+
+export interface ReportTarget {
+  kind: ReportTargetKind;
+  id: string;
+}
+
+export function parseReportTarget(value: string | null): ReportTarget | null {
+  if (!value) return null;
+  const colon = value.indexOf(":");
+  const kind = value.slice(0, colon);
+  const id = value.slice(colon + 1);
+  return (kind === "room_name" || kind === "account") && id ? { kind, id } : null;
+}
+
+interface ReportRow {
+  target_kind: ReportTargetKind;
+  target_id: string;
+  room_id: string;
+  game_id: string;
+  snapshot: string;
+  created_at: number;
+}
+
+interface ReportSnapshot {
+  name?: string;
+  roomName?: string;
+  hostId?: string;
+  seat?: number;
+  status: "waiting" | "playing" | "finished";
+}
+
+function present(row: ReportRow) {
+  const snapshot: ReportSnapshot = JSON.parse(row.snapshot);
+  return {
+    kind: row.target_kind,
+    id: row.target_id,
+    roomId: row.room_id,
+    gameId: row.game_id,
+    createdAt: row.created_at,
+    snapshot,
+    name: row.target_kind === "room_name" ? (snapshot.name ?? "") : guestName(row.target_id),
+  };
+}
+
+export async function openTargetCount(db: D1Database, now: number): Promise<number> {
+  return (
+    (await db
+      .prepare(`SELECT COUNT(*) FROM (
+    SELECT 1 FROM reports WHERE status = 'open' AND created_at >= ?
+    GROUP BY target_kind, target_id
+  )`)
+      .bind(now - REPORT_RETENTION_MS)
+      .first<number>("COUNT(*)")) ?? 0
+  );
+}
+
+export async function listReports(db: D1Database, status: ReportStatus, now: number) {
+  const { results } = await db
+    .prepare(`
+    WITH ranked AS (
+      SELECT *, ROW_NUMBER() OVER (
+        PARTITION BY target_kind, target_id ORDER BY created_at DESC, id DESC
+      ) AS position
+      FROM reports WHERE status = ?1 AND created_at >= ?2
+    ), latest AS (
+      SELECT * FROM ranked WHERE position = 1 ORDER BY created_at DESC, id DESC LIMIT 50
+    ), reporters AS (
+      SELECT DISTINCT rows.target_kind, rows.target_id,
+        COALESCE(merges.target_account_id, rows.reporter_id) AS account_id
+      FROM latest JOIN reports AS rows USING (target_kind, target_id)
+      LEFT JOIN account_merges AS merges ON merges.source_account_id = rows.reporter_id
+      WHERE rows.status = ?1 AND rows.created_at >= ?2
+    ), counts AS (
+      SELECT target_kind, target_id, COUNT(*) AS total, SUM(EXISTS (
+        SELECT 1 FROM account_identities WHERE account_id = reporters.account_id
+      )) AS members
+      FROM reporters GROUP BY target_kind, target_id
+    )
+    SELECT latest.*, counts.members, counts.total - counts.members AS guests
+    FROM latest JOIN counts USING (target_kind, target_id)
+    ORDER BY latest.created_at DESC, latest.id DESC
+  `)
+    .bind(status, now - REPORT_RETENTION_MS)
+    .all<ReportRow & { members: number; guests: number }>();
+  return results.map((row) => ({ ...present(row), members: row.members, guests: row.guests }));
+}
+
+type Action = "resolve" | "dismiss" | "reset_room_name";
+
+interface ActionRow {
+  id: string;
+  admin_id: string;
+  action: Action;
+  memo: string | null;
+  detail: string | null;
+  created_at: number;
+}
+
+export async function reportDetails(
+  db: D1Database,
+  status: ReportStatus,
+  target: ReportTarget,
+  now: number,
+) {
+  const cutoff = now - REPORT_RETENTION_MS;
+  const { results } = await db
+    .prepare(`
+    SELECT reports.*, COALESCE(merges.target_account_id, reports.reporter_id) AS account_id,
+      EXISTS (
+        SELECT 1 FROM account_identities
+        WHERE account_id = COALESCE(merges.target_account_id, reports.reporter_id)
+      ) AS member
+    FROM reports LEFT JOIN account_merges AS merges ON merges.source_account_id = reports.reporter_id
+    WHERE status = ? AND target_kind = ? AND target_id = ? AND reports.created_at >= ?
+    ORDER BY reports.created_at DESC, reports.id DESC
+  `)
+    .bind(status, target.kind, target.id, cutoff)
+    .all<
+      ReportRow & {
+        id: string;
+        account_id: string;
+        member: number;
+        reason: ReportReason;
+        note: string | null;
+      }
+    >();
+  const latest = results[0];
+  if (!latest) return null;
+
+  const { results: actions } =
+    status === "open"
+      ? { results: [] }
+      : await db
+          .prepare(`
+    SELECT * FROM moderation_actions AS actions
+    WHERE actions.target_kind = ?1 AND actions.target_id = ?2 AND actions.created_at >= ?3
+      AND (actions.action = 'dismiss') = (?4 = 'dismissed')
+    ORDER BY actions.created_at DESC, actions.id DESC
+  `)
+          .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status)
+          .all<ActionRow>();
+  return {
+    ...present(latest),
+    reports: results.map((row) => ({
+      id: row.id,
+      accountId: row.account_id,
+      member: row.member === 1,
+      reason: row.reason,
+      note: row.note,
+      createdAt: row.created_at,
+    })),
+    actions,
+  };
+}
+
+export async function moderateReports(
+  db: D1Database,
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "rename" | "snapshot"> },
+  input: {
+    target: ReportTarget;
+    adminId: string;
+    action: Action;
+    memo: string | null;
+    now: number;
+  },
+): Promise<"handled" | "already_handled" | "room_not_found" | "rename_failed"> {
+  const { target, adminId, action, memo, now } = input;
+  const open = "status = 'open' AND target_kind = ? AND target_id = ? AND created_at >= ?";
+  const scope = [target.kind, target.id, now - REPORT_RETENTION_MS] as const;
+  let detail: string | null = null;
+  if (action === "reset_room_name") {
+    const report = await db
+      .prepare(`SELECT game_id FROM reports WHERE ${open} LIMIT 1`)
+      .bind(...scope)
+      .first<{ game_id: string }>();
+    if (!report) return "already_handled";
+    const room = rooms.getByName(target.id);
+    const before = await room.snapshot({ playerId: null });
+    if (!before.ok)
+      return before.error.code === "room_not_found" ? "room_not_found" : "rename_failed";
+    const after = await room.rename({ name: resetName(report.game_id) });
+    if (!after.ok)
+      return after.error.code === "room_not_found" ? "room_not_found" : "rename_failed";
+    detail = JSON.stringify({ from: before.value.name, to: after.value.name });
+  }
+
+  const id = crypto.randomUUID();
+  // 残っている未対応の行だけを、記録の追加と同じ batch で変更する。
+  const [, , , update] = await db.batch([
+    ...cleanupReports(db, now),
+    db
+      .prepare(`
+      INSERT INTO moderation_actions (id, admin_id, action, target_kind, target_id, room_id, report_count, memo, detail, created_at)
+      SELECT ?, ?, ?, ?, ?, CASE WHEN ? = 'room_name' THEN ? ELSE NULL END, COUNT(*), ?, ?, ?
+      FROM reports WHERE ${open} HAVING COUNT(*) > 0
+    `)
+      .bind(
+        id,
+        adminId,
+        action,
+        target.kind,
+        target.id,
+        target.kind,
+        target.id,
+        memo,
+        detail,
+        now,
+        ...scope,
+      ),
+    db
+      .prepare(`
+      UPDATE reports SET status = ?, action_id = ?, handled_at = ? WHERE ${open}
+    `)
+      .bind(action === "dismiss" ? "dismissed" : "resolved", id, now, ...scope),
+  ]);
+  return update!.meta.changes > 0 ? "handled" : "already_handled";
+}
