@@ -7,7 +7,7 @@ import { activeSeatOf, type LoadedRoom } from "./room.ts";
  *
  * 数えるのは、退室していない席の人間で、生きている接続を持つ人。脱落していても数え、
  * 観戦者・退室した人・CPU は数えない。生きている接続は、OPEN で、閉じた通知
- * （`closed`）を受けていないもの。心拍の切れた接続は見回りで閉じる（ADR 0042）。
+ * （`closed`）を受けていないもの。心拍の切れた接続は見回りで閉じる（ADR 0044）。
  */
 export function connectedHumans(
   room: LoadedRoom,
