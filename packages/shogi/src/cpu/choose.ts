@@ -32,7 +32,7 @@ export const settings = {
     quietDepth: 3,
     rootWidth: 16,
     width: 14,
-    work: 3_500_000,
+    work: 18_000_000,
     margin: 12,
     temperature: 4,
   },
