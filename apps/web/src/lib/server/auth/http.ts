@@ -1,3 +1,4 @@
+import { clientAddress } from "@tetraboard/client-address";
 import { getAccount } from "../account/account";
 import { readCookie, setCookie } from "../account/cookie";
 import { hashSessionToken, isSessionToken, type Session } from "../account/session";
@@ -18,6 +19,7 @@ export async function callback(
   session: Session | null,
   providerId: string,
   provider: LoginProvider | undefined,
+  limiter: { limit(options: { key: string }): Promise<{ success: boolean }> },
   now?: number,
 ) {
   const url = new URL(request.url);
@@ -29,6 +31,10 @@ export async function callback(
   const code = url.searchParams.get("code");
   if (!code || !provider) return fail("failed");
   try {
+    const { success } = await limiter.limit({
+      key: `login:${clientAddress(request) ?? "unknown"}`,
+    });
+    if (!success) return fail("rate_limited");
     const subject = await provider.subject({
       code,
       codeVerifier: flow.codeVerifier,

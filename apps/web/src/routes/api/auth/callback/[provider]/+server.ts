@@ -10,4 +10,5 @@ export const GET: RequestHandler = ({ request, params, locals }) =>
     locals.session,
     params.provider,
     loginProviders(env).find(({ id }) => id === params.provider),
+    env.LOGIN_RATE_LIMITER,
   );

@@ -13,10 +13,18 @@ export default defineConfig(({ mode }) => {
         DB: bindings.d1(config.database),
         GOOGLE_CLIENT_ID: bindings.secret(),
         GOOGLE_CLIENT_SECRET: bindings.secret(),
+        DISCORD_CLIENT_ID: bindings.secret(),
+        DISCORD_CLIENT_SECRET: bindings.secret(),
+        X_CLIENT_ID: bindings.secret(),
+        X_CLIENT_SECRET: bindings.secret(),
         ...(config.deployEnv ? { DEPLOY_ENV: bindings.text(config.deployEnv) } : {}),
         GUEST_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.guest,
           simple: { limit: 20, period: 60 },
+        }),
+        LOGIN_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.login,
+          simple: { limit: 10, period: 60 },
         }),
         // period を変えたら、ルーム API の Retry-After も合わせる。
         ROOM_CREATE_RATE_LIMITER: bindings.rateLimit({

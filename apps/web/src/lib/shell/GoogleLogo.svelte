@@ -16,8 +16,8 @@
 
 <style>
   svg {
-    width: var(--google-logo-size, var(--s5));
-    height: var(--google-logo-size, var(--s5));
+    width: var(--provider-logo-size, var(--s5));
+    height: var(--provider-logo-size, var(--s5));
     flex: none;
   }
 </style>

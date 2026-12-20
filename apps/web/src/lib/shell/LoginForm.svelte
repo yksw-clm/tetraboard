@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
   import { providerLabels, type ProviderId } from "#lib/auth.ts";
-  import GoogleLogo from "./GoogleLogo.svelte";
+  import ProviderLogo from "./ProviderLogo.svelte";
   let {
     providers,
     error,
@@ -10,6 +10,7 @@
   const messages = new Map([
     ["cancelled", "ログインをキャンセルしました。"],
     ["expired", "ログインの途中で時間が切れました。もう一度お試しください。"],
+    ["rate_limited", "短い間にログインが続きました。1 分ほど待ってからお試しください。"],
     ["signed_in", "ほかのアカウントでログインしています。ログアウトしてからお試しください。"],
   ]);
 </script>
@@ -24,10 +25,10 @@
       {messages.get(error) ?? "ログインを完了できませんでした。もう一度お試しください。"}
     </p>{/if}
   {#each providers as provider (provider)}
-    <form method="POST" action={`/api/auth/${provider}`} class:google={provider === "google"}>
+    <form method="POST" action={`/api/auth/${provider}`}>
       <input type="hidden" name="returnTo" value={returnTo} />
       <Button type="submit" size="large">
-        {#if provider === "google"}<GoogleLogo />{/if}
+        <ProviderLogo {provider} />
         {providerLabels[provider]} でログイン
       </Button>
     </form>
@@ -67,8 +68,6 @@
     gap: var(--s2);
     width: 100%;
     font-size: var(--fs-body);
-  }
-  .google :global(button) {
     background: #fff;
     border-color: #747775;
     color: #1f1f1f;

@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
-import type { Account } from "#lib/auth.ts";
+import { providerLabels, type Account } from "#lib/auth.ts";
 import AccountSummary from "./AccountSummary.svelte";
 import AppHeader from "./AppHeader.svelte";
 import LoginForm from "./LoginForm.svelte";
@@ -38,6 +38,16 @@ test("本人の欄に本人なし、ゲスト、ログイン中の案内が出�
   await expect.element(screen.getByText("Google でログイン中")).toBeVisible();
   await expect.element(screen.getByRole("link", { name: /ログイン/ })).not.toBeInTheDocument();
 });
+
+test.each(["google", "x", "discord"] as const)(
+  "%s でログイン中の文とロゴを表示する",
+  async (provider) => {
+    const screen = await render(AccountSummary, { account: { ...member, providers: [provider] } });
+    const label = screen.getByText(`${providerLabels[provider]} でログイン中`);
+    await expect.element(label).toBeVisible();
+    expect(label.element().querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  },
+);
 
 test("PC ではヘッダーのナビを強調し、アカウントメニューは Esc と外側で閉じる", async () => {
   await page.viewport(1024, 700);
@@ -90,6 +100,7 @@ test.each([
 test.each([
   ["cancelled", "ログインをキャンセルしました。"],
   ["expired", "ログインの途中で時間が切れました。もう一度お試しください。"],
+  ["rate_limited", "短い間にログインが続きました。1 分ほど待ってからお試しください。"],
   ["failed", "ログインを完了できませんでした。もう一度お試しください。"],
   ["signed_in", "ほかのアカウントでログインしています。ログアウトしてからお試しください。"],
   ["unknown", "ログインを完了できませんでした。もう一度お試しください。"],
@@ -105,6 +116,30 @@ test.each([
   expect(form.getAttribute("action")).toBe("/api/auth/google");
   expect(form.method).toBe("post");
   expect(new FormData(form).get("returnTo")).toBe("/?from=lobby");
+  await expect
+    .element(screen.getByRole("button", { name: "X でログイン" }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "Discord でログイン" }))
+    .not.toBeInTheDocument();
+});
+
+test("ログイン画面に Google、X、Discord の順でロゴ付きのボタンを出す", async () => {
+  const screen = await render(LoginForm, {
+    providers: ["google", "x", "discord"],
+    error: null,
+    returnTo: "/",
+  });
+  const buttons = screen.getByRole("button", { name: /でログイン$/ });
+  await expect.element(buttons).toHaveLength(3);
+  expect(buttons.elements().map((button) => button.textContent?.trim())).toEqual([
+    "Google でログイン",
+    "X でログイン",
+    "Discord でログイン",
+  ]);
+  for (const button of buttons.elements()) {
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  }
 });
 
 test("使える手段がないログイン画面には案内を出す", async () => {

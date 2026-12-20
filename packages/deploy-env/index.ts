@@ -32,6 +32,7 @@ export function deployConfig(mode: string | undefined) {
       roomCreate: staging ? "2003" : "1003",
       roomAccess: staging ? "2004" : "1004",
       roomShape: staging ? "2005" : "1005",
+      login: staging ? "2006" : "1006",
     },
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,
