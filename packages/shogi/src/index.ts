@@ -1,3 +1,4 @@
+export type { CpuLevel, CpuLevels } from "./cpu/choose.ts";
 export { shogi } from "./game.ts";
 export type {
   ShogiAction,

@@ -27,7 +27,7 @@ export const lobbyGames = [
     canAddCpu: true,
     fixed: { forbiddenRules: true },
   },
-  { id: "shogi", name: "将棋", seats: 2, modes: singles, canAddCpu: false, fixed: {} },
+  { id: "shogi", name: "将棋", seats: 2, modes: singles, canAddCpu: true, fixed: {} },
   { id: "reversi", name: "リバーシ", seats: 2, modes: singles, canAddCpu: true, fixed: {} },
   { id: "four-gomoku", name: "四人五目並べ", seats: 4, modes: both, canAddCpu: true, fixed: {} },
 ] as const;

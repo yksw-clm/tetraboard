@@ -1,7 +1,9 @@
 import { createInitialState } from "../src/engine/game.ts";
 import type { Cell, ShogiState } from "../src/engine/types.ts";
 const initial = () => createInitialState();
-export function position(entries: readonly [number, number, NonNullable<Cell>][] = []): ShogiState {
+export function position(
+  entries: readonly (readonly [number, number, NonNullable<Cell>])[] = [],
+): ShogiState {
   const state = initial(),
     board: Cell[][] = Array.from({ length: 9 }, () => Array<Cell>(9).fill(null));
   board[8]![4] = { id: 1, side: "south", kind: "king", promoted: false };

@@ -23,6 +23,34 @@
                 ],
                 "message": "realtime の実装は読み込まず、RPC の型は @tetraboard/realtime-api から読み込んでください（ADR 0005）。"
               }
+            ],
+            "paths": [
+              {
+                "name": "@tetraboard/shogi",
+                "allowTypeImports": true,
+                "message": "画面の bundle に将棋の CPU が入るので、値は @tetraboard/shogi/rules・/board・/adjudication・/settings から読み込んでください（ADR 0056）。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/**/*.test.ts", "apps/web/**/*.spec.ts", "apps/web/**/test-fixtures.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tetraboard/realtime",
+                  "@tetraboard/realtime/**",
+                  "**/apps/realtime/**",
+                  "**/realtime/src/**"
+                ],
+                "message": "realtime の実装は読み込まず、RPC の型は @tetraboard/realtime-api から読み込んでください（ADR 0005）。"
+              }
             ]
           }
         ]
