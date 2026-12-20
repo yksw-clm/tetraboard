@@ -5,16 +5,20 @@
     label,
     children,
     close,
+    focusTarget,
     placement = "center",
   }: {
     label: string;
     children: Snippet;
     close: () => void;
+    focusTarget?: string;
     placement?: "center" | "bottom";
   } = $props();
   let dialog: HTMLDialogElement;
   onMount(() => {
     dialog.showModal();
+    // 開き方に応じて、最初の操作か、枠を付けない内容の箱に焦点を置く。
+    if (focusTarget !== undefined) dialog.querySelector<HTMLElement>(focusTarget)?.focus();
   });
 </script>
 
