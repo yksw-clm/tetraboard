@@ -88,7 +88,7 @@ test("待合せは空の盤を表示し、自分の手番にだけ着手でき�
   const game = fourGomoku.apply(started, { type: "placed", at: Date.now(), seat: 2, x: 7, y: 7 });
   receive(playing(game, 2));
   const black = screen.getByRole("button", { name: "H8 黒", exact: true });
-  await expect.element(black).not.toBeInTheDocument();
+  await expect.element(black).toHaveAttribute("aria-disabled", "true");
   expect(
     screen.container.querySelector(".bottom-card .stone-badge")?.getAttribute("aria-label"),
   ).toBe("黒");

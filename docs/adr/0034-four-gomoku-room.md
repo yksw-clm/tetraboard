@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0040](0040-four-gomoku-cpu.md) で変更: ルームに CPU を入れられるようにした
+- 一部を [0058](0058-stone-game-small-fixes.md) で変更: マスのボタン（決定 1）。`label` だけのときも押せないボタンとして描き、`CellBoard` も `BoardSquares` を使う。ダブルスの結果の人の行に勝ち負けを出さない（`ResultSheet` 共通の変更）
 - 日付: 2026-12-20
 
 ## 状況

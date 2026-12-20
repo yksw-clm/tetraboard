@@ -68,3 +68,38 @@ test("4 人用の個人戦では順位を表示する", async () => {
   await expect.element(dialog).toBeVisible();
   expect(dialog.element().querySelector(".rank")?.textContent?.replace(/\s/g, "")).toBe("3位");
 });
+
+test.each([false, true])("ダブルスでは勝敗をチームの行に表示する（draw=%s）", async (draw) => {
+  const screen = await render(ResultSheet, {
+    keyboard: false,
+    outcome: {
+      detail: null,
+      placements: [
+        { seat: 0, rank: 1, team: 0 },
+        { seat: 1, rank: 1, team: 0 },
+        { seat: 2, rank: draw ? 1 : 2, team: 1 },
+        { seat: 3, rank: draw ? 1 : 2, team: 1 },
+      ],
+    },
+    reason: "対局が終わりました",
+    draw,
+    notes: new Map([[3, "投了"]]),
+    teams: new Map([
+      [0, { label: "黒・赤" }],
+      [1, { label: "白・青" }],
+    ]),
+    chairs: [...chairs, { kind: "cpu", level: 1 }, { kind: "cpu", level: 1 }],
+    ownSeat: 0,
+    close: vi.fn<() => void>(),
+    home: vi.fn<() => void>(),
+  });
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(dialog).toBeVisible();
+  const content = dialog.element();
+  expect(
+    Array.from(content.querySelectorAll("li.team .result"), (cell) => cell.textContent),
+  ).toEqual(draw ? ["引き分け", "引き分け"] : ["勝ち", "負け"]);
+  expect(
+    Array.from(content.querySelectorAll("li:not(.team) .result"), (cell) => cell.textContent),
+  ).toEqual(["", "", "", "投了"]);
+});
