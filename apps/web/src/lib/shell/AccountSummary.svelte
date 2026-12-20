@@ -2,7 +2,7 @@
   import FitText from "@tetraboard/ui/FitText";
   import { providerLabels, type Account } from "#lib/auth.ts";
   import AccountAvatar from "./AccountAvatar.svelte";
-  import GoogleLogo from "./GoogleLogo.svelte";
+  import ProviderLogo from "./ProviderLogo.svelte";
   let { account, select }: { account: Account; select?: () => void } = $props();
 </script>
 
@@ -19,7 +19,7 @@
         {:else}
           {#each account.providers as provider (provider)}
             <small>
-              {#if provider === "google"}<GoogleLogo />{/if}
+              <ProviderLogo {provider} />
               {providerLabels[provider]} でログイン中
             </small>
           {/each}
@@ -55,7 +55,7 @@
     align-items: center;
     gap: var(--s1);
     font-size: var(--fs-label);
-    --google-logo-size: var(--fs-label);
+    --provider-logo-size: var(--fs-label);
   }
   small,
   p {

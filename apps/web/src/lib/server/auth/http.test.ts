@@ -6,6 +6,8 @@ import { GET as readSession } from "../../../routes/api/session/+server";
 import { POST as merge, DELETE as discard } from "../../../routes/api/account/merge/+server";
 import { POST as logout } from "../../../routes/api/session/logout/+server";
 import { POST as startRoute } from "../../../routes/api/auth/[provider]/+server";
+import { GET as callbackRoute } from "../../../routes/api/auth/callback/[provider]/+server";
+import { load as loadLayout } from "../../../routes/(app)/+layout.server";
 import {
   createGuest,
   LOGIN_SESSION_MAX_AGE_MS,
@@ -26,6 +28,13 @@ const callbackPath = "/api/auth/callback/google";
 const mergePath = "/api/account/merge";
 const logoutPath = "/api/session/logout";
 const settings = { GOOGLE_CLIENT_ID: "test-client", GOOGLE_CLIENT_SECRET: "test-secret" };
+const otherSettings = {
+  DISCORD_CLIENT_ID: "discord-client",
+  DISCORD_CLIENT_SECRET: "discord-secret",
+  X_CLIENT_ID: "x-client",
+  X_CLIENT_SECRET: "x-secret",
+};
+const allowLogin = { limit: async () => ({ success: true }) };
 const now = Date.now();
 
 function cookiePair(cookie: string) {
@@ -81,7 +90,7 @@ async function login(subject: string, previous = "") {
     [previous, responseCookie(start, "login")].filter(Boolean).join("; "),
   );
   const { session } = await resolveSession(db, incoming, now);
-  return callback(db, incoming, session, provider.id, provider, now);
+  return callback(db, incoming, session, provider.id, provider, allowLogin, now);
 }
 
 async function runRoute<Event extends RequestEvent>(
@@ -94,7 +103,7 @@ async function runRoute<Event extends RequestEvent>(
     request: incoming,
     url,
     locals: {},
-    params: { provider: "google" },
+    params: { provider: url.pathname.split("/").at(-1) },
   } as RequestEvent;
   const run = () => handle({ event, resolve: async () => handler(event as Event) });
   return config ? (withEnv(config, run) as Promise<Response>) : run();
@@ -145,6 +154,100 @@ test.each([{}, { GOOGLE_CLIENT_ID: "test-client" }, { GOOGLE_CLIENT_SECRET: "tes
   },
 );
 
+test.each([
+  ["discord", { DISCORD_CLIENT_ID: "", DISCORD_CLIENT_SECRET: "" }],
+  ["discord", { DISCORD_CLIENT_ID: "" }],
+  ["discord", { DISCORD_CLIENT_SECRET: "" }],
+  ["x", { X_CLIENT_ID: "", X_CLIENT_SECRET: "" }],
+  ["x", { X_CLIENT_ID: "" }],
+  ["x", { X_CLIENT_SECRET: "" }],
+] as const)("%s の設定がそろわなければ開始は 404（%j）", async (provider, missing) => {
+  const response = await runRoute(request(`/api/auth/${provider}`, "", "POST"), startRoute, {
+    ...env,
+    ...otherSettings,
+    ...missing,
+  });
+  expect(response.status).toBe(404);
+});
+
+test("ログイン画面に渡す手段は設定がそろったものだけを順に返す", async () => {
+  const event = { locals: { session: null }, setHeaders: () => {} } as unknown as Parameters<
+    typeof loadLayout
+  >[0];
+  const config = { ...env, ...settings, ...otherSettings };
+  const all = await withEnv(config, () => loadLayout(event));
+  expect(all).toMatchObject({ availableProviders: ["google", "x", "discord"] });
+  const incomplete = await withEnv({ ...config, X_CLIENT_ID: "", DISCORD_CLIENT_SECRET: "" }, () =>
+    loadLayout(event),
+  );
+  expect(incomplete).toMatchObject({ availableProviders: ["google"] });
+});
+
+test.each([
+  ["discord", { id: "1234567890123456789" }],
+  ["x", { data: { id: "1234567890123456789" } }],
+] as const)("%s のコールバックでログインできる", async (provider, user) => {
+  const limit = vi.fn<RateLimit["limit"]>(allowLogin.limit);
+  const config = { ...env, ...otherSettings, LOGIN_RATE_LIMITER: { limit } };
+  const start = await runRoute(
+    new Request(`${origin}/api/auth/${provider}`, {
+      method: "POST",
+      headers: { Origin: origin },
+      body: new URLSearchParams({ returnTo: "/?after=login" }),
+    }),
+    startRoute,
+    config,
+  );
+  expect(start.status).toBe(303);
+  const state = new URL(start.headers.get("Location")!).searchParams.get("state");
+  const incoming = request(
+    `/api/auth/callback/${provider}?state=${state}&code=test-code`,
+    responseCookie(start, "login"),
+  );
+  incoming.headers.set("CF-Connecting-IP", "192.0.2.10");
+  const fakeFetch = vi.fn<typeof fetch>(async (url, init) => {
+    const outgoing = new Request(url, init);
+    return outgoing.method === "POST"
+      ? Response.json({ access_token: "test-token" })
+      : Response.json(user);
+  });
+  vi.stubGlobal("fetch", fakeFetch);
+  try {
+    const result = await runRoute(incoming, callbackRoute, config);
+    expect(result.status).toBe(303);
+    expect(result.headers.get("Location")).toBe("/?after=login");
+    expect(limit).toHaveBeenCalledExactlyOnceWith({ key: "login:192.0.2.10" });
+    expect(fakeFetch).toHaveBeenCalledTimes(2);
+    const cookie = responseCookie(result, "session");
+    const session = await runRoute(request("/api/session", cookie), readSession);
+    expect(await session.json()).toEqual({
+      account: { id: expect.any(String), providers: [provider] },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("制限を超えたコールバックはプロバイダーを呼ばず手続きの Cookie を消す", async () => {
+  const { provider, fakeFetch } = fakeGoogle("test-subject");
+  const start = await flow(provider);
+  const state = new URL(start.headers.get("Location")!).searchParams.get("state");
+  const incoming = request(
+    `${callbackPath}?state=${state}&code=test-code`,
+    responseCookie(start, "login"),
+  );
+  incoming.headers.set("CF-Connecting-IP", "192.0.2.11");
+  const limit = vi.fn<RateLimit["limit"]>(async () => ({ success: false }));
+  const result = await callback(db, incoming, null, provider.id, provider, { limit }, now);
+  expect(result.status).toBe(303);
+  expect(result.headers.get("Location")).toBe("/login?error=rate_limited");
+  expect(result.headers.getSetCookie()).toEqual([
+    "__Host-login=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
+  ]);
+  expect(limit).toHaveBeenCalledExactlyOnceWith({ key: "login:192.0.2.11" });
+  expect(fakeFetch).not.toHaveBeenCalled();
+});
+
 test.each(["//example.net", "/\\example.net", "/\t/example.net", "https://example.net", null])(
   "外部への戻り先をホームにする（%j）",
   (path) => {
@@ -173,12 +276,14 @@ test.each([
   if (scenario === "手段が違う") cookie = cookie.replace("=google.", "=discord.");
   if (scenario === "state が違う") params.set("state", "wrong");
   if (scenario === "code がない") params.delete("code");
+  const limit = vi.fn<RateLimit["limit"]>(allowLogin.limit);
   const result = await callback(
     db,
     request(`${callbackPath}?${params}`, cookie),
     null,
     "google",
     provider,
+    { limit },
     now,
   );
   expect(result.status).toBe(303);
@@ -188,6 +293,7 @@ test.each([
     "__Host-login=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
   ]);
   expect(fakeFetch).toHaveBeenCalledTimes(scenario === "トークンの窓口の失敗" ? 1 : 0);
+  expect(limit).toHaveBeenCalledTimes(scenario === "トークンの窓口の失敗" ? 1 : 0);
 });
 
 test("ゲストは同じ ID のまま昇格し、ログインの資格が 30 日ずつ延びる", async () => {

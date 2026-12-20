@@ -30,16 +30,28 @@
 6. <https://next.tetraboard.net> でゲストとして入り、1 局指して、対局を終えられることを確かめます。
 7. 準備を終えたら、GitHub の **Settings → Secrets and variables → Actions → Variables** の **Repository variables** に `STAGING_DEPLOY_ENABLED` を追加し、値を `true` にします。PR がマージされて workflow が `main` に入ったら、**Actions → Deploy staging → Run workflow** で `main` を選び、手動で 1 回実行して成功を確かめます。以後は `main` へのマージ後、CI が成功したコミットを GitHub Actions がデプロイします。
 
-## Google ログインの設定
+## ログインの設定
 
-画面の Worker は `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を秘密として宣言しています（[ADR 0029](adr/0029-login-and-guest-merge.md)）。ステージングの Worker には登録済みです。Worker を作り直したときや値を替えるときは、リポジトリのルートから登録します。値はファイルやシェルの履歴に残さず、標準入力で渡します。それぞれのコマンドの直前に、対応する値をクリップボードにコピーします。
+画面の Worker は Google、X、Discord のクライアント ID とシークレットを秘密として宣言しています（[ADR 0029](adr/0029-login-and-guest-merge.md)、[ADR 0032](adr/0032-discord-x-login.md)）。ステージングでログインを有効にする手段の値は、リポジトリのルートから登録します。値はファイルやシェルの履歴に残さず、標準入力で渡します。それぞれのコマンドの直前に、対応する値をクリップボードにコピーします。
 
 ```sh
 pbpaste | apps/web/node_modules/.bin/cf workers secrets update GOOGLE_CLIENT_ID --worker tetraboard-staging-web --type secret_text
 pbpaste | apps/web/node_modules/.bin/cf workers secrets update GOOGLE_CLIENT_SECRET --worker tetraboard-staging-web --type secret_text
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update X_CLIENT_ID --worker tetraboard-staging-web --type secret_text
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update X_CLIENT_SECRET --worker tetraboard-staging-web --type secret_text
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update DISCORD_CLIENT_ID --worker tetraboard-staging-web --type secret_text
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update DISCORD_CLIENT_SECRET --worker tetraboard-staging-web --type secret_text
 ```
 
-対話入力を使う場合は、コマンドの `pbpaste |` を省いて、表示された入力欄に値を貼り付けます。Google に登録するリダイレクト先は `https://next.tetraboard.net/api/auth/callback/google` です。
+対話入力を使う場合は、コマンドの `pbpaste |` を省いて、表示された入力欄に値を貼り付けます。
+
+| 手段    | 登録するリダイレクト先                                  |
+| ------- | ------------------------------------------------------- |
+| Google  | `https://next.tetraboard.net/api/auth/callback/google`  |
+| X       | `https://next.tetraboard.net/api/auth/callback/x`       |
+| Discord | `https://next.tetraboard.net/api/auth/callback/discord` |
+
+X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます（[ADR 0032](adr/0032-discord-x-login.md)）。
 
 ## デプロイとマイグレーション
 
