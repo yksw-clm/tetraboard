@@ -2,13 +2,14 @@ import {
   colors as colorOrder,
   teamForColor,
   type Color,
+  type CpuLevels,
   type EndReason,
   type FourGomokuOutcomeDetail,
 } from "@tetraboard/four-gomoku";
 import { colorNames } from "@tetraboard/stone-ui/colors";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
-import { forfeitCopy } from "../shared/presentation";
+import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
 
 export const shape = {
   title: "四人五目並べ",
@@ -17,7 +18,7 @@ export const shape = {
   icon: ["#6d28d9", "#5b21b6", "#fbfbf7"],
 } as const;
 
-export const cpuOptions: GameView["cpuOptions"] = [];
+export const cpuOptions = optionsForLevels([1, 2, 3] satisfies CpuLevels);
 
 export function orderSeats(colors: readonly Color[] | null, ownSeat: number | null) {
   const start = colorOrder.indexOf(colors?.[ownSeat ?? -1] ?? "black");

@@ -17,3 +17,4 @@ export {
 } from "./game.ts";
 export type { Board, Square } from "@tetraboard/gomoku";
 export type { FourGomokuSettings } from "./settings.ts";
+export type { CpuLevels, CpuLevel } from "./cpu/choose.ts";
