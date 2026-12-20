@@ -8,6 +8,7 @@
   import AccountMenu from "./AccountMenu.svelte";
   let { account, pathname }: { account: Account; pathname: string } = $props();
   let drawer = $state(false);
+  let keyboard = $state(false);
 
   $effect(() => {
     const desktop = matchMedia("(min-width: 1024px)");
@@ -26,7 +27,11 @@
       size="icon"
       aria-label="ナビゲーションを開く"
       aria-expanded={drawer}
-      onclick={() => (drawer = true)}
+      onclick={(event) => {
+        // detail が 0 のクリックは、キーボード（Enter、Space）で押したもの。
+        keyboard = event.detail === 0;
+        drawer = true;
+      }}
     >
       <AppIcon icon="menu" />
     </Button>
@@ -35,7 +40,7 @@
   <div class="desktop"><AppNav {pathname} /></div>
   <AccountMenu {account} />
 </header>
-{#if drawer}<AppDrawer {account} {pathname} close={() => (drawer = false)} />{/if}
+{#if drawer}<AppDrawer {account} {pathname} {keyboard} close={() => (drawer = false)} />{/if}
 
 <style>
   header {

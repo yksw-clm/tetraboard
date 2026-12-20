@@ -7,14 +7,23 @@
   import AppNav from "./AppNav.svelte";
   import AccountSummary from "./AccountSummary.svelte";
   import AccountLogout from "./AccountLogout.svelte";
-  let { account, pathname, close }: { account: Account; pathname: string; close: () => void } =
-    $props();
+  let {
+    account,
+    pathname,
+    keyboard = false,
+    close,
+  }: { account: Account; pathname: string; keyboard?: boolean; close: () => void } = $props();
   let dialog: HTMLDialogElement;
 
   onMount(() => {
     dialog.showModal();
-    // 最初の要素（ロゴ）ではなく、閉じるボタンに焦点を置く。
-    dialog.querySelector<HTMLButtonElement>(".heading button")?.focus();
+    // 最初の要素（ロゴ）には焦点を置かない。キーボードで開いたときは閉じるボタンに置き、
+    // タップやクリックで開いたときは枠を出さないよう、ドロワーそのものに置く。
+    // WebKit は、スクリプトで移した焦点にも :focus-visible の枠を出すため。
+    const target = keyboard
+      ? dialog.querySelector<HTMLButtonElement>(".heading button")
+      : dialog.querySelector<HTMLElement>(".drawer");
+    target?.focus();
     return () => dialog.close();
   });
 </script>
@@ -27,7 +36,7 @@
     if (event.target === dialog) close();
   }}
 >
-  <div class="drawer">
+  <div class="drawer" tabindex="-1">
     <div class="heading">
       <AppLogo select={close} />
       <Button variant="ghost" size="icon" aria-label="閉じる" onclick={close}>
@@ -62,6 +71,9 @@
   }
   .drawer {
     min-height: 100%;
+  }
+  .drawer:focus {
+    outline: none;
   }
   .heading {
     display: flex;
