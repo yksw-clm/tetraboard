@@ -1,6 +1,6 @@
 import { shogi, type ShogiView } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
-import { describeResult, orderSeats } from "./presentation";
+import { describeResult, orderSeats, isAutomaticEvent } from "./presentation";
 import { enteringKing, start } from "./test-fixtures";
 
 const seatName = (seat: number) => ["後手太郎", "先手花子"][seat];
@@ -57,4 +57,9 @@ test.each([
     { kind: "spectator" },
   );
   expect([...describeResult(game, [])!.stats!]).toEqual(points);
+});
+
+test("規則が自動で追加する出来事を判定する", () => {
+  const types = ["started", "played", "drawProposal", "declared", "forfeited"];
+  expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual([]);
 });

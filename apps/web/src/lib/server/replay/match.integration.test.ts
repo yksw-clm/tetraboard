@@ -1,0 +1,129 @@
+import { isHttpError, isRedirect } from "@sveltejs/kit";
+import { env } from "cloudflare:workers";
+import { reversi } from "@tetraboard/reversi";
+import { assert, expect, test } from "vitest";
+import { GET as legacyGet } from "../../../routes/account/matches/[matchId]/+server";
+import { load } from "../../../routes/matches/[matchId]/+page.server";
+import { isAutomaticEvent } from "../../games/reversi/presentation";
+import { replayPositions } from "../../replay/frames";
+
+const id = "legacy-replay-uuid";
+const publicId = "0123456789";
+const member = "replay-member";
+const merged = "replay-merged-member";
+const source = "replay-guest";
+
+function loadPage(matchId: string, accountId?: string) {
+  const headers = new Headers();
+  const data = load({
+    params: { matchId },
+    locals: { session: accountId === undefined ? null : { accountId } },
+    setHeaders: (values) =>
+      Object.entries(values).forEach(([key, value]) => headers.set(key, value)),
+  } as Parameters<typeof load>[0]);
+  return { data, headers };
+}
+
+function legacyPage(matchId: string) {
+  return legacyGet({ params: { matchId } } as Parameters<typeof legacyGet>[0]);
+}
+
+test("公開棋譜を読み、本人・統合元・観戦者の席を区別し、旧 URL を転送する", async () => {
+  const settings = reversi.defaultSettings;
+  const ctx = { now: 100, random: () => 0 };
+  const initial = reversi.initialState(settings, 2);
+  const started = reversi.setup(initial, ctx);
+  let state = started.reduce(reversi.apply, initial);
+  const decide = reversi.decide(state, 0, { type: "place", x: 3, y: 2 }, { ...ctx, now: 200 });
+  assert(decide.ok);
+  state = decide.events.reduce(reversi.apply, state);
+  const ended = reversi.forfeit(state, 1, "resigned", { ...ctx, now: 300 });
+  const events = [...started, ...decide.events, ...ended];
+  const outcome = reversi.outcome(ended.reduce(reversi.apply, state));
+  assert(outcome);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(merged),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, merged),
+    env.DB.prepare(`
+      INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
+      VALUES (?, ?, 'reversi', ?, ?, 2, 100, 300, ?)
+    `).bind(
+      id,
+      publicId,
+      reversi.rulesVersion,
+      JSON.stringify(settings),
+      JSON.stringify(outcome.detail),
+    ),
+    env.DB.prepare(`
+      INSERT INTO match_players (match_id, seat, kind, account_id, rank)
+      VALUES (?, ?, 'human', ?, ?)
+    `).bind(id, 1, source, outcome.placements.find(({ seat }) => seat === 1)?.rank),
+    env.DB.prepare(`
+      INSERT INTO match_players (match_id, seat, kind, account_id, rank)
+      VALUES (?, ?, 'human', ?, ?)
+    `).bind(id, 0, member, outcome.placements.find(({ seat }) => seat === 0)?.rank),
+    env.DB.prepare("INSERT INTO match_events VALUES (?, ?)").bind(id, JSON.stringify(events)),
+  ]);
+
+  const page = loadPage(publicId, member);
+  expect(page.headers.get("X-Robots-Tag")).toBe("noindex");
+  const record = await page.data;
+  expect(record).toEqual({
+    publicId,
+    gameId: "reversi",
+    rulesVersion: reversi.rulesVersion,
+    settings,
+    seatCount: 2,
+    players: [
+      { kind: "human", playerId: member },
+      { kind: "human", playerId: source },
+    ],
+    startedAt: 100,
+    endedAt: 300,
+    events,
+    viewerSeat: 0,
+  });
+  expect(await loadPage(publicId, merged).data).toMatchObject({ viewerSeat: 1 });
+  expect(await loadPage(publicId, "spectator").data).toMatchObject({ viewerSeat: null });
+  expect(await loadPage(publicId).data).toMatchObject({ viewerSeat: null });
+
+  const positions = replayPositions(reversi, isAutomaticEvent, record);
+  expect(positions?.map(({ serverTime }) => serverTime)).toEqual([100, 200, 300]);
+  expect(positions?.map(({ snapshot }) => snapshot.status)).toEqual([
+    "playing",
+    "playing",
+    "finished",
+  ]);
+  const detail = await env.DB.prepare("SELECT outcome_detail FROM matches WHERE id = ?")
+    .bind(id)
+    .first<string>("outcome_detail");
+  const placements = await env.DB.prepare(
+    "SELECT seat, rank FROM match_players WHERE match_id = ? ORDER BY seat",
+  )
+    .bind(id)
+    .all();
+  assert(detail);
+  expect(positions?.at(-1)?.snapshot.outcome).toEqual({
+    detail: JSON.parse(detail),
+    placements: placements.results,
+  });
+
+  await expect(loadPage(id).data).rejects.toSatisfy(
+    (e: unknown) => isRedirect(e) && e.status === 301 && e.location === `/matches/${publicId}`,
+  );
+  const response = await legacyPage(id);
+  expect(response.status).toBe(301);
+  expect(response.headers.get("Location")).toBe(`/matches/${publicId}`);
+  expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+});
+
+test("公開 ID のない対局と存在しない ID は 404 にする", async () => {
+  await env.DB.prepare(`
+    INSERT INTO matches (id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
+    VALUES ('replay-without-public-id', 'reversi', 1, '{}', 2, 0, 1, '{}')
+  `).run();
+  for (const matchId of ["replay-without-public-id", "missing-match", "9999999999"]) {
+    await expect(loadPage(matchId).data).rejects.toSatisfy((e: unknown) => isHttpError(e, 404));
+    await expect(legacyPage(matchId)).rejects.toSatisfy((e: unknown) => isHttpError(e, 404));
+  }
+});

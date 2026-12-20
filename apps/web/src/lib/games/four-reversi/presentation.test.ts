@@ -1,6 +1,6 @@
 import type { Color, FourReversiOutcomeDetail } from "@tetraboard/four-reversi";
 import { expect, test } from "vitest";
-import { describeResult, orderSeats } from "./presentation";
+import { describeResult, orderSeats, isAutomaticEvent } from "./presentation";
 
 test("自分か黒の席を手前にして黒・白・赤・青の順に並べる", () => {
   const colors: Color[] = ["red", "blue", "white", "black"];
@@ -67,4 +67,9 @@ test("全員が同じ順位なら引分とする", () => {
     placements: ranks.map(({ seat }) => ({ seat, rank: 1 })),
   });
   expect(result.draw).toBe(true);
+});
+
+test("規則が自動で追加する出来事を判定する", () => {
+  const types = ["started", "placed", "passed", "forfeited"];
+  expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual(["passed"]);
 });

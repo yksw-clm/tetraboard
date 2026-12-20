@@ -1,6 +1,7 @@
 <script lang="ts">
   import FitText from "@tetraboard/ui/FitText";
   import Button from "@tetraboard/ui/Button";
+  import type { Snippet } from "svelte";
   import type { GameView } from "./game-view";
 
   let {
@@ -12,7 +13,11 @@
     layoutClass,
     home,
     report,
-    copyError = $bindable(),
+    homeLabel = "退室",
+    homeIcon,
+    rightLabel,
+    mobileSubtitle,
+    copyError = $bindable(false),
   }: {
     roomName?: string;
     header: GameView["header"];
@@ -22,7 +27,11 @@
     layoutClass?: string;
     home: () => void;
     report?: () => void;
-    copyError: boolean;
+    homeLabel?: string;
+    homeIcon?: Snippet;
+    rightLabel?: string;
+    mobileSubtitle?: string;
+    copyError?: boolean;
   } = $props();
   const { title, subtitle, chips, icon } = $derived(header);
   let copied = $state(false);
@@ -51,11 +60,11 @@
 {/snippet}
 <header class={layoutClass}>
   <div class="desktop exit">
-    <Button onclick={home}>{@render exitIcon()}退室</Button>
+    <Button onclick={home}>{@render (homeIcon ?? exitIcon)()}{homeLabel}</Button>
   </div>
   <div class="mobile">
-    <Button variant="ghost" size="icon" aria-label="退室" onclick={home}>
-      {@render exitIcon()}
+    <Button variant="ghost" size="icon" aria-label={homeLabel} onclick={home}>
+      {@render (homeIcon ?? exitIcon)()}
     </Button>
   </div>
   <span class="desktop divider" aria-hidden="true"></span>
@@ -71,12 +80,14 @@
   <div class="heading">
     <h1><FitText text={roomName ?? title} minimum={0} /></h1>
     {#if roomName}<span class="desktop game-title">{title}</span>{/if}
-    <span class="mobile">{waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle}</span>
+    <span class="mobile">
+      {mobileSubtitle ?? (waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle)}
+    </span>
   </div>
   {#each chips as chip (chip)}
     <span class="desktop header-chip">{chip}</span>
   {/each}
-  <span class="desktop room-number">ルーム {roomId}</span>
+  <span class="desktop room-number">{rightLabel ?? `ルーム ${roomId}`}</span>
   {#if report}
     <div class="desktop">
       <Button size="icon" aria-label="通報" onclick={report}>{@render reportIcon()}</Button>
