@@ -21,6 +21,7 @@
         "@tetraboard/four-shogi": "workspace:*",
         "@tetraboard/game-core": "workspace:*",
         "@tetraboard/gomoku": "workspace:*",
+        "@tetraboard/rating-store": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
         "@tetraboard/reversi": "workspace:*",
         "@tetraboard/shogi": "workspace:*",
@@ -131,6 +132,12 @@
       "devDependencies": {
         "typescript": "^6.0.3",
         "vitest": "^5.1.2",
+      },
+    },
+    "packages/rating-store": {
+      "name": "@tetraboard/rating-store",
+      "devDependencies": {
+        "typescript": "^6.0.3",
       },
     },
     "packages/realtime-api": {
@@ -812,6 +819,8 @@
     "@tetraboard/gomoku": ["@tetraboard/gomoku@workspace:packages/gomoku"],
 
     "@tetraboard/rating": ["@tetraboard/rating@workspace:packages/rating"],
+
+    "@tetraboard/rating-store": ["@tetraboard/rating-store@workspace:packages/rating-store"],
 
     "@tetraboard/realtime": ["@tetraboard/realtime@workspace:apps/realtime"],
 
