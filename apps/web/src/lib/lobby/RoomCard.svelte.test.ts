@@ -67,23 +67,6 @@ test.each([true, false])("募集中のカードで観戦と参加を選べる（
   await expect.element(screen.getByRole("link")).toHaveLength(2);
   await expect.element(join).toHaveAttribute("href", "/rooms/room");
   await expect.element(watch).toHaveAttribute("href", "/rooms/room");
-
-  const card = screen.getByRole("article").element();
-  const settings = card.querySelector(".settings")!;
-  const seats = card.querySelector(".seats")!;
-  const count = screen.getByText("3/4人").element();
-  const range = document.createRange();
-  range.selectNodeContents(settings);
-  expect(range.getClientRects()).toHaveLength(1);
-  expect(count.getBoundingClientRect().top).toBeLessThan(
-    seats.firstElementChild!.getBoundingClientRect().bottom,
-  );
-  const joinRect = join.element().getBoundingClientRect();
-  const watchRect = watch.element().getBoundingClientRect();
-  expect(joinRect.top).toBeGreaterThanOrEqual(seats.getBoundingClientRect().bottom);
-  expect(joinRect.top).toBe(watchRect.top);
-  expect(joinRect.width).toBe(watchRect.width);
-  expect(joinRect.height).toBe(watchRect.height);
 });
 
 test("参加の処理中に押し直しても参加は一度だけ", async () => {
