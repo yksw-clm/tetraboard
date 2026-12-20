@@ -174,6 +174,12 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
   unwrap(await room.join({ playerId: hostId }));
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   let snapshot = unwrap(await room.start({ playerId: hostId }));
+  const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
+  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
+    headers: { Upgrade: "websocket" },
+  });
+  assert(webSocket);
+  webSocket.accept();
   // 席の抽選がテストと同じモジュールの乱数を使うことを確かめる。
   expect(random).toHaveBeenCalledTimes(3);
   while (!snapshot.pendingSeats.includes(0)) {
@@ -222,6 +228,7 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
     { seat: 0, kind: "human", account_id: hostId, cpu_level: null },
     ...[1, 2, 3].map((seat) => ({ seat, kind: "cpu", account_id: null, cpu_level: "1" })),
   ]);
+  webSocket.close(1000);
 });
 
 test("人間 1 人と CPU Lv1 3 席で四人リバーシのダブルスを終局し、D1 に保存する", async () => {
@@ -293,7 +300,7 @@ test("人間 1 人と CPU Lv1 3 席で四人リバーシのダブルスを終局
   ]);
 });
 
-test("人間が投了したあと、CPU Lv1 3 席が四人リバーシのシングルスを終局まで打つ", async () => {
+test("人間が退室したあと、CPU だけで終局し、保存してルームを削除する", async () => {
   freezeTime();
   setRoomRandomForTest(seededRandom(1));
   const roomId = "cpu-four-reversi-singles";
@@ -314,19 +321,32 @@ test("人間が投了したあと、CPU Lv1 3 席が四人リバーシのシン�
     assert(await runDurableObjectAlarm(room));
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));
   }
-  snapshot = unwrap(await room.resign({ playerId: hostId }));
-  expect(snapshot.status).toBe("playing");
-  while (snapshot.status === "playing") {
-    expect(snapshot.pendingSeats).not.toContain(0);
+  snapshot = unwrap(await room.leave({ playerId: hostId }));
+  expect(snapshot).toMatchObject({ status: "playing", hostId, yourSeat: 0 });
+  expect(snapshot.seats).toEqual([human, cpu, cpu, cpu]);
+
+  for (let turn = 0; turn < 100; turn++) {
     assert(await runDurableObjectAlarm(room));
-    snapshot = unwrap(await room.snapshot({ playerId: hostId }));
+    const current = await room.snapshot({ playerId: hostId });
+    if (!current.ok) break;
+    expect(current.value.status).toBe("playing");
+    expect(current.value.pendingSeats).not.toContain(0);
   }
-  expect(snapshot.outcome?.detail).toMatchObject({
+  expect(await room.snapshot({ playerId: null })).toEqual(refusal("room_not_found"));
+  const saved = await env.DB.prepare(
+    "SELECT outcome_detail, events FROM matches JOIN match_events ON match_id = id WHERE room_id = ?",
+  )
+    .bind(roomId)
+    .first<{ outcome_detail: string; events: string }>();
+  assert(saved);
+  expect(JSON.parse(saved.outcome_detail)).toMatchObject({
     mode: "singles",
-    eliminations: [{ seat: 0, reason: "resigned" }],
+    eliminations: [{ seat: 0, reason: "left" }],
   });
-  expect(snapshot.outcome?.placements.find(({ seat }) => seat === 0)?.rank).toBe(4);
-  const events = unwrap(await room.record()).events as { type: string; seat?: number }[];
+  const events = JSON.parse(saved.events) as { type: string; seat?: number }[];
   expect(events.filter(({ type, seat }) => type === "placed" && seat === 0)).toEqual([]);
   expect(events.filter(({ type }) => type === "placed").length).toBeGreaterThan(10);
+  expect(
+    await env.DB.prepare("SELECT room_id FROM open_rooms WHERE room_id = ?").bind(roomId).first(),
+  ).toBeNull();
 });

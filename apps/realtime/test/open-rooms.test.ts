@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { assert, expect, test, vi } from "vitest";
@@ -36,6 +36,120 @@ async function indexedSeats(roomId: string) {
     .all<{ account_id: string }>();
   return results.map(({ account_id }) => account_id);
 }
+
+async function connect(room: DurableObjectStub & GameRoomRpc, playerId: string | null) {
+  const { ticket } = unwrap(await room.issueTicket({ playerId }));
+  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
+    headers: { Upgrade: "websocket" },
+  });
+  assert(webSocket);
+  webSocket.accept();
+  return webSocket;
+}
+
+test.each([0, 1])(
+  "待機中の退室で最初に着席した人間がホストになり、索引も変わる (%i)",
+  async (delay) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = Date.now() + 60_000;
+    vi.setSystemTime(now);
+    try {
+      const id = `index-host-transfer-${delay}`;
+      const room = await create(id, "four-reversi");
+      unwrap(await room.join({ playerId: "host", seat: 0 }));
+      unwrap(await room.addCpu({ playerId: "host", seat: 1, level: 1 }));
+      vi.setSystemTime(now + 1);
+      unwrap(await room.join({ playerId: "first", seat: 3 }));
+      vi.setSystemTime(now + 1 + delay);
+      unwrap(await room.join({ playerId: "second", seat: 2 }));
+      await evictDurableObject(room);
+      const nextHost = delay === 0 ? "second" : "first";
+      const socket = await connect(room, nextHost);
+      try {
+        const left = unwrap(await room.leave({ playerId: "host" }));
+        expect(left).toMatchObject({ status: "waiting", hostId: nextHost, yourSeat: null });
+        expect(left.seats[0]).toBeNull();
+        await runDurableObjectAlarm(room);
+        expect(await indexed(id)).toMatchObject({ host_id: nextHost, open_seats: 1, listed: 1 });
+        expect(await indexedSeats(id)).toEqual(["first", "second"]);
+
+        socket.close(1000);
+        await vi.waitFor(async () => {
+          await runDurableObjectAlarm(room);
+          expect(await indexed(id)).toMatchObject({ listed: 0 });
+        });
+        expect(unwrap(await room.snapshot({ playerId: nextHost })).yourSeat).not.toBeNull();
+      } finally {
+        socket.close(1000);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+test("最後の人間が退室すると観戦者が接続中でもルームと索引を消す", async () => {
+  const id = "index-last-human-leaves";
+  const room = await create(id, "four-reversi");
+  unwrap(await room.addCpu({ playerId: "host", level: 1 }));
+  unwrap(await room.join({ playerId: "host" }));
+  const watcher = await connect(room, "watcher");
+  const closed = new Promise<CloseEvent>((resolve) => watcher.addEventListener("close", resolve));
+  await runDurableObjectAlarm(room);
+  expect(await indexedSeats(id)).toEqual(["host"]);
+
+  const before = unwrap(await room.snapshot({ playerId: "watcher" }));
+  expect(unwrap(await room.leave({ playerId: "watcher" }))).toEqual(before);
+  await runDurableObjectAlarm(room);
+  expect(unwrap(await room.snapshot({ playerId: "watcher" }))).toEqual(before);
+
+  expect(unwrap(await room.leave({ playerId: "host" })).hostId).toBe("host");
+  await runDurableObjectAlarm(room);
+  expect(await room.snapshot({ playerId: null })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+  expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
+  expect(await indexed(id)).toBeNull();
+  expect(await indexedSeats(id)).toEqual([]);
+});
+
+test("対局中の退室で終局し、退室した席と棋譜を残す", async () => {
+  const id = "playing-leave";
+  const room = await create(id);
+  unwrap(await room.join({ playerId: "host" }));
+  unwrap(await room.join({ playerId: "guest" }));
+  const before = unwrap(await room.start({ playerId: "host" }));
+  const guest = await connect(room, "guest");
+  try {
+    const left = unwrap(await room.leave({ playerId: "host" }));
+    expect(left).toMatchObject({
+      status: "finished",
+      hostId: "guest",
+      yourSeat: 0,
+      seats: before.seats,
+      outcome: { detail: { reason: "last_player" } },
+    });
+    expect(unwrap(await room.leave({ playerId: "host" }))).toEqual(left);
+    const record = unwrap(await room.record());
+    expect(
+      record.events.filter((event) => (event as { type: string }).type === "forfeited"),
+    ).toMatchObject([{ seat: 0, reason: "left" }]);
+    await runDurableObjectAlarm(room);
+    expect(unwrap(await room.snapshot({ playerId: "host" }))).toEqual(left);
+
+    const finished = unwrap(await room.leave({ playerId: "guest" }));
+    expect(finished).toMatchObject({ status: "finished", seats: before.seats, hostId: "guest" });
+    expect(unwrap(await room.record())).toEqual(record);
+    await runDurableObjectAlarm(room);
+    expect(await room.snapshot({ playerId: null })).toEqual({
+      ok: false,
+      error: { code: "room_not_found" },
+    });
+  } finally {
+    guest.close(1000);
+  }
+});
 
 test("ルーム名の形が合わないと create を断る", async () => {
   const roomId = "invalid-room-name";
@@ -96,18 +210,8 @@ test("待機中の公開は着席済みの人間の接続だけで変わる", as
   const id = "index-presence";
   const room = await create(id);
 
-  async function connect(playerId: string | null) {
-    const { ticket } = unwrap(await room.issueTicket({ playerId }));
-    const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-      headers: { Upgrade: "websocket" },
-    });
-    assert(webSocket);
-    webSocket.accept();
-    return webSocket;
-  }
-
-  const watcher = await connect(null);
-  const host = await connect("host");
+  const watcher = await connect(room, null);
+  const host = await connect(room, "host");
   try {
     await runDurableObjectAlarm(room);
     expect(await indexed(id)).toMatchObject({ listed: 0 });
@@ -121,7 +225,7 @@ test("待機中の公開は着席済みの人間の接続だけで変わる", as
       await runDurableObjectAlarm(room);
       expect(await indexed(id)).toMatchObject({ listed: 0 });
     });
-    const reconnected = await connect("host");
+    const reconnected = await connect(room, "host");
     try {
       await runDurableObjectAlarm(room);
       expect(await indexed(id)).toMatchObject({ listed: 1 });

@@ -1,7 +1,10 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { createRawSnippet } from "svelte";
 import { expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
+// oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
+import "@tetraboard/ui/tokens.css";
 import type { RoomCommand } from "./connection";
 import RoomFrame from "./RoomFrame.svelte";
 import type { GameView } from "./game-view";
@@ -118,4 +121,49 @@ test("結果をチーム順に分け、集計と各人の数を表示する", as
   expect(lists[1]?.querySelectorAll("li.mine")).toHaveLength(2);
   expect(lists[1]?.querySelector("li > b")).toBeNull();
   await expect.element(dialog.getByText("負け", { exact: true }).first()).toBeVisible();
+});
+
+test("対局中の脱落していない参加者は、確認してから退室する", async () => {
+  await page.viewport(1280, 800);
+  const home = vi.fn<() => void>();
+  const screen = await render(RoomFrame, { ...props, home, view, snapshot });
+  const exit = screen.getByRole("button", { name: "退室", exact: true });
+  const dialog = screen.getByRole("dialog", { name: "退室しますか？" });
+  await exit.click();
+  await expect.element(dialog.getByText("対局中に退室すると、負けになります。")).toBeVisible();
+  expect(home).not.toHaveBeenCalled();
+  await dialog.getByRole("button", { name: "戻る" }).click();
+  expect(home).not.toHaveBeenCalled();
+  await exit.click();
+  await dialog.getByRole("button", { name: "退室する" }).click();
+  expect(home).toHaveBeenCalledOnce();
+});
+
+test.each(["waiting", "out", "spectator"] as const)("%s では確認なしで退室する", async (kind) => {
+  await page.viewport(1280, 800);
+  const home = vi.fn<() => void>();
+  const screen = await render(RoomFrame, {
+    ...props,
+    home,
+    view:
+      kind === "out"
+        ? {
+            ...view,
+            seats: {
+              ...view.seats,
+              notes: [{ kind: "out", label: "脱落", message: "脱落しました" }],
+            },
+          }
+        : view,
+    snapshot: {
+      ...snapshot,
+      status: kind === "waiting" ? "waiting" : "playing",
+      yourSeat: kind === "spectator" ? null : 0,
+    },
+  });
+  await screen.getByRole("button", { name: "退室", exact: true }).click();
+  expect(home).toHaveBeenCalledOnce();
+  await expect
+    .element(screen.getByRole("dialog", { name: "退室しますか？" }))
+    .not.toBeInTheDocument();
 });

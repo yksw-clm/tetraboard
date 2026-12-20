@@ -1,6 +1,6 @@
 import type { Seat } from "@tetraboard/game-core";
 import type { PlayerId, SeatOccupant } from "@tetraboard/realtime-api";
-import type { RoomValues } from "./room.ts";
+import type { LoadedRoom, RoomValues } from "./room.ts";
 
 export function readRoom(sql: SqlStorage): RoomValues | null {
   const [row] = sql.exec<{
@@ -44,15 +44,22 @@ function occupantColumns(occupant: SeatOccupant): [string, string | null, string
     : [occupant.kind, null, JSON.stringify(occupant.level)];
 }
 
-export function readSeats(sql: SqlStorage, seatCount: number): readonly (SeatOccupant | null)[] {
+export function readSeats(
+  sql: SqlStorage,
+  seatCount: number,
+): Pick<LoadedRoom, "seats" | "seatJoinedAt" | "leftSeats"> {
   const seats = Array.from<SeatOccupant | null>({ length: seatCount }).fill(null);
-  for (const row of sql.exec<OccupantRow & { seat: Seat }>(
-    "SELECT seat, kind, player_id, cpu_level FROM seats",
-  )) {
+  const seatJoinedAt = Array.from<number | null>({ length: seatCount }).fill(null);
+  const leftSeats = new Set<Seat>();
+  for (const row of sql.exec<
+    OccupantRow & { seat: Seat; joined_at: number; left_at: number | null }
+  >("SELECT seat, kind, player_id, cpu_level, joined_at, left_at FROM seats")) {
     if (seats[row.seat] === undefined) throw new Error(`保存した席の番号が範囲外: ${row.seat}`);
     seats[row.seat] = decodeOccupant(row);
+    seatJoinedAt[row.seat] = row.joined_at;
+    if (row.left_at !== null) leftSeats.add(row.seat);
   }
-  return seats;
+  return { seats, seatJoinedAt, leftSeats };
 }
 
 export function readEvents(sql: SqlStorage): readonly unknown[] {
@@ -105,6 +112,18 @@ export function writeSeat(
     now,
     ...occupantColumns(occupant),
   );
+}
+
+export function writeDeparture(
+  sql: SqlStorage,
+  seat: Seat,
+  removeSeat: boolean,
+  hostId: PlayerId,
+  now: number,
+): void {
+  if (removeSeat) writeSeat(sql, seat, null, now);
+  else sql.exec("UPDATE seats SET left_at = ? WHERE seat = ?", now, seat);
+  sql.exec("UPDATE room SET host_id = ? WHERE id = 1", hostId);
 }
 
 export function insertMatchPlayers(sql: SqlStorage, players: readonly SeatOccupant[]): void {

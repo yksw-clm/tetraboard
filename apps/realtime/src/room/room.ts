@@ -27,6 +27,8 @@ export interface LoadedRoom {
   readonly values: RoomValues;
   readonly game: AnyGame;
   readonly seats: readonly (SeatOccupant | null)[];
+  readonly seatJoinedAt: readonly (number | null)[];
+  readonly leftSeats: ReadonlySet<Seat>;
   readonly matchPlayers: readonly SeatOccupant[];
   readonly events: readonly unknown[];
   readonly state: unknown;
@@ -35,6 +37,14 @@ export interface LoadedRoom {
 type Write =
   | { readonly kind: "create"; readonly settingsJson: string }
   | { readonly kind: "seat"; readonly seat: Seat; readonly occupant: SeatOccupant | null }
+  | {
+      readonly kind: "leave";
+      readonly seat: Seat;
+      readonly removeSeat: boolean;
+      readonly hostId: PlayerId;
+      readonly previousCount: number;
+      readonly eventsJson: readonly string[];
+    }
   | (({ readonly kind: "events" } | { readonly kind: "start"; readonly matchId: string }) & {
       readonly previousCount: number;
       readonly eventsJson: readonly string[];
@@ -99,6 +109,15 @@ function encodeJson(value: unknown): string {
   return json;
 }
 
+function applyEvents(room: LoadedRoom, eventsJson: readonly string[], state: unknown): LoadedRoom {
+  const decoded = eventsJson.map((json): unknown => JSON.parse(json));
+  return {
+    ...room,
+    events: [...room.events, ...decoded],
+    state: decoded.reduce((current, event) => room.game.apply(current, event), state),
+  };
+}
+
 function withEvents(
   room: LoadedRoom,
   playerId: PlayerId | null,
@@ -109,20 +128,11 @@ function withEvents(
   if (matchId === undefined && events.length === 0)
     return ok({ snapshot: makeSnapshot(room, playerId) });
   const eventsJson = events.map(encodeJson);
-  const decoded = eventsJson.map((json): unknown => JSON.parse(json));
-  return changed(
-    {
-      ...room,
-      events: [...room.events, ...decoded],
-      state: decoded.reduce((current, event) => room.game.apply(current, event), state),
-    },
-    playerId,
-    {
-      ...(matchId === undefined ? { kind: "events" } : { kind: "start", matchId }),
-      previousCount: room.events.length,
-      eventsJson,
-    },
-  );
+  return changed(applyEvents(room, eventsJson, state), playerId, {
+    ...(matchId === undefined ? { kind: "events" } : { kind: "start", matchId }),
+    previousCount: room.events.length,
+    eventsJson,
+  });
 }
 
 export function roomDeadline(room: LoadedRoom | null): number | null {
@@ -170,6 +180,8 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
       },
       game,
       seats: Array.from({ length: seatCount }, () => null),
+      seatJoinedAt: Array.from({ length: seatCount }, () => null),
+      leftSeats: new Set(),
       matchPlayers: [],
       events: [],
       state: null,
@@ -182,6 +194,7 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
 export function joinRoom(
   room: LoadedRoom | null,
   { playerId, seat }: { readonly playerId: PlayerId; readonly seat?: Seat },
+  now: number,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
   if (isStarted(room)) return reject("already_started");
@@ -193,7 +206,62 @@ export function joinRoom(
 
   const open = openSeat(room, seat);
   if (!open.ok) return open;
-  return changeSeat(room, playerId, open.value, { kind: "human", playerId });
+  return changeSeat(room, playerId, open.value, { kind: "human", playerId }, now);
+}
+
+export function leaveRoom(
+  room: LoadedRoom | null,
+  playerId: PlayerId,
+  ctx: DecideContext,
+): RoomDecision {
+  if (room === null) return reject("room_not_found");
+  const seat = seatOf(room, playerId);
+  if (seat === null || room.leftSeats.has(seat)) {
+    return ok({ snapshot: makeSnapshot(room, playerId) });
+  }
+
+  const started = isStarted(room);
+  const { game, state } = room;
+  const eventsJson =
+    started && game.outcome(state) === null
+      ? game.forfeit(state, seat, "left", ctx).map(encodeJson)
+      : [];
+  let hostId = room.values.hostId;
+  if (hostId === playerId) {
+    let earliest = Infinity;
+    for (const [candidate, occupant] of room.seats.entries()) {
+      const joinedAt = room.seatJoinedAt[candidate];
+      if (
+        candidate !== seat &&
+        occupant?.kind === "human" &&
+        !room.leftSeats.has(candidate) &&
+        joinedAt != null &&
+        joinedAt < earliest
+      ) {
+        earliest = joinedAt;
+        hostId = occupant.playerId;
+      }
+    }
+  }
+
+  return changed(
+    {
+      ...applyEvents(room, eventsJson, state),
+      values: { ...room.values, hostId },
+      seats: started ? room.seats : room.seats.with(seat, null),
+      seatJoinedAt: started ? room.seatJoinedAt : room.seatJoinedAt.with(seat, null),
+      leftSeats: started ? new Set([...room.leftSeats, seat]) : room.leftSeats,
+    },
+    playerId,
+    {
+      kind: "leave",
+      seat,
+      removeSeat: !started,
+      hostId,
+      previousCount: room.events.length,
+      eventsJson,
+    },
+  );
 }
 
 function openSeat(room: LoadedRoom, seat: Seat | undefined): RoomResult<Seat> {
@@ -212,12 +280,17 @@ function changeSeat(
   playerId: PlayerId,
   seat: Seat,
   occupant: SeatOccupant | null,
+  joinedAt: number | null,
 ): RoomDecision {
-  return changed({ ...room, seats: room.seats.with(seat, occupant) }, playerId, {
-    kind: "seat",
-    seat,
-    occupant,
-  });
+  return changed(
+    {
+      ...room,
+      seats: room.seats.with(seat, occupant),
+      seatJoinedAt: room.seatJoinedAt.with(seat, joinedAt),
+    },
+    playerId,
+    { kind: "seat", seat, occupant },
+  );
 }
 
 function waitingHost(room: LoadedRoom | null, playerId: PlayerId): RoomResult<LoadedRoom> {
@@ -234,6 +307,7 @@ export function addCpuToRoom(
     seat,
     level,
   }: { readonly playerId: PlayerId; readonly seat?: Seat; readonly level: unknown },
+  now: number,
 ): RoomDecision {
   const waiting = waitingHost(room, playerId);
   if (!waiting.ok) return waiting;
@@ -253,10 +327,16 @@ export function addCpuToRoom(
   }
   const open = openSeat(waiting.value, seat);
   if (!open.ok) return open;
-  return changeSeat(waiting.value, playerId, open.value, {
-    kind: "cpu",
-    level: JSON.parse(levelJson),
-  });
+  return changeSeat(
+    waiting.value,
+    playerId,
+    open.value,
+    {
+      kind: "cpu",
+      level: JSON.parse(levelJson),
+    },
+    now,
+  );
 }
 
 export function removeCpuFromRoom(
@@ -268,7 +348,7 @@ export function removeCpuFromRoom(
   if (!Number.isInteger(seat) || waiting.value.seats[seat]?.kind !== "cpu") {
     return reject("not_cpu_seat");
   }
-  return changeSeat(waiting.value, playerId, seat, null);
+  return changeSeat(waiting.value, playerId, seat, null, null);
 }
 
 export function startRoom(

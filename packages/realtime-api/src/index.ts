@@ -122,6 +122,8 @@ export interface GameRoomRpc {
     readonly playerId: PlayerId;
     readonly seat?: Seat;
   }): Promise<RoomResult<RoomSnapshot>>;
+  /** 退室する。対局中なら脱落し、席がない場合や退室済みの場合も成功する。 */
+  leave(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>>;
   /** ホストが対局前に CPU を座らせる。 */
   addCpu(input: {
     readonly playerId: PlayerId;

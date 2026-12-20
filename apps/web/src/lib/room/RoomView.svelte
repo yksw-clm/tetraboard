@@ -17,6 +17,7 @@
   let offset = $state(0);
   let now = $state(0);
   let selectionEpoch = $state(0);
+  let leaving = false;
   let connection: ReturnType<typeof connectRoom> | undefined;
   const gameId = $derived(snapshot?.gameId ?? shape?.gameId);
   const entry = $derived(gameId === undefined ? undefined : gameEntry(gameId));
@@ -73,8 +74,19 @@
     connection?.act(action);
   }
 
-  function home() {
-    void goto("/");
+  async function home() {
+    if (leaving) return;
+    if (snapshot?.yourSeat == null) {
+      await goto("/");
+      return;
+    }
+    leaving = true;
+    try {
+      if (await connection?.leave()) await goto("/");
+      else error = "退室できませんでした。";
+    } finally {
+      leaving = false;
+    }
   }
 
   function join(seat: number) {

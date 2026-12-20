@@ -45,7 +45,7 @@
     <Button onclick={home}>{@render exitIcon()}退室</Button>
   </div>
   <div class="mobile">
-    <Button variant="ghost" size="icon" aria-label="トップへ" onclick={home}>
+    <Button variant="ghost" size="icon" aria-label="退室" onclick={home}>
       {@render exitIcon()}
     </Button>
   </div>

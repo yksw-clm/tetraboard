@@ -4,6 +4,7 @@ import {
   actInRoom,
   createRoom,
   joinRoom,
+  leaveRoom,
   passDeadline,
   readRecord,
   readSnapshot,
@@ -42,8 +43,8 @@ test("期限に達しても出来事が空なら観戦者のスナップショ�
   const created = changedRoom(
     createRoom(null, { name: "ルーム", roomId: "test-room", gameId: "test-game", hostId: "host" }),
   );
-  const joined = changedRoom(joinRoom(created, { playerId: "host" }));
-  const ready = changedRoom(joinRoom(joined, { playerId: "guest" }));
+  const joined = changedRoom(joinRoom(created, { playerId: "host" }, ctx.now));
+  const ready = changedRoom(joinRoom(joined, { playerId: "guest" }, ctx.now));
   const started = changedRoom(startRoom(ready, "host", ctx, "match-id"));
   const onDeadline = vi.fn<AnyGame["onDeadline"]>(() => []);
   const room = { ...started, game: { ...started.game, nextDeadline: () => 100, onDeadline } };
@@ -66,8 +67,8 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
   const created = changedRoom(
     createRoom(null, { name: "ルーム", roomId: "test-room", gameId: "test-game", hostId: "host" }),
   );
-  const joined = changedRoom(joinRoom(created, { playerId: "host" }));
-  const ready = changedRoom(joinRoom(joined, { playerId: "guest" }));
+  const joined = changedRoom(joinRoom(created, { playerId: "host" }, ctx.now));
+  const ready = changedRoom(joinRoom(joined, { playerId: "guest" }, ctx.now));
 
   const started = startRoom(ready, "host", ctx, "match-id");
   assert(started.ok);
@@ -86,7 +87,7 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
   const room = changedRoom(started);
   const alreadyStarted = { ok: false, error: { code: "already_started" } };
   expect(startRoom(room, "host", ctx, "match-id")).toEqual(alreadyStarted);
-  expect(joinRoom(room, { playerId: "guest" })).toEqual(alreadyStarted);
+  expect(joinRoom(room, { playerId: "guest" }, ctx.now)).toEqual(alreadyStarted);
   expect(actInRoom(room, "guest", {}, ctx)).toEqual({
     ok: true,
     value: { snapshot: { ...started.value.snapshot, yourSeat: 1 } },
@@ -105,4 +106,10 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
       ],
     },
   });
+  // 脱落済みの席では、規則が出来事を返さなくても退室と引き継ぎを保存する。
+  const left = changedRoom(leaveRoom(room, "host", ctx));
+  expect(left.values.hostId).toBe("guest");
+  expect(left.seats).toEqual(room.seats);
+  expect(left.leftSeats.has(0)).toBe(true);
+  expect(left.events).toEqual(room.events);
 });

@@ -2,7 +2,7 @@ import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "c
 import { exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult, RoomSnapshot } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
-import { afterEach, assert, expect, test, vi } from "vitest";
+import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
 
 type RoomStub = DurableObjectStub & GameRoomRpc;
 
@@ -35,6 +35,14 @@ async function startGame(name: string) {
   );
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
+  // 終局後も状態と棋譜を確かめられるよう、着席者の接続を残す。
+  const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
+  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
+    headers: { Upgrade: "websocket" },
+  });
+  assert(webSocket);
+  webSocket.accept();
+  onTestFinished(() => webSocket.close(1000));
   const snapshot = unwrap(await room.start({ playerId: hostId }));
   await runDurableObjectAlarm(room);
   return { room, snapshot, startedAt, deadline: startedAt + mainMs + byoyomiMs };

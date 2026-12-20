@@ -1,6 +1,7 @@
 <script lang="ts">
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
+  import LeaveDialog from "./LeaveDialog.svelte";
   import ResignDialog from "./ResignDialog.svelte";
   import RoomAside from "./RoomAside.svelte";
   import RoomHeader from "./RoomHeader.svelte";
@@ -54,6 +55,16 @@
   let resign = $state(false);
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
+
+  const confirmLeave = $derived(
+    snapshot?.status === "playing" && ownSeat !== null && ownNote?.kind !== "out",
+  );
+  let leave = $state(false);
+
+  function leaveFromHeader() {
+    if (confirmLeave) leave = true;
+    else home();
+  }
 
   function showResult(event: MouseEvent) {
     resultKeyboard = openedByKeyboard(event);
@@ -110,7 +121,7 @@
     {waiting}
     waitingSubtitle={view.waiting.subtitle}
     layoutClass={board.layoutClass}
-    {home}
+    home={leaveFromHeader}
     bind:copyError
   />
   <RoomStage
@@ -125,6 +136,15 @@
   <RoomAside />
 </div>
 
+{#if leave && confirmLeave}
+  <LeaveDialog
+    close={() => (leave = false)}
+    confirm={() => {
+      leave = false;
+      home();
+    }}
+  />
+{/if}
 {#if resign && play.allowResign && myTurn && !finished}
   <ResignDialog
     {ready}
