@@ -137,12 +137,15 @@ export async function reportDetails(
       ? { results: [] }
       : await db
           .prepare(`
-    SELECT * FROM moderation_actions AS actions
+    SELECT actions.id, actions.admin_id, actions.action, actions.memo, actions.created_at,
+      CASE WHEN actions.created_at >= ?5 THEN actions.detail END AS detail
+    FROM moderation_actions AS actions
     WHERE actions.target_kind = ?1 AND actions.target_id = ?2 AND actions.created_at >= ?3
       AND (actions.action = 'dismiss') = (?4 = 'dismissed')
     ORDER BY actions.created_at DESC, actions.id DESC
   `)
-          .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status)
+          // 記録は 1 年見せるが、detail（通報されたルーム名）は消す前でも 180 日を過ぎたら見せない。
+          .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status, cutoff)
           .all<ActionRow>();
   return {
     ...present(latest),

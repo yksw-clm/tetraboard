@@ -10,9 +10,9 @@ function runHandle(options: Parameters<typeof handle>[0], deployEnv = "staging",
   ) as Promise<Response>;
 }
 
-function requestEvent(path: string, init?: RequestInit): RequestEvent {
+function requestEvent(path: string, init?: RequestInit, isDataRequest = false): RequestEvent {
   const url = new URL(path, "https://next.tetraboard.net");
-  return { url, request: new Request(url, init), locals: {} } as RequestEvent;
+  return { url, request: new Request(url, init), locals: {}, isDataRequest } as RequestEvent;
 }
 
 test.each(["staging", "local"])("通常の応答の検索除外ヘッダー（%s）", async (deployEnv) => {
@@ -72,6 +72,37 @@ test.each(["non-admin", "guest", "no-session"])("%s は管理画面に入れな�
     expect(response.headers.get("Cache-Control")).toBeNull();
     expect(response.headers.get("X-Robots-Tag")).toBeNull();
   }
+});
+
+test("管理者でない人の /admin 以下のデータ要求は、ページの処理に渡さずに 404 を返す", async () => {
+  const resolve = vi.fn<() => Promise<Response>>();
+  const event = requestEvent("/admin/reports/__data.json", {}, true);
+  const response = await runHandle({ event, resolve }, "local", "test-admin");
+  expect(resolve).not.toHaveBeenCalled();
+  expect(response.status).toBe(404);
+  // SvelteKit が、ないパスのデータ要求に返す本文と同じにする。
+  expect(await response.json()).toEqual({ status: 404, message: "Not Found" });
+});
+
+test("管理者でない人の /admin 以下への POST は、form actions を動かさずに GET として渡す", async () => {
+  const requests: Request[] = [];
+  const event = requestEvent("/admin/reports?/resolve", {
+    method: "POST",
+    body: new URLSearchParams({ target: "room_name:0000000001" }),
+  });
+  const response = await runHandle(
+    {
+      event,
+      resolve: async (next) => {
+        requests.push(next.request);
+        return new Response("not found", { status: 404 });
+      },
+    },
+    "local",
+    "test-admin",
+  );
+  expect(response.status).toBe(404);
+  expect(requests.map((request) => [request.method, request.body])).toEqual([["GET", null]]);
 });
 
 test("管理者の応答は保存と検索登録をさせない", async () => {

@@ -1,8 +1,21 @@
+import { json, type RequestEvent } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { env } from "cloudflare:workers";
 import { resolveSession } from "#lib/server/account/session.ts";
 import { adminAccountIds, isAdmin } from "#lib/server/admin/auth.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
+
+// 管理者でない人への /admin 以下の応答を、ないパスと同じにする。各ページの確かめと合わせて守りを二重にする。
+// - データ要求（__data.json）は、load を通さずに、ないパスと同じ JSON の 404 を返す。
+// - GET・HEAD 以外は、本文を捨てて GET として扱い、form actions を動かさない。
+// - ページの HTML は、/admin の load が error(404, "Not Found") を返し、ないパスと同じエラーページになる。
+async function resolveHidden(event: RequestEvent, resolve: Parameters<Handle>[0]["resolve"]) {
+  if (event.isDataRequest) return json({ status: 404, message: "Not Found" }, { status: 404 });
+  const { method } = event.request;
+  if (method === "GET" || method === "HEAD") return resolve(event);
+  const request = new Request(event.url, { headers: event.request.headers });
+  return resolve({ ...event, request });
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
   // ルートのグループに移しても判定が外れないよう、ルートの ID ではなく URL のパスで見る。
@@ -16,13 +29,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   const { session, setCookie } = await resolveSession(env.DB, event.request, Date.now());
   event.locals.session = session;
-  // 管理者でない人には何も足さず、/admin 以下の load と form actions が error(404) を返す。
-  // ないパスと同じエラーページと見出しになり、管理画面があることを応答から見分けにくくする。
   const admin =
     adminPath && (await isAdmin(env.DB, adminAccountIds(env.ADMIN_ACCOUNT_IDS), session));
   if (admin && session) event.locals.admin = session.accountId;
   const noIndex = admin || env.DEPLOY_ENV === "staging";
-  const response = await resolve(event);
+  const response = adminPath && !admin ? await resolveHidden(event, resolve) : await resolve(event);
   if (!noIndex && setCookie === undefined) return response;
 
   const headers = new Headers(response.headers);

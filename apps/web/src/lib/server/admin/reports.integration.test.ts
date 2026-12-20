@@ -133,6 +133,22 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
     detail: JSON.stringify({ from: before, to: "四人リバーシの部屋" }),
   });
   expect((await reportDetails(env.DB, "resolved", target, now))?.actions).toHaveLength(2);
+  // 片付けが動く前でも、180 日を過ぎた detail は見せない。
+  await oldAction(
+    "unswept-action",
+    now - REPORT_RETENTION_MS - 1,
+    JSON.stringify({ from: before }),
+  ).run();
+  expect(
+    (await reportDetails(env.DB, "resolved", target, now))?.actions.map((row) => [
+      row.id,
+      row.detail,
+    ]),
+  ).toEqual([
+    [record?.id, JSON.stringify({ from: before, to: "四人リバーシの部屋" })],
+    ["unswept-action", null],
+    ["aged-action", null],
+  ]);
   expect(
     await env.DB.prepare(
       "SELECT COUNT(*) FROM reports WHERE action_id = ? AND handled_at IS NOT NULL AND status = 'resolved'",
