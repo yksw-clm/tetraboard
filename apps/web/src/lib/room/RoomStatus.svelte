@@ -16,7 +16,7 @@
     ready: boolean;
     allSeated: boolean;
     start?: () => void;
-    showResult?: () => void;
+    showResult?: (event: MouseEvent) => void;
     resign?: () => void;
     myTurn: boolean;
   } = $props();

@@ -24,6 +24,7 @@ const view: GameView = {
 
 const snapshot: RoomSnapshot = {
   gameId: "test",
+  settings: null,
   hostId: "player0000",
   seatCount: 2,
   seats: [

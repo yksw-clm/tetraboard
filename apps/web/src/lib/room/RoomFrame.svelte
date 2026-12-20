@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import ResignDialog from "./ResignDialog.svelte";
   import RoomAside from "./RoomAside.svelte";
@@ -48,6 +49,12 @@
   const currentChair = $derived(currentSeat === undefined ? undefined : chairs[currentSeat]);
   let resign = $state(false);
   let hideResult = $state(false);
+  let resultKeyboard = $state(false);
+
+  function showResult(event: MouseEvent) {
+    resultKeyboard = openedByKeyboard(event);
+    hideResult = false;
+  }
   let copyError = $state(false);
 </script>
 
@@ -83,7 +90,7 @@
     {allSeated}
     {myTurn}
     start={waiting && host ? () => send({ type: "start" }) : undefined}
-    showResult={finished && hideResult && result ? () => (hideResult = false) : undefined}
+    showResult={finished && hideResult && result ? showResult : undefined}
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
   />
 {/snippet}
@@ -114,6 +121,7 @@
 {/if}
 {#if finished && !hideResult && result && snapshot?.outcome}
   <ResultSheet
+    keyboard={resultKeyboard}
     outcome={snapshot.outcome}
     reason={result.reason((seat) => {
       const chair = chairs[seat];

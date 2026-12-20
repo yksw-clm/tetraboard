@@ -4,14 +4,12 @@ import {
   createClock,
   defineGame,
   isTimeUp,
-  parseTimeControl,
   passTurn,
   stopClock,
   type Clock,
   type ForfeitReason,
   type Placement,
   type Seat,
-  type TimeControl,
 } from "@tetraboard/game-core";
 import {
   countStones,
@@ -34,14 +32,12 @@ import {
   teamForColor,
   type Color,
 } from "./turn.ts";
+import { defaultSettings, parseSettings, type FourReversiSettings } from "./settings.ts";
 
 const SEAT_COUNT = seats.length;
 export type { Color } from "./turn.ts";
 
-export interface FourReversiSettings {
-  readonly mode: "singles" | "doubles";
-  readonly timeControl: TimeControl;
-}
+export type { FourReversiSettings } from "./settings.ts";
 
 export type EndReason = "board_full" | "all_passed" | "last_player" | "team_eliminated";
 export type FourReversiEnd = Readonly<{ reason: EndReason }>;
@@ -253,18 +249,8 @@ export const fourReversi = defineGame<
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "skill",
   cpu: { levels: [1, 2, 3] satisfies CpuLevels, choose: chooseCpuAction },
-  defaultSettings: {
-    mode: "singles",
-    timeControl: { mainMs: 5 * 60_000, byoyomiMs: 30_000 },
-  },
-
-  parseSettings: (input) => {
-    if (!isObject(input)) return null;
-    const { mode } = input;
-    if (mode !== "singles" && mode !== "doubles") return null;
-    const timeControl = parseTimeControl(input.timeControl);
-    return timeControl === null ? null : { mode, timeControl };
-  },
+  defaultSettings,
+  parseSettings,
   parseAction: (input) => {
     if (!isObject(input) || input.type !== "place") return null;
     const { x, y } = input;

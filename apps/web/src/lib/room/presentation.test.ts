@@ -5,6 +5,7 @@ import { formatTime, readSeats, remainingTime, statusText } from "./presentation
 test("席を空き、自分、ほかの人、CPU に分類する", () => {
   const snapshot: RoomSnapshot = {
     gameId: "four-shogi",
+    settings: null,
     hostId: "player1234",
     seatCount: 4,
     status: "waiting",

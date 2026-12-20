@@ -73,6 +73,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     : null;
   return {
     gameId: values.gameId,
+    settings: values.settings,
     hostId: values.hostId,
     seatCount: values.seatCount,
     seats,

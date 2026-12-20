@@ -3,6 +3,8 @@
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
   import { MediaQuery } from "svelte/reactivity";
+  import { modeHints, modeLabels as modes } from "../games/shared/mode";
+  import { timeOptionLabel } from "../games/shared/time-control";
   import GameArt from "./GameArt.svelte";
   import { lobbySettings, type LobbyGame, type LobbyMode } from "./catalog";
 
@@ -23,7 +25,6 @@
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
   const focusTarget = $derived(keyboard ? ".create-room input:checked" : ".create-room");
-  const modes = { singles: "シングルス", doubles: "ダブルス" };
   const minutes = [0, 1, 3, 5, 10];
   const seconds = [0, 10, 30];
 
@@ -67,7 +68,7 @@
           {/each}
         </div>
         <p class="hint">
-          {mode === "singles" ? "4 人がそれぞれ 1 人で戦います。" : "2 人ずつのチームで戦います。"}
+          {modeHints[mode]}
         </p>
       </fieldset>
     {/if}
@@ -83,7 +84,7 @@
               bind:group={main}
               disabled={value === 0 && byoyomi === 0}
             />
-            <span>{value === 0 ? "なし" : `${value}分`}</span>
+            <span>{timeOptionLabel("main", value * 60_000)}</span>
           </label>
         {/each}
       </div>
@@ -100,7 +101,7 @@
               bind:group={byoyomi}
               disabled={value === 0 && main === 0}
             />
-            <span>{value === 0 ? "なし" : `${value}秒`}</span>
+            <span>{timeOptionLabel("byoyomi", value * 1_000)}</span>
           </label>
         {/each}
       </div>

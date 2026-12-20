@@ -1,6 +1,7 @@
 import { fourReversi, type FourReversiView } from "@tetraboard/four-reversi";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import RoomView from "#lib/room/RoomView.svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のルームと同じトークンを使う。
@@ -28,6 +29,7 @@ vi.mock("#lib/room/connection.ts", () => ({
 
 const waiting: RoomSnapshot = {
   gameId: fourReversi.id,
+  settings: null,
   hostId: "player0000",
   seatCount: 4,
   seats: [
@@ -64,6 +66,23 @@ function receive(snapshot: RoomSnapshot) {
   transport.snapshot?.(snapshot, 0);
   transport.ready?.(true);
 }
+
+test("待合せと対局中のヘッダーで作成時の設定を優先する", async () => {
+  await page.viewport(1440, 900);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const settings = { mode: "doubles", timeControl: { mainMs: 0, byoyomiMs: 30_000 } };
+  const header = screen.getByRole("banner");
+  receive({ ...waiting, settings });
+  await expect.element(header.getByText("ダブルス", { exact: true })).toBeVisible();
+  await expect.element(header.getByText("持ち時間なし＋30秒", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("00:00", { exact: true }).first()).toBeVisible();
+
+  const game = fourReversi.view(start("singles"), { kind: "spectator" });
+  receive({ ...playing(game), settings });
+  await expect.element(screen.getByText("手番", { exact: true })).toBeVisible();
+  await expect.element(header.getByText("持ち時間なし＋30秒", { exact: true })).toBeVisible();
+  await expect.element(header.getByText("ダブルス", { exact: true })).toBeVisible();
+});
 
 test("待合せに初期配置を出し、自分の手番でだけ候補を描いて着手を送る", async () => {
   transport.act.mockClear();

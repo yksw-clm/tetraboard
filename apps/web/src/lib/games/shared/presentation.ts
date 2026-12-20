@@ -1,4 +1,6 @@
 import type { ForfeitReason, TimeControl } from "@tetraboard/game-core";
+import { modeLabels, type Mode } from "./mode";
+import { timeOptionLabel } from "./time-control";
 
 const cpuNames = { 1: "やさしい", 2: "ふつう", 3: "つよい" };
 
@@ -13,14 +15,39 @@ export const forfeitCopy = {
   disconnected: { label: "切断", message: "接続が切れました" },
 } satisfies Record<ForfeitReason, { label: string; message: string }>;
 
-export function timeControlLabels(mode: "singles" | "doubles", timeControl: TimeControl) {
-  const modeLabel = mode === "doubles" ? "ダブルス" : "シングルス";
-  const mainMinutes = timeControl.mainMs / 60000;
-  const byoyomiSeconds = timeControl.byoyomiMs / 1000;
-  const waitingSubtitle = `${mainMinutes}分＋${byoyomiSeconds}秒`;
+type MatchSettings = {
+  readonly mode: Mode;
+  readonly timeControl: TimeControl;
+};
+
+export function resolveMatchSettings(
+  settings: unknown,
+  rules: {
+    readonly parseSettings: (input: unknown) => MatchSettings | null;
+    readonly defaultSettings: MatchSettings;
+  },
+  view: {
+    readonly mode: MatchSettings["mode"];
+    readonly clock: { timeControl: TimeControl };
+  } | null,
+): MatchSettings {
+  const parsed = rules.parseSettings(settings);
+  if (parsed) return parsed;
+  return view ? { mode: view.mode, timeControl: view.clock.timeControl } : rules.defaultSettings;
+}
+
+export function timeControlLabels(mode: MatchSettings["mode"], timeControl: TimeControl) {
+  const modeLabel = modeLabels[mode];
+  const main = timeOptionLabel("main", timeControl.mainMs);
+  const byoyomi = timeOptionLabel("byoyomi", timeControl.byoyomiMs);
+  const mainLabel = timeControl.mainMs === 0 ? `持ち時間${main}` : main;
+  const byoyomiLabel = timeControl.byoyomiMs === 0 ? `秒読み${byoyomi}` : byoyomi;
+  const heading = `${mainLabel}＋${byoyomiLabel}`;
+  const chip =
+    timeControl.mainMs > 0 && timeControl.byoyomiMs > 0 ? `${main}＋秒読み${byoyomi}` : heading;
   return {
-    subtitle: `${modeLabel}・${waitingSubtitle}`,
-    chips: [modeLabel, `${mainMinutes}分＋秒読み${byoyomiSeconds}秒`],
-    waitingSubtitle,
+    subtitle: `${modeLabel}・${heading}`,
+    chips: [modeLabel, chip],
+    waitingSubtitle: heading,
   };
 }

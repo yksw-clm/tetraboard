@@ -9,6 +9,7 @@
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import { chairName, type Chair } from "./presentation";
   let {
+    keyboard,
     outcome,
     reason,
     draw,
@@ -21,6 +22,7 @@
     close,
     home,
   }: {
+    keyboard: boolean;
     outcome: NonNullable<RoomSnapshot["outcome"]>;
     reason: string;
     draw: boolean;
@@ -69,8 +71,8 @@
   {/if}
 {/snippet}
 
-<Sheet label="対局終了" {close}>
-  <section>
+<Sheet label="対局終了" {close} focusTarget={keyboard ? ".actions button" : ".result-content"}>
+  <section class="result-content" tabindex="-1">
     <h2>対局終了</h2>
     {#if own}
       <div class="rank">
@@ -121,6 +123,9 @@
     --result-rank: 44px;
     display: grid;
     gap: var(--s3);
+  }
+  .result-content:focus {
+    outline: none;
   }
   h2,
   p {
