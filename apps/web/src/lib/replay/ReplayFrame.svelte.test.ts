@@ -6,7 +6,7 @@ import { replayLayout } from "./test-fixtures";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
-test("手の一覧をキーボードで開き、選択しても閉じず、Esc と外側の操作で閉じる", async () => {
+test("手の一覧をキーボードで開き、選択や帯の操作では閉じず、Esc と帯の外を押すと閉じる", async () => {
   await page.viewport(375, 548);
   const { view, snapshot } = replayLayout(2);
   const go = vi.fn<(step: number) => void>();
@@ -48,6 +48,9 @@ test("手の一覧をキーボードで開き、選択しても閉じず、Esc �
   await toggle.click();
   await expect.element(popup).toBeVisible();
   await screen.getByRole("button", { name: "1 手戻る" }).click();
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
   expect(go).toHaveBeenLastCalledWith(9);
+  await expect.element(popup).toBeVisible();
+
+  await userEvent.click(screen.container.querySelector(".board")!, { position: { x: 4, y: 4 } });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
 });

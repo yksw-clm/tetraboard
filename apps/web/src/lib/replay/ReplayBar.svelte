@@ -43,7 +43,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="status">
+<div class="status" data-replay-bar>
   <Button size="icon" aria-label="1 手戻る" disabled={step === 0} onclick={() => go(step - 1)}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
   </Button>

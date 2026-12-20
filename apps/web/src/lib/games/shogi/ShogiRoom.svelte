@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { squareName } from "../shared/square";
   import type { HandPieceKind, PlayAction, Position, ShogiView, Side } from "@tetraboard/shogi";
   import { createInitialBoard } from "@tetraboard/shogi/board";
   import { defaultSettings, parseSettings } from "@tetraboard/shogi/settings";
@@ -157,7 +158,7 @@
   function squareLabel(display: Position) {
     const { x, y } = rotate(display, viewer);
     const piece = board[y]?.[x];
-    const base = `${String.fromCharCode(65 + x)}${y + 1}`;
+    const base = squareName({ x, y });
     if (!piece) return base;
     const side = piece.side === "south" ? "先手" : "後手";
     return `${base} ${side}の${pieceName(piece.kind, piece.side)}`;

@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import RoomView from "#lib/room/RoomView.svelte";
+import { squareName } from "../shared/square";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のルームと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
@@ -113,7 +114,7 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
   await screen.getByRole("button", { name: "D3 黒", exact: true }).click();
   expect(transport.act).not.toHaveBeenCalled();
   const square = game.legalMoves[0]!;
-  const coord = `${String.fromCharCode(65 + square.x)}${square.y + 1}`;
+  const coord = squareName(square);
   await screen.getByRole("button", { name: `${coord} 置ける` }).click();
   expect(transport.act).toHaveBeenCalledExactlyOnceWith({ type: "place", ...square });
 

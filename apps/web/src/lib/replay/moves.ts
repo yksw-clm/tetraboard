@@ -32,7 +32,9 @@ export function replayMoves<T extends GameTypes>(
         before: def.view(steps[index - 1]!.state, { kind: "spectator" }),
       });
     });
-  } catch {
+  } catch (error) {
+    // 再生できた棋譜で書き方だけが失敗するのは、規則と書き方のずれなので、調べられるように残す。
+    console.error("手の一覧を作れませんでした", error);
     return null;
   }
 }

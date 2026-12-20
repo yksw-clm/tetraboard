@@ -1,4 +1,6 @@
 <script lang="ts">
+  // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
+  import "#lib/room/layout.css";
   import { tick } from "svelte";
   import { goto } from "$app/navigation";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
@@ -70,7 +72,9 @@
 
   function closeOnOutsidePress(event: PointerEvent) {
     if (!listOpen || !(event.target instanceof Node)) return;
-    if (popup?.contains(event.target) || listButton?.contains(event.target)) return;
+    // 帯の操作（進む・戻る・つまみ・手数）では閉じない。今の手の行が付いて動く（ADR 0053）。
+    if (popup?.contains(event.target)) return;
+    if (event.target instanceof Element && event.target.closest("[data-replay-bar]")) return;
     listOpen = false;
   }
 

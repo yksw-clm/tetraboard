@@ -1,4 +1,6 @@
 <script lang="ts">
+  // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
+  import "./layout.css";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
   import type { Snippet } from "svelte";

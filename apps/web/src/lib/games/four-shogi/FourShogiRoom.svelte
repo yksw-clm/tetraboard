@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-shogi/settings";
   import type { FourShogiView, Position, Side } from "@tetraboard/four-shogi";
   import Board from "@tetraboard/shogi-ui/Board";
@@ -149,7 +150,7 @@
   function squareLabel(display: Position) {
     const { x, y } = unrotate(display, viewer);
     const piece = game?.board[y]?.[x];
-    const base = `${String.fromCharCode(65 + x)}${y + 1}`;
+    const base = squareName({ x, y });
     const blocked = marks.find((mark) => sameSquare(mark, display))?.forbidden;
     return `${base}${piece ? ` ${directions[piece.side]}${pieceNames[piece.kind]}` : ""}${blocked ? " 禁止手" : ""}`;
   }

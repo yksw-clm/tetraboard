@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-gomoku/settings";
   import type { FourGomokuView, Square } from "@tetraboard/four-gomoku";
   import { SIZE as size } from "@tetraboard/gomoku/board";
@@ -52,7 +53,7 @@
     if (game?.board[square.y * size + square.x] === null) act({ type: "place", ...square });
   }
   function squareLabel({ x, y }: Square) {
-    const base = `${String.fromCharCode(65 + x)}${y + 1}`;
+    const base = squareName({ x, y });
     const seat = game?.board[y * size + x];
     const color = seat == null ? undefined : colors?.[seat];
     return color ? `${base} ${colorNames[color]}` : base;

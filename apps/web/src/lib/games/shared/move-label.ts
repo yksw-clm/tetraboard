@@ -1,6 +1,7 @@
 import type { ForfeitReason } from "@tetraboard/game-core";
 import type { MoveLabel } from "#lib/replay/moves.ts";
 import { forfeitCopy } from "./presentation";
+import { squareName } from "./square";
 
 type StoneMove =
   | { type: "placed"; seat: number; x: number; y: number }
@@ -17,6 +18,6 @@ export function stoneMoveLabel(
 ): MoveLabel {
   const note = notes.length ? notes.join("・") : undefined;
   return event.type === "placed"
-    ? { mark, text: `${String.fromCharCode(65 + event.x)}${event.y + 1}`, move: true, note }
+    ? { mark, text: squareName(event), move: true, note }
     : { mark, text: forfeitLabel(event.reason), move: false, note };
 }
