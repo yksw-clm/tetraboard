@@ -17,6 +17,12 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 初回の起動前と migration が増えたときに `db:migrate` を実行します。画面と realtime の Worker は、同じ開発用の D1 を使います。開発用の D1 は `apps/web/.cloudflare/state/v3` にあります。
 開発時の Worker 名は `tetraboard-local-web` と `tetraboard-local-realtime` です。2 つの Worker は `.cloudflare/dev-registry` を通じてつながります。
 
+ローカルで Google ログインを試す場合は、`GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を環境変数で渡して起動します。値は `apps/web/.env.local`（git に入れない）に書いておき、次のように読み込みます。`bun run dev` は、`apps/web/.env.local` を自動では Worker に渡しません。リダイレクト先は `http://localhost:5173/api/auth/callback/google` です。値がなければ、ログインのボタンを出さずに動きます。
+
+```sh
+(set -a; . apps/web/.env.local; set +a; bun run dev)
+```
+
 ## よく使うコマンド
 
 | コマンド                                      | すること                                                          |

@@ -30,6 +30,17 @@
 6. <https://next.tetraboard.net> でゲストとして入り、1 局指して、対局を終えられることを確かめます。
 7. 準備を終えたら、GitHub の **Settings → Secrets and variables → Actions → Variables** の **Repository variables** に `STAGING_DEPLOY_ENABLED` を追加し、値を `true` にします。PR がマージされて workflow が `main` に入ったら、**Actions → Deploy staging → Run workflow** で `main` を選び、手動で 1 回実行して成功を確かめます。以後は `main` へのマージ後、CI が成功したコミットを GitHub Actions がデプロイします。
 
+## Google ログインの設定
+
+画面の Worker は `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を秘密として宣言しています（[ADR 0029](adr/0029-login-and-guest-merge.md)）。ステージングの Worker には登録済みです。Worker を作り直したときや値を替えるときは、リポジトリのルートから登録します。値はファイルやシェルの履歴に残さず、標準入力で渡します。それぞれのコマンドの直前に、対応する値をクリップボードにコピーします。
+
+```sh
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update GOOGLE_CLIENT_ID --worker tetraboard-staging-web --type secret_text
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update GOOGLE_CLIENT_SECRET --worker tetraboard-staging-web --type secret_text
+```
+
+対話入力を使う場合は、コマンドの `pbpaste |` を省いて、表示された入力欄に値を貼り付けます。Google に登録するリダイレクト先は `https://next.tetraboard.net/api/auth/callback/google` です。
+
 ## デプロイとマイグレーション
 
 手元で `cf deploy` を実行するときは、dry run を含めて必ず `--mode staging` を付けます。`--mode` を省くと `production` になり、既定の `--provision` で Worker の `tetraboard-prod-web`、`tetraboard-prod-realtime` と D1 の `tetraboard-prod` が作られることがあります。作ってしまった資源は、Cloudflare ダッシュボードの **Workers & Pages → 対象の Worker → Settings** と **Storage & databases → D1 SQL database → 対象のデータベース → Settings** から削除します。

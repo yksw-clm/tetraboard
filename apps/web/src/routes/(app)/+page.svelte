@@ -42,25 +42,39 @@
 <svelte:head><title>TetraBoard</title></svelte:head>
 <main>
   <h1>TetraBoard</h1>
-  <Button
-    variant="primary"
-    disabled={busy || !hydrated}
-    onclick={() => create("four-shogi", shogiSettings)}
-  >
-    四人将棋のルームを作る
-  </Button>
-  <Button
-    variant="primary"
-    disabled={busy || !hydrated}
-    onclick={() => create("four-reversi", reversiSettings)}
-  >
-    四人リバーシのルームを作る
-  </Button>
+  <div class="actions">
+    <Button
+      variant="primary"
+      disabled={busy || !hydrated}
+      onclick={() => create("four-shogi", shogiSettings)}
+    >
+      四人将棋のルームを作る
+    </Button>
+    <Button
+      variant="primary"
+      disabled={busy || !hydrated}
+      onclick={() => create("four-reversi", reversiSettings)}
+    >
+      四人リバーシのルームを作る
+    </Button>
+  </div>
   {#if error}<p role="alert">{error}</p>{/if}
 </main>
 
 <style>
   main {
-    padding: var(--s6);
+    max-width: var(--app-lobby-width);
+    margin-inline: auto;
+    padding: var(--s4);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s3);
+  }
+  @media (min-width: 1024px) {
+    main {
+      padding: var(--s6);
+    }
   }
 </style>

@@ -1,5 +1,8 @@
+import { readCookie, setCookie } from "./cookie";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SESSION_LIFETIME_MS = 180 * DAY_MS;
+export const LOGIN_SESSION_MAX_AGE_MS = 30 * DAY_MS;
 
 export interface Session {
   accountId: string;
@@ -10,16 +13,18 @@ interface SessionResult {
   setCookie?: string;
 }
 
-function cookieName(request: Request): string {
-  return new URL(request.url).protocol === "https:" ? "__Host-session" : "session";
-}
-
-function sessionCookie(name: string, token: string, maxAge = SESSION_LIFETIME_MS / 1000): string {
-  return `${name}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${name === "__Host-session" ? "; Secure" : ""}`;
-}
+export type Random = Pick<Crypto, "randomUUID" | "getRandomValues">;
 
 function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function randomToken(random: Pick<Crypto, "getRandomValues"> = crypto): string {
+  return hex(random.getRandomValues(new Uint8Array(32)));
+}
+
+export function isSessionToken(token: string | undefined): token is string {
+  return token !== undefined && /^[0-9a-f]{64}$/.test(token);
 }
 
 export async function hashSessionToken(token: string): Promise<string> {
@@ -33,28 +38,22 @@ export async function resolveSession(
   request: Request,
   now: number,
 ): Promise<SessionResult> {
-  const name = cookieName(request);
-  const prefix = `${name}=`;
-  const cookie = request.headers
-    .get("Cookie")
-    ?.split(";")
-    .map((part) => part.trimStart())
-    .find((part) => part.startsWith(prefix));
-  if (cookie === undefined) return { session: null };
+  const token = readCookie(request, "session");
+  if (token === undefined) return { session: null };
 
-  const invalid = { session: null, setCookie: sessionCookie(name, "", 0) };
-  const token = cookie.slice(prefix.length);
-  if (!/^[0-9a-f]{64}$/.test(token)) return invalid;
+  const invalid = { session: null, setCookie: setCookie(request, "session", "", 0) };
+  if (!isSessionToken(token)) return invalid;
 
   const hash = await hashSessionToken(token);
   const lookup = db
-    .prepare("SELECT account_id, expires_at FROM sessions WHERE token_hash = ?")
+    .prepare("SELECT account_id, expires_at, max_age_ms FROM sessions WHERE token_hash = ?")
     .bind(hash);
-  const row = await lookup.first<{ account_id: string; expires_at: number }>();
+  type SessionRow = { account_id: string; expires_at: number; max_age_ms: number };
+  const row = await lookup.first<SessionRow>();
   if (row === null || row.expires_at <= now) return invalid;
 
   const session = { accountId: row.account_id };
-  const expiresAt = now + SESSION_LIFETIME_MS;
+  const expiresAt = now + row.max_age_ms;
   const renewalThreshold = expiresAt - DAY_MS;
   if (row.expires_at >= renewalThreshold) return { session };
 
@@ -66,30 +65,47 @@ export async function resolveSession(
     .bind(expiresAt, hash, now, renewalThreshold)
     .run();
   if (result.meta.changes === 0) {
-    const current = await lookup.first<{ account_id: string; expires_at: number }>();
+    const current = await lookup.first<SessionRow>();
     if (current === null || current.expires_at <= now || current.account_id !== session.accountId) {
       return invalid;
     }
   }
-  return { session, setCookie: sessionCookie(name, token) };
+  return { session, setCookie: setCookie(request, "session", token, row.max_age_ms / 1000) };
+}
+
+export async function prepareSession(
+  db: D1Database,
+  request: Request,
+  accountId: string,
+  now: number,
+  maxAge: number,
+  random: Random,
+) {
+  const token = randomToken(random);
+  const hash = await hashSessionToken(token);
+  const insert =
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms)";
+  const values = [hash, accountId, now, now + maxAge, maxAge];
+  return {
+    statement: db.prepare(insert + " VALUES (?, ?, ?, ?, ?)").bind(...values),
+    onlyAfterChange: db
+      .prepare(insert + " SELECT ?, ?, ?, ?, ? WHERE changes() = 1")
+      .bind(...values),
+    setCookie: setCookie(request, "session", token, maxAge / 1000),
+  };
 }
 
 export async function createGuest(
   db: D1Database,
   request: Request,
   now: number,
-  random: Pick<Crypto, "randomUUID" | "getRandomValues"> = crypto,
+  random: Random = crypto,
 ): Promise<{ accountId: string; setCookie: string }> {
   const accountId = random.randomUUID();
-  const token = hex(random.getRandomValues(new Uint8Array(32)));
-  const hash = await hashSessionToken(token);
+  const session = await prepareSession(db, request, accountId, now, SESSION_LIFETIME_MS, random);
   await db.batch([
     db.prepare("INSERT INTO accounts (id, created_at) VALUES (?, ?)").bind(accountId, now),
-    db
-      .prepare(
-        "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-      )
-      .bind(hash, accountId, now, now + SESSION_LIFETIME_MS),
+    session.statement,
   ]);
-  return { accountId, setCookie: sessionCookie(cookieName(request), token) };
+  return { accountId, setCookie: session.setCookie };
 }

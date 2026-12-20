@@ -1,0 +1,403 @@
+import type { RequestEvent } from "@sveltejs/kit";
+import { env, withEnv } from "cloudflare:workers";
+import { expect, test, vi } from "vitest";
+import { handle } from "../../../hooks.server";
+import { GET as readSession } from "../../../routes/api/session/+server";
+import { POST as merge, DELETE as discard } from "../../../routes/api/account/merge/+server";
+import { POST as logout } from "../../../routes/api/session/logout/+server";
+import { POST as startRoute } from "../../../routes/api/auth/[provider]/+server";
+import {
+  createGuest,
+  LOGIN_SESSION_MAX_AGE_MS,
+  resolveSession,
+  SESSION_LIFETIME_MS,
+} from "../account/session";
+import { readCookie } from "../account/cookie";
+import { readLogin, safeReturnTo } from "./flow";
+import { callback, startLogin } from "./http";
+import { completeLogin } from "./login";
+import { canMerge } from "./merge";
+import { loginProviders } from "./providers";
+
+const db = env.DB;
+const origin = "https://example.com";
+const startPath = "/api/auth/google";
+const callbackPath = "/api/auth/callback/google";
+const mergePath = "/api/account/merge";
+const logoutPath = "/api/session/logout";
+const settings = { GOOGLE_CLIENT_ID: "test-client", GOOGLE_CLIENT_SECRET: "test-secret" };
+const now = Date.now();
+
+function cookiePair(cookie: string) {
+  return cookie.split(";")[0]!;
+}
+
+function responseCookie(response: Response, name: string) {
+  return cookiePair(
+    response.headers.getSetCookie().find((cookie) => cookie.startsWith(`__Host-${name}=`))!,
+  );
+}
+
+function request(path = "/", cookie = "", method = "GET") {
+  return new Request(origin + path, { method, headers: { Cookie: cookie, Origin: origin } });
+}
+
+function guest() {
+  return createGuest(db, request(), now);
+}
+
+function fakeGoogle(sub: string, response?: Response) {
+  const fakeFetch = vi.fn<typeof fetch>(async () => {
+    if (response) return response;
+    const claims = {
+      iss: "https://accounts.google.com",
+      aud: settings.GOOGLE_CLIENT_ID,
+      exp: now / 1000 + 3600,
+      sub,
+    };
+    return Response.json({
+      id_token: `header.${btoa(JSON.stringify(claims)).replace(/=+$/, "")}.signature`,
+    });
+  });
+  return { provider: loginProviders(settings, fakeFetch)[0]!, fakeFetch };
+}
+
+async function flow(provider = fakeGoogle("test-subject").provider, returnTo = "/?after=login") {
+  return startLogin(
+    new Request(origin + startPath, {
+      method: "POST",
+      body: new URLSearchParams({ returnTo }),
+    }),
+    provider,
+  );
+}
+
+async function login(subject: string, previous = "") {
+  const { provider } = fakeGoogle(subject);
+  const start = await flow(provider);
+  const state = new URL(start.headers.get("Location")!).searchParams.get("state");
+  const incoming = request(
+    `${callbackPath}?state=${state}&code=test-code`,
+    [previous, responseCookie(start, "login")].filter(Boolean).join("; "),
+  );
+  const { session } = await resolveSession(db, incoming, now);
+  return callback(db, incoming, session, provider.id, provider, now);
+}
+
+async function runRoute<Event extends RequestEvent>(
+  incoming: Request,
+  handler: (event: Event) => Response | Promise<Response>,
+  config?: typeof env,
+) {
+  const url = new URL(incoming.url);
+  const event = {
+    request: incoming,
+    url,
+    locals: {},
+    params: { provider: "google" },
+  } as RequestEvent;
+  const run = () => handle({ event, resolve: async () => handler(event as Event) });
+  return config ? (withEnv(config, run) as Promise<Response>) : run();
+}
+
+test("開始の 303 で認可要求と手続きの Cookie を出す", async () => {
+  const incoming = new Request(origin + startPath, {
+    method: "POST",
+    headers: { Origin: origin },
+    body: new URLSearchParams({ returnTo: "/rooms/a.b?view=1" }),
+  });
+  const response = await runRoute(incoming, startRoute, { ...env, ...settings });
+  expect(response.status).toBe(303);
+  const location = new URL(response.headers.get("Location")!);
+  expect(location.origin + location.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+  const cookie = responseCookie(response, "login");
+  const decoded = readLogin(request(callbackPath, cookie), "google")!;
+  expect(decoded.returnTo).toBe("/rooms/a.b?view=1");
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(decoded.codeVerifier)),
+  );
+  const challenge = btoa(String.fromCharCode(...digest))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+  expect(Object.fromEntries(location.searchParams)).toEqual({
+    response_type: "code",
+    client_id: settings.GOOGLE_CLIENT_ID,
+    redirect_uri: origin + callbackPath,
+    scope: "openid",
+    state: decoded.state,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    prompt: "select_account",
+  });
+  expect(decoded.state).toMatch(/^[a-f0-9]{64}$/);
+  expect(decoded.codeVerifier).toMatch(/^[a-f0-9]{64}$/);
+  expect(response.headers.getSetCookie()).toEqual([
+    `${cookie}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600; Secure`,
+  ]);
+});
+
+test.each([{}, { GOOGLE_CLIENT_ID: "test-client" }, { GOOGLE_CLIENT_SECRET: "test-secret" }])(
+  "設定がそろわなければ開始は 404（%j）",
+  async (config) => {
+    const response = await startLogin(request(startPath, "", "POST"), loginProviders(config)[0]);
+    expect(response.status).toBe(404);
+  },
+);
+
+test.each(["//example.net", "/\\example.net", "/\t/example.net", "https://example.net", null])(
+  "外部への戻り先をホームにする（%j）",
+  (path) => {
+    expect(safeReturnTo(path)).toBe("/");
+  },
+);
+
+test.each([
+  ["キャンセル", "cancelled"],
+  ["Cookie なし", "expired"],
+  ["Cookie が期限切れ", "expired"],
+  ["Cookie の形が違う", "expired"],
+  ["手段が違う", "expired"],
+  ["state が違う", "expired"],
+  ["code がない", "failed"],
+  ["トークンの窓口の失敗", "failed"],
+])("%s ではログインせず手続きの Cookie を消す", async (scenario, reason) => {
+  const { provider, fakeFetch } = fakeGoogle("test-subject", new Response(null, { status: 502 }));
+  const start = await flow(provider);
+  const state = new URL(start.headers.get("Location")!).searchParams.get("state")!;
+  const params = new URLSearchParams({ state, code: "test-code" });
+  let cookie = responseCookie(start, "login");
+  if (scenario === "キャンセル") params.set("error", "access_denied");
+  if (scenario === "Cookie なし" || scenario === "Cookie が期限切れ") cookie = "";
+  if (scenario === "Cookie の形が違う") cookie = "__Host-login=bad";
+  if (scenario === "手段が違う") cookie = cookie.replace("=google.", "=discord.");
+  if (scenario === "state が違う") params.set("state", "wrong");
+  if (scenario === "code がない") params.delete("code");
+  const result = await callback(
+    db,
+    request(`${callbackPath}?${params}`, cookie),
+    null,
+    "google",
+    provider,
+    now,
+  );
+  expect(result.status).toBe(303);
+  expect(result.headers.get("Location")).toBe(`/login?error=${reason}`);
+  expect(result.headers.get("Cache-Control")).toBe("no-store");
+  expect(result.headers.getSetCookie()).toEqual([
+    "__Host-login=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
+  ]);
+  expect(fakeFetch).toHaveBeenCalledTimes(scenario === "トークンの窓口の失敗" ? 1 : 0);
+});
+
+test("ゲストは同じ ID のまま昇格し、ログインの資格が 30 日ずつ延びる", async () => {
+  const before = await guest();
+  const oldCookie = cookiePair(before.setCookie);
+  expect(await (await runRoute(request("/api/session", oldCookie), readSession)).json()).toEqual({
+    account: { id: before.accountId, providers: [] },
+  });
+  const result = await login("first-login", oldCookie);
+  expect(result.headers.get("Location")).toBe("/?after=login");
+  const fresh = responseCookie(result, "session");
+  expect(fresh).not.toBe(oldCookie);
+  expect(await (await runRoute(request("/api/session", fresh), readSession)).json()).toEqual({
+    account: { id: before.accountId, providers: ["google"] },
+  });
+  expect((await resolveSession(db, request("/", oldCookie), now)).session).toBeNull();
+  const day = 86_400_000;
+  const renewed = await resolveSession(db, request("/", fresh), now + day + 1);
+  expect(renewed.session).toEqual({ accountId: before.accountId });
+  expect(renewed.setCookie).toContain("Max-Age=2592000;");
+  const row = await db
+    .prepare("SELECT expires_at, max_age_ms FROM sessions WHERE account_id = ?")
+    .bind(before.accountId)
+    .first();
+  expect(row).toEqual({
+    expires_at: now + day + 1 + LOGIN_SESSION_MAX_AGE_MS,
+    max_age_ms: LOGIN_SESSION_MAX_AGE_MS,
+  });
+});
+
+async function existingLogin(subject: string) {
+  const memberResponse = await login(subject);
+  const memberCookie = responseCookie(memberResponse, "session");
+  const member = (await resolveSession(db, request("/", memberCookie), now)).session!;
+  const source = await guest();
+  const guestCookie = cookiePair(source.setCookie);
+  const result = await login(subject, guestCookie);
+  return {
+    member,
+    source,
+    guestCookie,
+    result,
+    sessionCookie: responseCookie(result, "session"),
+    mergeCookie: responseCookie(result, "guest-merge"),
+  };
+}
+
+test("統合すると移し先が記録され、ゲストのアカウントと資格が消える", async () => {
+  const { member, source, guestCookie, result, sessionCookie, mergeCookie } =
+    await existingLogin("merge-subject");
+  expect(result.headers.get("Location")).toBe("/login/merge");
+  expect(result.headers.getSetCookie()).toContain(
+    `${mergeCookie}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600; Secure`,
+  );
+  expect((await resolveSession(db, request("/", guestCookie), now)).session?.accountId).toBe(
+    source.accountId,
+  );
+  const incoming = request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST");
+  expect(await canMerge(db, incoming, member, now)).toBe(true);
+  const response = await runRoute(incoming, merge);
+  expect(response.status).toBe(204);
+  expect(response.headers.getSetCookie().at(-1)).toContain("__Host-guest-merge=;");
+  expect(
+    await db
+      .prepare("SELECT target_account_id FROM account_merges WHERE source_account_id = ?")
+      .bind(source.accountId)
+      .first("target_account_id"),
+  ).toBe(member.accountId);
+  expect(
+    await db.prepare("SELECT id FROM accounts WHERE id = ?").bind(source.accountId).first(),
+  ).toBeNull();
+  expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
+  expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual(member);
+  expect((await runRoute(incoming, merge)).status).toBe(409);
+});
+
+test("片方の資格だけ、または期限切れの候補では統合できない", async () => {
+  const { member, source, sessionCookie, mergeCookie } = await existingLogin("merge-credentials");
+  for (const cookie of [sessionCookie, mergeCookie]) {
+    const response = await runRoute(request(mergePath, cookie, "POST"), merge);
+    expect(response.status).toBe(409);
+    expect(response.headers.getSetCookie().at(-1)).toContain("Max-Age=0");
+  }
+  const incoming = request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST");
+  await db
+    .prepare("UPDATE sessions SET expires_at = ? WHERE account_id = ?")
+    .bind(now, source.accountId)
+    .run();
+  expect(await canMerge(db, incoming, member, now)).toBe(false);
+  expect((await runRoute(incoming, merge)).status).toBe(409);
+  expect(
+    await db.prepare("SELECT id FROM accounts WHERE id = ?").bind(source.accountId).first("id"),
+  ).toBe(source.accountId);
+});
+
+test("引き継がないと、ゲストのアカウントを残してその資格だけを消す", async () => {
+  const { member, source, guestCookie, sessionCookie, mergeCookie } =
+    await existingLogin("discard-subject");
+  const response = await runRoute(
+    request(mergePath, `${sessionCookie}; ${mergeCookie}`, "DELETE"),
+    discard,
+  );
+  expect(response.status).toBe(204);
+  expect(response.headers.getSetCookie().at(-1)).toContain("__Host-guest-merge=;");
+  expect(
+    await db.prepare("SELECT id FROM accounts WHERE id = ?").bind(source.accountId).first("id"),
+  ).toBe(source.accountId);
+  expect(
+    await db
+      .prepare("SELECT 1 FROM account_merges WHERE source_account_id = ?")
+      .bind(source.accountId)
+      .first(),
+  ).toBeNull();
+  expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
+  expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual(member);
+});
+
+test("ログイン中は未登録の本人 ID を断り、同じ本人または登録済みの別の本人なら資格を作り直す", async () => {
+  const first = responseCookie(await login("first-member"), "session");
+  const other = responseCookie(await login("other-member"), "session");
+  const current = (await resolveSession(db, request("/", first), now)).session;
+  const target = (await resolveSession(db, request("/", other), now)).session;
+  const rejected = await login("unregistered-member", first);
+  expect(rejected.headers.get("Location")).toBe("/login?error=signed_in");
+  expect((await resolveSession(db, request("/", first), now)).session).toEqual(current);
+  const renewed = responseCookie(await login("first-member", first), "session");
+  expect((await resolveSession(db, request("/", first), now)).session).toBeNull();
+  expect((await resolveSession(db, request("/", renewed), now)).session).toEqual(current);
+  const switched = responseCookie(await login("other-member", renewed), "session");
+  expect((await resolveSession(db, request("/", renewed), now)).session).toBeNull();
+  expect((await resolveSession(db, request("/", switched), now)).session).toEqual(target);
+});
+
+test.each(["同じ本人 ID が別のアカウントに登録", "同じゲストが別の手段で昇格"])(
+  "昇格直前に %s した場合",
+  async (scenario) => {
+    const source = await guest();
+    const sourceRequest = request("/", cookiePair(source.setCookie));
+    const subject = `collision-${scenario}`;
+    const sameSubject = scenario.startsWith("同じ本人");
+    const winner = sameSubject ? await guest() : source;
+    let firstBatch = true;
+    const racingDb = {
+      prepare: db.prepare.bind(db),
+      async batch<T>(statements: D1PreparedStatement[]) {
+        if (firstBatch) {
+          firstBatch = false;
+          await db
+            .prepare(
+              "INSERT INTO account_identities (provider, subject, account_id, created_at) VALUES (?, ?, ?, ?)",
+            )
+            .bind(sameSubject ? "google" : "discord", subject, winner.accountId, now)
+            .run();
+        }
+        return db.batch<T>(statements);
+      },
+    } as D1Database;
+    const result = await completeLogin({
+      db: racingDb,
+      request: sourceRequest,
+      session: { accountId: source.accountId },
+      token: readCookie(sourceRequest, "session"),
+      provider: "google",
+      subject,
+      returnTo: "/",
+      now,
+    });
+    expect(result.location).toBe(sameSubject ? "/login/merge" : "/login?error=signed_in");
+    const row = await db
+      .prepare("SELECT max_age_ms FROM sessions WHERE account_id = ?")
+      .bind(source.accountId)
+      .all();
+    expect(row.results).toEqual([{ max_age_ms: SESSION_LIFETIME_MS }]);
+    expect((await resolveSession(db, sourceRequest, now)).session?.accountId).toBe(
+      source.accountId,
+    );
+  },
+);
+
+test("本人なしは 204、ゲストはログアウトできず、ログイン中は資格と Cookie を消す", async () => {
+  expect((await runRoute(request(logoutPath, "", "POST"), logout)).status).toBe(204);
+  expect(await (await runRoute(request("/api/session"), readSession)).json()).toEqual({
+    account: null,
+  });
+  const source = await guest();
+  const guestCookie = cookiePair(source.setCookie);
+  expect((await runRoute(request(logoutPath, guestCookie, "POST"), logout)).status).toBe(403);
+  expect((await resolveSession(db, request("/", guestCookie), now)).session?.accountId).toBe(
+    source.accountId,
+  );
+  const memberCookie = responseCookie(await login("logout-subject"), "session");
+  const response = await runRoute(request(logoutPath, memberCookie, "POST"), logout);
+  expect(response.status).toBe(204);
+  expect(
+    response.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-session=;")),
+  ).toBe(true);
+  expect((await resolveSession(db, request("/", memberCookie), now)).session).toBeNull();
+});
+
+test.each([
+  [startPath, "POST"],
+  [logoutPath, "POST"],
+  [mergePath, "POST"],
+  [mergePath, "DELETE"],
+])("別 Origin の %s (%s) は拒む", async (path, method) => {
+  const resolve = vi.fn<() => Promise<Response>>();
+  const incoming = new Request(origin + path, {
+    method,
+    headers: { Origin: "https://example.net" },
+  });
+  expect((await runRoute(incoming, resolve)).status).toBe(403);
+  expect(resolve).not.toHaveBeenCalled();
+});

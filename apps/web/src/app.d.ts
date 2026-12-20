@@ -16,6 +16,8 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DEPLOY_ENV?: string;
+      GOOGLE_CLIENT_ID?: string;
+      GOOGLE_CLIENT_SECRET?: string;
       // 別 Worker の binding に RPC の契約から型を付ける（ADR 0005）。
       GAME_ROOM: DurableObjectNamespace<GameRoomRpc & Rpc.DurableObjectBranded>;
     }

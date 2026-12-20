@@ -40,14 +40,21 @@ test("staging では Origin の確認で拒んだ応答も検索から除外す�
 
 test("staging では Cookie を付け直した応答も検索から除外する", async () => {
   const cookie = "__Host-session=new; Path=/; Secure";
+  const mergeCookie = "__Host-guest-merge=guest; Path=/; Secure";
   const response = await runHandle({
     event: requestEvent("/", { headers: { Cookie: "__Host-session=invalid" } }),
-    resolve: async () => new Response("ok", { headers: { "Set-Cookie": cookie } }),
+    resolve: async () => {
+      const headers = new Headers();
+      headers.append("Set-Cookie", cookie);
+      headers.append("Set-Cookie", mergeCookie);
+      return new Response("ok", { headers });
+    },
   });
   expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   expect(response.headers.getSetCookie()).toEqual([
     "__Host-session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
     cookie,
+    mergeCookie,
   ]);
   expect(await response.text()).toBe("ok");
 });
