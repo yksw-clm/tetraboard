@@ -3,6 +3,7 @@
 - 状態: 採用
 - 一部を [0014](0014-room-cpu-seats.md) で変更: D1 の `match_players` に `cpu_level` を足し、CPU の席を `kind = 'cpu'` で保存する。Alarm で CPU の手も打つ
 - 一部を [0016](0016-staging-deploy.md) で変更: 決定 1 の `DB` の D1 の名前（`staging` は `tetraboard-staging`、`production` は `tetraboard-prod`。開発とテストは `tetraboard` のまま）
+- 一部を [0028](0028-legacy-data-migration.md) で変更: 旧版から移す対局に、人間 1 人のレート戦を加える。`matches` に出どころの列 `origin`（`'room'` か `'legacy'`）を足し、移した対局は `room_id IS NULL` ではなく `origin` で見分ける
 - 日付: 2026-12-16
 
 ## 状況
