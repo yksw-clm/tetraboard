@@ -168,7 +168,7 @@ test("ルームの削除で閉じた接続はつなぎ直さない", async () =>
   Socket.instances[0]!.close("room_closed");
   expect(events.closed).toHaveBeenCalledOnce();
   expect(events.connected).toHaveBeenLastCalledWith(false);
-  expect(events.error).toHaveBeenCalledWith("このルームは閉じました。");
+  expect(events.error).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(request).toHaveBeenCalledOnce();
 });

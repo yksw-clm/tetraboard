@@ -96,7 +96,16 @@ test.each([
   ],
   ["手番なし", {}, ""],
   ["コピー失敗を優先", { copyError: true, ready: false }, "URL をコピーできませんでした。"],
-  ["エラーを最優先", { error: "接続できません", copyError: true, ready: false }, "接続できません"],
+  [
+    "エラーをほかの文より優先",
+    { error: "接続できません", copyError: true, ready: false },
+    "接続できません",
+  ],
+  [
+    "閉じたことを最優先",
+    { closed: true, error: "退室できませんでした。", ready: false },
+    "このルームは閉じました。",
+  ],
 ] as const)("状態の文 %s", (_case, input, expected) => {
   expect(statusText({ ...statusDefaults, ...input })).toBe(expected);
 });

@@ -6,13 +6,14 @@
     type ChatStampId,
   } from "@tetraboard/realtime-api";
   import Button from "@tetraboard/ui/Button";
-  import { guestName } from "#lib/room/presentation.ts";
+  import { guestName, ROOM_CLOSED_TEXT } from "#lib/room/presentation.ts";
   import { chatStampOrder, chatStamps } from "./stamps.ts";
 
   let {
     messages,
     playerId,
     ready,
+    closed = false,
     seated,
     chatError = "",
     cooldown = false,
@@ -23,6 +24,8 @@
     messages: readonly ChatMessage[];
     playerId?: string;
     ready: boolean;
+    /** ルームが閉じたか。閉じたら、つなぎ直しを待つ文の代わりに閉じたことを出す。 */
+    closed?: boolean;
     seated: boolean;
     chatError?: string;
     cooldown?: boolean;
@@ -167,7 +170,13 @@
     </form>
   {:else}
     {#if chatError}<p class="error" role="status">{chatError}</p>{/if}
-    <p class="notice">{ready ? "席に着いている人だけが書けます。" : "接続を待っています。"}</p>
+    <p class="notice">
+      {closed
+        ? ROOM_CLOSED_TEXT
+        : ready
+          ? "席に着いている人だけが書けます。"
+          : "接続を待っています。"}
+    </p>
   {/if}
 </div>
 

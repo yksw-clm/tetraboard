@@ -461,8 +461,13 @@
       width: min(100vw - 2 * var(--s3), var(--wait-width));
       transform: translate(-50%, -50%);
     }
+    /*
+     * 四人用の板は盤の上に収め、札にも駒台にもかけない（ADR 0057 の決定 3）。舞台は上下対称なので、
+     * 舞台の真ん中は盤の真ん中になる。低い盤では、板の中身が自分の高さを見て詰める（container）。
+     */
     main:not(.two-seats) .lobby {
-      height: min(var(--wait-height), 100% - 2 * (var(--card-h) + var(--gap)));
+      height: min(var(--wait-height), var(--board-size));
+      container-type: size;
     }
     .stage > :global(.status) {
       position: fixed;

@@ -135,7 +135,7 @@ test("待機中にルームが閉じたら待合せと開始ボタンを消す",
   const start = screen.getByRole("button", { name: "対局を始める" });
   await expect.element(lobby).toBeVisible();
   await expect.element(start).toBeVisible();
-  await screen.rerender({ closed: true, ready: false, error: "このルームは閉じました。" });
+  await screen.rerender({ closed: true, ready: false });
   await expect.element(lobby).not.toBeInTheDocument();
   await expect.element(start).not.toBeInTheDocument();
   await expect.element(screen.getByRole("status")).toHaveTextContent("このルームは閉じました。");
@@ -163,7 +163,7 @@ test("閉じたルームの注記を結果のシートと開き直したシー�
   const dialog = screen.getByRole("dialog", { name: "対局終了" });
   const note = dialog.getByText("このルームは閉じました。");
   await expect.element(note).not.toBeInTheDocument();
-  await screen.rerender({ closed: true, ready: false, error: "このルームは閉じました。" });
+  await screen.rerender({ closed: true, ready: false });
   await expect.element(note).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();

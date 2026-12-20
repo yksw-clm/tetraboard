@@ -115,8 +115,11 @@ test.each([
   expect(lobby.left + lobby.width / 2).toBeCloseTo(board.left + board.width / 2, 0);
 });
 
-test("375x548 で四人用の待合せを上下の札の間に収める", async () => {
-  await page.viewport(375, 548);
+test.each([
+  [375, 548],
+  [390, 664],
+])("%ix%i で四人用の待合せを盤の上に収め、札にも駒台にもかけない", async (width, height) => {
+  await page.viewport(width, height);
   for (const gameId of ["four-reversi", "four-gomoku", "four-shogi"]) {
     const screen = await render(RoomView, { roomId: "abc" });
     transport.snapshot?.(
@@ -153,8 +156,15 @@ test("375x548 で四人用の待合せを上下の札の間に収める", async 
       .getByRole("button", { name: /友達を呼ぶ/ })
       .element()
       .getBoundingClientRect();
-    expect(lobby.top).toBeGreaterThan(rect(".top-card").bottom);
-    expect(lobby.bottom).toBeLessThan(rect(".bottom-card").top);
+    const board = rect(".board");
+    expect(lobby.top).toBeGreaterThanOrEqual(board.top - 0.5);
+    expect(lobby.bottom).toBeLessThanOrEqual(board.bottom + 0.5);
+    for (const element of screen.container.querySelectorAll(
+      "[data-room-card], [data-room-panel]",
+    )) {
+      const other = element.getBoundingClientRect();
+      expect(other.bottom <= lobby.top || other.top >= lobby.bottom).toBe(true);
+    }
     const gap = parseFloat(getComputedStyle(panel.element()).getPropertyValue("--s2"));
     expect(invite.top - rect(".lobby .row:nth-last-child(2)").bottom).toBeGreaterThanOrEqual(gap);
     expect(invite.bottom).toBeLessThan(lobby.bottom);

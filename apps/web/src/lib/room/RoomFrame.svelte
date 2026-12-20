@@ -177,6 +177,7 @@
 {#snippet status()}
   <RoomStatus
     status={statusText({
+      closed,
       error,
       copyError,
       ready,
@@ -205,6 +206,7 @@
     {messages}
     playerId={chatPlayerId}
     {ready}
+    {closed}
     seated={ownSeat !== null}
     {chatError}
     {cooldown}
@@ -305,6 +307,11 @@
     --top-height: 48px;
     --side-width: 300px;
   }
+  /*
+   * 結果のシートは非モーダルで開き、上のバーだけを押せるように残す（ADR 0057 の決定 4）。
+   * 重なりの順は、下からスマホの状態の帯（RoomStage の 2）、幕とシート（5。幕が先に描かれて下になる）、
+   * 上のバー（6）。幕の下の盤と右の列は、RoomStage と RoomAside に渡す inert で止める。
+   */
   .result-open {
     --dialog-layer: 5;
     --dialog-top: var(--top-height);

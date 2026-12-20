@@ -181,7 +181,6 @@ export function connectRoom(roomId: string, events: Events) {
         if (event.reason === "room_closed") {
           close();
           events.closed();
-          events.error("このルームは閉じました。");
         } else {
           retry();
         }

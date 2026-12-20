@@ -47,7 +47,7 @@
       {filled}/{chairs.length}人
     </span>
   </h2>
-  <p>{note}</p>
+  <p class="note">{note}</p>
   {#each chairs as chair, seat (seat)}
     <div class="row" class:mine={chair.kind === "self"}>
       <span class="number">席{seat + 1}</span>
@@ -206,6 +206,31 @@
   @media (max-width: 1023px) {
     .panel:not(.two-seats) .actions {
       padding-top: var(--s2);
+    }
+  }
+  /*
+   * スマホの四人用の板は盤の高さまで低くなる（ADR 0057 の決定 3）。低いときは余白と行と
+   * ボタンを詰め、説明を 1 行にする。さらに低いときは説明を出さない（色や方角は始めるときに決まる）。
+   */
+  @container (max-height: 299px) {
+    .panel {
+      padding: var(--s3);
+      --wait-row-min: var(--control-sm);
+    }
+    .note {
+      margin: 2px 0 6px;
+      font-size: var(--fs-small);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .actions {
+      --control: var(--control-sm);
+    }
+  }
+  @container (max-height: 259px) {
+    .note {
+      display: none;
     }
   }
   .menu {

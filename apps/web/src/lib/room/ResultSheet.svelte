@@ -7,7 +7,7 @@
   import FitText from "@tetraboard/ui/FitText";
   import Sheet from "@tetraboard/ui/Sheet";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
-  import { chairName, type Chair } from "./presentation";
+  import { chairName, ROOM_CLOSED_TEXT, type Chair } from "./presentation";
   let {
     keyboard,
     closed = false,
@@ -92,7 +92,6 @@
   {/if}
 {/snippet}
 
-{#if !modal}<div class="scrim" aria-hidden="true"></div>{/if}
 <Sheet
   label="対局終了"
   {close}
@@ -101,7 +100,7 @@
 >
   <section class="result-content" tabindex="-1">
     <h2>対局終了</h2>
-    {#if closed}<p class="closed">このルームは閉じました。</p>{/if}
+    {#if closed}<p class="closed">{ROOM_CLOSED_TEXT}</p>{/if}
     {#if own}
       <div class="rank" class:winner={twoPlayer && !draw && own.rank === 1}>
         {#if twoPlayer || (own.team !== undefined && groups.has(own.team))}
@@ -145,12 +144,6 @@
 </Sheet>
 
 <style>
-  .scrim {
-    position: fixed;
-    z-index: 4;
-    inset: var(--top-height) 0 0;
-    background: var(--c-scrim);
-  }
   section {
     --result-row: 44px;
     --result-avatar: 28px;
