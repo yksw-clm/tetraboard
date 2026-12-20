@@ -23,5 +23,18 @@ test("石と目印を描き、押したマスの座標を渡す", async () => {
   await screen.getByRole("button", { name: "D3", exact: true }).click();
   expect(onSquare).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 2 });
   await screen.rerender({ onSquare: undefined });
+  await expect.element(screen.getByRole("button")).toHaveLength(64);
+  const disabledButtons = screen.container.querySelectorAll<HTMLButtonElement>(
+    "button[disabled][aria-label]",
+  );
+  expect(disabledButtons).toHaveLength(64);
+  await expect.element(screen.getByRole("button", { name: "D3", exact: true })).toBeDisabled();
+  const onClick = vi.fn<() => void>();
+  screen.container.addEventListener("click", onClick);
+  for (const button of disabledButtons) button.click();
+  expect(onClick).not.toHaveBeenCalled();
+  expect(onSquare).toHaveBeenCalledTimes(1);
+
+  await screen.rerender({ label: undefined });
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
 });

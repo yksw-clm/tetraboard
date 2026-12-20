@@ -19,11 +19,12 @@
   );
 </script>
 
-{#if onSquare}
+{#if label || onSquare}
   <div class="squares">
     {#each squares as square (square.y * size + square.x)}
       <button
         type="button"
+        disabled={!onSquare}
         aria-label={label?.(square) ?? `${square.x + 1}, ${square.y + 1}`}
         onclick={() => onSquare?.(square)}
       ></button>
@@ -46,6 +47,9 @@
   }
   button:not(:focus-visible) {
     outline: none;
+  }
+  button:disabled {
+    cursor: default;
   }
   button:focus-visible {
     outline-offset: calc(-1 * var(--bw-strong));

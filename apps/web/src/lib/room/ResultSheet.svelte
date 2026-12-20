@@ -86,7 +86,9 @@
         {#if note}<span class="note">{note}</span>{/if}
         <span class="result" class:winner={!draw && rank === 1}>{resultLabel(rank)}</span>
       {:else}
-        <span class="result">{note ?? (draw || rank === 1 ? resultLabel(rank) : "")}</span>
+        <span class="result">
+          {note ?? (!grouped && (draw || rank === 1) ? resultLabel(rank) : "")}
+        </span>
       {/if}
     </li>
   {/if}

@@ -46,13 +46,13 @@ test.each([
 test.each([
   ["board_full", "盤が埋まりました。チームの石の合計で勝ち負けが決まります。"],
   ["all_passed", "全員が置けなくなりました。チームの石の合計で勝ち負けが決まります。"],
-  ["team_eliminated", "相手チームが脱落しました。"],
 ] as const)("ダブルスの終局理由 %s とチームの合計を表示する", (reason, message) => {
   const result = describeResult({
     detail: { ...detail, mode: "doubles", reason },
     placements: ranks.map(({ seat }) => ({ seat, team: seat % 2, rank: (seat % 2) + 1 })),
   });
   expect(result.reason(() => undefined)).toBe(message);
+  expect(result.stats?.get(0)).toBe("24 石");
   expect(result.teams).toEqual(
     new Map([
       [0, { label: "黒・赤", stat: "44 石" }],
@@ -60,6 +60,35 @@ test.each([
     ]),
   );
   expect(result.draw).toBe(false);
+});
+
+test("ダブルスでチームが脱落したときは石の数を表示しない", () => {
+  const result = describeResult({
+    detail: {
+      mode: "doubles",
+      reason: "team_eliminated",
+      stones: [24, null, 20, null],
+      eliminations: [
+        { seat: 1, reason: "timeout" },
+        { seat: 3, reason: "resigned" },
+      ],
+    } satisfies FourReversiOutcomeDetail,
+    placements: ranks.map(({ seat }) => ({ seat, team: seat % 2, rank: (seat % 2) + 1 })),
+  });
+  expect(result.reason(() => undefined)).toBe("相手チームが脱落しました。");
+  expect(result.stats).toBeUndefined();
+  expect(result.teams).toEqual(
+    new Map([
+      [0, { label: "黒・赤" }],
+      [1, { label: "白・青" }],
+    ]),
+  );
+  expect(result.notes).toEqual(
+    new Map([
+      [1, "時間切れ"],
+      [3, "投了"],
+    ]),
+  );
 });
 
 test("全員が同じ順位なら引分とする", () => {

@@ -145,7 +145,7 @@ test("黒の手番は禁手に印とラベルを出し、禁手以外の着手�
   await blocked.click();
   await expect.element(status).toHaveTextContent("三三の禁手になるため、ここには打てません");
   transport.ready?.(false);
-  await expect.element(blocked).not.toBeInTheDocument();
+  await expect.element(blocked).toBeDisabled();
   transport.ready?.(true);
   await expect.element(status).toHaveTextContent(turn);
 

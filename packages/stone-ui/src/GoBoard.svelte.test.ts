@@ -30,5 +30,18 @@ test("石と五連の輪、最後の手の印を描き、交点の座標を渡�
 
   await screen.rerender({ onSquare: undefined, forbidden: [] });
   expect(screen.container.querySelectorAll("path.forbidden")).toHaveLength(0);
+  await expect.element(screen.getByRole("button")).toHaveLength(225);
+  const disabledButtons = screen.container.querySelectorAll<HTMLButtonElement>(
+    "button[disabled][aria-label]",
+  );
+  expect(disabledButtons).toHaveLength(225);
+  await expect.element(screen.getByRole("button", { name: "H8", exact: true })).toBeDisabled();
+  const onClick = vi.fn<() => void>();
+  screen.container.addEventListener("click", onClick);
+  for (const button of disabledButtons) button.click();
+  expect(onClick).not.toHaveBeenCalled();
+  expect(onSquare).toHaveBeenCalledTimes(1);
+
+  await screen.rerender({ label: undefined });
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   // oxlint-disable-next-line import/no-unassigned-import -- 石の盤で使う色。
   import "./stone.css";
+  import BoardSquares from "./BoardSquares.svelte";
   import Stone from "./Stone.svelte";
   import type { BoardStone, Square } from "./types";
 
@@ -24,12 +25,6 @@
   const extent = $derived(size + padding * 2);
   const lines = $derived(Array.from({ length: size - 1 }, (_, index) => index + 1));
   const stars = $derived(size > 4 ? [2, size - 2] : []);
-  const squares = $derived(
-    Array.from({ length: size * size }, (_, index) => ({
-      x: index % size,
-      y: Math.floor(index / size),
-    })),
-  );
 </script>
 
 <div
@@ -60,17 +55,7 @@
       {/each}
     </g>
   </svg>
-  {#if onSquare}
-    <div class="squares">
-      {#each squares as square (square.y * size + square.x)}
-        <button
-          type="button"
-          aria-label={label?.(square) ?? `${square.x + 1}, ${square.y + 1}`}
-          onclick={() => onSquare?.(square)}
-        ></button>
-      {/each}
-    </div>
-  {/if}
+  <BoardSquares {size} {label} {onSquare} />
 </div>
 
 <style>
@@ -106,20 +91,5 @@
     fill: #ffd34d;
     stroke: rgb(0 0 0 / 35%);
     stroke-width: 0.02;
-  }
-  .squares {
-    position: absolute;
-    inset: var(--grid-inset);
-    display: grid;
-    grid-template: repeat(var(--cell-count), 1fr) / repeat(var(--cell-count), 1fr);
-  }
-  button {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-  button:focus-visible {
-    outline-offset: calc(-1 * var(--bw-strong));
   }
 </style>

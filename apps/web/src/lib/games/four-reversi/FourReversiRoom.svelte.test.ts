@@ -95,7 +95,7 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
   await expect.element(screen.getByRole("heading", { name: "ルーム 4/4人" })).toBeVisible();
   expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(8);
   expect(
-    screen.container.querySelectorAll("[data-room-board] button, [data-room-panel], .dot"),
+    screen.container.querySelectorAll("[data-room-board] button:enabled, [data-room-panel], .dot"),
   ).toHaveLength(0);
 
   const game = fourReversi.view(start("singles"), { kind: "seat", seat: 2 });
@@ -104,7 +104,11 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
   expect(
     screen.container.querySelector(".bottom-card .stone-badge")?.getAttribute("aria-label"),
   ).toBe("白 2 石");
-  expect(screen.container.querySelectorAll("[data-room-board] button, .dot")).toHaveLength(0);
+  await expect.element(screen.getByRole("button", { name: "D3 黒", exact: true })).toBeDisabled();
+  await expect.element(screen.getByRole("button", { name: /置ける$/ })).not.toBeInTheDocument();
+  expect(screen.container.querySelectorAll("[data-room-board] button:enabled, .dot")).toHaveLength(
+    0,
+  );
 
   receive(playing(game));
   await expect
@@ -120,7 +124,9 @@ test("待合せに初期配置を出し、自分の手番でだけ候補を描�
 
   transport.ready?.(false);
   await expect.element(screen.getByRole("status")).toHaveTextContent("つなぎ直しています…");
-  expect(screen.container.querySelectorAll("[data-room-board] button, .dot")).toHaveLength(0);
+  expect(screen.container.querySelectorAll("[data-room-board] button:enabled, .dot")).toHaveLength(
+    0,
+  );
 });
 
 test("パスと脱落を札に出し、脱落しても石の見た目と数を維持する", async () => {
@@ -143,7 +149,7 @@ test("パスと脱落を札に出し、脱落しても石の見た目と数を�
   await expect.element(screen.getByRole("button", { name: "投了" })).not.toBeInTheDocument();
 });
 
-test("ダブルスの結果にチームと石数を表示し、結果の席の印には色だけを使う", async () => {
+test("チームが脱落した結果にチームと投了を表示し、石数を省く", async () => {
   const screen = await render(RoomView, { roomId: "abc" });
   const now = Date.now();
   let state = start("doubles");
@@ -158,7 +164,7 @@ test("ダブルスの結果にチームと石数を表示し、結果の席の�
   const dialog = screen.getByRole("dialog");
   await expect.element(dialog.getByText("相手チームが脱落しました。")).toBeVisible();
   await expect.element(dialog.getByText("白・青 チーム")).toBeVisible();
-  await expect.element(dialog.getByText("4 石", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText(/^\d+ 石$/)).not.toBeInTheDocument();
   await expect.element(dialog.getByRole("img", { name: "黒", exact: true })).toBeVisible();
   await expect.element(dialog.getByRole("img", { name: "黒 2 石" })).not.toBeInTheDocument();
   await expect.element(dialog.getByText("投了", { exact: true })).toBeVisible();
