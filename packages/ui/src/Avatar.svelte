@@ -5,10 +5,12 @@
     kind = "human",
     host = false,
     children,
+    connection,
   }: {
     kind?: "human" | "cpu" | "empty";
     host?: boolean;
     children?: Snippet;
+    connection?: "online" | "offline";
   } = $props();
 </script>
 
@@ -37,6 +39,11 @@
   </svg>
   {#if host}<span class="crown"><Crown /></span>{/if}
   {@render children?.()}
+  {#if connection && kind === "human"}<span
+      class="presence {connection}"
+      role="img"
+      aria-label={connection === "online" ? "接続中" : "切断中"}
+    ></span>{/if}
 </span>
 
 <style>
@@ -66,6 +73,22 @@
   }
   .empty > svg {
     background: var(--c-empty);
+  }
+  .presence {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: max(10px, calc(var(--avatar-size) * 0.3));
+    height: max(10px, calc(var(--avatar-size) * 0.3));
+    border: 2px solid var(--card-bg, var(--c-surface));
+    border-radius: 50%;
+    transform: translate(30%, 6%);
+  }
+  .online {
+    background: var(--c-presence-online);
+  }
+  .offline {
+    background: var(--c-presence-offline);
   }
   .eye {
     fill: var(--c-cpu);

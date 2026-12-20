@@ -1,13 +1,18 @@
 <script lang="ts">
+  import type { Account } from "#lib/auth.ts";
   import RoomCard from "./RoomCard.svelte";
   import type { OpenRoom } from "./open-rooms";
 
-  let { rooms, showGame = false }: { rooms: OpenRoom[]; showGame?: boolean } = $props();
+  let {
+    rooms,
+    account,
+    showGame = false,
+  }: { rooms: OpenRoom[]; account: Account; showGame?: boolean } = $props();
 </script>
 
 <ul role="list">
   {#each rooms as room (room.roomId)}
-    <li><RoomCard {room} {showGame} /></li>
+    <li><RoomCard {room} {account} {showGame} /></li>
   {/each}
 </ul>
 

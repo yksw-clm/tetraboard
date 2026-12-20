@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import RoomView from "#lib/room/RoomView.svelte";
+import { setArrivalNotice } from "#lib/room/arrival-notice.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のルームと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
@@ -41,6 +42,7 @@ const waiting: RoomSnapshot = {
   status: "waiting",
   yourSeat: 0,
   leftSeats: [],
+  disconnectedSeats: [],
   pendingSeats: [],
   game: null,
   version: "waiting",
@@ -75,6 +77,16 @@ function receive(snapshot: RoomSnapshot) {
   transport.snapshot?.(snapshot, 0);
   transport.ready?.(true);
 }
+
+test("参加できなかったお知らせは最初のスナップショットと接続の後も表示する", async () => {
+  const notice = "満席になりました。観戦者として入りました。";
+  setArrivalNotice("abc", notice);
+  const screen = await render(RoomView, { roomId: "abc" });
+  await expect.element(screen.getByText(notice)).toBeVisible();
+  receive({ ...waiting, yourSeat: null });
+  await expect.element(screen.getByRole("heading", { name: "ルーム 2/2人" })).toBeVisible();
+  await expect.element(screen.getByText(notice)).toBeVisible();
+});
 
 test("待合せは初期配置と選んだ時間、CPU の案内を見せる", async () => {
   await page.viewport(375, 548);

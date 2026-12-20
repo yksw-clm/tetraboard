@@ -1,6 +1,6 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
+import { activeHumanSeatSql, type GameRoomRpc, type RoomResult } from "@tetraboard/realtime-api";
 import { assert, expect, test, vi } from "vitest";
 
 function unwrap<T>(result: RoomResult<T>): T {
@@ -26,6 +26,16 @@ async function create(roomId: string, gameId = "reversi") {
 
 function indexed(roomId: string) {
   return env.DB.prepare("SELECT * FROM open_rooms WHERE room_id = ?").bind(roomId).first();
+}
+
+/** 画面の Worker が一覧の判定に使う条件を、ルームが書いた行に当てる（ADR 0042 決定 2）。 */
+async function hasActiveHuman(roomId: string) {
+  const row = await env.DB.prepare(
+    `SELECT ${activeHumanSeatSql("seats")} AS active FROM open_rooms WHERE room_id = ?`,
+  )
+    .bind(roomId)
+    .first<{ active: number }>();
+  return row?.active;
 }
 
 async function indexedSeats(roomId: string) {
@@ -257,12 +267,18 @@ test("5分ごとの Alarm は通知がなくても着席者の接続を数え直
       const alarmAt = () => runInDurableObject(room, (_, { storage }) => storage.getAlarm());
       await runDurableObjectAlarm(room);
       expect(await indexed(id)).toMatchObject({ listed: 1, updated_at: now });
-      expect(await alarmAt()).toBe(now + interval);
+      expect(await alarmAt()).toBe(now + 45_000);
 
       vi.setSystemTime(now + interval);
+      await runInDurableObject(room, (_, ctx) => {
+        // 時刻を進める間も接続が生きていた状態を作る。
+        const [socket] = ctx.getWebSockets();
+        assert(socket);
+        socket.serializeAttachment({ playerId: "host", acceptedAt: Date.now() });
+      });
       await runDurableObjectAlarm(room);
       expect(await indexed(id)).toMatchObject({ listed: 1, updated_at: now });
-      expect(await alarmAt()).toBe(now + interval * 2);
+      expect(await alarmAt()).toBe(now + interval + 45_000);
 
       await runInDurableObject(room, (_, ctx) => {
         // close を発火させず、数え直すと着席者の接続が見つからない状態を作る。
@@ -274,7 +290,7 @@ test("5分ごとの Alarm は通知がなくても着席者の接続を数え直
       vi.setSystemTime(now + interval * 2);
       await runDurableObjectAlarm(room);
       expect(await indexed(id)).toMatchObject({ listed: 0, updated_at: now + interval * 2 });
-      expect(await alarmAt()).toBe(now + 24 * 60 * 60_000);
+      expect(await alarmAt()).toBe(now + interval * 2 + 180_000);
     } finally {
       webSocket.close(1000);
     }
@@ -372,6 +388,11 @@ test("対局中に退室した人は観戦者として見え、索引の本人�
     { kind: "cpu" },
     { kind: "cpu" },
   ]);
+  expect(await hasActiveHuman(id)).toBe(1);
+
+  unwrap(await room.leave({ playerId: "host" }));
+  await runDurableObjectAlarm(room);
+  expect(await hasActiveHuman(id)).toBe(0);
 });
 
 test("移す先のないまま退室したホストはホストの操作ができず、次に座った人間がホストになる", async () => {

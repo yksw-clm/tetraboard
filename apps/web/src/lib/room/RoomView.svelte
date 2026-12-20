@@ -3,6 +3,7 @@
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import { onMount } from "svelte";
   import { gameEntry } from "#lib/games/index.ts";
+  import { takeArrivalNotice } from "#lib/room/arrival-notice.ts";
   import { connectRoom, type RoomCommand } from "#lib/room/connection.ts";
   import type { GameView } from "./game-view";
   import RoomFrame from "./RoomFrame.svelte";
@@ -42,6 +43,7 @@
   });
 
   onMount(() => {
+    error = takeArrivalNotice(roomId) ?? "";
     const current = connectRoom(roomId, {
       snapshot: (value, skew) => {
         if (snapshot?.version !== value.version) selectionEpoch++;

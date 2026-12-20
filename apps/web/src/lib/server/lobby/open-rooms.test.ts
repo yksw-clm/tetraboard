@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { fourGomoku } from "@tetraboard/four-gomoku";
 import { fourShogi } from "@tetraboard/four-shogi";
 import { fourReversi } from "@tetraboard/four-reversi";
 import { expect, test } from "vitest";
@@ -86,6 +87,47 @@ test("公開ルームは本人、空席あり、満席、対局中の順に読�
   ]);
   expect((await readOpenRooms(env.DB, null, fourReversi.id)).map(({ roomId }) => roomId)).toEqual([
     "other-game",
+  ]);
+});
+
+test("ロビーは本人、募集中、退室していない人間がいる対局の順に出す", async () => {
+  const insert = env.DB.prepare(`INSERT INTO open_rooms
+    (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'host', ?, 1, ?)`);
+  const left = { kind: "human", playerId: "host", left: true };
+  const human = { kind: "human", playerId: "another" };
+  const cpu = { kind: "cpu" };
+  await env.DB.batch([
+    ...[
+      ["own", "waiting", [human, null], 1, 0],
+      ["waiting", "waiting", [human, null], 1, 1],
+      ["waiting-full", "waiting", [human, cpu], 0, 2],
+      ["playing-with-human", "playing", [left, human], 0, 3],
+      ["all-left", "playing", [left, cpu], 0, 4],
+      ["cpu-only", "playing", [cpu, cpu], 0, 5],
+    ].map(([id, status, seats, openSeats, updated]) =>
+      insert.bind(
+        id,
+        fourGomoku.id,
+        id,
+        JSON.stringify(fourGomoku.defaultSettings),
+        status,
+        JSON.stringify(seats),
+        openSeats,
+        updated,
+      ),
+    ),
+    env.DB.prepare("INSERT INTO open_room_seats (room_id, account_id) VALUES ('own', 'another')"),
+  ]);
+
+  const lobby = await readOpenRooms(env.DB, "another", [fourGomoku.id]);
+  expect(lobby.map(({ roomId }) => roomId)).toEqual(["own", "waiting", "playing-with-human"]);
+  const game = await readOpenRooms(env.DB, "another", fourGomoku.id);
+  expect(game.map(({ roomId }) => roomId)).toEqual([
+    "own",
+    "waiting",
+    "waiting-full",
+    "playing-with-human",
   ]);
 });
 

@@ -18,20 +18,27 @@ test("席を空き、自分、ほかの人、CPU に分類する", () => {
       { kind: "human", playerId: "other5678" },
     ],
     leftSeats: [],
+    disconnectedSeats: [],
     pendingSeats: [],
     game: null,
     version: "v",
     outcome: null,
   };
-  expect(readSeats(snapshot)).toEqual([
-    { kind: "self", name: "ゲスト1234", host: true },
+  expect(readSeats(snapshot, true)).toEqual([
+    { kind: "self", name: "ゲスト1234", host: true, connected: true },
     { kind: "cpu", level: 2 },
     { kind: "empty" },
-    { kind: "other", name: "ゲスト5678", host: false },
+    { kind: "other", name: "ゲスト5678", host: false, connected: true },
   ]);
-  expect(readSeats({ ...snapshot, yourSeat: null })[0]).toMatchObject({
+  expect(readSeats({ ...snapshot, yourSeat: null }, true)[0]).toMatchObject({
     kind: "other",
     host: true,
+  });
+  const chairs = readSeats({ ...snapshot, disconnectedSeats: [3] }, false);
+  expect(chairs[0]).toMatchObject({ connected: false });
+  expect(chairs[3]).toMatchObject({ connected: false });
+  expect(readSeats({ ...snapshot, leftSeats: [3] }, true)[3]).toMatchObject({
+    connected: undefined,
   });
 });
 test("持ち時間から秒読みに切り替え、0 で止める", () => {
@@ -62,7 +69,7 @@ const statusDefaults = {
 
 test.each([
   ["読み込み中", { ready: false, snapshotStatus: undefined }, ""],
-  ["再接続中", { ready: false }, "再接続中"],
+  ["つなぎ直しています…", { ready: false }, "つなぎ直しています…"],
   [
     "空き席あり",
     { snapshotStatus: "waiting" },

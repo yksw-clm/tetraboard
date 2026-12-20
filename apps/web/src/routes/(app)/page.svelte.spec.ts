@@ -55,6 +55,34 @@ test("前回に CPU がいなければもう一局だけを出す", async () => 
   await expect.element(screen.getByRole("button", { name: "友達を呼ぶ" })).not.toBeInTheDocument();
 });
 
+test("公開ルームがあるときだけ見出しを出す", async () => {
+  const empty = await lobby(guest);
+  await expect.element(empty.getByRole("heading", { name: "公開ルーム" })).not.toBeInTheDocument();
+  await empty.unmount();
+  const screen = await render(Page, {
+    data: {
+      account: guest,
+      previous: null,
+      availableProviders: [],
+      rooms: [
+        {
+          roomId: "room",
+          gameId: "reversi",
+          name: "ルーム",
+          status: "playing",
+          openSeats: 0,
+          mine: false,
+          seats: [
+            { kind: "human", host: true },
+            { kind: "cpu", host: false },
+          ],
+        },
+      ],
+    },
+  });
+  await expect.element(screen.getByRole("heading", { name: "公開ルーム" })).toBeVisible();
+});
+
 test.each([true, false])("前回の設定で作成する（CPU を引き継ぐ: %s）", async (withCpus) => {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ roomId: "room" }));
   vi.stubGlobal("fetch", fetchMock);

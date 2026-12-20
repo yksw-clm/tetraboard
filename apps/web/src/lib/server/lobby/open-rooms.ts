@@ -1,9 +1,7 @@
-import type { PlayerId } from "@tetraboard/realtime-api";
+import { activeHumanSeatSql, type IndexedSeat, type PlayerId } from "@tetraboard/realtime-api";
 import type { OpenRoom } from "#lib/lobby/open-rooms.ts";
 import { parseSavedSettings } from "./rules";
 
-/** 索引の席。退室した人の席は `left: true` が付く（ADR 0039 決定 1）。 */
-type IndexedSeat = { kind: "human"; playerId: PlayerId; left?: true } | { kind: "cpu" } | null;
 type Row = {
   room_id: string;
   game_id: string;
@@ -23,6 +21,10 @@ export async function readOpenRooms(
 ): Promise<OpenRoom[]> {
   const lobby = typeof game !== "string";
   const gameFilter = lobby ? "game_id IN (SELECT value FROM json_each(?2))" : "game_id = ?2";
+  const hasHuman = activeHumanSeatSql("open_rooms.seats");
+  const publicStatus = lobby
+    ? `(status = 'waiting' AND open_seats > 0) OR (status = 'playing' AND ${hasHuman})`
+    : `status = 'waiting' OR ${hasHuman}`;
   const query = db.prepare(`
     WITH own_rooms AS (
       SELECT room_id FROM open_room_seats WHERE account_id = ?1
@@ -34,7 +36,7 @@ export async function readOpenRooms(
       SELECT open_rooms.*, 0 AS mine
       FROM open_rooms
       WHERE listed = 1 AND ${gameFilter}
-        ${lobby ? "AND status = 'waiting' AND open_seats > 0" : ""}
+        AND (${publicStatus})
         AND room_id NOT IN (SELECT room_id FROM own_rooms)
     )
     SELECT room_id, game_id, name, status, open_seats, seats, host_id, settings, mine

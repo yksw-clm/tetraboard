@@ -321,13 +321,12 @@ test("Alarm で足した時間切れの出来事を、つないでいる全員�
   const [seat] = started.pendingSeats;
   assert(seat !== undefined);
 
-  const sockets = [
-    await connect(name, room, hostId),
-    await connect(name, room, guestId),
-    await connect(name, room, null),
-  ];
+  const host = await connect(name, room, hostId);
+  expect((await host.nextSnapshot()).disconnectedSeats).toHaveLength(1);
+  const guest = await connect(name, room, guestId);
+  const sockets = [host, guest, await connect(name, room, null)];
   for (const socket of sockets) {
-    expect((await socket.nextSnapshot()).status).toBe("playing");
+    expect(await socket.nextSnapshot()).toMatchObject({ status: "playing", disconnectedSeats: [] });
   }
 
   vi.setSystemTime(startedAt + timeControl.mainMs + timeControl.byoyomiMs);

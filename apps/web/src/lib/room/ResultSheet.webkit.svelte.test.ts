@@ -1,3 +1,4 @@
+import { createRawSnippet } from "svelte";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -30,6 +31,7 @@ const snapshot: RoomSnapshot = {
   status: "playing",
   yourSeat: null,
   leftSeats: [],
+  disconnectedSeats: [],
   pendingSeats: [],
   game: null,
   version: "v",
@@ -92,6 +94,7 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記
   for (const seatCount of [2, 4]) {
     const chairs: Chair[] = Array.from({ length: seatCount }, (_, seat) => ({
       kind: "other",
+      connected: true,
       name: `ゲスト000${seat}`,
       host: seat === 0,
     }));
@@ -103,6 +106,7 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記
       notes: new Map([[1, "時間切れ"]]),
       stats: new Map(chairs.map((_, seat) => [seat, seat === 0 ? "64 石" : "2 石"])),
       chairs,
+      badge: createRawSnippet(() => ({ render: () => '<span aria-hidden="true"></span>' })),
       ownSeat: 0,
       close: vi.fn<() => void>(),
       home: vi.fn<() => void>(),
@@ -112,6 +116,18 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記
     const table = dialog.element().querySelector("ol");
     const stats = Array.from(table?.querySelectorAll(".stat") ?? []);
     const results = Array.from(table?.querySelectorAll(".result") ?? []);
+    expect(table?.querySelectorAll(".presence")).toHaveLength(0);
+    const avatars = table?.querySelectorAll(".avatar") ?? [];
+    expect(avatars).toHaveLength(seatCount);
+    for (const avatar of avatars) {
+      const face = avatar.getBoundingClientRect();
+      const badge = avatar.querySelector(".badge")!.getBoundingClientRect();
+      expect(Math.abs(badge.x + badge.width / 2 - (face.x + face.width / 2))).toBeLessThan(1);
+      expect(badge.bottom).toBeLessThanOrEqual(
+        avatar.closest("li")!.getBoundingClientRect().bottom,
+      );
+      expect(badge.bottom).toBeGreaterThan(face.bottom);
+    }
     expect(stats).toHaveLength(seatCount);
     expect(results).toHaveLength(seatCount);
     expect(new Set(stats.map((cell) => cell.getBoundingClientRect().right)).size).toBe(1);

@@ -75,7 +75,7 @@
       </div>
     {/if}
     {#if rooms.length}
-      <RoomList {rooms} />
+      <RoomList {rooms} account={data.account} />
     {:else}
       <div class="empty">
         <p>いま公開されているルームはありません。</p>
