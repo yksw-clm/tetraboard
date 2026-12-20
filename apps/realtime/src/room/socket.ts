@@ -50,6 +50,16 @@ export function parseClientMessage(message: string | ArrayBuffer): {
     case "start":
     case "resign":
       return { requestId, input: { type, requestId } };
+    case "chat":
+      if ("text" in value && typeof value.text === "string") {
+        return { requestId, input: { type, requestId, text: value.text } };
+      }
+      break;
+    case "stamp":
+      if ("stamp" in value && typeof value.stamp === "string") {
+        return { requestId, input: { type, requestId, stamp: value.stamp } };
+      }
+      break;
     case "act":
       if ("action" in value && "version" in value && typeof value.version === "string") {
         return {

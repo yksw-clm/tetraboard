@@ -66,6 +66,13 @@
   --card-name-height: 18px;
   --card-width: 218px;
   --card-height: 62px;
+  --chat-emoji: 22px;
+  --chat-dot: 8px;
+  --chat-report-size: 28px;
+  --chat-toast-width: 420px;
+  --chat-toast-avatar: 24px;
+  --chat-toast-layer: 3;
+  --chat-sheet-height: 72dvh;
   --dialog-width: 380px;
   --app-header-mobile: 56px;
   --app-header-desktop: 60px;

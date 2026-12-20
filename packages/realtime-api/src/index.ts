@@ -1,19 +1,56 @@
 import type { Outcome, Seat } from "@tetraboard/game-core";
 
-const roomNameSegmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
+const graphemes = new Intl.Segmenter("ja", { granularity: "grapheme" });
+
+function containsUrl(text: string): boolean {
+  return /http|www\.|[a-z0-9]\.[a-z]{2,}/i.test(text);
+}
 
 export function parseRoomName(input: unknown): string | null {
   if (typeof input !== "string") return null;
   // トリムで消える改行や制御文字も受け付けない。
   if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(input)) return null;
   const name = input.trim();
-  if (name === "" || /http|www\.|[a-z0-9]\.[a-z]{2,}/i.test(name)) return null;
+  if (name === "" || containsUrl(name)) return null;
   let length = 0;
-  for (const _ of roomNameSegmenter.segment(name)) {
+  for (const _ of graphemes.segment(name)) {
     if (++length > 20) return null;
   }
   return name;
 }
+
+export const CHAT_TEXT_MAX = 100;
+export const CHAT_INTERVAL_MS = 3000;
+
+export function parseChatText(input: unknown): string | null {
+  if (typeof input !== "string" || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(input)) return null;
+  const text = input.trim();
+  if (text === "" || containsUrl(text)) return null;
+  let length = 0;
+  for (const _ of graphemes.segment(text)) {
+    if (++length > CHAT_TEXT_MAX) return null;
+  }
+  return text;
+}
+
+export const chatStampIds = ["hello", "nice", "thanks", "wow", "gg", "cry"] as const;
+export type ChatStampId = (typeof chatStampIds)[number];
+
+export function isChatStampId(value: unknown): value is ChatStampId {
+  return chatStampIds.some((id) => id === value);
+}
+
+/** ルームの発言。編集できない。id は UUID。 */
+export type ChatMessage = {
+  readonly id: string;
+  readonly playerId: PlayerId;
+  /** 送ったときの席。 */
+  readonly seat: Seat;
+  readonly sentAt: number;
+} & (
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "stamp"; readonly stamp: ChatStampId }
+);
 
 /** 参加者の ID。画面の Worker が決める。資格ではなく、ほかの参加者に見せてよい値。 */
 export type PlayerId = string;
@@ -107,7 +144,10 @@ export type RoomErrorCode =
   | "invalid_action"
   | "cannot_resign"
   | "stale"
-  | "invalid_message";
+  | "invalid_message"
+  | "invalid_chat"
+  | "chat_rate_limited"
+  | "chat_message_not_found";
 
 /** 操作を断ったルームまたはゲームの理由。 */
 export type RoomError =
@@ -171,6 +211,8 @@ export interface GameRoomRpc {
   /** 席の参加者または観戦者から見た状態を読む。 */
   rename(input: { readonly name: string }): Promise<RoomResult<RoomSnapshot>>;
   snapshot(input: { readonly playerId: PlayerId | null }): Promise<RoomResult<RoomSnapshot>>;
+  /** 通報の写しに使う発言を読む。 */
+  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<ChatMessage>>;
   /** 始まった対局の棋譜を読む。 */
   record(): Promise<RoomResult<RoomRecord>>;
   /** 参加者または観戦者の使い捨ての入室券を発行する。 */
@@ -196,11 +238,14 @@ export type ClientMessage =
       readonly action: unknown;
       readonly version: string;
     }
-  | { readonly type: "resign"; readonly requestId: string };
+  | { readonly type: "resign"; readonly requestId: string }
+  | { readonly type: "chat"; readonly requestId: string; readonly text: string }
+  | { readonly type: "stamp"; readonly requestId: string; readonly stamp: string };
 
 /** ルームからブラウザに送る状態または操作の結果。 */
 export type ServerMessage =
   | { readonly type: "snapshot"; readonly serverNow: number; readonly snapshot: RoomSnapshot }
+  | { readonly type: "chat"; readonly replace: boolean; readonly messages: readonly ChatMessage[] }
   | {
       readonly type: "result";
       readonly requestId: string | null;

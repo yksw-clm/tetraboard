@@ -1,13 +1,24 @@
-import type { ClientMessage, RoomSnapshot, ServerMessage } from "@tetraboard/realtime-api";
+import type {
+  ChatMessage,
+  ChatStampId,
+  ClientMessage,
+  RoomSnapshot,
+  ServerMessage,
+} from "@tetraboard/realtime-api";
 import type { TicketResponse } from "../room-api";
 
 type WithoutId<T> = T extends ClientMessage ? Omit<T, "requestId"> : never;
-export type RoomCommand = Exclude<WithoutId<ClientMessage>, { type: "join" | "act" }>;
+export type RoomCommand = Exclude<
+  WithoutId<ClientMessage>,
+  { type: "join" | "act" | "chat" | "stamp" }
+>;
 type Events = {
   snapshot: (snapshot: RoomSnapshot, offset: number) => void;
   connected: (value: boolean) => void;
   error: (message: string) => void;
   stale: () => void;
+  chat: (messages: readonly ChatMessage[], replace: boolean) => void;
+  chatError: (message: string) => void;
 };
 const PING_INTERVAL_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 45_000;
@@ -18,6 +29,12 @@ const errorMessages: Record<string, string> = {
   room_not_found: "ルームが見つかりません。",
   already_seated: "すでに席に着いています。",
 };
+const chatErrors: Record<string, string> = {
+  chat_rate_limited: "少し待ってから送ってください。",
+  invalid_chat: "100 字までの、URL を含まない文を送れます。",
+  not_seated: "席に着いている人だけが送れます。",
+};
+
 export async function post(url: string, body?: unknown) {
   return fetch(url, {
     method: "POST",
@@ -86,6 +103,7 @@ export function connectRoom(roomId: string, events: Events) {
   let ready = false;
   let closed = false;
   let joining = false;
+  const pendingChat = new Set<string>();
 
   function disconnect() {
     generation++;
@@ -96,6 +114,7 @@ export function connectRoom(roomId: string, events: Events) {
     resume = undefined;
     socket?.close();
     socket = undefined;
+    pendingChat.clear();
     ready = false;
     events.connected(false);
   }
@@ -176,9 +195,14 @@ export function connectRoom(roomId: string, events: Events) {
           events.snapshot(snapshot, message.serverNow - Date.now());
           ready = true;
           events.connected(true);
-        } else if (!message.result.ok) {
+        } else if (message.type === "chat") {
+          events.chat(message.messages, message.replace);
+        } else {
+          const chat = message.requestId !== null && pendingChat.delete(message.requestId);
+          if (message.result.ok) return;
           const { code } = message.result.error;
-          if (code === "stale") events.stale();
+          if (chat) events.chatError(chatErrors[code] ?? "送れませんでした。");
+          else if (code === "stale") events.stale();
           else events.error(errorMessages[code] ?? "操作できませんでした。");
         }
       });
@@ -188,8 +212,11 @@ export function connectRoom(roomId: string, events: Events) {
   }
 
   function send(command: WithoutId<ClientMessage>) {
-    if (!ready || socket?.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify({ ...command, requestId: crypto.randomUUID() }));
+    if (!ready || socket?.readyState !== WebSocket.OPEN) return false;
+    const requestId = crypto.randomUUID();
+    socket.send(JSON.stringify({ ...command, requestId }));
+    if (command.type === "chat" || command.type === "stamp") pendingChat.add(requestId);
+    return true;
   }
 
   function close() {
@@ -216,6 +243,12 @@ export function connectRoom(roomId: string, events: Events) {
       return true;
     },
     send,
+    chat(text: string) {
+      return send({ type: "chat", text });
+    },
+    stamp(stamp: ChatStampId) {
+      return send({ type: "stamp", stamp });
+    },
     act(action: unknown) {
       if (snapshot) send({ type: "act", action, version: snapshot.version });
     },

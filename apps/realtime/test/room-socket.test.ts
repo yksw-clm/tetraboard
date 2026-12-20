@@ -68,6 +68,7 @@ async function openSocket(name: string, ticket: string) {
     return message;
   };
 
+  let initial = true;
   return {
     send(input: ClientMessage) {
       ws.send(JSON.stringify(input));
@@ -82,6 +83,11 @@ async function openSocket(name: string, ticket: string) {
       expect(Number.isSafeInteger(message.serverNow)).toBe(true);
       expect(message.serverNow).toBeLessThanOrEqual(Date.now());
       expect(message.snapshot).not.toHaveProperty("serverNow");
+      if (initial) {
+        initial = false;
+        const history = await nextMessage();
+        assert(history.type === "chat" && history.replace);
+      }
       return message.snapshot;
     },
   };
