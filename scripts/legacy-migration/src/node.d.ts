@@ -1,0 +1,65 @@
+// このパッケージが使う Node 標準 API の型。外部の型パッケージは要らない。
+declare module "node:fs" {
+  export function lstatSync(
+    path: string,
+    options: { throwIfNoEntry: false },
+  ): { isDirectory(): boolean } | undefined;
+  export function linkSync(existingPath: string, newPath: string): void;
+  export function mkdirSync(path: string, options?: { recursive?: boolean; mode?: number }): void;
+  export function mkdtempSync(prefix: string): string;
+  export function readdirSync(path: string): string[];
+  export function readFileSync(path: string, encoding: "utf8"): string;
+  export function realpathSync(path: string): string;
+  export function renameSync(oldPath: string, newPath: string): void;
+  export function rmdirSync(path: string): void;
+  export function rmSync(path: string, options: { recursive?: boolean; force?: boolean }): void;
+  export function symlinkSync(target: string, path: string): void;
+  export function writeFileSync(
+    path: string,
+    content: string,
+    options?: { mode?: number; flag?: string },
+  ): void;
+}
+declare module "node:path" {
+  export const sep: string;
+  export function basename(path: string): string;
+  export function dirname(path: string): string;
+  export function isAbsolute(path: string): boolean;
+  export function join(...paths: string[]): string;
+  export function relative(from: string, to: string): string;
+  export function resolve(...paths: string[]): string;
+}
+declare module "node:url" {
+  export function fileURLToPath(url: URL): string;
+}
+declare module "node:process" {
+  const process: {
+    argv: string[];
+    env: Record<string, string | undefined>;
+    exitCode?: number;
+  };
+  export default process;
+}
+declare module "node:os" {
+  export function tmpdir(): string;
+}
+declare module "node:child_process" {
+  export function spawnSync(
+    command: string,
+    args: string[],
+    options: {
+      cwd?: string;
+      encoding: "utf8";
+      stdio?: ["ignore", "pipe", "pipe"];
+      maxBuffer?: number;
+    },
+  ): { status: number | null; stdout: string; stderr: string; error?: Error };
+}
+declare module "node:sqlite" {
+  export class DatabaseSync {
+    constructor(path: string);
+    exec(sql: string): void;
+    prepare(sql: string): { all(...params: string[]): Record<string, unknown>[] };
+    close(): void;
+  }
+}

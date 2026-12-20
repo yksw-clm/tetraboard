@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0030](0030-lobby.md) で変更: 移す `match_players` の行にも、終局の時刻 `ended_at` を `matches.ended_at` と同じ値で入れる
+- 一部を [0046](0046-legacy-account-migration-tool.md) で変更: 投入の段は空でない D1 にも流せる形にし（衝突は投入の前に止める）、件数は投入の前に控えた数との差で確かめる
 - 一部を [0047](0047-match-replay.md) で変更: 移す対局の `matches.public_id` を、旧版の対局の ID の SHA-256 から作る。旧版の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` は、新版の `/matches/<公開 ID>` へ 301 で転送する
 - 日付: 2026-12-20
 

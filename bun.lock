@@ -217,6 +217,13 @@
         "svelte": "^5.57.3",
       },
     },
+    "scripts/legacy-migration": {
+      "name": "@tetraboard/legacy-migration",
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
+      },
+    },
   },
   "packages": {
     "@blazediff/core": ["@blazediff/core@1.10.0", "", {}, "sha512-AOQff0zgR7cGsZL+4E7hVkmujoPUpm0J9xzWGWZj5wCjd3gmxESXAPfKyuzs93VdpQNFhHlBhfOjrcZ+XTERtQ=="],
@@ -810,6 +817,8 @@
     "@tetraboard/game-core": ["@tetraboard/game-core@workspace:packages/game-core"],
 
     "@tetraboard/gomoku": ["@tetraboard/gomoku@workspace:packages/gomoku"],
+
+    "@tetraboard/legacy-migration": ["@tetraboard/legacy-migration@workspace:scripts/legacy-migration"],
 
     "@tetraboard/rating": ["@tetraboard/rating@workspace:packages/rating"],
 

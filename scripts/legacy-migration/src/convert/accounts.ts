@@ -1,0 +1,154 @@
+import { writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import {
+  compare,
+  manifest,
+  integer,
+  invalid,
+  json,
+  readRows,
+  readText,
+  stringField,
+  writeRows,
+} from "../jsonl.ts";
+import { checkSubject } from "../guards.ts";
+import { identity } from "../legacy.ts";
+import { checkOutputFile, publishFile, publishStage, stagePath } from "../paths.ts";
+import { createdAt } from "../time.ts";
+
+const maxAge = 15_552_000_000;
+
+export async function convertAccounts(
+  work: string,
+  botsPath: string,
+  force: boolean,
+): Promise<void> {
+  const source = stagePath(work, "export");
+  checkOutputFile(work, "reports", "convert.json", force);
+  let report = "";
+  await publishStage(work, "convert", force, (directory) => {
+    const { exportedAt: timestamp, synthetic } = manifest(source);
+    const bots = new Set(
+      readText(dirname(botsPath), basename(botsPath))
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith("#")),
+    );
+    const users = new Set<string>();
+    const merged = new Set<string>();
+    const excluded = {
+      bot: 0,
+      merged_guest: 0,
+      bot_identity: 0,
+      session_registered: 0,
+      session_expired: 0,
+      session_of_excluded_account: 0,
+      session_of_registered_account: 0,
+    };
+
+    const merges = readRows(source, "guest_account_merges.jsonl").map((input) => {
+      const source_account_id = stringField(input, "guest_id");
+      const target_account_id = stringField(input, "account_id");
+      if (source_account_id === target_account_id) invalid(input, "統合元と統合先は別");
+      if (merged.has(source_account_id)) invalid(input, "統合元は一意");
+      merged.add(source_account_id);
+      return {
+        input,
+        row: {
+          source_account_id,
+          target_account_id,
+          merged_at: integer(input.row.merged_at_ms, input, "merged_at_ms"),
+        },
+      };
+    });
+
+    const accounts = readRows(source, "user.jsonl").flatMap((input) => {
+      const id = stringField(input, "id");
+      if (users.has(id)) invalid(input, "id は一意");
+      users.add(id);
+      if (bots.has(id)) {
+        excluded.bot++;
+        return [];
+      }
+      if (merged.has(id)) {
+        excluded.merged_guest++;
+        return [];
+      }
+      return [{ id, created_at: createdAt(input.row.createdAt, input) }];
+    });
+
+    const subjects = new Set<string>();
+    const accountProviders = new Set<string>();
+    const registered = new Set<string>();
+    const identities = readRows(source, "account.jsonl").flatMap((input) => {
+      const { provider, subject } = identity(input);
+      checkSubject(synthetic, subject, input);
+      const account_id = stringField(input, "userId");
+      if (!users.has(account_id)) invalid(input, "user にある userId");
+      if (merged.has(account_id)) invalid(input, "統合元にログイン手段がないこと");
+      if (bots.has(account_id)) {
+        excluded.bot_identity++;
+        return [];
+      }
+      const subjectKey = JSON.stringify([provider, subject]);
+      const providerKey = JSON.stringify([account_id, provider]);
+      if (subjects.has(subjectKey)) invalid(input, "(provider, subject) は一意");
+      if (accountProviders.has(providerKey)) invalid(input, "(account_id, provider) は一意");
+      subjects.add(subjectKey);
+      accountProviders.add(providerKey);
+      registered.add(account_id);
+      return [{ provider, subject, account_id, created_at: createdAt(input.row.createdAt, input) }];
+    });
+
+    const included = new Set(accounts.map(({ id }) => id));
+    for (const { input, row } of merges) {
+      if (!included.has(row.target_account_id)) invalid(input, "統合先を移すこと");
+      if (!registered.has(row.target_account_id)) invalid(input, "統合先にログイン手段があること");
+    }
+
+    const tokens = new Set<string>();
+    const sessions = readRows(source, "guest_sessions.jsonl").flatMap((input) => {
+      const token_hash = stringField(input, "token_hash");
+      if (!/^[0-9a-f]{64}$/u.test(token_hash)) invalid(input, "token_hash は小文字の16進64桁");
+      if (tokens.has(token_hash)) invalid(input, "token_hash は一意");
+      tokens.add(token_hash);
+      const expires_at = integer(input.row.expires_at_ms, input, "expires_at_ms");
+      const account_id = stringField(input, "account_id");
+      if (input.row.registered_at_ms !== null) {
+        integer(input.row.registered_at_ms, input, "registered_at_ms");
+        excluded.session_registered++;
+      } else if (expires_at <= timestamp) {
+        excluded.session_expired++;
+      } else if (!included.has(account_id)) {
+        excluded.session_of_excluded_account++;
+      } else if (registered.has(account_id)) {
+        excluded.session_of_registered_account++;
+      } else {
+        const created_at = integer(expires_at - maxAge, input, "created_at");
+        return [{ token_hash, account_id, created_at, expires_at, max_age_ms: maxAge }];
+      }
+      return [];
+    });
+
+    const rows = {
+      accounts: accounts.toSorted((a, b) => compare(a.id, b.id)),
+      account_identities: identities.toSorted(
+        (a, b) => compare(a.provider, b.provider) || compare(a.subject, b.subject),
+      ),
+      account_merges: merges
+        .map(({ row }) => row)
+        .toSorted((a, b) => compare(a.source_account_id, b.source_account_id)),
+      sessions: sessions.toSorted((a, b) => compare(a.token_hash, b.token_hash)),
+    };
+    const tables: Record<string, number> = {};
+    for (const [table, values] of Object.entries(rows)) {
+      tables[table] = values.length;
+      writeRows(directory, table + ".jsonl", values);
+    }
+    const result = { format: 1, exportedAt: timestamp, synthetic, tables, excluded };
+    const unknownBots = [...bots].filter((bot) => !users.has(bot)).length;
+    writeFileSync(join(directory, "manifest.json"), json(result), { mode: 0o600 });
+    report = json({ ...result, unknownBots });
+  });
+  publishFile(work, "reports", "convert.json", report, force);
+}
