@@ -102,7 +102,9 @@
     {/if}
     <h2 bind:this={heading} tabindex="-1">{title}</h2>
     {#if accepted}
-      <p class="detail">運営が内容を確かめます。結果のお知らせはしていません。</p>
+      <p class="detail">
+        <span>運営が内容を確かめます。</span><span>結果のお知らせはしていません。</span>
+      </p>
       <Button variant="primary" onclick={close}>閉じる</Button>
     {:else if selected}
       <form onsubmit={submit}>
@@ -162,6 +164,9 @@
 </Dialog>
 
 <style>
+  .detail span {
+    display: inline-block;
+  }
   .content,
   form {
     display: grid;

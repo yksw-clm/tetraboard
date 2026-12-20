@@ -33,12 +33,15 @@ export function reportNoteLength(note: string): number {
 }
 
 /** 改行を LF にそろえ、前後の空白を除く。空なら null、不正なら undefined。 */
-export function parseReportNote(input: unknown): string | null | undefined {
+export function parseReportNote(
+  input: unknown,
+  maxLength = REPORT_NOTE_MAX,
+): string | null | undefined {
   if (input === undefined) return null;
   if (typeof input !== "string") return undefined;
   const normalized = input.replace(/\r\n?/g, "\n");
   if (/\p{Cc}/u.test(normalized.replaceAll("\n", ""))) return undefined;
   const note = normalized.trim();
-  if (reportNoteLength(note) > REPORT_NOTE_MAX) return undefined;
+  if (reportNoteLength(note) > maxLength) return undefined;
   return note || null;
 }

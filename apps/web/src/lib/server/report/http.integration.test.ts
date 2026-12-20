@@ -100,6 +100,8 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
     room_id: roomId,
     game_id: gameId,
     status: "open",
+    action_id: null,
+    handled_at: null,
     created_at: 2 * hour,
   };
   expect(results).toEqual([

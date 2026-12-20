@@ -1,0 +1,88 @@
+import type { GameRoomRpc } from "@tetraboard/realtime-api";
+import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
+import type { ReportStatus } from "#lib/admin/presentation.ts";
+import { REPORT_RETENTION_MS } from "../report/retention";
+
+export async function findAdminRoom(
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "snapshot"> },
+  id: string,
+) {
+  const result = await rooms.getByName(id).snapshot({ playerId: null });
+  if (!result.ok) return null;
+  const { name, gameId, status, seats } = result.value;
+  return {
+    name,
+    gameId,
+    status,
+    players: seats.flatMap((seat) => (seat?.kind === "human" ? [seat.playerId] : [])),
+  };
+}
+
+interface ReportSummary {
+  id: string;
+  reason: ReportReason;
+  target_kind: ReportTargetKind;
+  target_id: string;
+  room_name: string | null;
+  status: ReportStatus;
+  created_at: number;
+}
+
+export async function findAdminAccount(db: D1Database, query: string, now: number) {
+  const mergedInto = await db
+    .prepare("SELECT target_account_id FROM account_merges WHERE source_account_id = ?")
+    .bind(query)
+    .first<string>("target_account_id");
+  const id = mergedInto ?? query;
+  const account = await db
+    .prepare("SELECT created_at FROM accounts WHERE id = ?")
+    .bind(id)
+    .first<{ created_at: number }>();
+  if (!account) return null;
+
+  const accountIds = `SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1`;
+  const reports = (column: "target_account_id" | "reporter_id") =>
+    db
+      .prepare(`
+    SELECT id, reason, target_kind, target_id, status, created_at,
+      CASE WHEN target_kind = 'room_name' THEN json_extract(snapshot, '$.name') END AS room_name
+    FROM reports WHERE ${column} IN (${accountIds}) AND created_at >= ?2
+    ORDER BY created_at DESC, id DESC LIMIT 20
+  `)
+      .bind(id, now - REPORT_RETENTION_MS)
+      .all<ReportSummary>();
+
+  const [providers, matches, rooms, received, sent] = await Promise.all([
+    db
+      .prepare("SELECT provider FROM account_identities WHERE account_id = ? ORDER BY provider")
+      .bind(id)
+      .all<{ provider: string }>(),
+    db
+      .prepare(`SELECT COUNT(DISTINCT matches.id) AS count, MAX(matches.ended_at) AS last
+      FROM match_players JOIN matches ON matches.id = match_players.match_id
+      WHERE match_players.account_id IN (${accountIds})
+    `)
+      .bind(id)
+      .first<{ count: number; last: number | null }>(),
+    db
+      .prepare(
+        `SELECT DISTINCT room_id FROM open_room_seats WHERE account_id IN (${accountIds}) ORDER BY room_id`,
+      )
+      .bind(id)
+      .all<{ room_id: string }>(),
+    reports("target_account_id"),
+    reports("reporter_id"),
+  ]);
+
+  return {
+    id,
+    mergedInto,
+    createdAt: account.created_at,
+    providers: providers.results.map((row) => row.provider),
+    matchCount: matches?.count ?? 0,
+    lastMatchAt: matches?.last ?? null,
+    rooms: rooms.results.map((row) => row.room_id),
+    received: received.results,
+    sent: sent.results,
+  };
+}
