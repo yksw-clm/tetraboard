@@ -306,9 +306,14 @@ function changeSeat(
   );
 }
 
+/** ホストの操作をしてよいか。退室したホスト（移す先を待つ間を含む）はホストとして扱わない。 */
+function isHost(room: LoadedRoom, playerId: PlayerId): boolean {
+  return playerId === room.values.hostId && !room.values.hostLeft;
+}
+
 function waitingHost(room: LoadedRoom | null, playerId: PlayerId): RoomResult<LoadedRoom> {
   if (room === null) return reject("room_not_found");
-  if (playerId !== room.values.hostId) return reject("not_host");
+  if (!isHost(room, playerId)) return reject("not_host");
   if (isStarted(room)) return reject("already_started");
   return ok(room);
 }
@@ -371,7 +376,7 @@ export function startRoom(
   matchId: string,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
-  if (playerId !== room.values.hostId) return reject("not_host");
+  if (!isHost(room, playerId)) return reject("not_host");
   if (isStarted(room)) return reject("already_started");
   const matchPlayers = room.seats.filter((player) => player !== null);
   if (matchPlayers.length !== room.values.seatCount) return reject("seats_not_filled");

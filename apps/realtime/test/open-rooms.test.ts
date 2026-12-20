@@ -374,11 +374,19 @@ test("対局中に退室した人は観戦者として見え、索引の本人�
   ]);
 });
 
-test("ホストが退室して移す先がなくても、次に座った人間がホストになる", async () => {
+test("移す先のないまま退室したホストはホストの操作ができず、次に座った人間がホストになる", async () => {
   const id = "host-after-empty";
   const room = await create(id);
   unwrap(await room.join({ playerId: "host" }));
   expect(unwrap(await room.leave({ playerId: "host" })).hostId).toBe("host");
+  expect(await room.addCpu({ playerId: "host", level: 1 })).toEqual({
+    ok: false,
+    error: { code: "not_host" },
+  });
+  expect(await room.start({ playerId: "host" })).toEqual({
+    ok: false,
+    error: { code: "not_host" },
+  });
   expect(unwrap(await room.join({ playerId: "guest" })).hostId).toBe("guest");
   await evictDurableObject(room);
   expect(unwrap(await room.snapshot({ playerId: null })).hostId).toBe("guest");
