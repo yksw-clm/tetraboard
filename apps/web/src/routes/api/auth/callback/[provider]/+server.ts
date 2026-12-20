@@ -1,0 +1,13 @@
+import { env } from "cloudflare:workers";
+import { callback } from "#lib/server/auth/http.ts";
+import { loginProviders } from "#lib/server/auth/providers.ts";
+import type { RequestHandler } from "./$types";
+
+export const GET: RequestHandler = ({ request, params, locals }) =>
+  callback(
+    env.DB,
+    request,
+    locals.session,
+    params.provider,
+    loginProviders(env).find(({ id }) => id === params.provider),
+  );

@@ -1,0 +1,79 @@
+<script lang="ts">
+  import FitText from "@tetraboard/ui/FitText";
+  import { providerLabels, type Account } from "#lib/auth.ts";
+  import AccountAvatar from "./AccountAvatar.svelte";
+  import GoogleLogo from "./GoogleLogo.svelte";
+  let { account, select }: { account: Account; select?: () => void } = $props();
+</script>
+
+<div class="summary">
+  <div class="who">
+    <AccountAvatar state={account.state} />
+    {#if account.state === "none"}
+      <p>ログインすると、ほかの端末でも記録を続けられます。</p>
+    {:else}
+      <div class="details">
+        <FitText text={account.state === "guest" ? "ゲスト" : "プレイヤー"} />
+        {#if account.state === "guest"}
+          <small>ゲストで遊んでいます</small>
+        {:else}
+          {#each account.providers as provider (provider)}
+            <small>
+              {#if provider === "google"}<GoogleLogo />{/if}
+              {providerLabels[provider]} でログイン中
+            </small>
+          {/each}
+        {/if}
+      </div>
+    {/if}
+  </div>
+  {#if account.state !== "member"}
+    <a href="/login" onclick={select}>
+      {account.state === "guest" ? "ログインして記録を残す" : "ログイン"}
+    </a>
+  {/if}
+</div>
+
+<style>
+  .summary {
+    display: grid;
+    gap: var(--s3);
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    min-width: 0;
+  }
+  .details {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-body);
+  }
+  small {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    font-size: var(--fs-label);
+    --google-logo-size: var(--fs-label);
+  }
+  small,
+  p {
+    color: var(--c-muted);
+  }
+  p {
+    font-size: var(--fs-note);
+    margin: 0;
+  }
+  a {
+    display: grid;
+    place-items: center;
+    min-height: var(--control);
+    padding-inline: var(--s3);
+    border-radius: var(--r-button);
+    background: var(--c-accent);
+    color: var(--c-surface);
+    font-weight: var(--fw-ui);
+    text-decoration: none;
+  }
+</style>

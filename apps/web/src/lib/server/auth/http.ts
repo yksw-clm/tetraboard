@@ -1,0 +1,69 @@
+import { getAccount } from "../account/account";
+import { readCookie, setCookie } from "../account/cookie";
+import { hashSessionToken, isSessionToken, type Session } from "../account/session";
+import { authRedirect, beginLogin, readLogin } from "./flow";
+import { completeLogin } from "./login";
+import type { LoginProvider } from "./providers";
+
+export async function startLogin(request: Request, provider: LoginProvider | undefined) {
+  if (!provider) return new Response(null, { status: 404 });
+  const form = await request.formData().catch(() => null);
+  if (!form) return new Response(null, { status: 400 });
+  return beginLogin(request, provider, form.get("returnTo"));
+}
+
+export async function callback(
+  db: D1Database,
+  request: Request,
+  session: Session | null,
+  providerId: string,
+  provider: LoginProvider | undefined,
+  now?: number,
+) {
+  const url = new URL(request.url);
+  const clear = setCookie(request, "login", "", 0);
+  const fail = (reason: string) => authRedirect(`/login?error=${reason}`, [clear]);
+  if (url.searchParams.has("error")) return fail("cancelled");
+  const flow = readLogin(request, providerId);
+  if (!flow || flow.state !== url.searchParams.get("state")) return fail("expired");
+  const code = url.searchParams.get("code");
+  if (!code || !provider) return fail("failed");
+  try {
+    const subject = await provider.subject({
+      code,
+      codeVerifier: flow.codeVerifier,
+      redirectUri: flow.redirectUri,
+    });
+    const result = await completeLogin({
+      db,
+      request,
+      session,
+      token: readCookie(request, "session"),
+      provider: provider.id,
+      subject,
+      returnTo: flow.returnTo,
+      now: now ?? Date.now(),
+    });
+    return authRedirect(result.location, [clear, ...result.cookies]);
+  } catch {
+    return fail("failed");
+  }
+}
+
+export async function logout(db: D1Database, request: Request, session: Session | null) {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  const account = await getAccount(db, session);
+  if (account.state === "guest") return new Response(null, { status: 403, headers });
+  if (account.state === "member") {
+    const token = readCookie(request, "session");
+    if (isSessionToken(token)) {
+      await db
+        .prepare("DELETE FROM sessions WHERE token_hash = ? AND account_id = ?")
+        .bind(await hashSessionToken(token), account.id)
+        .run();
+    }
+    headers.append("Set-Cookie", setCookie(request, "session", "", 0));
+    headers.append("Set-Cookie", setCookie(request, "guest-merge", "", 0));
+  }
+  return new Response(null, { status: 204, headers });
+}

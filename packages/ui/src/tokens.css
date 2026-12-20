@@ -65,6 +65,21 @@
   --card-width: 218px;
   --card-height: 62px;
   --dialog-width: 380px;
+  --app-header-mobile: 56px;
+  --app-header-desktop: 60px;
+  --app-avatar-size: 36px;
+  --app-avatar-large: 52px;
+  --app-avatar-large-icon: 34px;
+  --app-menu-width: 300px;
+  --app-drawer-width: 320px;
+  --app-auth-width: 640px;
+  --app-lobby-width: 1040px;
+  --fs-logo: 20px;
+  --r-logo: 6px;
+  --c-logo-black: #2b2b2b;
+  --c-logo-outline: #888;
+  --c-logo-red: #e5483b;
+  --c-logo-blue: #2f7de1;
 }
 *,
 *::before,

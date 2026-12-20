@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => {
       ...(config.webDomains ? { domains: config.webDomains } : {}),
       env: {
         DB: bindings.d1(config.database),
+        GOOGLE_CLIENT_ID: bindings.secret(),
+        GOOGLE_CLIENT_SECRET: bindings.secret(),
         ...(config.deployEnv ? { DEPLOY_ENV: bindings.text(config.deployEnv) } : {}),
         GUEST_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.guest,
