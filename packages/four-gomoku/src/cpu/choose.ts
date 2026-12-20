@@ -11,10 +11,15 @@ const all = { rootWidth: Infinity, width: Infinity };
 const reply = { rootWidth: 12, width: Infinity };
 
 export const settings = {
-  1: { singles: all, doubles: all, work: Infinity, margin: 490, temperature: 155 },
+  1: {
+    singles: { ...all, margin: 490, temperature: 155 },
+    doubles: { ...all, margin: 200, temperature: 70 },
+    work: Infinity,
+    miss: 0.15,
+  },
   2: { singles: reply, doubles: reply, work: 500_000, margin: 24, temperature: 7 },
   3: {
-    singles: { rootWidth: 32, width: 2 },
+    singles: { rootWidth: 16, width: 3 },
     doubles: { rootWidth: 18, width: 8 },
     work: 12_000_000,
     margin: 15,
@@ -30,15 +35,20 @@ export function readSearchProgress() {
 type Candidate = { index: number; score: number; safe: boolean; stopsFork: boolean };
 const byScore = (a: Candidate, b: Candidate) => b.score - a.score;
 
-function search(position: Position, moves: readonly number[], root: Seat, level: CpuLevel) {
-  const config = settings[level];
+function search(
+  position: Position,
+  moves: readonly number[],
+  root: Seat,
+  level: CpuLevel,
+  random: () => number,
+) {
   const { sides, doubles } = position;
-  const { rootWidth, width } = config[doubles ? "doubles" : "singles"];
+  const { rootWidth, width } = settings[level][doubles ? "doubles" : "singles"];
   const friendly = (seat: Seat) => sides[seat] === sides[root];
   const value = (seat: Seat) => evaluate(position, seat);
   const rootWins = moves.filter((index) => position.wins(index, root));
   const nextSeat = position.state.order[1]!;
-  const forks = level === 3 ? moves.filter((index) => position.createsFork(index, nextSeat)) : [];
+  const forks = moves.filter((index) => position.createsFork(index, nextSeat));
   let candidates = moves
     .map((index) => {
       const before = position.play(index);
@@ -58,12 +68,17 @@ function search(position: Position, moves: readonly number[], root: Seat, level:
     progress.shortcut = "immediate_win";
     return candidates.filter(({ index }) => rootWins.includes(index));
   }
-  if (level === 1) return candidates;
   // 次席の完成を止められる応手は、根の幅で落とさない。
   if (candidates.some(({ safe }) => safe)) candidates = candidates.filter(({ safe }) => safe);
   // 活三から二つの完成点を作られる手を避ける。こちらが四で応手を迫る場合も読む。
-  if (candidates.some(({ stopsFork }) => stopsFork))
-    candidates = candidates.filter(({ stopsFork }) => stopsFork);
+  const stopsFork = candidates.filter((candidate) => candidate.stopsFork);
+  if (
+    stopsFork.length > 0 &&
+    stopsFork.length < candidates.length &&
+    (level !== 1 || random() >= settings[1].miss)
+  )
+    candidates = stopsFork;
+  if (level === 1) return candidates;
 
   function maxNReply() {
     const side = position.state.turn;
@@ -124,6 +139,7 @@ function search(position: Position, moves: readonly number[], root: Seat, level:
     return best;
   }
 
+  const config = settings[level];
   const depthLimit = level === 2 ? 2 : position.state.order.length;
   setWorkLimit(config.work);
   try {
@@ -166,13 +182,13 @@ export function chooseCpuAction(
       progress.shortcut = "forced";
       return { type: "place", ...square(moves[0]!) };
     }
-    candidates = search(position, moves, seat, level);
+    candidates = search(position, moves, seat, level, random);
   } finally {
     stopCountingWork();
   }
 
   const first = candidates[0]!;
-  const { margin, temperature } = settings[level];
+  const { margin, temperature } = level === 1 ? settings[1][view.mode] : settings[level];
   const weighted = candidates
     .filter(({ score }) => score >= first.score - margin)
     .map(({ index, score }) => ({ index, weight: Math.exp((score - first.score) / temperature) }));

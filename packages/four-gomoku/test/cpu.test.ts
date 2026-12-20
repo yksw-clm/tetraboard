@@ -97,7 +97,7 @@ test.each(modes)("%s ではすべてのレベルが即五連を選ぶ", (mode) =
     expect(cpu.choose(state, 0, level, seededRandom(2))).toEqual(place(7, 7));
 });
 
-test.each(modes)("%s では Lv2 と Lv3 が次の席の五連を止める", (mode) => {
+test.each(modes)("%s では各レベルが次の席の五連を止める", (mode) => {
   const state = withStones(started(mode), [
     [2, 7, 0],
     [3, 7, 1],
@@ -108,19 +108,42 @@ test.each(modes)("%s では Lv2 と Lv3 が次の席の五連を止める", (mod
     [4, 5, 0],
     [5, 5, 0],
   ]);
-  for (const level of [2, 3] as const)
-    expect(cpu.choose(state, 0, level, seededRandom(3))).toEqual(place(7, 7));
+  for (const level of levels)
+    for (const seed of [1, 3, 8, 19])
+      expect(cpu.choose(state, 0, level, seededRandom(seed))).toEqual(place(7, 7));
+  const random = vi.fn<() => number>(() => 0);
+  expect(cpu.choose(state, 0, 1, random)).toEqual(place(7, 7));
+  expect(random).not.toHaveBeenCalled();
 });
 
-test.each(modes)("%s では Lv3 が次の席の活三を止める", (mode) => {
+test.each(modes)("%s では Lv1 と Lv3 が次の席の活三を止め、Lv1 は見落とすこともある", (mode) => {
   const state = withStones(started(mode), [
     [5, 7, 1],
     [6, 7, 1],
     [7, 7, 1],
     [7, 4, 0],
   ]);
-  const action = cpu.choose(state, 0, 3, seededRandom(4));
-  expect([place(4, 7), place(8, 7)]).toContainEqual(action);
+  const blocks = [place(4, 7), place(8, 7)];
+  for (const level of [1, 3] as const)
+    expect(blocks).toContainEqual(cpu.choose(state, 0, level, seededRandom(4)));
+  const random = vi.fn<() => number>(() => 0.99).mockReturnValueOnce(0);
+  const missed = cpu.choose(state, 0, 1, random);
+  expect(missed).not.toBeNull();
+  expect(blocks).not.toContainEqual(missed);
+});
+
+test("シングルスの Lv2 は自分の形を伸ばす手より次席の活三を止める手を選ぶ", () => {
+  const state = withStones(started(), [
+    [4, 4, 0],
+    [5, 3, 0],
+    [6, 4, 0],
+    [6, 6, 0],
+    [8, 5, 0],
+    [5, 7, 1],
+    [6, 7, 1],
+    [7, 7, 1],
+  ]);
+  expect([place(4, 7), place(8, 7)]).toContainEqual(cpu.choose(state, 0, 2, () => 0));
 });
 
 test("ダブルスの Lv3 は四三で味方の次の手につなぐ", () => {
@@ -213,7 +236,7 @@ test.each(modes)("%s の乱数対局と終局で探索の着手が decide/apply 
 
 test("初期局面と候補の多い中盤の仕事が一定で、上限を超えない", () => {
   // 値が変わったら CI の外で Node と Chromium の所要時間を再計測する。
-  const expected = [11_589, 143_147, 2_180_278];
+  const expected = [13_635, 145_193, 1_205_744];
 
   for (const level of levels) {
     cpu.choose(started(), 0, level, seededRandom(3));

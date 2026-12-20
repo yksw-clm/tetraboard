@@ -1,8 +1,9 @@
 import { seededRandom, type Seat } from "@tetraboard/game-core";
 import type { CpuLevel } from "../src/cpu/choose.ts";
 import { gomoku, legalMoves, type GomokuState, type GomokuView } from "../src/index.ts";
+import { chooseSimple } from "./simple.ts";
 
-export type BenchLevel = 0 | CpuLevel;
+export type BenchLevel = -1 | 0 | CpuLevel;
 type Turn = { view: GomokuView; seat: Seat };
 
 export function* play(
@@ -27,7 +28,9 @@ export function* play(
             type: "place" as const,
             ...moves[Math.floor(random() * moves.length)]!,
           }
-        : gomoku.cpu!.choose(view, seat, level, random);
+        : level === -1
+          ? chooseSimple(view, random)
+          : gomoku.cpu!.choose(view, seat, level, random);
     if (!action) throw new Error(`No CPU action at seed ${seed}, ply ${state.moveCount}`);
     const decision = gomoku.decide(state, seat, action, context);
     if (!decision.ok) throw new Error(`Seed ${seed}, ply ${state.moveCount}: ${decision.reason}`);
