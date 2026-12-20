@@ -26,6 +26,7 @@ function fourShogiSamples(): RoomSnapshot[] {
     hostId: "host",
     seatCount: 4,
     seats: [0, 1, 2, 3].map(() => ({ kind: "cpu" as const, level: 1 })),
+    leftSeats: [],
     yourSeat: null,
     version: "v",
     outcome: null,

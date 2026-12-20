@@ -126,7 +126,8 @@ test("対局中の退室で終局し、退室した席と棋譜を残す", async
     expect(left).toMatchObject({
       status: "finished",
       hostId: "guest",
-      yourSeat: 0,
+      yourSeat: null,
+      leftSeats: [0],
       seats: before.seats,
       outcome: { detail: { reason: "last_player" } },
     });
@@ -336,4 +337,49 @@ test("D1 の失敗を Alarm で再試行し、索引を削除できてから片�
     ok: false,
     error: { code: "room_not_found" },
   });
+});
+
+test("対局中に退室した人は観戦者として見え、索引の本人のルームから外れる", async () => {
+  const id = "playing-leave-index";
+  const room: DurableObjectStub & GameRoomRpc = exports.GameRoom.getByName(id);
+  unwrap(
+    await room.create({
+      roomId: id,
+      gameId: "four-reversi",
+      hostId: "host",
+      name: "公開ルーム",
+      settings: { mode: "singles", timeControl: { mainMs: 300000, byoyomiMs: 30000 } },
+    }),
+  );
+  unwrap(await room.join({ playerId: "host" }));
+  unwrap(await room.join({ playerId: "guest" }));
+  unwrap(await room.addCpu({ playerId: "host", level: 1 }));
+  unwrap(await room.addCpu({ playerId: "host", level: 1 }));
+  unwrap(await room.start({ playerId: "host" }));
+
+  const left = unwrap(await room.leave({ playerId: "guest" }));
+  expect(left).toMatchObject({ status: "playing", yourSeat: null, leftSeats: [1] });
+  expect(left.seats[1]).toEqual({ kind: "human", playerId: "guest" });
+  expect(await room.act({ playerId: "guest", action: null })).toEqual({
+    ok: false,
+    error: { code: "not_seated" },
+  });
+  await runDurableObjectAlarm(room);
+  expect(await indexedSeats(id)).toEqual(["host"]);
+  expect(JSON.parse(((await indexed(id)) as { seats: string }).seats)).toEqual([
+    { kind: "human", playerId: "host" },
+    { kind: "human", playerId: "guest", left: true },
+    { kind: "cpu" },
+    { kind: "cpu" },
+  ]);
+});
+
+test("ホストが退室して移す先がなくても、次に座った人間がホストになる", async () => {
+  const id = "host-after-empty";
+  const room = await create(id);
+  unwrap(await room.join({ playerId: "host" }));
+  expect(unwrap(await room.leave({ playerId: "host" })).hostId).toBe("host");
+  expect(unwrap(await room.join({ playerId: "guest" })).hostId).toBe("guest");
+  await evictDurableObject(room);
+  expect(unwrap(await room.snapshot({ playerId: null })).hostId).toBe("guest");
 });

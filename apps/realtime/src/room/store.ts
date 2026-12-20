@@ -11,9 +11,10 @@ export function readRoom(sql: SqlStorage): RoomValues | null {
     settings: string;
     seat_count: number;
     host_id: string;
+    host_left: number;
     cpu_move_delay_ms: number;
   }>(
-    "SELECT name, room_id, game_id, rules_version, settings, seat_count, host_id, cpu_move_delay_ms FROM room WHERE id = 1",
+    "SELECT name, room_id, game_id, rules_version, settings, seat_count, host_id, host_left, cpu_move_delay_ms FROM room WHERE id = 1",
   );
   if (row === undefined) return null;
   return {
@@ -24,6 +25,7 @@ export function readRoom(sql: SqlStorage): RoomValues | null {
     settings: JSON.parse(row.settings),
     seatCount: row.seat_count,
     hostId: row.host_id,
+    hostLeft: row.host_left === 1,
     cpuMoveDelayMs: row.cpu_move_delay_ms,
   };
 }
@@ -118,12 +120,10 @@ export function writeDeparture(
   sql: SqlStorage,
   seat: Seat,
   removeSeat: boolean,
-  hostId: PlayerId,
   now: number,
 ): void {
   if (removeSeat) writeSeat(sql, seat, null, now);
   else sql.exec("UPDATE seats SET left_at = ? WHERE seat = ?", now, seat);
-  sql.exec("UPDATE room SET host_id = ? WHERE id = 1", hostId);
 }
 
 export function insertMatchPlayers(sql: SqlStorage, players: readonly SeatOccupant[]): void {

@@ -21,6 +21,7 @@ const snapshot: RoomSnapshot = {
   seats: [{ kind: "human", playerId: session.accountId }, null],
   status: "waiting",
   yourSeat: 0,
+  leftSeats: [],
   pendingSeats: [],
   game: null,
   version: "test",

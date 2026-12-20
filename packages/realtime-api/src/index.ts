@@ -37,7 +37,9 @@ export interface RoomSnapshot {
   /** 席の番号ごとの参加者。空いている席は null。 */
   readonly seats: readonly (SeatOccupant | null)[];
   readonly status: RoomStatus;
-  /** 見ている人の席。席に着いていなければ null（観戦者として見る）。 */
+  /** 対局中か終局後に退室した席。席は seats に残る。番号の小さい順。 */
+  readonly leftSeats: readonly Seat[];
+  /** 見ている人の席。席に着いていないか退室していれば null（観戦者として見る）。 */
   readonly yourSeat: Seat | null;
   /** 操作を待っている席。始まる前と終局後は空。 */
   readonly pendingSeats: readonly Seat[];

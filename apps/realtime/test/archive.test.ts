@@ -269,6 +269,7 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
       ALTER TABLE room DROP COLUMN index_retry_at;
       ALTER TABLE room DROP COLUMN index_attempts;
       ALTER TABLE room DROP COLUMN vacated_at;
+      ALTER TABLE room DROP COLUMN host_left;
       ALTER TABLE seats RENAME TO new_seats;
       CREATE TABLE seats (seat INTEGER PRIMARY KEY, player_id TEXT NOT NULL UNIQUE, joined_at INTEGER NOT NULL);
       INSERT INTO seats SELECT seat, player_id, joined_at FROM new_seats;

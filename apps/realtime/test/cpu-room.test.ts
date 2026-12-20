@@ -322,7 +322,7 @@ test("人間が退室したあと、CPU だけで終局し、保存してルー�
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));
   }
   snapshot = unwrap(await room.leave({ playerId: hostId }));
-  expect(snapshot).toMatchObject({ status: "playing", hostId, yourSeat: 0 });
+  expect(snapshot).toMatchObject({ status: "playing", hostId, yourSeat: null, leftSeats: [0] });
   expect(snapshot.seats).toEqual([human, cpu, cpu, cpu]);
 
   for (let turn = 0; turn < 100; turn++) {

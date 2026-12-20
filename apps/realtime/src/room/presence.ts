@@ -1,25 +1,24 @@
 import type { PlayerId } from "@tetraboard/realtime-api";
-import type { LoadedRoom } from "./room.ts";
+import type { RoomAttachment } from "./socket.ts";
+import { activeSeatOf, type LoadedRoom } from "./room.ts";
 
 /**
- * 開いている接続のうち、退室していない人間の席を持つ人を重複なく数える。
- * 脱落していても数え、観戦者と CPU は除く。ルーム一覧と片付けで使い、
- * TB-45 の CPU だけの対局の判定と TB-47 の切断処理でも使う。
+ * つながっている人間を数える、ただ 1 つの場所（ADR 0039 決定 5）。
+ *
+ * 数えるのは、退室していない席の人間で、生きている接続を持つ人。脱落していても数え、
+ * 観戦者・退室した人・CPU は数えない。生きている接続は、OPEN で、閉じた通知
+ * （`closed`）を受けていないもの。接続の生死の条件（心拍など）を足すときも、ここに足す。
  */
 export function connectedHumans(
   room: LoadedRoom,
-  socketPlayerIds: Iterable<PlayerId | null>,
+  sockets: Iterable<WebSocket>,
+  closed: WeakSet<WebSocket>,
 ): ReadonlySet<PlayerId> {
-  const connected = new Set(socketPlayerIds);
   const humans = new Set<PlayerId>();
-  for (const [seat, occupant] of room.seats.entries()) {
-    if (
-      occupant?.kind === "human" &&
-      !room.leftSeats.has(seat) &&
-      connected.has(occupant.playerId)
-    ) {
-      humans.add(occupant.playerId);
-    }
+  for (const ws of sockets) {
+    if (ws.readyState !== WebSocket.OPEN || closed.has(ws)) continue;
+    const { playerId } = ws.deserializeAttachment() as RoomAttachment;
+    if (playerId !== null && activeSeatOf(room, playerId) !== null) humans.add(playerId);
   }
   return humans;
 }

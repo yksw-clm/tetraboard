@@ -244,11 +244,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   #connectedHumans(room: LoadedRoom): ReadonlySet<PlayerId> {
-    const playerIds = this.ctx
-      .getWebSockets()
-      .filter((ws) => ws.readyState === WebSocket.OPEN && !this.#closedSockets.has(ws))
-      .map((ws) => (ws.deserializeAttachment() as RoomAttachment).playerId);
-    return connectedHumans(room, playerIds);
+    return connectedHumans(room, this.ctx.getWebSockets(), this.#closedSockets);
   }
 
   #markVacatedIfEmpty(now: number): void {
@@ -525,7 +521,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ playerId } satisfies RoomAttachment);
     sendRoomMessage(server, { type: "snapshot", serverNow: Date.now(), snapshot: result.value });
-    const seated = playerId !== null && connectedHumans(this.#room, [playerId]).has(playerId);
+    // 退室していない席の人間が戻れば、片付けの予定を取り消す（ADR 0039 決定 5）。
+    const seated = result.value.yourSeat !== null;
     if (seated) {
       this.ctx.storage.sql.exec("UPDATE room SET vacated_at = NULL WHERE vacated_at IS NOT NULL");
     }
@@ -617,7 +614,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             }
             break;
           case "leave":
-            writeDeparture(storage.sql, write.seat, write.removeSeat, write.hostId, now);
+            writeDeparture(storage.sql, write.seat, write.removeSeat, now);
             appendEvents(storage.sql, write.previousCount, write.eventsJson);
             if (snapshot.outcome !== null) finishMatch(storage.sql, now);
             break;
@@ -637,7 +634,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         }
         if (write.kind !== "events" || snapshot.status === "finished")
           this.#markIndex(this.#listed(room, now), now);
-        storage.sql.exec("UPDATE room SET updated_at = ? WHERE id = 1", now);
+        storage.sql.exec(
+          "UPDATE room SET host_id = ?, host_left = ?, updated_at = ? WHERE id = 1",
+          room.values.hostId,
+          Number(room.values.hostLeft),
+          now,
+        );
       });
       this.#room = room;
       if (write.kind === "leave") this.#markVacatedIfEmpty(now);
