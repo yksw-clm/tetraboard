@@ -32,7 +32,8 @@
   function reopen() {
     if (!closing) return;
     closing = false;
-    initialFocus?.focus();
+    initialFocus?.focus({ preventScroll: true });
+    dialog.scrollTop = 0;
   }
   // `modal` は開いたあとに変わっても、開き直して合わせる。
   $effect(() => {
@@ -42,7 +43,11 @@
     else dialog.show();
     // 開き方に応じて、最初の操作か、枠を付けない内容の箱に焦点を置く。焦点は最初の 1 回だけ動かす。
     const target = untrack(() => focusTarget);
-    if (!focused && target !== undefined) dialog.querySelector<HTMLElement>(target)?.focus();
+    if (!focused) {
+      if (target !== undefined)
+        dialog.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+      dialog.scrollTop = 0;
+    }
     if (document.activeElement instanceof HTMLElement && dialog.contains(document.activeElement)) {
       initialFocus = document.activeElement;
     }
@@ -117,7 +122,15 @@
     box-shadow: var(--shadow-overlay);
     border-radius: var(--r-panel);
     width: min(calc(100% - var(--s4)), var(--dialog-width));
-    padding: var(--s4);
+    --dialog-padding-top: var(--s4);
+    --dialog-padding-bottom: var(--s4);
+    padding: var(--dialog-padding-top) var(--s4) var(--dialog-padding-bottom);
+    /* WebKit が焦点を置いたフォームを後から上端に寄せても、余白を残す。 */
+    scroll-padding-top: var(--dialog-padding-top);
+  }
+  dialog:has(:global([data-sheet-actions])) {
+    overflow: auto;
+    padding-bottom: 0;
   }
   dialog::backdrop {
     background: var(--c-scrim);
@@ -127,7 +140,8 @@
     width: min(100%, var(--dialog-width));
     max-width: 100%;
     margin: auto auto 0;
-    padding: 18px var(--s4) var(--s6);
+    --dialog-padding-top: 18px;
+    --dialog-padding-bottom: var(--s6);
     border-radius: var(--r-panel) var(--r-panel) 0 0;
     box-shadow: var(--shadow-sheet);
   }
@@ -143,6 +157,9 @@
     inset: 0;
     max-height: calc(100% - var(--dialog-top, 0px));
   }
+  .nonmodal:not(.bottom, .left) {
+    margin: auto;
+  }
   .nonmodal.bottom {
     top: auto;
   }
@@ -154,6 +171,7 @@
     max-height: 100%;
     width: min(85vw, var(--app-drawer-width));
     max-width: 100%;
+    --dialog-padding-top: 0px;
     padding: 0;
     border: 0;
     border-radius: 0;

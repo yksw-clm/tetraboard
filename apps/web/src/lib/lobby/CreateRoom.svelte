@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
   import ChoiceGroup from "@tetraboard/ui/ChoiceGroup";
   import Segmented from "@tetraboard/ui/Segmented";
@@ -122,10 +123,13 @@
       />
     </fieldset>
     {#if error}<p role="alert">ルームを作れませんでした。</p>{/if}
-    <Button type="submit" variant="primary" size="large" disabled={busy || invalidName}>
-      ルームを作る
-    </Button>
-    <Button variant="ghost" onclick={close}>閉じる</Button>
+
+    <SheetActions>
+      <Button type="submit" variant="primary" size="large" disabled={busy || invalidName}>
+        ルームを作る
+      </Button>
+      <Button variant="ghost" onclick={close}>閉じる</Button>
+    </SheetActions>
   </form>
 </Overlay>
 

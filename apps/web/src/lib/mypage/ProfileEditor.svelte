@@ -2,6 +2,7 @@
   import { invalidateAll } from "$app/navigation";
   import { onMount } from "svelte";
   import Avatar from "@tetraboard/ui/Avatar";
+  import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
@@ -117,10 +118,12 @@
       </label>
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
-    <footer>
-      <Button disabled={saving} onclick={close}>やめる</Button>
-      <Button type="submit" variant="primary" disabled={saving}>保存する</Button>
-    </footer>
+    <SheetActions>
+      <footer>
+        <Button disabled={saving} onclick={close}>やめる</Button>
+        <Button type="submit" variant="primary" disabled={saving}>保存する</Button>
+      </footer>
+    </SheetActions>
   </form>
 {/snippet}
 

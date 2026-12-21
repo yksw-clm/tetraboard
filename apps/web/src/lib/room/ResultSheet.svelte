@@ -1,11 +1,14 @@
 <script lang="ts">
   import { avatarUrl } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
+  import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
   import SeatBadge from "@tetraboard/ui/SeatBadge";
   import type { Snippet } from "svelte";
   import type { GameView } from "./game-view";
   import FitText from "@tetraboard/ui/FitText";
+  import { MediaQuery } from "svelte/reactivity";
+  import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import { chairName, ROOM_CLOSED_TEXT, type Chair } from "./presentation";
@@ -43,6 +46,8 @@
     home: () => void;
     rematch?: () => void;
   } = $props();
+  const desktop = new MediaQuery("min-width: 1024px");
+  const Overlay = $derived(desktop.current ? Dialog : Sheet);
   type Placement = NonNullable<RoomSnapshot["outcome"]>["placements"][number];
   const placements = $derived(outcome.placements.toSorted((a, b) => a.rank - b.rank));
   const own = $derived(placements.find(({ seat }) => seat === ownSeat));
@@ -100,7 +105,7 @@
   {/if}
 {/snippet}
 
-<Sheet
+<Overlay
   label="対局終了"
   {close}
   {modal}
@@ -139,25 +144,27 @@
         {/each}
       </ol>
     {/if}
-    <div class="actions">
-      {#if rematch}
-        <div class="rematch">
-          <Button size="large" variant="primary" onclick={rematch}>もう一局</Button>
-        </div>
-        <Button size="large" onclick={close}>盤を見る</Button>
-        <Button size="large" variant="primary" onclick={home}>ロビーへ</Button>
-      {:else}
-        <Button size="large" onclick={close}>盤を見る</Button><Button
-          size="large"
-          variant="primary"
-          onclick={home}
-        >
-          トップへ
-        </Button>
-      {/if}
-    </div>
+    <SheetActions>
+      <div class="actions">
+        {#if rematch}
+          <div class="rematch">
+            <Button size="large" variant="primary" onclick={rematch}>もう一局</Button>
+          </div>
+          <Button size="large" onclick={close}>盤を見る</Button>
+          <Button size="large" variant="primary" onclick={home}>ロビーへ</Button>
+        {:else}
+          <Button size="large" onclick={close}>盤を見る</Button><Button
+            size="large"
+            variant="primary"
+            onclick={home}
+          >
+            トップへ
+          </Button>
+        {/if}
+      </div>
+    </SheetActions>
   </section>
-</Sheet>
+</Overlay>
 
 <style>
   section {

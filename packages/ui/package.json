@@ -17,6 +17,10 @@
       "svelte": "./src/Sheet.svelte",
       "default": "./src/Sheet.svelte"
     },
+    "./SheetActions": {
+      "svelte": "./src/SheetActions.svelte",
+      "default": "./src/SheetActions.svelte"
+    },
     "./Dialog": {
       "svelte": "./src/Dialog.svelte",
       "default": "./src/Dialog.svelte"
