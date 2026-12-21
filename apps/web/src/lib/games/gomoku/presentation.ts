@@ -6,7 +6,11 @@ import type { CpuLevels, EndReason, GomokuEnd, GomokuOutcomeDetail } from "@tetr
 import type { ForbiddenReason } from "@tetraboard/gomoku/forbidden";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
-import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
+import {
+  cpuOptions as optionsForLevels,
+  forfeitCopy,
+  forfeitWinText,
+} from "../shared/presentation";
 
 export const shape = {
   title: "五目並べ",
@@ -56,7 +60,8 @@ export function describeResult(
     reason: (seatName) => {
       const name = winner && reason !== "board_full" ? seatName(winner.seat) : undefined;
       if (reason === "five" && name) return `5 つ並びました。${name}さんの勝ちです。`;
-      if (reason === "last_player" && name) return `相手が抜けたため、${name}さんの勝ちです。`;
+      if (reason === "last_player" && name)
+        return forfeitWinText(end?.reason === "last_player" ? end.forfeit : undefined, name);
       return reasons[reason];
     },
     notes,

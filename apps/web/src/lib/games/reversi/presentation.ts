@@ -5,7 +5,11 @@ import { stoneMoveLabel } from "../shared/move-label";
 import type { CpuLevels, ReversiEnd, ReversiOutcomeDetail } from "@tetraboard/reversi";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
-import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
+import {
+  cpuOptions as optionsForLevels,
+  forfeitCopy,
+  forfeitWinText,
+} from "../shared/presentation";
 
 export const shape = {
   title: "リバーシ",
@@ -37,7 +41,8 @@ export function describeResult(
       if (reason === "last_player") {
         const winner = outcome.placements.find(({ rank }) => rank === 1);
         const name = winner && seatName(winner.seat);
-        if (name) return `相手が抜けたため、${name}さんの勝ちです。`;
+        if (name)
+          return forfeitWinText(end?.reason === "last_player" ? end.forfeit : undefined, name);
       }
       return reasons[reason];
     },

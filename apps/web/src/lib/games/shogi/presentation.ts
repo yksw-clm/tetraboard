@@ -4,7 +4,7 @@ import { describeShogiMove } from "../shared/shogi-move-label";
 import type { CpuLevels, Position, ShogiEvent, ShogiView, Side } from "@tetraboard/shogi";
 import { impassePoints, MOVE_LIMIT } from "@tetraboard/shogi/adjudication";
 import type { GameEntry, GameView, SeatNote } from "#lib/room/game-view.ts";
-import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
+import { cpuOptions as optionsForLevels, forfeitCopy, winText } from "../shared/presentation";
 
 export const shape = {
   title: "将棋",
@@ -89,10 +89,10 @@ export function describeResult(
     move_limit: `${MOVE_LIMIT} 手に達したため、引き分けです。`,
   };
   const winCauses: Record<typeof reason, string | undefined> = {
-    resigned: "相手の投了で",
-    timeout: "相手の時間切れで",
-    left: "相手の退出で",
-    disconnected: "相手の切断で",
+    resigned: forfeitCopy.resigned.winCause,
+    timeout: forfeitCopy.timeout.winCause,
+    left: forfeitCopy.left.winCause,
+    disconnected: forfeitCopy.disconnected.winCause,
     checkmate: "詰みで",
     no_legal_actions: "相手の合法手がなくなったため",
     perpetual_check: "連続王手の千日手で",
@@ -112,7 +112,7 @@ export function describeResult(
     reason: (seatName) => {
       const name = winnerSeat < 0 ? undefined : seatName(winnerSeat);
       const cause = winCauses[reason];
-      return name && cause ? `${cause}、${name}さんの勝ちです。` : reasons[reason];
+      return name && cause ? winText(cause, name) : reasons[reason];
     },
     draw,
     notes: new Map(
