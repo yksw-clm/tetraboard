@@ -25,6 +25,9 @@ test.each(settingsCases)(
     const view = fourShogi.view(initial(mode, restricted), { kind: "seat", seat: 2 });
     choose(view, 2, 1, seededRandom(0));
     const rootWork = readWork();
+    // シングルス・三人攻撃禁止ありの仕事が変わったら、強さと時間を bench で測り直す（ADR 0013）。
+    const fixedWork = mode === "singles" && restricted ? [259, 2_383, 203_151] : null;
+    if (fixedWork) expect(rootWork).toBe(fixedWork[0]);
     for (const [level, limit] of [
       [2, 150_000],
       [3, 400_000],
@@ -32,6 +35,7 @@ test.each(settingsCases)(
       expect(view.legalActions).toContainEqual(choose(view, 2, level, seededRandom(0)));
       expect(readWork()).toBeGreaterThan(rootWork);
       expect(readWork()).toBeLessThanOrEqual(limit);
+      if (fixedWork) expect(readWork()).toBe(fixedWork[level - 1]);
     }
   },
 );

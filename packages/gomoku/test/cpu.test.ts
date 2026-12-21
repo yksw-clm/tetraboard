@@ -43,10 +43,10 @@ const midgame = (forbiddenRules = true) =>
     forbiddenRules,
   );
 
-test("同じ種では同じ手を選び、Lv1 は種で手が変わる", () => {
+test("Lv1 と Lv2 は同じ種では同じ手を選び、Lv1 は種で手が変わる", () => {
   expect(cpu.levels).toEqual(levels);
   const state = move(started(), center);
-  for (const level of levels) {
+  for (const level of [1, 2] as const) {
     expect(cpu.choose(state, 1, level, seededRandom(8))).toEqual(
       cpu.choose(state, 1, level, seededRandom(8)),
     );
@@ -57,6 +57,20 @@ test("同じ種では同じ手を選び、Lv1 は種で手が変わる", () => {
     ),
   );
   expect(choices.size).toBeGreaterThan(1);
+});
+
+test("Lv3 は候補が少ない局面でも深く読み、同じ種なら同じ手を選ぶ", () => {
+  // 五連のない盤に空きを 4 点だけ残す。即勝ちや唯一の合法手で返らず、反復深化を通す。
+  const cells: (0 | 1 | null)[] = Array.from({ length: CELL_COUNT }, (_, index) =>
+    ((index % SIZE) + 2 * Math.floor(index / SIZE)) % 4 < 2 ? 0 : 1,
+  );
+  for (const index of [96, 98, 126, 128]) cells[index] = null;
+  const state = withBoard(cells, 1);
+  const chooseWithSeed = () => cpu.choose(state, 1, 3, seededRandom(8));
+  const action = chooseWithSeed();
+  expect(legalMoves(state)).toContainEqual({ x: action!.x, y: action!.y });
+  expect(readSearchProgress()).toEqual({ depth: 4, shortcut: null });
+  expect(chooseWithSeed()).toEqual(action);
 });
 
 test.each(levels)(
@@ -116,9 +130,13 @@ test("各レベルは四を止める", () => {
       ],
     ),
   );
-  for (const level of levels)
+  for (const level of [1, 2] as const)
     for (const seed of [1, 3, 8, 19])
       expect(cpu.choose(state, 0, level, seededRandom(seed))).toEqual(place(center));
+  // Lv3 は乱数を使わずに四を止めるので、種を替えて探索を繰り返す必要はない。
+  const lv3Random = vi.fn(seededRandom(8));
+  expect(cpu.choose(state, 0, 3, lv3Random)).toEqual(place(center));
+  expect(lv3Random).not.toHaveBeenCalled();
   const random = vi.fn<() => number>(first);
   expect(cpu.choose(state, 0, 1, random)).toEqual(place(center));
   expect(random).not.toHaveBeenCalled();
@@ -192,8 +210,18 @@ test.each([
   { reason: "double_four", stones: twoFours },
   { reason: "overline", stones: overline },
 ])("黒の CPU は $reason の点を返さない", ({ reason, stones }) => {
-  const state = withBoard(board(stones, [[2, 7]]));
+  // 白に盤端の四を置き、深い読みで調べる安全な応手を 1 点に絞る。
+  const state = withBoard(
+    board(stones, [
+      [2, 7],
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 0],
+    ]),
+  );
   expect(forbiddenReasons(state.board, center, 0)).toContain(reason);
+  expect(new Position(state).moves(0)).not.toContain(center.y * SIZE + center.x);
   for (const level of levels) {
     const action = cpu.choose(state, 0, level, first)!;
     expect(action).not.toEqual(place(center));
@@ -335,7 +363,9 @@ test("初期局面と候補の多い中盤の仕事の量を固定する", () =>
   const state = midgame();
   expect(new Position(state).moves(0).length).toBeGreaterThan(100);
   const samples = levels.map((level) => {
-    cpu.choose(state, 0, level, first);
+    const action = cpu.choose(state, 0, level, first);
+    expect(legalMoves(state)).toContainEqual({ x: action!.x, y: action!.y });
+    expect(readWork()).toBeLessThanOrEqual(settings[level].work);
     return [readWork(), readSearchProgress().depth];
   });
   expect(samples).toEqual([

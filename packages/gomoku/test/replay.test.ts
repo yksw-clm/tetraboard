@@ -77,8 +77,10 @@ test.each(fixedGames)(
   },
 );
 
+// 種 0 は手番側の投了、種 1 は手番外の退出、種 2 は着手だけで終局する棋譜を確かめる。
+// 種 3 と 4 も着手だけの棋譜なので、各モードで種 2 に代表させる。
 const cases = (["禁手あり", "禁手なし"] as const).flatMap((mode) =>
-  Array.from({ length: 5 }, (_, seed) => [mode, seed] as const),
+  [0, 1, 2].map((seed) => [mode, seed] as const),
 );
 
 // 禁手ありでは終局まで各手番の合法手を調べるため、時間がかかる。
