@@ -1,0 +1,24 @@
+import { expect, test } from "vitest";
+import { defaultName, parseDisplayName, parseHandle } from "./rules";
+
+test("名前は前後の空白を除いて書記素で数え、URL と制御文字を断る", () => {
+  const name = "👩‍👩‍👧‍👦".repeat(10);
+  expect(parseDisplayName(`　${name} `)).toBe(name);
+  for (const invalid of ["", "　", name + "字", "a\nb", "\t名前", "example.jp", "http://a"]) {
+    expect(parseDisplayName(invalid)).toBeNull();
+  }
+  expect(defaultName("account1234", false)).toBe("ゲスト1234");
+  expect(defaultName("account1234", true)).toBe("プレイヤー1234");
+});
+
+test("ID は小文字にそろえ、予約語と不正な文字数や文字を断る", () => {
+  expect(parseHandle(" @Ex_123 ")).toEqual({ handle: "ex_123" });
+  expect(parseHandle(null)).toEqual({ handle: null });
+  expect(parseHandle(" ")).toEqual({ handle: null });
+  for (const id of ["@ADMIN", "guest_abc", "tetraboard"]) {
+    expect(parseHandle(id)).toEqual({ error: "reserved" });
+  }
+  for (const id of ["ab", "a".repeat(21), "あいう", "a-b", "@"]) {
+    expect(parseHandle(id)).toEqual({ error: "invalid" });
+  }
+});

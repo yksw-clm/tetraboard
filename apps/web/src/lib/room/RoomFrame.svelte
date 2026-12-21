@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { SvelteMap } from "svelte/reactivity";
+  import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
   import { onMount } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
@@ -18,10 +20,11 @@
   import ResultSheet from "./ResultSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand } from "./connection";
-  import { guestName, readSeats, matchName, statusText } from "./presentation";
+  import { readSeats, matchName, statusText } from "./presentation";
 
   let {
     roomId,
+    initialPlayers,
     view,
     snapshot,
     ready,
@@ -40,6 +43,7 @@
     stamp,
   }: {
     roomId: string;
+    initialPlayers?: ReadonlyMap<string, PlayerProfile>;
     view: GameView;
     snapshot?: RoomSnapshot;
     ready: boolean;
@@ -58,7 +62,30 @@
     stamp?: (id: ChatStampId) => boolean;
   } = $props();
   const { seatCount, cpuOptions, result, seats, board, play } = $derived(view);
-  const chairs = $derived(snapshot ? readSeats(snapshot, ready) : []);
+  const fetched = new SvelteMap<string, PlayerProfile>();
+  const requested = new Set<string>();
+  const players = $derived(new Map([...fetched, ...(initialPlayers ?? [])]));
+  $effect(() => {
+    const ids = new Set(messages.map(({ playerId }) => playerId));
+    for (const occupant of snapshot?.seats ?? []) {
+      if (occupant?.kind === "human") ids.add(occupant.playerId);
+    }
+    for (const { playerId } of recentChat) ids.add(playerId);
+    const missing = [...ids].filter((id) => !players.has(id) && !requested.has(id));
+    for (let i = 0; i < missing.length; i += 16) {
+      const batch = missing.slice(i, i + 16);
+      for (const id of batch) requested.add(id);
+      void fetch(`/api/players?ids=${encodeURIComponent(batch.join(","))}`)
+        .then((response): Promise<Record<string, PlayerProfile>> | Record<string, PlayerProfile> =>
+          response.ok ? (response.json() as Promise<Record<string, PlayerProfile>>) : {},
+        )
+        .then((profiles) => {
+          for (const [id, profile] of Object.entries(profiles)) fetched.set(id, profile);
+        })
+        .catch(() => {});
+    }
+  });
+  const chairs = $derived(snapshot ? readSeats(snapshot, ready, players) : []);
   const ownSeat = $derived(snapshot?.yourSeat ?? null);
   const ownChair = $derived(ownSeat === null ? undefined : chairs[ownSeat]);
   const host = $derived(ownChair?.kind === "self" && ownChair.host);
@@ -142,7 +169,7 @@
     reportInitial = {
       kind: "chat_message",
       messageId: message.id,
-      label: guestName(message.playerId),
+      label: playerProfile(message.playerId, players).name,
       body: message.kind === "text" ? message.text : stampText(message.stamp),
     };
     reporting = true;
@@ -204,6 +231,7 @@
 {#snippet chatPanel()}
   <ChatPanel
     {messages}
+    {players}
     playerId={chatPlayerId}
     {ready}
     {closed}
@@ -241,7 +269,7 @@
     statusActions={statusActions !== undefined}
   />
   <RoomAside inert={resultOpen} {chatPanel} bind:selected={selectedTab} />
-  {#if toast && !resultOpen}<ChatToast message={toast} open={openChat} />{/if}
+  {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
   {#if resultOpen && result && snapshot?.outcome}
     <ResultSheet
       modal={false}
@@ -272,7 +300,7 @@
 {#if reporting && snapshot}
   <ReportSheet
     {roomId}
-    targets={reportTargets(snapshot)}
+    targets={reportTargets(snapshot, players)}
     initial={reportInitial}
     close={() => {
       reporting = false;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PlayerProfile } from "#lib/profile/players.ts";
   // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
   import "#lib/room/layout.css";
   import { tick } from "svelte";
@@ -20,6 +21,7 @@
     endedAt,
     view,
     position,
+    profiles,
     step,
     last,
     go,
@@ -28,6 +30,7 @@
     publicId: string;
     endedAt: number;
     view: GameView;
+    profiles?: ReadonlyMap<string, PlayerProfile>;
     position: ReplayPosition;
     step: number;
     last: number;
@@ -47,7 +50,7 @@
   const { board, seats, result, cpuOptions } = $derived(view);
   // 再生では接続の印を出さない（終わった対局で、つながりは関係ないため）。
   const chairs = $derived(
-    readSeats(snapshot, true).map((chair) =>
+    readSeats(snapshot, true, profiles).map((chair) =>
       "connected" in chair ? { ...chair, connected: undefined } : chair,
     ),
   );

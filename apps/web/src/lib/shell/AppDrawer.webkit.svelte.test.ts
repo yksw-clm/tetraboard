@@ -1,3 +1,4 @@
+import { testProfile } from "../../../test/profile.ts";
 import { page, userEvent } from "vitest/browser";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
@@ -7,7 +8,7 @@ import type { Account } from "#lib/auth.ts";
 import AppHeader from "./AppHeader.svelte";
 
 // WebKit は、スクリプトで移した焦点にも :focus-visible の枠を出す。
-const guest = { state: "guest", id: "guest" } satisfies Account;
+const guest = { state: "guest", id: "guest", profile: testProfile("guest") } satisfies Account;
 
 test("ドロワーはタップでは枠を出さず、キーボードで開いたときは閉じるボタンに焦点を置く", async () => {
   await page.viewport(375, 548);

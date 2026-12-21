@@ -4,6 +4,7 @@ import { reportStatuses, reportsHref } from "#lib/admin/presentation.ts";
 import { parseReportNote } from "#lib/report/reasons.ts";
 import { isRoomId } from "#lib/server/room/room-id.ts";
 import {
+  type Action,
   listReports,
   moderateReports,
   parseReportTarget,
@@ -23,7 +24,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
   return { status, list, selected };
 };
 
-function handleAction(action: "resolve" | "dismiss" | "reset_room_name") {
+function handleAction(action: Action) {
   return async ({ request, locals }: RequestEvent) => {
     const adminId = locals.admin;
     if (!adminId) error(404, "Not Found");
@@ -33,7 +34,8 @@ function handleAction(action: "resolve" | "dismiss" | "reset_room_name") {
     if (
       !target ||
       (target.kind === "room_name" && !isRoomId(target.id)) ||
-      (action === "reset_room_name" && target.kind !== "room_name")
+      (action === "reset_room_name" && target.kind !== "room_name") ||
+      (action === "reset_display_name" && target.kind !== "account")
     ) {
       return fail(400, { message: "通報の対象を選んでください。" });
     }
@@ -64,5 +66,6 @@ function handleAction(action: "resolve" | "dismiss" | "reset_room_name") {
 export const actions = {
   resolve: handleAction("resolve"),
   dismiss: handleAction("dismiss"),
+  resetPlayer: handleAction("reset_display_name"),
   reset: handleAction("reset_room_name"),
 } satisfies Actions;

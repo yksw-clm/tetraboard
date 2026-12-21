@@ -6,11 +6,16 @@
     type ChatStampId,
   } from "@tetraboard/realtime-api";
   import Button from "@tetraboard/ui/Button";
-  import { guestName, ROOM_CLOSED_TEXT } from "#lib/room/presentation.ts";
+  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
+  import Avatar from "@tetraboard/ui/Avatar";
+  import FitText from "@tetraboard/ui/FitText";
+  import { ROOM_CLOSED_TEXT } from "#lib/room/presentation.ts";
   import { chatStampOrder, chatStamps } from "./stamps.ts";
 
   let {
     messages,
+    players,
     playerId,
     ready,
     closed = false,
@@ -22,6 +27,7 @@
     report,
   }: {
     messages: readonly ChatMessage[];
+    players?: ReadonlyMap<string, PlayerProfile>;
     playerId?: string;
     ready: boolean;
     /** ルームが閉じたか。閉じたら、つなぎ直しを待つ文の代わりに閉じたことを出す。 */
@@ -90,10 +96,11 @@
       <li class="notice">まだ発言はありません。</li>
     {/if}
     {#each messages as message (message.id)}
-      {@const name = guestName(message.playerId)}
+      {@const { name, avatar } = playerProfile(message.playerId, players)}
       <li class="message" class:own={message.playerId === playerId}>
         <div class="byline">
-          <strong>{name}</strong>
+          <Avatar image={avatarUrl(avatar)} />
+          <strong><FitText text={name} /></strong>
           <time datetime={new Date(message.sentAt).toISOString()}>
             {clock.format(message.sentAt)}
           </time>
@@ -181,6 +188,9 @@
 </div>
 
 <style>
+  strong {
+    min-width: 0;
+  }
   .panel {
     display: flex;
     flex-direction: column;
@@ -211,8 +221,10 @@
     margin: 0;
   }
   .byline {
+    --avatar-size: var(--s5);
+    --fit-base: var(--fs-label);
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--s1);
     overflow-wrap: anywhere;
     font-size: var(--fs-label);

@@ -9,7 +9,10 @@ export const load: PageServerLoad = async ({ url, locals }) => {
   const q = url.searchParams.get("q")?.trim() ?? "";
   if (!q) return { q, result: { kind: "empty" } as const };
   if (isRoomId(q)) {
-    return { q, result: { kind: "room", room: await findAdminRoom(env.GAME_ROOM, q) } as const };
+    return {
+      q,
+      result: { kind: "room", room: await findAdminRoom(env.GAME_ROOM, q, env.DB) } as const,
+    };
   }
   return {
     q,

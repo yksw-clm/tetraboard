@@ -203,3 +203,46 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
     await env.DB.prepare("SELECT id FROM moderation_actions WHERE id = 'expired-log'").first(),
   ).toBeNull();
 });
+
+test("名前を戻すと統合先の表示名だけを消し、同じ対象の通報を対応済みにする", async () => {
+  const old = "reset-source";
+  const current = "reset-member";
+  const avatar = "a7e7ab0a-0001-4000-8000-000000000001";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(current),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(old, current),
+    env.DB.prepare("INSERT INTO profiles VALUES (?, '元の名前', 'reset_id', ?, 0)").bind(
+      current,
+      avatar,
+    ),
+    fixture("reset-report-1", "reporter-reset-1", now, "account", old),
+    fixture("reset-report-2", "reporter-reset-2", now, "account", old),
+  ]);
+  const accountTarget = { kind: "account", id: old } as const;
+  expect(
+    await moderateReports(env.DB, env.GAME_ROOM, {
+      target: accountTarget,
+      action: "reset_display_name",
+      memo: null,
+      adminId,
+      now,
+    }),
+  ).toBe("handled");
+  expect(
+    await env.DB.prepare(
+      "SELECT display_name, handle, avatar_preset FROM profiles WHERE account_id = ?",
+    )
+      .bind(current)
+      .first(),
+  ).toEqual({
+    display_name: null,
+    handle: "reset_id",
+    avatar_preset: avatar,
+  });
+  expect(await reportDetails(env.DB, "open", accountTarget, now)).toBeNull();
+  const resolved = await reportDetails(env.DB, "resolved", accountTarget, now);
+  expect(resolved?.reports).toHaveLength(2);
+  expect(resolved?.actions).toMatchObject([
+    { action: "reset_display_name", detail: JSON.stringify({ from: "元の名前" }) },
+  ]);
+});

@@ -1,3 +1,4 @@
+import { testProfile } from "../../../test/profile.ts";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
@@ -23,10 +24,10 @@ test("本人なし、ゲスト、ログイン中のプロフィールを出す",
   await expect.element(screen.getByRole("link", { name: "ロビーへ" })).toHaveLength(2);
 
   await screen.rerender({
-    account: { state: "guest", id: "guest" },
+    account: { state: "guest", id: "guest", profile: testProfile("guest") },
     mypage: { ...empty, createdAt: now },
   });
-  await expect.element(screen.getByRole("heading", { name: "ゲスト" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "ゲストuest" })).toBeVisible();
   await expect.element(screen.getByText("ゲストで遊んでいます")).toBeVisible();
   await expect.element(screen.getByText("2026年12月から ・ 0局")).toBeVisible();
   await expect
@@ -36,15 +37,22 @@ test("本人なし、ゲスト、ログイン中のプロフィールを出す",
     .element(screen.getByRole("button", { name: "四人将棋", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
 
-  await screen.rerender({ account: { state: "member", id: "member", providers: ["google"] } });
-  await expect.element(screen.getByRole("heading", { name: "プレイヤー" })).toBeVisible();
+  await screen.rerender({
+    account: {
+      state: "member",
+      id: "member",
+      profile: testProfile("member", true),
+      providers: ["google"],
+    },
+  });
+  await expect.element(screen.getByRole("heading", { name: "プレイヤーmber" })).toBeVisible();
   await expect.element(screen.getByText("Google でログイン中")).toBeVisible();
   await expect.element(screen.getByRole("link", { name: /ログイン/ })).not.toBeInTheDocument();
 });
 
 test("最初に戦績のあるゲームを選び、ゲームとモードを切り替える", async () => {
   const screen = await render(Mypage, {
-    account: { state: "guest", id: "guest" },
+    account: { state: "guest", id: "guest", profile: testProfile("guest") },
     mypage: {
       ...empty,
       total: 3,

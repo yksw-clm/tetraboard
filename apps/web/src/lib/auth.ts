@@ -1,3 +1,5 @@
+import type { OwnProfile } from "#lib/profile/players.ts";
+
 export type ProviderId = "google" | "discord" | "x";
 
 export const providerLabels: Record<ProviderId, string> = {
@@ -8,5 +10,5 @@ export const providerLabels: Record<ProviderId, string> = {
 
 export type Account =
   | { state: "none" }
-  | { state: "guest"; id: string }
-  | { state: "member"; id: string; providers: ProviderId[] };
+  | { state: "guest"; id: string; profile: OwnProfile }
+  | { state: "member"; id: string; profile: OwnProfile; providers: ProviderId[] };

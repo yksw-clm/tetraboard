@@ -9,7 +9,7 @@
     usersHref,
   } from "#lib/admin/presentation.ts";
   import { reportReasonLabels } from "#lib/report/reasons.ts";
-  import { guestName } from "#lib/room/presentation.ts";
+  import { playerProfile } from "#lib/profile/players.ts";
   import type { PageProps } from "./$types";
   // oxlint-disable-next-line import/no-unassigned-import -- 管理画面の共通の枠。
   import "../admin.css";
@@ -39,7 +39,7 @@
       {#if !room.players.length}<p class="admin-muted">席に人間はいません。</p>{/if}
       <ul class="admin-list">
         {#each room.players as id (id)}
-          <li>{guestName(id)} <a href={usersHref(id)}>{id}</a></li>
+          <li>{playerProfile(id, room.profiles).name} <a href={usersHref(id)}>{id}</a></li>
         {/each}
       </ul>
     </section>
@@ -55,7 +55,8 @@
     <div class="admin-grid">
       <section class="admin-panel">
         <span class="admin-chip">{user.providers.length ? "ログイン" : "ゲスト"}</span>
-        <h2>{guestName(user.id)}</h2>
+        <h2>{user.profile.name}</h2>
+        {#if user.profile.handle}<p>@{user.profile.handle}</p>{/if}
         <dl>
           <dt>内部 ID</dt>
           <dd>{user.id}</dd>
@@ -95,7 +96,7 @@
                 </time>
                 <a href={reportsHref(report.status, report.target_kind, report.target_id)}>
                   {report.target_kind === "account"
-                    ? guestName(report.target_id)
+                    ? (report.name ?? report.target_id)
                     : (report.room_name ?? report.target_id)}
                 </a>
                 <span class="admin-muted">{statusLabels[report.status]}</span>

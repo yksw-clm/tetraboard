@@ -46,6 +46,7 @@
 {#snippet frame(view: GameView)}
   {#if position}
     <ReplayFrame
+      profiles={record.profiles}
       {view}
       publicId={record.publicId}
       endedAt={record.endedAt}

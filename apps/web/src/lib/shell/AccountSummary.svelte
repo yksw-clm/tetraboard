@@ -8,12 +8,12 @@
 
 <div class="summary">
   <div class="who">
-    <AccountAvatar state={account.state} />
+    <AccountAvatar {account} />
     {#if account.state === "none"}
       <p>ログインすると、ほかの端末でも記録を続けられます。</p>
     {:else}
       <div class="details">
-        <FitText text={account.state === "guest" ? "ゲスト" : "プレイヤー"} />
+        <FitText text={account.profile.name} />
         {#if account.state === "guest"}
           <small>ゲストで遊んでいます</small>
         {:else}

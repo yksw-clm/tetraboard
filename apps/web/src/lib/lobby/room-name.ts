@@ -1,9 +1,4 @@
 import { parseRoomName } from "@tetraboard/realtime-api";
-import type { Account } from "#lib/auth.ts";
-
-export function displayName(state: Account["state"]): string {
-  return state === "member" ? "プレイヤー" : "ゲスト";
-}
 
 const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
 

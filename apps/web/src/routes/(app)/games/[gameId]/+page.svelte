@@ -8,7 +8,7 @@
   import type { lobbySettings } from "#lib/lobby/catalog.ts";
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
-  import { defaultRoomName, displayName } from "#lib/lobby/room-name.ts";
+  import { defaultRoomName } from "#lib/lobby/room-name.ts";
   import type { PageProps } from "./$types";
 
   let { data }: Pick<PageProps, "data"> = $props();
@@ -88,7 +88,9 @@
 {#if creation}
   <CreateRoom
     {game}
-    initialName={defaultRoomName(displayName(data.account.state), game.name)}
+    initialName={data.account.state === "none"
+      ? defaultRoomName("ゲスト", game.name)
+      : defaultRoomName(data.account.profile.name, game.name)}
     keyboard={creation.keyboard}
     {busy}
     close={() => (creation = undefined)}

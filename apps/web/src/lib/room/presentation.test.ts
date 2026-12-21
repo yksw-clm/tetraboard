@@ -24,7 +24,7 @@ test("席を空き、自分、ほかの人、CPU に分類する", () => {
     version: "v",
     outcome: null,
   };
-  expect(readSeats(snapshot, true)).toEqual([
+  expect(readSeats(snapshot, true)).toMatchObject([
     { kind: "self", name: "ゲスト1234", host: true, connected: true },
     { kind: "cpu", level: 2 },
     { kind: "empty" },

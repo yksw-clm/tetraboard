@@ -1,3 +1,5 @@
+import type { AvatarPresetId } from "#lib/profile/avatars.ts";
+
 import type { LobbyMode } from "#lib/lobby/catalog.ts";
 
 export const outcomeLabels = { win: "勝ち", draw: "引き分け", loss: "負け" } as const;
@@ -16,7 +18,7 @@ export interface RecentMatch {
   mode: LobbyMode;
   result: MatchResult;
   endedAt: number;
-  opponents: { seat: number; kind: "human" | "cpu"; name: string }[];
+  opponents: { seat: number; kind: "human" | "cpu"; name: string; avatar?: AvatarPresetId }[];
 }
 export interface MatchPage {
   matches: RecentMatch[];

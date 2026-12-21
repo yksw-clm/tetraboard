@@ -31,7 +31,7 @@
     aria-controls={open ? id : undefined}
     onclick={() => (open = !open)}
   >
-    <AccountAvatar state={account.state} />
+    <AccountAvatar {account} />
   </button>
   {#if open}
     <div class="menu" {id}>

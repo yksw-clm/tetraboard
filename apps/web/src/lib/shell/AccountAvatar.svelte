@@ -1,11 +1,12 @@
 <script lang="ts">
   import Avatar from "@tetraboard/ui/Avatar";
   import type { Account } from "#lib/auth.ts";
-  let { state }: { state: Account["state"] } = $props();
+  import { avatarUrl } from "#lib/profile/avatars.ts";
+  let { account }: { account: Account } = $props();
 </script>
 
-<span class:empty={state === "none"}>
-  <Avatar />
+<span class:empty={account.state === "none"} class:profile={account.state !== "none"}>
+  <Avatar image={account.state === "none" ? undefined : avatarUrl(account.profile.avatar)} />
 </span>
 
 <style>
@@ -18,7 +19,7 @@
     border-radius: 50%;
     background: var(--c-avatar);
   }
-  span :global(.avatar) {
+  span:not(.profile) :global(.avatar) {
     --avatar-size: var(--app-avatar-icon, var(--s6));
   }
   span :global(svg) {

@@ -1,3 +1,4 @@
+import { testProfile } from "../../../test/profile.ts";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -11,7 +12,12 @@ test("375px で相手の名前を折り返して並べ、長い名前がカー�
   const now = Date.UTC(2026, 11, 21);
   const screen = await render(Mypage, {
     now,
-    account: { state: "member", id: "member", providers: ["google"] },
+    account: {
+      state: "member",
+      id: "member",
+      profile: testProfile("member", true),
+      providers: ["google"],
+    },
     mypage: {
       createdAt: now,
       total: 1,

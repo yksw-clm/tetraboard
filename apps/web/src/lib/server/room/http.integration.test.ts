@@ -79,7 +79,7 @@ test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket 
   const created = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), host, {
     rooms: env.GAME_ROOM,
     createLimiter: env.ROOM_CREATE_RATE_LIMITER,
-    accountState: async () => "guest",
+    accountName: async () => "ゲスト",
     newRoomId,
   });
   expect(created.status).toBe(201);
@@ -131,7 +131,7 @@ test("セッションなしの入室券で観戦できる", async () => {
   const created = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), host, {
     rooms: env.GAME_ROOM,
     createLimiter: env.ROOM_CREATE_RATE_LIMITER,
-    accountState: async () => "guest",
+    accountName: async () => "ゲスト",
     newRoomId,
   });
   expect(created.status).toBe(201);
@@ -160,7 +160,7 @@ test("ルーム作成時に本人の席と CPU の席・強さを指定できる
     {
       rooms: env.GAME_ROOM,
       createLimiter: env.ROOM_CREATE_RATE_LIMITER,
-      accountState: async () => "guest",
+      accountName: async () => "ゲスト",
       newRoomId,
     },
   );
@@ -188,7 +188,7 @@ test.each(
       {
         rooms: env.GAME_ROOM,
         createLimiter: env.ROOM_CREATE_RATE_LIMITER,
-        accountState: async () => "guest",
+        accountName: async () => "ゲスト",
         newRoomId,
       },
     );

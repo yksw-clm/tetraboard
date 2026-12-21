@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { avatarUrl } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
   import type { Account } from "#lib/auth.ts";
@@ -57,8 +58,8 @@
   <p class="settings">{settings}</p>
   <div class="room-footer">
     <div class="seats">
-      {#each room.seats as { kind, host }, index (index)}
-        <Avatar {kind} {host} />
+      {#each room.seats as { kind, host, avatar }, index (index)}
+        <Avatar {kind} {host} image={avatar && avatarUrl(avatar)} />
       {/each}
       <span class="count">{room.seats.length - room.openSeats}/{room.seats.length}人</span>
     </div>

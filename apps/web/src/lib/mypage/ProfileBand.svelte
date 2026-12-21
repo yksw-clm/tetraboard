@@ -1,7 +1,8 @@
 <script lang="ts">
   import FitText from "@tetraboard/ui/FitText";
   import { providerLabels, type Account } from "#lib/auth.ts";
-  import { displayName } from "#lib/lobby/room-name.ts";
+  import Button from "@tetraboard/ui/Button";
+  import ProfileEditor from "./ProfileEditor.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
   import GreenBand from "#lib/shell/GreenBand.svelte";
   import ProviderLogo from "#lib/shell/ProviderLogo.svelte";
@@ -16,18 +17,22 @@
     createdAt: number | null;
     total: number;
   } = $props();
+  let editing = $state(false);
 </script>
 
 <GreenBand --band-bottom="var(--s5)">
   <div class="profile">
-    <span class="avatar-frame"><AccountAvatar state={account.state} /></span>
+    <span class="avatar-frame"><AccountAvatar {account} /></span>
     <div class="details">
       {#if account.state === "none"}
         <h1>マイページ</h1>
         <p>ログインすると、ほかの端末でも記録を続けられます。</p>
         <a href="/login">ログイン</a>
       {:else}
-        <h1><FitText text={displayName(account.state)} /></h1>
+        <h1><FitText text={account.profile.name} /></h1>
+        {#if account.state === "member" && account.profile.handle}<p>
+            @{account.profile.handle}
+          </p>{/if}
         {#if account.state === "guest"}
           <p>ゲストで遊んでいます</p>
         {:else}
@@ -42,9 +47,20 @@
       {/if}
     </div>
   </div>
+  {#if account.state !== "none"}
+    <div class="edit">
+      <Button size="small" onclick={() => (editing = true)}>
+        {account.profile.nameSet ? "プロフィールを編集" : "名前とアイコンを決める"}
+      </Button>
+    </div>
+    {#if editing}<ProfileEditor {account} close={() => (editing = false)} />{/if}
+  {/if}
 </GreenBand>
 
 <style>
+  .edit {
+    margin-block-start: var(--s2);
+  }
   .profile {
     display: flex;
     align-items: center;

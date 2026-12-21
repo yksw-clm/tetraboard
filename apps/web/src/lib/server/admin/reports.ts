@@ -1,7 +1,7 @@
 import type { ChatStampId, GameRoomRpc } from "@tetraboard/realtime-api";
 import { resetName, type ReportStatus } from "#lib/admin/presentation.ts";
 import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
-import { guestName } from "#lib/room/presentation.ts";
+import { loadPlayers } from "#lib/server/profile/players.ts";
 import { ACTION_RETENTION_MS, cleanupReports, REPORT_RETENTION_MS } from "../report/retention";
 
 export interface ReportTarget {
@@ -42,6 +42,7 @@ interface ReportSnapshot {
 
 function present(row: ReportRow) {
   const snapshot: ReportSnapshot = JSON.parse(row.snapshot);
+  const playerId = row.target_kind === "account" ? row.target_id : snapshot.playerId;
   return {
     kind: row.target_kind,
     id: row.target_id,
@@ -49,10 +50,8 @@ function present(row: ReportRow) {
     gameId: row.game_id,
     createdAt: row.created_at,
     snapshot,
-    name:
-      row.target_kind === "room_name"
-        ? (snapshot.name ?? "")
-        : guestName(row.target_kind === "chat_message" ? (snapshot.playerId ?? "") : row.target_id),
+    playerId,
+    name: snapshot.name ?? "",
   };
 }
 
@@ -96,10 +95,22 @@ export async function listReports(db: D1Database, status: ReportStatus, now: num
   `)
     .bind(status, now - REPORT_RETENTION_MS)
     .all<ReportRow & { members: number; guests: number }>();
-  return results.map((row) => ({ ...present(row), members: row.members, guests: row.guests }));
+  const items = results.map((row) => ({
+    ...present(row),
+    members: row.members,
+    guests: row.guests,
+  }));
+  const players = await loadPlayers(
+    db,
+    items.flatMap(({ playerId }) => (playerId ? [playerId] : [])),
+  );
+  return items.map((item) => ({
+    ...item,
+    currentName: item.playerId ? players.get(item.playerId)?.name : undefined,
+  }));
 }
 
-type Action = "resolve" | "dismiss" | "reset_room_name";
+export type Action = "resolve" | "dismiss" | "reset_room_name" | "reset_display_name";
 
 interface ActionRow {
   id: string;
@@ -153,17 +164,21 @@ export async function reportDetails(
       AND (actions.action = 'dismiss') = (?4 = 'dismissed')
     ORDER BY actions.created_at DESC, actions.id DESC
   `)
-          // 記録は 1 年見せるが、detail（通報されたルーム名）は消す前でも 180 日を過ぎたら見せない。
+          // 対応の記録は 1 年見せる。元の名前は 180 日を過ぎたら見せない。
           .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status, cutoff)
           .all<ActionRow>();
+  const item = present(latest);
+  const players = await loadPlayers(db, item.playerId ? [item.playerId] : []);
   return {
-    ...present(latest),
+    ...item,
+    currentName: item.playerId ? players.get(item.playerId)?.name : undefined,
     reports: results.map((row) => ({
       id: row.id,
       accountId: row.account_id,
       member: row.member === 1,
       reason: row.reason,
       note: row.note,
+      name: present(row).name,
       createdAt: row.created_at,
     })),
     actions,
@@ -202,6 +217,10 @@ export async function moderateReports(
     detail = JSON.stringify({ from: before.value.name, to: after.value.name });
   }
 
+  if (action === "reset_display_name" && target.kind !== "account") return "already_handled";
+  const resetProfile = action === "reset_display_name";
+  const mergedAccount = `COALESCE((SELECT target_account_id FROM account_merges
+    WHERE source_account_id = ?1), ?1)`;
   const id = crypto.randomUUID();
   // 残っている未対応の行だけを、記録の追加と同じ batch で変更する。
   const written = await db.batch([
@@ -209,22 +228,27 @@ export async function moderateReports(
     db
       .prepare(`
       INSERT INTO moderation_actions (id, admin_id, action, target_kind, target_id, room_id, report_count, memo, detail, created_at)
-      SELECT ?, ?, ?, ?, ?, CASE WHEN ? = 'room_name' THEN ? ELSE NULL END, COUNT(*), ?, ?, ?
+      SELECT ?1, ?2, ?3, ?4, ?5, CASE WHEN ?4 = 'room_name' THEN ?5 ELSE NULL END,
+        COUNT(*), ?6,
+        CASE WHEN ?3 = 'reset_display_name' THEN (
+          SELECT json_object('from', display_name) FROM profiles
+          WHERE account_id = COALESCE(
+            (SELECT target_account_id FROM account_merges WHERE source_account_id = ?5), ?5
+          )
+        ) ELSE ?7 END, ?8
       FROM reports WHERE ${open} HAVING COUNT(*) > 0
     `)
-      .bind(
-        id,
-        adminId,
-        action,
-        target.kind,
-        target.id,
-        target.kind,
-        target.id,
-        memo,
-        detail,
-        now,
-        ...scope,
-      ),
+      .bind(id, adminId, action, target.kind, target.id, memo, detail, now, ...scope),
+    ...(resetProfile
+      ? [
+          db
+            .prepare(`
+      UPDATE profiles SET display_name = NULL, updated_at = ?2
+      WHERE account_id = ${mergedAccount} AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?3)
+    `)
+            .bind(target.id, now, id),
+        ]
+      : []),
     db
       .prepare(`
       UPDATE reports SET status = ?, action_id = ?, handled_at = ? WHERE ${open}

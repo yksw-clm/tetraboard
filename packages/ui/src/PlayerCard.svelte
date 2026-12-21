@@ -5,6 +5,7 @@
   import FitText from "./FitText.svelte";
   let {
     name,
+    image,
     cpu,
     badge,
     note,
@@ -17,6 +18,7 @@
     mine,
     connection,
   }: {
+    image?: string;
     name?: string;
     cpu?: string;
     badge?: Snippet;
@@ -40,7 +42,7 @@
   class:mine
 >
   {#if name}
-    <Avatar {host} {connection} kind={cpu ? "cpu" : empty ? "empty" : "human"}>
+    <Avatar {image} {host} {connection} kind={cpu ? "cpu" : empty ? "empty" : "human"}>
       {#if badge}<SeatBadge>{@render badge()}</SeatBadge>{/if}
     </Avatar>
     <div class="info">

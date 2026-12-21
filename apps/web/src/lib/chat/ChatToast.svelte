@@ -1,18 +1,25 @@
 <script lang="ts">
   import type { ChatMessage } from "@tetraboard/realtime-api";
   import Avatar from "@tetraboard/ui/Avatar";
-  import { guestName } from "#lib/room/presentation.ts";
+  import FitText from "@tetraboard/ui/FitText";
+  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
   import { stampText } from "./stamps.ts";
 
-  let { message, open }: { message: ChatMessage; open: () => void } = $props();
-  const name = $derived(guestName(message.playerId));
+  let {
+    message,
+    open,
+    players,
+  }: { message: ChatMessage; open: () => void; players?: ReadonlyMap<string, PlayerProfile> } =
+    $props();
+  const { name, avatar } = $derived(playerProfile(message.playerId, players));
   const body = $derived(message.kind === "text" ? message.text : stampText(message.stamp));
 </script>
 
 <div class="placement">
   <button type="button" aria-label={"チャットを開く: " + name + " " + body} onclick={open}>
-    <Avatar />
-    <strong>{name}</strong>
+    <Avatar image={avatarUrl(avatar)} />
+    <strong><FitText text={name} /></strong>
     <span class="preview">{body}</span>
   </button>
 </div>
@@ -47,9 +54,10 @@
     text-align: start;
     cursor: pointer;
     --avatar-size: var(--chat-toast-avatar);
+    --fit-base: var(--fs-label);
   }
   strong {
-    flex: none;
+    min-width: 0;
     white-space: nowrap;
   }
   .preview {

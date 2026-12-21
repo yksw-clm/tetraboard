@@ -59,7 +59,7 @@
             >
               <span class="target-title">
                 <span class="admin-chip">{targetLabels[item.kind]}</span>
-                <strong>{item.name}</strong>
+                <strong>{item.name || item.currentName}</strong>
               </span>
               <span class="count admin-muted">
                 <span class:members-present={item.members > 0}>
@@ -81,7 +81,7 @@
       {@const item = data.selected}
       {@const target = `${item.kind}:${item.id}`}
       <span class="admin-chip">{targetLabels[item.kind]}</span>
-      <h2>{item.name}</h2>
+      <h2>{item.currentName ?? item.name}</h2>
       <p class="admin-muted">{gameName(item.gameId)}・ルーム {item.roomId}</p>
       {#if item.kind === "room_name" && item.snapshot.hostId}
         <p>ホスト <a href={usersHref(item.snapshot.hostId)}>{item.snapshot.hostId}</a></p>
@@ -95,6 +95,7 @@
         {#if item.kind === "room_name"}
           <div>{item.snapshot.name}・{roomStatuses[item.snapshot.status]}</div>
         {:else}
+          {#if item.name}<div>{item.name}</div>{/if}
           <div>
             {item.snapshot.roomName}・{roomStatuses[item.snapshot.status]}{item.snapshot.seat !==
             undefined
@@ -111,6 +112,9 @@
       <ul class="admin-list">
         {#each item.reports as report (report.id)}
           <li>
+            {#if item.kind !== "room_name" && report.name && report.name !== item.name}<span>
+                {report.name}
+              </span>{/if}
             <span class="admin-chip">{reportReasonLabels[report.reason] ?? report.reason}</span>
             <time class="admin-muted" datetime={new Date(report.createdAt).toISOString()}>
               {adminTime(report.createdAt)}
@@ -142,21 +146,31 @@
               <Button type="submit" formaction={actionUrl("dismiss", target)}>却下</Button>
               {#if item.kind === "room_name"}
                 <Button variant="danger" onclick={() => (confirming = true)}>ルーム名を戻す</Button>
+              {:else if item.kind === "account"}
+                <Button variant="danger" onclick={() => (confirming = true)}>名前を戻す</Button>
               {/if}
             </div>
           </form>
-          {#if confirming && item.kind === "room_name"}
-            <Dialog label="ルーム名を戻す" close={() => (confirming = false)} focusTarget="h2">
-              <h2>ルーム名を「{resetName(item.gameId)}」に戻しますか？</h2>
+          {#if confirming && item.kind !== "chat_message"}
+            {@const resetLabel = item.kind === "room_name" ? "ルーム名を戻す" : "名前を戻す"}
+            <Dialog label={resetLabel} close={() => (confirming = false)} focusTarget="h2">
+              <h2>
+                {item.kind === "room_name"
+                  ? `ルーム名を「${resetName(item.gameId)}」に戻しますか？`
+                  : "名前を未設定に戻しますか？"}
+              </h2>
               <div class="buttons">
                 <Button onclick={() => (confirming = false)}>戻る</Button>
                 <Button
                   type="submit"
                   variant="danger"
                   form="moderation-form"
-                  formaction={actionUrl("reset", target)}
+                  formaction={actionUrl(
+                    item.kind === "room_name" ? "reset" : "resetPlayer",
+                    target,
+                  )}
                 >
-                  ルーム名を戻す
+                  {resetLabel}
                 </Button>
               </div>
             </Dialog>
@@ -173,6 +187,9 @@
                 {adminTime(action.created_at, true)}
               </time>
               <div><a href={usersHref(action.admin_id)}>{action.admin_id}</a></div>
+              {#if action.action === "reset_display_name" && action.detail}
+                <div>元の名前 {JSON.parse(action.detail).from ?? "未設定"}</div>
+              {/if}
               {#if action.memo}<p class="note">{action.memo}</p>{/if}
             </li>
           {/each}

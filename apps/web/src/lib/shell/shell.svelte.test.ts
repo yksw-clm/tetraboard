@@ -1,3 +1,4 @@
+import { testProfile } from "../../../test/profile.ts";
 import { page, userEvent } from "vitest/browser";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
@@ -10,8 +11,13 @@ import LoginForm from "./LoginForm.svelte";
 import MergeForm from "./MergeForm.svelte";
 
 const none = { state: "none" } satisfies Account;
-const guest = { state: "guest", id: "guest" } satisfies Account;
-const member = { state: "member", id: "member", providers: ["google"] } satisfies Account;
+const guest = { state: "guest", id: "guest", profile: testProfile("guest") } satisfies Account;
+const member = {
+  state: "member",
+  id: "member",
+  profile: testProfile("member", true),
+  providers: ["google"],
+} satisfies Account;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -31,7 +37,7 @@ test("本人の欄に本人なし、ゲスト、ログイン中の案内が出�
 
   await screen.rerender({ account: guest });
   await expect.element(mypage).toHaveAttribute("href", "/account");
-  await expect.element(screen.getByText("ゲスト", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("ゲストuest", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("ゲストで遊んでいます")).toBeVisible();
   await expect
     .element(screen.getByRole("link", { name: "ログインして記録を残す" }))
@@ -39,7 +45,7 @@ test("本人の欄に本人なし、ゲスト、ログイン中の案内が出�
 
   await screen.rerender({ account: member });
   await expect.element(mypage).toHaveAttribute("href", "/account");
-  await expect.element(screen.getByText("プレイヤー")).toBeVisible();
+  await expect.element(screen.getByText("プレイヤーmber")).toBeVisible();
   await expect.element(screen.getByText("Google でログイン中")).toBeVisible();
   await expect.element(screen.getByRole("link", { name: /ログイン/ })).not.toBeInTheDocument();
 });

@@ -1,4 +1,6 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { AvatarPresetId } from "#lib/profile/avatars.ts";
+import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
 import type { SeatNote } from "./game-view";
 export type Chair =
   | { kind: "empty" }
@@ -6,14 +8,16 @@ export type Chair =
   | {
       kind: "self" | "other";
       name: string;
+      avatar: AvatarPresetId;
       host: boolean;
       connected: boolean | undefined;
     };
-export function guestName(playerId: string): string {
-  return `ゲスト${playerId.slice(-4)}`;
-}
 
-export function readSeats(snapshot: RoomSnapshot, ready: boolean): Chair[] {
+export function readSeats(
+  snapshot: RoomSnapshot,
+  ready: boolean,
+  players?: ReadonlyMap<string, PlayerProfile>,
+): Chair[] {
   return snapshot.seats.map((occupant, seat) => {
     if (!occupant) return { kind: "empty" };
     if (occupant.kind === "cpu") return occupant;
@@ -23,7 +27,7 @@ export function readSeats(snapshot: RoomSnapshot, ready: boolean): Chair[] {
       connected: snapshot.leftSeats.includes(seat)
         ? undefined
         : (seat !== snapshot.yourSeat || ready) && !snapshot.disconnectedSeats.includes(seat),
-      name: guestName(occupant.playerId),
+      ...playerProfile(occupant.playerId, players),
     };
   });
 }

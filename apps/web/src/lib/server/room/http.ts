@@ -1,8 +1,7 @@
 import { clientAddress } from "@tetraboard/client-address";
 import { parseRoomName } from "@tetraboard/realtime-api";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
-import { defaultRoomName, displayName, isBlankRoomName } from "#lib/lobby/room-name.ts";
-import type { Account } from "#lib/auth.ts";
+import { defaultRoomName, isBlankRoomName } from "#lib/lobby/room-name.ts";
 import type { GameRoomRpc, RoomError, RoomSnapshot } from "@tetraboard/realtime-api";
 import type {
   ApiError,
@@ -30,7 +29,7 @@ interface RateLimiter {
 interface CreateDeps extends RoomDeps {
   createLimiter: RateLimiter;
   newRoomId(): string;
-  accountState(session: Session): Promise<Account["state"]>;
+  accountName(session: Session): Promise<string>;
 }
 
 interface AccessDeps extends RoomDeps {
@@ -105,7 +104,7 @@ function parseCpus(input: unknown) {
 export async function createRoomResponse(
   request: Request,
   session: Session | null,
-  { rooms, createLimiter, newRoomId, accountState }: CreateDeps,
+  { rooms, createLimiter, newRoomId, accountName }: CreateDeps,
 ): Promise<Response> {
   const body = await readBody(request, false);
   if (
@@ -130,8 +129,7 @@ export async function createRoomResponse(
   const { gameId, settings, seatCount, seat } = body;
   const game = lobbyGame(gameId);
   const name =
-    parsedName ??
-    (game ? defaultRoomName(displayName(await accountState(session)), game.name) : "ルーム");
+    parsedName ?? (game ? defaultRoomName(await accountName(session), game.name) : "ルーム");
   for (let attempt = 0; attempt < 3; attempt++) {
     const roomId = newRoomId();
     const room = rooms.getByName(roomId);
@@ -228,7 +226,7 @@ export async function roomShape(
   request: Request,
   roomId: string,
   { rooms, shapeLimiter }: RoomDeps & { shapeLimiter: RateLimiter },
-): Promise<Pick<RoomSnapshot, "gameId" | "seatCount"> | null> {
+): Promise<Pick<RoomSnapshot, "gameId" | "seatCount" | "seats"> | null> {
   if (!isRoomId(roomId)) return null;
   try {
     const { success } = await shapeLimiter.limit({
@@ -237,8 +235,8 @@ export async function roomShape(
     if (!success) return null;
     const snapshot = await rooms.getByName(roomId).snapshot({ playerId: null });
     if (!snapshot.ok) return null;
-    const { gameId, seatCount } = snapshot.value;
-    return { gameId, seatCount };
+    const { gameId, seatCount, seats } = snapshot.value;
+    return { gameId, seatCount, seats };
   } catch {
     return null;
   }

@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
+  import FitText from "@tetraboard/ui/FitText";
   import {
     parseReportNote,
     REPORT_NOTE_MAX,
@@ -123,7 +124,7 @@
     {:else if subject}
       <form onsubmit={submit}>
         <div class="subject" class:message={subject.kind === "chat_message"}>
-          <strong>{subject.label}</strong>
+          <strong><FitText text={subject.label} /></strong>
           {#if subject.kind === "account"}<span>席{subject.seat + 1}</span>{/if}
           {#if subject.kind === "chat_message"}<p>{subject.body}</p>{/if}
         </div>
@@ -169,7 +170,7 @@
               <small>
                 {target.kind === "room_name" ? "ルーム名" : `席${target.seat + 1}のプレイヤー`}
               </small>
-              <strong>{target.label}</strong>
+              <strong><FitText text={target.label} /></strong>
             </span>
             <span class="chevron" aria-hidden="true">›</span>
           </button>
@@ -243,12 +244,16 @@
   }
   .target-name {
     display: grid;
+    min-width: 0;
+  }
+  strong {
+    min-width: 0;
   }
   small,
-  .subject span {
+  .subject > span {
     font-size: var(--fs-small);
   }
-  .subject span {
+  .subject > span {
     white-space: nowrap;
   }
   .chevron {

@@ -111,6 +111,7 @@
   --mypage-stats-width: 440px;
   --mypage-columns: minmax(0, 1fr);
   --mypage-column-gap: var(--s5);
+  --profile-preset-size: 48px;
   --mypage-avatar: 72px;
   --mypage-avatar-icon: 44px;
   --mypage-bar-height: 14px;

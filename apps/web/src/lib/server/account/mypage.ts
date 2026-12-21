@@ -6,7 +6,9 @@ import { cpuOptions as reversi } from "#lib/games/reversi/presentation.ts";
 import { cpuOptions as shogi } from "#lib/games/shogi/presentation.ts";
 import type { LobbyMode } from "#lib/lobby/catalog.ts";
 import type { MatchPage, MatchResult, RecentMatch, Standing } from "#lib/mypage/records.ts";
-import { guestName, matchName, type CpuOption } from "#lib/room/presentation.ts";
+import { loadPlayers } from "#lib/server/profile/players.ts";
+import { playerProfile } from "#lib/profile/players.ts";
+import { matchName, type CpuOption } from "#lib/room/presentation.ts";
 
 const cpuOptions = new Map<string, readonly CpuOption[]>([
   ["four-gomoku", fourGomoku],
@@ -155,6 +157,12 @@ export async function readRecentMatches(
     .bind(JSON.stringify(page.map(({ match_id }) => match_id)))
     .all<PlayerRow>();
 
+  const profiles = await loadPlayers(
+    db,
+    players.flatMap((row) =>
+      row.kind === "human" && row.accountId !== accountId ? [row.accountId] : [],
+    ),
+  );
   const matches: RecentMatch[] = [];
   for (const { match_id: id, seat: ownSeat } of page) {
     const rows = players.filter((row) => row.id === id);
@@ -166,13 +174,14 @@ export async function readRecentMatches(
       .map((row) => ({
         seat: row.seat,
         kind: row.kind,
-        name:
-          row.kind === "human"
-            ? guestName(row.accountId)
-            : matchName(
+        ...(row.kind === "human"
+          ? playerProfile(row.accountId, profiles)
+          : {
+              name: matchName(
                 { kind: "cpu", level: parseCpuLevel(row.cpuLevel) },
                 cpuOptions.get(gameId) ?? [],
               ),
+            }),
       }));
     matches.push({ publicId, gameId, endedAt, ...matchResult(rows, ownSeat), opponents });
   }

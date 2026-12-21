@@ -1,7 +1,10 @@
 import type { Placement } from "@tetraboard/game-core";
 import type { RoomRecord } from "@tetraboard/realtime-api";
 
+import type { PlayerProfile } from "#lib/profile/players.ts";
+
 export interface ReplayRecord extends RoomRecord {
+  profiles?: ReadonlyMap<string, PlayerProfile>;
   publicId: string;
   startedAt: number;
   endedAt: number;

@@ -1,3 +1,4 @@
+import { testProfile } from "../../../test/profile.ts";
 import { page } from "vitest/browser";
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
@@ -9,7 +10,7 @@ import type { OpenRoom } from "./open-rooms";
 
 vi.mock("./join-room", () => ({ joinRoom: vi.fn<() => Promise<void>>() }));
 
-const account = { state: "guest", id: "guest" } as const;
+const account = { state: "guest", id: "guest", profile: testProfile("guest") } as const;
 const room: OpenRoom = {
   roomId: "room",
   gameId: "four-shogi",

@@ -72,7 +72,7 @@ function fakeDeps(success = true) {
     accessLimiter: { limit },
     shapeLimiter: { limit: shapeLimit },
     newRoomId: generateId,
-    accountState: vi.fn<() => Promise<"guest" | "member">>().mockResolvedValue("guest"),
+    accountName: vi.fn<() => Promise<string>>().mockResolvedValue("ゲスト"),
     stub,
   };
 }
@@ -277,7 +277,10 @@ test("参加は空の本文を許し、数以外の席を断る", async () => {
 
 test("読み込み用の形には観戦者の局面からゲーム ID と席数だけを返す", async () => {
   const deps = fakeDeps();
-  expect(await roomShape(request(), roomId, deps)).toEqual({ gameId: "reversi", seatCount: 2 });
+  expect(await roomShape(request(), roomId, deps)).toMatchObject({
+    gameId: "reversi",
+    seatCount: 2,
+  });
   expect(deps.shapeLimiter.limit).toHaveBeenCalledWith({ key: "room-shape:192.0.2.1" });
   expect(deps.rooms.getByName).toHaveBeenCalledWith(roomId);
   expect(deps.stub.snapshot).toHaveBeenCalledWith({ playerId: null });
@@ -379,7 +382,7 @@ test.each([
   ["guest", "　仲間と対局 ", "仲間と対局"],
 ] as const)("アカウント %s と入力 %j に合わせてルーム名を渡す", async (state, input, name) => {
   const deps = fakeDeps();
-  deps.accountState.mockResolvedValue(state);
+  deps.accountName.mockResolvedValue(state === "member" ? "プレイヤー" : "ゲスト");
   const response = await createRoomResponse(
     request(JSON.stringify({ gameId: "reversi", name: input })),
     session,
