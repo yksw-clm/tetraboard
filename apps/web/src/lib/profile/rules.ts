@@ -23,9 +23,17 @@ export function nameLength(name: string): number {
   return Array.from(segmenter.segment(name.trim())).length;
 }
 
+/**
+ * 未設定の名前と同じ形（「ゲスト」か「プレイヤー」のあとに英数字 4 字）か。
+ * 人がこの形を名乗ると、未設定の人やゲストと見分けられなくなる（ADR 0062 決定 3）。全角も含めて断る。
+ */
+export function isDefaultNameShape(name: string): boolean {
+  return /^(ゲスト|プレイヤー)[0-9a-z]{4}$/i.test(name.trim().normalize("NFKC"));
+}
+
 export function parseDisplayName(value: unknown): string | null {
   const name = parseRoomName(value);
-  return name !== null && nameLength(name) <= 10 ? name : null;
+  return name !== null && nameLength(name) <= 10 && !isDefaultNameShape(name) ? name : null;
 }
 
 export function parseHandle(

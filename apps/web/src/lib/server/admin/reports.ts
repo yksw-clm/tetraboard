@@ -219,6 +219,8 @@ export async function moderateReports(
 
   if (action === "reset_display_name" && target.kind !== "account") return "already_handled";
   const resetProfile = action === "reset_display_name";
+  // 名前を戻すときは「不適切な名前」の通報だけを片付け、ほかの理由の通報は残す（ADR 0062 決定 7）。
+  const handled = resetProfile ? `${open} AND reason = 'inappropriate_name'` : open;
   const mergedAccount = `COALESCE((SELECT target_account_id FROM account_merges
     WHERE source_account_id = ?1), ?1)`;
   const id = crypto.randomUUID();
@@ -236,7 +238,7 @@ export async function moderateReports(
             (SELECT target_account_id FROM account_merges WHERE source_account_id = ?5), ?5
           )
         ) ELSE ?7 END, ?8
-      FROM reports WHERE ${open} HAVING COUNT(*) > 0
+      FROM reports WHERE ${handled} HAVING COUNT(*) > 0
     `)
       .bind(id, adminId, action, target.kind, target.id, memo, detail, now, ...scope),
     ...(resetProfile
@@ -251,7 +253,7 @@ export async function moderateReports(
       : []),
     db
       .prepare(`
-      UPDATE reports SET status = ?, action_id = ?, handled_at = ? WHERE ${open}
+      UPDATE reports SET status = ?, action_id = ?, handled_at = ? WHERE ${handled}
     `)
       .bind(action === "dismiss" ? "dismissed" : "resolved", id, now, ...scope),
   ]);

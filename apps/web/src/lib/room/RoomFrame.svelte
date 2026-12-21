@@ -61,11 +61,19 @@
     chat?: (text: string) => boolean;
     stamp?: (id: ChatStampId) => boolean;
   } = $props();
+  const PLAYERS_RETRY_MS = 5000;
   const { seatCount, cpuOptions, result, seats, board, play } = $derived(view);
   const fetched = new SvelteMap<string, PlayerProfile>();
   const requested = new Set<string>();
   const players = $derived(new Map([...fetched, ...(initialPlayers ?? [])]));
+  // 引けなかった内部 ID は、少し待ってから引き直す。
+  let retry = $state(0);
+  function failed(batch: string[]) {
+    for (const id of batch) requested.delete(id);
+    setTimeout(() => retry++, PLAYERS_RETRY_MS);
+  }
   $effect(() => {
+    void retry;
     const ids = new Set(messages.map(({ playerId }) => playerId));
     for (const occupant of snapshot?.seats ?? []) {
       if (occupant?.kind === "human") ids.add(occupant.playerId);
@@ -76,13 +84,16 @@
       const batch = missing.slice(i, i + 16);
       for (const id of batch) requested.add(id);
       void fetch(`/api/players?ids=${encodeURIComponent(batch.join(","))}`)
-        .then((response): Promise<Record<string, PlayerProfile>> | Record<string, PlayerProfile> =>
-          response.ok ? (response.json() as Promise<Record<string, PlayerProfile>>) : {},
-        )
+        .then((response) => {
+          if (!response.ok) throw new Error("名前を引けませんでした");
+          return response.json() as Promise<Record<string, PlayerProfile>>;
+        })
         .then((profiles) => {
           for (const [id, profile] of Object.entries(profiles)) fetched.set(id, profile);
+          const missed = batch.filter((id) => !(id in profiles));
+          if (missed.length > 0) failed(missed);
         })
-        .catch(() => {});
+        .catch(() => failed(batch));
     }
   });
   const chairs = $derived(snapshot ? readSeats(snapshot, ready, players) : []);

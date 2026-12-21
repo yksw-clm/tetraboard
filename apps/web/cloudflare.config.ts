@@ -47,6 +47,11 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.report,
           simple: { limit: 10, period: 60 },
         }),
+        // ルームの画面が名前とアイコンを引く API（ADR 0062）。
+        PLAYERS_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.players,
+          simple: { limit: 60, period: 60 },
+        }),
         GAME_ROOM: bindings.durableObject(config.gameRoom),
       },
     },

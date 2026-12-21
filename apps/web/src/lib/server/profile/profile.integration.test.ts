@@ -46,6 +46,9 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
   expect(await (await put(member, { ...input, handle: " @Example " })).json()).toMatchObject({
     profile: { handle: "example" },
   });
+  expect(await (await put(guest, { ...input, name: "プレイヤー3F9A" })).json()).toEqual({
+    error: { code: "reserved_name" },
+  });
   const taken = await put(another, { ...input, handle: "EXAMPLE" });
   expect(taken.status).toBe(409);
   expect(await taken.json()).toEqual({ error: { code: "handle_taken" } });

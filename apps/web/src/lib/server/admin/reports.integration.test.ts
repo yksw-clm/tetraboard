@@ -22,10 +22,11 @@ function fixture(
   createdAt: number,
   kind = "room_name",
   targetId = roomId,
+  reason = "other",
 ) {
   return env.DB.prepare(`INSERT INTO reports
     (id, reporter_id, target_kind, target_id, target_account_id, room_id, game_id, snapshot, reason, note, dedup_key, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'other', '自由記述', ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '自由記述', ?, ?)
   `).bind(
     id,
     reporterId,
@@ -35,6 +36,7 @@ function fixture(
     roomId,
     gameId,
     JSON.stringify({ name: before, hostId: "test-host", status: "waiting" }),
+    reason,
     kind === "room_name" ? `room_name:${targetId}` : `account:${roomId}:${targetId}`,
     createdAt,
   );
@@ -204,7 +206,7 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
   ).toBeNull();
 });
 
-test("名前を戻すと統合先の表示名だけを消し、同じ対象の通報を対応済みにする", async () => {
+test("名前を戻すと統合先の表示名だけを消し、不適切な名前の通報だけを対応済みにする", async () => {
   const old = "reset-source";
   const current = "reset-member";
   const avatar = "a7e7ab0a-0001-4000-8000-000000000001";
@@ -215,8 +217,9 @@ test("名前を戻すと統合先の表示名だけを消し、同じ対象の�
       current,
       avatar,
     ),
-    fixture("reset-report-1", "reporter-reset-1", now, "account", old),
-    fixture("reset-report-2", "reporter-reset-2", now, "account", old),
+    fixture("reset-report-1", "reporter-reset-1", now, "account", old, "inappropriate_name"),
+    fixture("reset-report-2", "reporter-reset-2", now, "account", old, "inappropriate_name"),
+    fixture("reset-report-3", "reporter-reset-3", now, "account", old, "harassment"),
   ]);
   const accountTarget = { kind: "account", id: old } as const;
   expect(
@@ -239,7 +242,10 @@ test("名前を戻すと統合先の表示名だけを消し、同じ対象の�
     handle: "reset_id",
     avatar_preset: avatar,
   });
-  expect(await reportDetails(env.DB, "open", accountTarget, now)).toBeNull();
+  // 暴言の通報は、名前を戻しても残る。
+  expect((await reportDetails(env.DB, "open", accountTarget, now))?.reports).toMatchObject([
+    { reason: "harassment" },
+  ]);
   const resolved = await reportDetails(env.DB, "resolved", accountTarget, now);
   expect(resolved?.reports).toHaveLength(2);
   expect(resolved?.actions).toMatchObject([

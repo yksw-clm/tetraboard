@@ -146,7 +146,7 @@
               <Button type="submit" formaction={actionUrl("dismiss", target)}>却下</Button>
               {#if item.kind === "room_name"}
                 <Button variant="danger" onclick={() => (confirming = true)}>ルーム名を戻す</Button>
-              {:else if item.kind === "account"}
+              {:else if item.kind === "account" && item.reports.some(({ reason }) => reason === "inappropriate_name")}
                 <Button variant="danger" onclick={() => (confirming = true)}>名前を戻す</Button>
               {/if}
             </div>
@@ -159,6 +159,9 @@
                   ? `ルーム名を「${resetName(item.gameId)}」に戻しますか？`
                   : "名前を未設定に戻しますか？"}
               </h2>
+              {#if item.kind === "account"}
+                <p>「不適切な名前」の通報だけを対応済みにします。ほかの理由の通報は残ります。</p>
+              {/if}
               <div class="buttons">
                 <Button onclick={() => (confirming = false)}>戻る</Button>
                 <Button

@@ -7,6 +7,11 @@ test("名前は前後の空白を除いて書記素で数え、URL と制御文�
   for (const invalid of ["", "　", name + "字", "a\nb", "\t名前", "example.jp", "http://a"]) {
     expect(parseDisplayName(invalid)).toBeNull();
   }
+  for (const shape of ["ゲスト3f9a", "プレイヤー3F9A", "ゲスト１２ａｂ", " プレイヤー0000 "]) {
+    expect(parseDisplayName(shape)).toBeNull();
+  }
+  expect(parseDisplayName("ゲスト3f9")).toBe("ゲスト3f9");
+  expect(parseDisplayName("ゲストさん")).toBe("ゲストさん");
   expect(defaultName("account1234", false)).toBe("ゲスト1234");
   expect(defaultName("account1234", true)).toBe("プレイヤー1234");
 });
