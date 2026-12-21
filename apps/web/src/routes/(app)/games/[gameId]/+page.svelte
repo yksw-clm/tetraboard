@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Button from "@tetraboard/ui/Button";
+  import PracticeSheet from "#lib/practice/PracticeSheet.svelte";
   import { onMount } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import { modeLabels } from "#lib/games/shared/mode.ts";
@@ -20,6 +22,7 @@
     { id: "playing", label: "対局中" },
   ] as const;
   let filter = $state<(typeof filters)[number]["id"]>("all");
+  let practice = $state<{ keyboard: boolean }>();
   let creation = $state<{ keyboard: boolean }>();
   let busy = $state(false);
   const rooms = $derived(
@@ -55,9 +58,22 @@
         <span>{game.seats}人・{game.modes.map((mode) => modeLabels[mode]).join("／")}</span>
         <h1>{game.name}</h1>
       </div>
-      <button class="create" type="button" aria-haspopup="dialog" onclick={open}>
-        ルームを作る
-      </button>
+      <div class="actions">
+        {#if data.practiceLevels.length}
+          <Button
+            class="practice"
+            size="large"
+            variant="primary"
+            aria-haspopup="dialog"
+            onclick={(event) => (practice = { keyboard: openedByKeyboard(event) })}
+          >
+            CPU と練習
+          </Button>
+        {/if}
+        <Button class="create" size="large" aria-haspopup="dialog" onclick={open}>
+          ルームを作る
+        </Button>
+      </div>
     </div>
   </div>
   <section aria-labelledby="public-rooms">
@@ -84,6 +100,15 @@
     {/if}
   </section>
 </main>
+
+{#if practice}
+  <PracticeSheet
+    {game}
+    cpuLevels={data.practiceLevels}
+    keyboard={practice.keyboard}
+    close={() => (practice = undefined)}
+  />
+{/if}
 
 {#if creation}
   <CreateRoom
@@ -139,22 +164,31 @@
   h1 {
     font-size: var(--fs-lobby-greeting);
   }
-  .create {
+  .actions {
     grid-column: 1 / -1;
-    min-height: var(--control-lg);
-    border: 0;
+    display: grid;
+    gap: var(--s2);
+  }
+  .actions :global(button) {
     border-radius: var(--r-pill);
-    background: var(--c-lobby-lime);
-    color: var(--c-lobby-lime-text);
     font-size: var(--fs-body);
     font-weight: var(--fw-strong);
-    cursor: pointer;
+  }
+  .actions :global(.practice) {
+    border-color: var(--c-lobby-lime);
+    background: var(--c-lobby-lime);
+    color: var(--c-lobby-lime-text);
+  }
+  .actions :global(.create) {
+    border: var(--bw-badge) solid var(--c-lobby-button-border);
+    background: transparent;
+    color: var(--c-surface);
   }
   @media (min-width: 1024px) {
     .hero-body {
       grid-template-columns: var(--lobby-resume-art) minmax(0, 1fr) var(--lobby-resume-actions);
     }
-    .create {
+    .actions {
       grid-column: auto;
     }
   }

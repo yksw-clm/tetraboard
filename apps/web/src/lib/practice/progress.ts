@@ -1,0 +1,187 @@
+import { gameVersion, type RoomSnapshot } from "@tetraboard/realtime-api";
+import { practiceCpu } from "./cpu";
+import {
+  actAtSeat,
+  nextDeadline,
+  passDeadline,
+  playCpuAction,
+  resignMatch,
+  seatView,
+  snapshotOf,
+  startMatch,
+  type PracticeGame,
+  type PracticeMatch,
+} from "./match";
+import type { LobbyGame } from "#lib/lobby/catalog.ts";
+import { readOptions } from "./options";
+import { readPractice, savePractice, unavailableSave, type SavedCpuTurn } from "./storage";
+
+const cpuError = "CPU が手を指せませんでした。";
+const context = () => ({ now: Date.now(), random: Math.random });
+
+export function practiceProgress(
+  game: PracticeGame,
+  lobby: LobbyGame,
+  update: (snapshot: RoomSnapshot) => void,
+  notify: (notice: string) => void,
+) {
+  const cpu = practiceCpu(game);
+  let match: PracticeMatch;
+  let closed = false;
+  let ownOut = false;
+  let thinking = false;
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+  let cpuTimer: ReturnType<typeof setTimeout> | undefined;
+  let answer: { seat: number; turn: SavedCpuTurn; action: unknown } | undefined;
+  let saveNotice = "";
+  const turns = new Map<number, SavedCpuTurn>();
+
+  function schedule() {
+    if (closed) return;
+    clearTimeout(deadlineTimer);
+    clearTimeout(cpuTimer);
+    const deadline = nextDeadline(match);
+    if (deadline !== null) {
+      deadlineTimer = setTimeout(() => {
+        const ctx = context();
+        if (!handleDeadline(ctx) && ctx.now < deadline) schedule();
+      }, deadline - Date.now());
+    }
+
+    if (answer) {
+      const { since } = answer.turn;
+      cpuTimer = setTimeout(play, Math.max(0, since + (ownOut ? 0 : 1000) - Date.now()));
+    } else if (!thinking) {
+      const pending = [...turns.keys()].toSorted((a, b) => a - b);
+      const seat = pending.find((candidate) => !turns.get(candidate)?.failed);
+      const turn = seat === undefined ? undefined : turns.get(seat);
+      if (seat !== undefined && turn) void choose(seat, turn);
+    }
+  }
+
+  function save() {
+    if (!savePractice(match, [...turns.values()])) saveNotice = unavailableSave;
+    const failed = [...turns.values()].some((turn) => turn.failed);
+    notify([failed ? cpuError : "", saveNotice].filter(Boolean).join(" "));
+  }
+
+  function publish(next: PracticeMatch, now: number) {
+    match = next;
+    const snapshot = snapshotOf(match);
+    const pending = snapshot.pendingSeats.filter((seat) => match.seats[seat]?.kind === "cpu");
+    for (const seat of turns.keys()) {
+      if (!pending.includes(seat)) turns.delete(seat);
+    }
+    for (const seat of pending) {
+      const version = gameVersion(seatView(match, seat));
+      if (turns.get(seat)?.version !== version)
+        turns.set(seat, { seat, version, since: now, failed: false });
+    }
+    if (answer && turns.get(answer.seat) !== answer.turn) answer = undefined;
+    save();
+    update(snapshot);
+    schedule();
+  }
+
+  function handleDeadline(ctx: ReturnType<typeof context>) {
+    const next = passDeadline(match, ctx);
+    if (next === match) return false;
+    publish(next, ctx.now);
+    return true;
+  }
+
+  async function choose(seat: number, turn: SavedCpuTurn) {
+    const occupant = match.seats[seat];
+    if (occupant?.kind !== "cpu") return;
+    const active = () => !closed && turns.get(seat) === turn;
+    thinking = true;
+    let action: unknown;
+    try {
+      action = await cpu.choose(seatView(match, seat), seat, occupant.level, active);
+    } catch {
+      action = null;
+    }
+    thinking = false;
+    if (closed) return;
+    if (active()) answer = { seat, turn, action };
+    schedule();
+  }
+
+  function play() {
+    const ready = answer;
+    answer = undefined;
+    if (!ready) return;
+    const { seat, turn, action } = ready;
+    if (turns.get(seat) !== turn) {
+      schedule();
+      return;
+    }
+    const ctx = context();
+    const result = playCpuAction(match, seat, action, turn.version, ctx);
+    if (result.ok && result.value !== match) {
+      publish(result.value, ctx.now);
+    } else {
+      if (result.ok || result.error.code !== "stale") {
+        turn.failed = true;
+        save();
+      }
+      schedule();
+    }
+  }
+
+  function newMatch(options: PracticeMatch["options"]) {
+    const ctx = context();
+    turns.clear();
+    answer = undefined;
+    publish(startMatch(game, lobby, options, ctx), ctx.now);
+  }
+
+  return {
+    async start() {
+      await cpu.prepare();
+      if (closed) return;
+      const saved = readPractice(game, lobby);
+      if ("match" in saved) {
+        const ctx = context();
+        for (const turn of saved.cpuTurns) {
+          if (turn.since <= ctx.now) turns.set(turn.seat, turn);
+        }
+        publish(passDeadline(saved.match, ctx), ctx.now);
+      } else {
+        saveNotice = saved.notice ?? "";
+        newMatch(saved.options ?? readOptions(lobby, game.cpu?.levels ?? []));
+      }
+    },
+    act(action: unknown, version: string) {
+      if (closed) return;
+      const ctx = context();
+      if (handleDeadline(ctx)) return;
+      const result = actAtSeat(match, match.yourSeat, action, version, ctx);
+      if (result.ok && result.value !== match) publish(result.value, ctx.now);
+    },
+    resign() {
+      if (closed) return;
+      const ctx = context();
+      if (handleDeadline(ctx)) return;
+      const result = resignMatch(match, ctx);
+      if (result.ok) publish(result.value, ctx.now);
+    },
+    rematch() {
+      if (closed) return;
+      ownOut = false;
+      saveNotice = "";
+      newMatch(match.options);
+    },
+    setOwnOut(out: boolean) {
+      if (out === ownOut) return;
+      ownOut = out;
+      schedule();
+    },
+    close() {
+      closed = true;
+      clearTimeout(deadlineTimer);
+      clearTimeout(cpuTimer);
+      cpu.close();
+    },
+  };
+}

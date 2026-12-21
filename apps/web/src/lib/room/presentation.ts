@@ -13,7 +13,7 @@ export function guestName(playerId: string): string {
   return `ゲスト${playerId.slice(-4)}`;
 }
 
-export function readSeats(snapshot: RoomSnapshot, ready: boolean): Chair[] {
+export function readSeats(snapshot: RoomSnapshot, ready: boolean, ownName?: string): Chair[] {
   return snapshot.seats.map((occupant, seat) => {
     if (!occupant) return { kind: "empty" };
     if (occupant.kind === "cpu") return occupant;
@@ -23,7 +23,7 @@ export function readSeats(snapshot: RoomSnapshot, ready: boolean): Chair[] {
       connected: snapshot.leftSeats.includes(seat)
         ? undefined
         : (seat !== snapshot.yourSeat || ready) && !snapshot.disconnectedSeats.includes(seat),
-      name: guestName(occupant.playerId),
+      name: (seat === snapshot.yourSeat ? ownName : undefined) ?? guestName(occupant.playerId),
     };
   });
 }
