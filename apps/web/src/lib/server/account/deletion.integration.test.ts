@@ -200,14 +200,61 @@ test.each([
   const sql =
     table === "open_room_seats"
       ? "INSERT INTO open_room_seats VALUES ('room', ?)"
-      : "INSERT INTO rated_entries VALUES (?, 'reversi', 'room', 0)";
-  await env.DB.prepare(sql)
-    .bind(merged ? source : id)
-    .run();
+      : "INSERT INTO rated_entries VALUES (?, 'reversi', 'room', ?)";
+  // レート戦の印は、付けてから猶予の間はルームに聞かずに対局中とみなす（ADR 0043 決定 9）。
+  const statement = env.DB.prepare(sql);
+  await (
+    table === "open_room_seats"
+      ? statement.bind(merged ? source : id)
+      : statement.bind(merged ? source : id, Date.now())
+  ).run();
   const response = await remove(cookie);
   expect(response.status).toBe(409);
   expect(await response.json()).toEqual({ error: { code: "in_room" } });
   await expectIntact(id, source, cookie);
+});
+
+async function createRoom(roomId: string) {
+  const room = env.GAME_ROOM.getByName(roomId);
+  const created = await room.create({ name: "ルーム", roomId, gameId: "reversi", hostId: "host" });
+  expect(created.ok).toBe(true);
+  return room;
+}
+
+test("ルームが消えたか席のないレート戦の印は片付けてから退会し、席があれば断る", async () => {
+  const { id, source, cookie } = await fixture("deletion-stale-entries");
+  await createRoom("deletion-empty-room");
+  const seated = await createRoom("deletion-seated-room");
+  expect((await seated.join({ playerId: source })).ok).toBe(true);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', 'deletion-gone-room', 0)").bind(
+      id,
+    ),
+    env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'shogi', 'deletion-empty-room', 0)").bind(
+      id,
+    ),
+    env.DB.prepare(
+      "INSERT INTO rated_entries VALUES (?, 'gomoku', 'deletion-seated-room', 0)",
+    ).bind(source),
+  ]);
+
+  const blocked = await remove(cookie);
+  expect(blocked.status).toBe(409);
+  await expectIntact(id, source, cookie);
+  const { results } = await env.DB.prepare(
+    "SELECT account_id, room_id FROM rated_entries WHERE account_id IN (?, ?)",
+  )
+    .bind(id, source)
+    .all();
+  expect(results).toEqual([{ account_id: source, room_id: "deletion-seated-room" }]);
+
+  expect((await seated.leave({ playerId: source })).ok).toBe(true);
+  expect((await remove(cookie)).status).toBe(204);
+  expect(
+    await env.DB.prepare("SELECT COUNT(*) AS count FROM rated_entries WHERE account_id IN (?, ?)")
+      .bind(id, source)
+      .first("count"),
+  ).toBe(0);
 });
 
 async function expectIntact(id: string, source: string, cookie: string) {

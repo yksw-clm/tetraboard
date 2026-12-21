@@ -49,7 +49,10 @@
 
 - 本人（統合元を含む）が `open_room_seats` か `rated_entries` に行を持つ間は、退会を断り「ルームを出てから」と案内する。待っている間も対局中も同じ。
 - 確かめは退会の batch の最初の文の条件に入れる。読んでから書くまでの間に席に着いても、書き込みは起きない。
+- `rated_entries` は、ルームが消えたあとも印が残りうる（[0043](0043-rated-match.md) の決定 9）。そのため batch の前に、印ごとに `resolveRatedEntries` でルームへ状態を聞き、席のない印とルームのない印を片付ける。ルームへの聞き方は、ルームのスナップショットを本人の内部 ID で読み、席に着いていて終局していなければ `playing`、席はあるが退室したか終局していれば `finished`（保存を待つ）、席がなければ `none` とする。`playing` と `finished` の印は残り、退会を断る。ルームの RPC `ratedEntryStatus`（0043 のレート戦の券のタスク）ができたら、それに替える。
+- `open_room_seats` は、ルームが索引を書くたびに、退室していない人間の席だけで書き直す（[0039](0039-room-leave.md) の決定 1）。退室すれば次の書き込みで消え、ルームが閉じれば行ごと消える。書き込みに失敗してもルームが Alarm でやり直すので、残り続けることはない。
 - 席の表はルームが非同期で書くので、入室の直後に退会すると、席にいるまま退会できることがある。そのときは、その席は「退会したプレイヤー」と出て、対局はそのまま続く。終局したときのレートは [0052](0052-rating-store-exceptions.md) のとおりに保存する。
+- ルームは、席に着かせるとき（WebSocket の `join` と RPC の `join`）に `deleted_accounts` を読み、退会した内部 ID なら `account_deleted` で断る。退会の前に開いた WebSocket の接続や、退会の前に発行した入室券は、内部 ID を持ったまま残るため。チャットは席に着いている人だけが送れる（[0055](0055-room-chat.md)）ので、席に着けなければ送れない。開いている接続は、閉じるまで観戦者として状態を受け取る（観戦は誰でもできる）。
 
 ### 6. 退会した人のレートの変化の記録（`rating_changes`）は残す（オーナーの決定）
 
@@ -76,26 +79,27 @@ migration `0013_account_deletion.sql` で次の表を足す。`STRICT`。時刻�
 - 名前とアイコンを引くとき（`loadPlayers`）は、`deleted_accounts` にある内部 ID を「退会したプレイヤー」とし、アイコンは内部 ID から決まる仮のアイコン（`autoAvatar`）にする。プロフィールの行は消えているので、ほかには何も結び付かない。
 - 統合元の内部 ID は、退会の前は `account_merges` で統合先へ引き直していた。退会で `account_merges` の行を消すので、統合元も `deleted_accounts` に入れて、同じく「退会したプレイヤー」と出す。
 - 名前に「退会したプレイヤー」は付けられない（[0062](0062-profile.md) の決定 3 の未設定の名前と同じ扱い）。
+- 旧版で退会した席（[0028](0028-legacy-data-migration.md) の決定 3 の、退会で名前を消した席）も `deleted_accounts` に入れる。`deleted_at` は移行した時刻にする。この席には `accounts` と `legacy_record_accounts` の行を作らない。記録の中の内部 ID は外部キーではないので、行がなくても記録は読める。`legacy_record_accounts.display_name` は、名前のある記録だけのアカウントに限るので NOT NULL にする。「退会したプレイヤー」を決めるのは `deleted_accounts` だけになり、名前を引く処理は 1 か所で済む。
 
 ### 10. 消すもの、残すもの
 
 退会の batch で、本人と統合元について次のようにする。表に足した列が漏れないよう、アカウントの内部 ID を持つ列を `sqlite_master` から集めて、この一覧と突き合わせるテストを置く。
 
-| データ                                                         | 扱い                                                                  |
-| -------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `accounts`                                                     | 消す                                                                  |
-| `sessions`、`account_identities`、`profiles`、`ratings`        | 消す（`accounts` の削除で連鎖）。全部の端末で、その場でログアウトする |
-| `account_merges`                                               | 本人を統合先とする行を消す                                            |
-| `feedback`（`account_id`）                                     | 消す（0078）                                                          |
-| `reports`（`reporter_id`）                                     | `note` を null にし、行は残す（0051）                                 |
-| `reports`（`target_account_id`）                               | そのまま残す（180 日で消える。0051）                                  |
-| `matches`、`match_players`、`match_events`                     | そのまま残す（0009、0011）                                            |
-| `rating_changes`                                               | そのまま残す（決定 6）                                                |
-| `rated_entries`、`open_room_seats`                             | 行があれば退会を断る（決定 5）                                        |
-| `open_rooms`（`host_id`、`seats`）                             | 席がないので本人の行はない。残っていても、名前は引き直すので出ない    |
-| `moderation_actions`（`admin_id`）、`feedback`（`checked_by`） | 運営の記録としてそのまま残す                                          |
-| ルームの Durable Object のチャット                             | ルームが閉じると消える（[0055](0055-room-chat.md)）。退会では触らない |
-| 端末の設定（効果音）                                           | 端末のものなので消さない                                              |
+| データ                                                         | 扱い                                                                                                                    |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `accounts`                                                     | 消す                                                                                                                    |
+| `sessions`、`account_identities`、`profiles`、`ratings`        | 消す（`accounts` の削除で連鎖）。全部の端末で、その場でログアウトする。開いているルームの接続は観戦だけになる（決定 5） |
+| `account_merges`                                               | 本人を統合先とする行を消す                                                                                              |
+| `feedback`（`account_id`）                                     | 消す（0078）                                                                                                            |
+| `reports`（`reporter_id`）                                     | `note` を null にし、行は残す（0051）                                                                                   |
+| `reports`（`target_account_id`）                               | そのまま残す（180 日で消える。0051）                                                                                    |
+| `matches`、`match_players`、`match_events`                     | そのまま残す（0009、0011）                                                                                              |
+| `rating_changes`                                               | そのまま残す（決定 6）                                                                                                  |
+| `rated_entries`、`open_room_seats`                             | 行があれば退会を断る。`rated_entries` は先に片付ける（決定 5）                                                          |
+| `open_rooms`（`host_id`、`seats`）                             | 席がないので本人の行はない。残っていても、名前は引き直すので出ない                                                      |
+| `moderation_actions`（`admin_id`）、`feedback`（`checked_by`） | 運営の記録としてそのまま残す                                                                                            |
+| ルームの Durable Object のチャット                             | ルームが閉じると消える（[0055](0055-room-chat.md)）。退会では触らない                                                   |
+| 端末の設定（効果音）                                           | 端末のものなので消さない                                                                                                |
 
 ### 11. 受け付けは `DELETE /api/account` 1 つ
 

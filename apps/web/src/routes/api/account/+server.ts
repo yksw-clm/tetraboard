@@ -19,7 +19,13 @@ export const DELETE: RequestHandler = async ({ locals, request, url }) => {
   }
 
   const hash = await hashSessionToken(token);
-  const result = await deleteAccount(env.DB, locals.session.accountId, hash, Date.now());
+  const result = await deleteAccount(
+    env.DB,
+    env.GAME_ROOM,
+    locals.session.accountId,
+    hash,
+    Date.now(),
+  );
   if (result === "unauthorized") return failure(result, 401);
   if (result === "in_room") return failure(result, 409);
 

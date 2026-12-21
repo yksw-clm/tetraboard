@@ -88,9 +88,9 @@
 | `guest_sessions`                               | `sessions`                           | 書き出しの時刻で期限内で、`registered_at_ms` が NULL の行だけ。`token_hash` はそのまま。`created_at` は発行の時刻（`expires_at_ms` − 180 日）、`expires_at` は `expires_at_ms`                                        |
 | `guest_account_merges`                         | `account_merges`（TB-24）            | `guest_id` → `source_account_id`、`account_id` → `target_account_id`、`merged_at_ms` → `merged_at`。記録の中の ID は書き換えず、読み出すときに引き直す                                                                |
 | `legal_consents`                               | 同意の記録の表（規約のタスク）       | 同意した版と時刻を、旧版の規約の版として残す。新版の規約への同意は規約のタスクが求める                                                                                                                                |
-| 棋譜のアカウントのない人間の席                 | `accounts`、`legacy_record_accounts` | 記録だけのアカウント。ID は参加者 ID、`created_at` はその対局の開始時刻。`legacy_record_accounts.display_name` は棋譜の名前（退会した席は NULL）                                                                      |
+| 棋譜のアカウントのない人間の席                 | `accounts`、`legacy_record_accounts` | 記録だけのアカウント。ID は参加者 ID、`created_at` はその対局の開始時刻。`legacy_record_accounts.display_name` は棋譜の名前。退会した席は、どちらの表にも入れず `deleted_accounts` に入れる（ADR 0080）               |
 
-移さない表: `session`、`verification`、`rateLimit`、`login_provider_links`、`oauth_write_boundary`、`guest_oauth_flows`、`guest_promotions`、`guest_room_link_commits`、`registration_flows`、`registration_oauth_states`、`oauth_legal_consents`、`avatar_deletions`、`privacy_*`、`deletion_*`、`deleted_accounts`。どれもログインと退会の手続きの途中の状態で、切り替えの前に空になるか、新版では使わない。
+移さない表: `session`、`verification`、`rateLimit`、`login_provider_links`、`oauth_write_boundary`、`guest_oauth_flows`、`guest_promotions`、`guest_room_link_commits`、`registration_flows`、`registration_oauth_states`、`oauth_legal_consents`、`avatar_deletions`、`privacy_*`、`deletion_*`、`deleted_accounts`（旧版の退会の台帳。新版の同じ名前の表とは別）。どれもログインと退会の手続きの途中の状態で、切り替えの前に空になるか、新版では使わない。
 
 ### 対局とレート
 

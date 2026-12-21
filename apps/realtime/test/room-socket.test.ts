@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction } from "./alarm.ts";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import type {
   ClientMessage,
   GameRoomRpc,
@@ -283,6 +283,35 @@ test("観戦者は状態を受け取れるが操作できない", async () => {
       resultMessage(message.requestId, message.type === "start" ? "not_host" : "not_seated"),
     );
   }
+});
+
+test("退会した内部 ID は、退会の前に開いた接続でも、RPC でも席に着けずチャットもできない", async () => {
+  const name = "deleted-account";
+  const deletedId = "deleted-player";
+  const { room } = await createRoom(name);
+  const socket = await connect(name, room, deletedId);
+  expect((await socket.nextSnapshot()).yourSeat).toBeNull();
+  // 接続を開いたあとに退会した（web の退会の batch が deleted_accounts に入れる）。
+  await env.DB.prepare("INSERT INTO deleted_accounts (account_id, deleted_at) VALUES (?, 0)")
+    .bind(deletedId)
+    .run();
+  onTestFinished(async () => {
+    await env.DB.prepare("DELETE FROM deleted_accounts WHERE account_id = ?").bind(deletedId).run();
+  });
+
+  socket.send({ type: "join", requestId: "join" });
+  expect(await socket.nextMessage()).toEqual(resultMessage("join", "account_deleted"));
+  socket.send({ type: "chat", requestId: "chat", text: "こんにちは" });
+  expect(await socket.nextMessage()).toEqual(resultMessage("chat", "not_seated"));
+  expect(await room.join({ playerId: deletedId })).toEqual({
+    ok: false,
+    error: { code: "account_deleted" },
+  });
+  expect(unwrap(await room.snapshot({ playerId: null })).seats.every((seat) => seat === null)).toBe(
+    true,
+  );
+  // 退会していない人はそのまま着ける。
+  expect(unwrap(await room.join({ playerId: guestId })).yourSeat).toBe(0);
 });
 
 test("形の合わないメッセージに invalid_message を返す", async () => {
