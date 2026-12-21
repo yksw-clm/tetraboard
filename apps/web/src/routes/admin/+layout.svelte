@@ -11,6 +11,12 @@
     <a href="/admin/reports" aria-current={page.route.id === "/admin/reports" ? "page" : undefined}>
       通報 <span class="count">{data.openCount}</span>
     </a>
+    <a
+      href="/admin/feedback"
+      aria-current={page.route.id === "/admin/feedback" ? "page" : undefined}
+    >
+      フィードバック <span class="count">{data.newFeedbackCount}</span>
+    </a>
     <a href="/admin/users" aria-current={page.route.id === "/admin/users" ? "page" : undefined}>
       ユーザー
     </a>
@@ -83,6 +89,7 @@
     }
     nav {
       flex-direction: row;
+      flex-wrap: wrap;
       border-right: 0;
       border-bottom: var(--bw) solid var(--c-border);
       padding: var(--s2) var(--s4);

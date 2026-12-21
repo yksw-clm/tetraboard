@@ -52,6 +52,11 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.players,
           simple: { limit: 60, period: 60 },
         }),
+        // period を変えたら、フィードバック API の Retry-After も合わせる。
+        FEEDBACK_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.feedback,
+          simple: { limit: 5, period: 60 },
+        }),
         GAME_ROOM: bindings.durableObject(config.gameRoom),
       },
     },
