@@ -4,11 +4,15 @@ import { readWork } from "../src/engine/work.ts";
 import type { FourShogiView } from "../src/index.ts";
 
 export function measureCpu(view: FourShogiView, seat: number, level: CpuLevel) {
-  chooseCpuAction(view, seat, level, seededRandom(0));
+  return measureAction((random) => chooseCpuAction(view, seat, level, random));
+}
+
+export function measureAction(choose: (random: () => number) => unknown) {
+  choose(seededRandom(0));
   return Array.from({ length: 5 }, (_, run) => {
     const random = seededRandom(run + 1);
     const start = performance.now();
-    chooseCpuAction(view, seat, level, random);
+    choose(random);
     return { ms: performance.now() - start, work: readWork() };
   });
 }

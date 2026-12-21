@@ -9,7 +9,11 @@ import { measureCpu, type Measure } from "./measure.ts";
 
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
-  console.log("timing [--quick] [--chromium]");
+  console.log("timing [--quick] [--chromium]\ntiming --rated [--quick]");
+  process.exit(0);
+}
+if (args.includes("--rated")) {
+  await import("./rated-timing.ts");
   process.exit(0);
 }
 if (args.some((arg) => arg !== "--quick" && arg !== "--chromium"))
