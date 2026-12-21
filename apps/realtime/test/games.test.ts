@@ -1,11 +1,12 @@
 import { fourGomoku } from "@tetraboard/four-gomoku";
 import { fourReversi } from "@tetraboard/four-reversi";
 import { fourShogi } from "@tetraboard/four-shogi";
+import { ratedCpuProblems } from "@tetraboard/game-core";
 import { gomoku } from "@tetraboard/gomoku";
 import { reversi } from "@tetraboard/reversi";
 import { shogi } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
-import { findGame } from "../src/games.ts";
+import { findGame, listGames } from "../src/games.ts";
 
 test.each([fourGomoku, fourReversi, fourShogi, gomoku, reversi, shogi])(
   "$id の CPU の強さは規則の定義と一致する",
@@ -15,3 +16,11 @@ test.each([fourGomoku, fourReversi, fourShogi, gomoku, reversi, shogi])(
     expect(registered?.cpu?.levels).toEqual(game.cpu?.levels);
   },
 );
+
+test.each(listGames())("$id のレート戦 CPU の段の表に問題がない", (game) => {
+  expect(ratedCpuProblems(game)).toEqual([]);
+});
+
+test("登録した四人将棋にレート戦 CPU の段がある", () => {
+  expect(findGame(fourShogi.id)?.ratedCpu?.tiers.length).toBeGreaterThan(0);
+});

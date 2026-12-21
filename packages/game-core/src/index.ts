@@ -73,7 +73,7 @@ export interface GameTypes {
 
 /** レート戦の CPU の段。 */
 export interface RatedCpuTier {
-  /** 保存した対局に残る ID。 */
+  /** 保存した対局に残る `<ゲーム ID>-rated-<番号>-v<版>`。番号は段の名前であり、表の位置を表さない。 */
   readonly id: string;
   /** Elo または μ（σ は 1）。 */
   readonly rating: number;
@@ -189,10 +189,17 @@ export function ratedCpuProblems(
   if (rating === "none") problems.push("レートの方式がありません");
   if (tiers.length < 2) problems.push("段が 2 つ未満です");
   const ids = new Set<string>();
+  const numbers = new Set<string>();
+  const prefix = `${id}-rated-`;
   for (const [index, tier] of tiers.entries()) {
-    const prefix = `${id}-rated-${index + 1}-v`;
-    if (!tier.id.startsWith(prefix) || !/^[1-9]\d*$/.test(tier.id.slice(prefix.length))) {
-      problems.push(`段の ID が順番か形式に合いません: ${tier.id}`);
+    const number = tier.id.startsWith(prefix)
+      ? /^([1-9]\d*)-v[1-9]\d*$/.exec(tier.id.slice(prefix.length))?.[1]
+      : undefined;
+    if (number === undefined) {
+      problems.push(`段の ID が形式に合いません: ${tier.id}`);
+    } else {
+      if (numbers.has(number)) problems.push(`段の番号が重複しています: ${number}`);
+      numbers.add(number);
     }
     if (ids.has(tier.id)) problems.push(`段の ID が重複しています: ${tier.id}`);
     ids.add(tier.id);
