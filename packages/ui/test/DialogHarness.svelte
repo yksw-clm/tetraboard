@@ -1,7 +1,8 @@
 <script lang="ts">
   import Dialog from "../src/Dialog.svelte";
 
-  let { duration }: { duration?: string } = $props();
+  // テストは動きを減らす設定で走るので（vitest.browser.ts）、開く時間をここで決める。
+  let { duration = "280ms" }: { duration?: string } = $props();
   let open = $state(false);
 </script>
 
