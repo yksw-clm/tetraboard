@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { overlayMotion } from "@tetraboard/ui/motion";
   import type { Account } from "#lib/auth.ts";
   import AccountAvatar from "./AccountAvatar.svelte";
   import AccountSummary from "./AccountSummary.svelte";
@@ -34,7 +35,7 @@
     <AccountAvatar {account} />
   </button>
   {#if open}
-    <div class="menu" {id}>
+    <div class="menu" {id} transition:overlayMotion|global={{ motion: "scale", duration: "base" }}>
       <AccountSummary {account} select={() => (open = false)} />
       {#if account.state === "member"}
         <hr />
@@ -64,6 +65,7 @@
     --avatar-size: var(--app-avatar-size);
   }
   .menu {
+    transform-origin: top right;
     position: absolute;
     z-index: 1;
     right: var(--app-header-padding);

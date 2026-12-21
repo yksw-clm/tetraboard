@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
+  import { overlayMotion } from "./motion";
   let {
     label,
     children,
@@ -39,6 +40,7 @@
       event.key === "Escape" &&
       !event.defaultPrevented &&
       dialog.open &&
+      !dialog.inert &&
       !document.querySelector(":modal")
     ) {
       event.preventDefault();
@@ -49,15 +51,21 @@
 
 <svelte:window onkeydown={modal ? undefined : onkeydown} />
 
-{#if !modal}<div class="scrim" aria-hidden="true"></div>{/if}
+{#if !modal}
+  <div class="scrim" aria-hidden="true" transition:overlayMotion|global={{ motion: "fade" }}></div>
+{/if}
 <dialog
   bind:this={dialog}
   aria-label={label}
   class:nonmodal={!modal}
   class:bottom={placement === "bottom"}
+  transition:overlayMotion|global={{
+    motion: placement === "bottom" ? "bottom" : "scale",
+    backdrop: true,
+  }}
   oncancel={(event) => {
     event.preventDefault();
-    close();
+    if (!dialog.inert) close();
   }}
 >
   {@render children()}
@@ -75,6 +83,7 @@
   }
   dialog::backdrop {
     background: var(--c-scrim);
+    opacity: var(--backdrop-opacity, 1);
   }
   .bottom {
     width: min(100%, var(--dialog-width));

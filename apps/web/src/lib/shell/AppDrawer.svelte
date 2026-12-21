@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
+  import { overlayMotion } from "@tetraboard/ui/motion";
   import { onMount } from "svelte";
   import type { Account } from "#lib/auth.ts";
   import AppLogo from "./AppLogo.svelte";
@@ -31,9 +32,13 @@
 <dialog
   bind:this={dialog}
   aria-label="ナビゲーション"
-  onclose={close}
+  transition:overlayMotion|global={{ motion: "left", backdrop: true }}
+  oncancel={(event) => {
+    event.preventDefault();
+    if (!dialog.inert) close();
+  }}
   onclick={(event) => {
-    if (event.target === dialog) close();
+    if (event.target === dialog && !dialog.inert) close();
   }}
 >
   <div class="drawer" tabindex="-1">
@@ -68,6 +73,7 @@
   }
   dialog::backdrop {
     background: var(--c-scrim);
+    opacity: var(--backdrop-opacity, 1);
   }
   .drawer {
     min-height: 100%;
