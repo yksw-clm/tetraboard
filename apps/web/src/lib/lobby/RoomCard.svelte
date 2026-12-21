@@ -185,8 +185,31 @@
     font-weight: var(--fw-strong);
     font-size: var(--fs-note);
     white-space: nowrap;
+    --action-hover: var(--c-surface-hover);
+    --action-pressed: var(--c-surface-pressed);
+    transition:
+      background-color var(--dur-fast) var(--ease-enter),
+      border-color var(--dur-fast) var(--ease-enter),
+      transform var(--dur-fast) var(--ease-enter);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .action:not([aria-disabled="true"]):hover {
+      background: var(--action-hover);
+    }
+    .primary:not([aria-disabled="true"]):hover {
+      border-color: var(--action-hover);
+    }
+  }
+  .action:not([aria-disabled="true"]):active {
+    background: var(--action-pressed);
+    transform: scale(var(--press-scale));
+  }
+  .primary:not([aria-disabled="true"]):active {
+    border-color: var(--action-pressed);
   }
   .primary {
+    --action-hover: var(--c-accent-hover);
+    --action-pressed: var(--c-accent-hover);
     border-color: var(--c-accent);
     background: var(--c-accent);
     color: var(--c-surface);

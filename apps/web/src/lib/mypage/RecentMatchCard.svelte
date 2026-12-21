@@ -46,9 +46,19 @@
     box-shadow: var(--shadow-panel);
     color: inherit;
     text-decoration: none;
+    transition:
+      transform var(--dur-base) var(--ease-enter),
+      box-shadow var(--dur-base) var(--ease-enter);
   }
-  a:hover {
-    outline: var(--bw) solid var(--c-border);
+  @media (hover: hover) and (pointer: fine) {
+    a:hover {
+      transform: translateY(var(--lift));
+      box-shadow: var(--shadow-lift);
+    }
+  }
+  a:active {
+    transform: scale(var(--card-press-scale));
+    box-shadow: var(--shadow-panel);
   }
   .heading,
   .details,

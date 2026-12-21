@@ -72,7 +72,7 @@
       <legend>CPU の強さ</legend>
       <div class="options segmented">
         {#each levels as choice (choice.level)}
-          <label>
+          <label data-focus-ring>
             <input type="radio" name="level" value={choice.level} bind:group={level} />
             <span>{choice.label}</span>
           </label>
@@ -84,7 +84,7 @@
         <legend>モード</legend>
         <div class="options segmented two">
           {#each game.modes as choice (choice)}
-            <label>
+            <label data-focus-ring>
               <input type="radio" name="mode" value={choice} bind:group={mode} />
               <span>{modes[choice]}</span>
             </label>
@@ -97,7 +97,7 @@
         <legend>手番</legend>
         <div class="options segmented">
           {#each sides as [choice, label] (choice)}
-            <label>
+            <label data-focus-ring>
               <input type="radio" name="side" value={choice} bind:group={side} />
               <span>{label}</span>
             </label>
@@ -189,9 +189,6 @@
     margin: 0;
     opacity: 0;
     cursor: pointer;
-  }
-  .options input:focus-visible + span {
-    outline: var(--bw-strong) solid var(--c-accent);
   }
   .segmented {
     display: grid;

@@ -39,6 +39,19 @@
   a {
     color: inherit;
     text-decoration: none;
+    transition:
+      transform var(--dur-base) var(--ease-enter),
+      box-shadow var(--dur-base) var(--ease-enter);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    a:hover {
+      transform: translateY(var(--lift));
+      box-shadow: var(--shadow-lift);
+    }
+  }
+  a:active {
+    transform: scale(var(--card-press-scale));
+    box-shadow: var(--shadow-panel);
   }
   .illustration {
     position: relative;

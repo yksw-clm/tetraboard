@@ -79,7 +79,7 @@
       <legend>アイコン</legend>
       <div class="presets">
         {#each avatarPresets as preset (preset.id)}
-          <label class:selected={avatar === preset.id}>
+          <label class:selected={avatar === preset.id} data-focus-ring>
             <input
               type="radio"
               name="avatar"
@@ -103,7 +103,7 @@
     {#if account.state === "member"}
       <label class="field">
         ID
-        <span class="handle">
+        <span class="handle" data-focus-ring>
           <span aria-hidden="true">@</span><input
             aria-label="ID"
             type="text"
@@ -196,9 +196,8 @@
     cursor: pointer;
     --avatar-size: min(100%, var(--profile-preset-size));
   }
-  .presets label.selected,
-  .presets label:focus-within {
-    outline: var(--bw-strong) solid var(--c-accent);
+  .presets label.selected {
+    box-shadow: 0 0 0 var(--bw-strong) var(--c-accent);
   }
   .presets input {
     position: absolute;
@@ -227,9 +226,6 @@
   .handle {
     gap: var(--s1);
     color: var(--c-muted);
-  }
-  .handle:focus-within {
-    outline: var(--bw-strong) solid var(--c-accent);
   }
   .handle input {
     height: auto;

@@ -87,7 +87,7 @@
         <legend>モード</legend>
         <div class="options modes">
           {#each game.modes as choice (choice)}
-            <label>
+            <label data-focus-ring>
               <input type="radio" name="mode" value={choice} bind:group={mode} />
               <span>{modes[choice]}</span>
             </label>
@@ -102,7 +102,7 @@
       <legend>持ち時間</legend>
       <div class="options">
         {#each minutes as value (value)}
-          <label>
+          <label data-focus-ring>
             <input
               type="radio"
               name="main"
@@ -119,7 +119,7 @@
       <legend>秒読み</legend>
       <div class="options">
         {#each seconds as value (value)}
-          <label>
+          <label data-focus-ring>
             <input
               type="radio"
               name="byoyomi"
@@ -240,10 +240,6 @@
     background: var(--c-accent-soft);
     color: var(--c-accent-text);
     font-weight: var(--fw-strong);
-  }
-  .options input:focus-visible + span {
-    outline: var(--bw-strong) solid var(--c-accent);
-    outline-offset: var(--bw-strong);
   }
   .options input:disabled,
   .options input:disabled + span {

@@ -267,7 +267,11 @@
     cursor: pointer;
     font-weight: var(--fw-ui);
   }
-  .menu button:hover,
+  @media (hover: hover) and (pointer: fine) {
+    .menu button:hover {
+      background: var(--c-accent-soft);
+    }
+  }
   .menu button:focus-visible {
     background: var(--c-accent-soft);
   }

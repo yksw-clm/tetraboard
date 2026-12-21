@@ -29,6 +29,12 @@
   --eliminated-opacity: 0.55;
   --fs-compact: 11px;
   --c-row: #f3f6f2;
+  --c-surface-hover: var(--c-row);
+  --c-surface-pressed: var(--c-grid);
+  --c-accent-hover: color-mix(in srgb, var(--c-accent) 86%, black);
+  --c-danger-hover: #fbeceb;
+  --c-accent-soft-pressed: color-mix(in srgb, var(--c-accent-soft) 92%, var(--c-accent));
+  --focus-color: var(--c-accent);
   --c-scrim: rgb(20 30 20 / 38%);
   --r-panel: 12px;
   --r-button: 10px;
@@ -37,6 +43,18 @@
   --bw-strong: 2px;
   --bw-badge: 1.5px;
   --shadow-panel: 0 1px 3px rgb(30 40 30 / 7%), 0 3px 10px rgb(30 40 30 / 5%);
+  --shadow-lift: 0 4px 10px rgb(30 40 30 / 10%), 0 10px 24px rgb(30 40 30 / 8%);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 280ms;
+  --exit-ratio: 0.7;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-move: cubic-bezier(0.3, 0, 0, 1);
+  --press-scale: 0.97;
+  --card-press-scale: 0.985;
+  --lift: -2px;
+  --enter-scale: 0.96;
   --shadow-overlay: 0 6px 24px rgb(30 40 30 / 18%);
   --shadow-sheet: 0 -6px 24px rgb(0 0 0 / 15%);
   --s1: 4px;
@@ -135,6 +153,17 @@
     --mypage-columns: var(--mypage-stats-width) minmax(0, 1fr);
     --mypage-column-gap: var(--s6);
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+:where(:focus-visible, [data-focus-ring]:has(:focus-visible)) {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 *,
 *::before,
