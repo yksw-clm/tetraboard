@@ -2,18 +2,31 @@ import type { Seat } from "@tetraboard/game-core";
 import { fromEngine, toEngine, type PlayAction } from "../action.ts";
 import { sides, teamForSide } from "../engine/types.ts";
 import type { FourShogiView } from "../game.ts";
-import { createDeepEvaluator } from "./fast/evaluate.ts";
+import { squares } from "./fast/board.ts";
+import { createDeepEvaluator, type DeepWeights } from "./fast/evaluate.ts";
 import { actionOf, FastPosition, FastWork, fastWorkLimit, type FastMove } from "./fast/position.ts";
 
 export type DeepSearchConfig = {
-  readonly shape: "iterative-maxn";
+  readonly shape: "deep";
+  readonly strategy: "paranoid" | "maxn";
+  readonly weights: DeepWeights;
   readonly depth: number;
   readonly rootWidth: number;
+  readonly firstWidth?: number;
+  readonly reusePlies?: number;
+  readonly positionalOrdering?: boolean;
   readonly width: number;
   readonly work: number;
   readonly extensions: number;
   readonly margin: number;
   readonly temperature: number;
+};
+
+type OrderedMove = { move: FastMove; check: boolean; priority: number };
+type Node = {
+  moves: OrderedMove[];
+  children: Map<FastMove, FastPosition>;
+  best?: FastMove;
 };
 
 type Candidate = {
@@ -33,63 +46,113 @@ function wins(position: FastPosition, root: number): boolean {
   );
 }
 
-function ordered(position: FastPosition, side: number, width: number) {
+function ordered(
+  position: FastPosition,
+  side: number,
+  width: number,
+  positional: boolean,
+): OrderedMove[] {
   const checked = position.checks & (1 << side);
   return position
     .legalMoves()
     .map((move) => {
       const check = (position.checksAfter(move) & position.enemies[side]!) !== 0;
-      return { move, check, priority: (move.captured?.value ?? 0) * 2 + (move.promote ? 300 : 0) };
+      const { x, y } = squares[move.to]!;
+      const centrality = 8 - Math.abs(x - 4) - Math.abs(y - 4);
+      const quiet =
+        positional && move.piece.kind !== "king" ? centrality - Number(move.from < 0) * 5 : 0;
+      return {
+        move,
+        check,
+        priority: (move.captured?.value ?? 0) * 2 + (move.promote ? 300 : 0) + quiet,
+      };
     })
     .toSorted((a, b) => Number(b.check) - Number(a.check) || b.priority - a.priority)
     .filter(({ move, check }, index) => checked || check || move.captured || index < width);
 }
 
-function search(input: FastPosition, config: DeepSearchConfig): Candidate[] {
+function search(input: FastPosition, config: DeepSearchConfig) {
   const root = sides.indexOf(input.state.turn!);
-  const evaluateDeep = createDeepEvaluator();
+  const evaluateDeep = createDeepEvaluator(config.weights);
   const candidates: Candidate[] = [];
   const sort = (a: Candidate, b: Candidate) => b.score - a.score || b.initial - a.initial;
   let complete = candidates;
+  let completedDepth = 0;
+  // 反復深化の上位数手分だけ、局面と直前の最善手を使い回す。
+  const nodes = new WeakMap<FastPosition, Node>();
 
-  function read(position: FastPosition, depth: number, extensions: number): readonly number[] {
+  function read(
+    position: FastPosition,
+    depth: number,
+    extensions: number,
+    alpha: number,
+    beta: number,
+    reuse: number,
+    rootMove?: Candidate,
+  ): readonly number[] {
     const { state } = position;
     if (state.status === "finished") return evaluateDeep(position);
+    const side = sides.indexOf(state.turn);
     if (depth === 0) {
-      const checked = position.checks & (1 << sides.indexOf(state.turn));
-      if (!extensions || (!checked && !state.lastMove?.captured)) return evaluateDeep(position);
+      if (!extensions || !(position.checks & (1 << side))) return evaluateDeep(position);
       depth = 1;
       extensions--;
     }
-    return reply(position, depth, extensions);
-  }
 
-  function reply(position: FastPosition, depth: number, extensions: number, rootMove?: Candidate) {
-    const side = sides.indexOf(position.state.turn!);
-    const moves = ordered(position, side, config.width);
-    const selected = rootMove ? new Set(moves.map(({ move }) => move)) : undefined;
-    let best: readonly number[] | undefined;
-    const examine = (child: FastPosition) => {
-      const values = read(child, depth - 1, extensions);
-      if (
-        !best ||
-        values[side]! > best[side]! ||
-        (values[side] === best[side] && values[root]! < best[root]!)
-      )
-        best = values;
-    };
-    if (rootMove) {
-      // 反証は幅の外も含めて先に調べ、延長が上限に達しても見つけた反証を残す。
-      const children = new Map<FastMove, FastPosition>();
-      for (const move of position.legalMoves()) {
-        const child = position.advance(move);
-        if (!(child.active & (1 << root))) rootMove.refuted = true;
-        if (selected!.has(move)) children.set(move, child);
+    // 手番はチェックによる割り込みや脱落の結果も含め、進行後の局面から取る。
+    const paranoid = config.strategy === "paranoid";
+    const maximizing =
+      side === root ||
+      (state.mode === "doubles" && teamForSide(sides[side]!) === teamForSide(sides[root]!));
+    let node = nodes.get(position);
+    const moves =
+      node?.moves ?? ordered(position, side, config.width, config.positionalOrdering ?? false);
+    if (reuse > 0) {
+      position.work.spend();
+      if (!node) {
+        node = { moves, children: new Map() };
+        nodes.set(position, node);
       }
-      for (const { move } of moves) examine(children.get(move)!);
-    } else {
-      for (const { move } of moves) examine(position.advance(move));
     }
+    if (rootMove && !maximizing) {
+      // 幅外では即詰みを探す。合法手切れは探索対象の手を進めた場合に拾う。
+      for (const move of position.legalMoves()) {
+        if (position.isMateAfter(move, root)) {
+          rootMove.refuted = true;
+          return evaluateDeep(position);
+        }
+      }
+    }
+
+    let best: readonly number[] | undefined;
+    let bestMove: FastMove | undefined;
+    const previousBest = node?.best;
+    for (const { move } of previousBest
+      ? [{ move: previousBest }, ...moves.filter((entry) => entry.move !== previousBest)]
+      : moves) {
+      let child = node?.children.get(move);
+      if (!child) {
+        child = position.advance(move);
+        node?.children.set(move, child);
+      }
+      if (rootMove && !maximizing && !(child.active & (1 << root))) rootMove.refuted = true;
+      const values = read(child, depth - 1, extensions, alpha, beta, reuse - 1);
+      const value = values[root]!;
+      const improves = paranoid
+        ? !best || (maximizing ? value > best[root]! : value < best[root]!)
+        : !best ||
+          values[side]! > best[side]! ||
+          (!maximizing && values[side] === best[side] && value < best[root]!);
+      if (improves) {
+        best = values;
+        bestMove = move;
+      }
+      if (!paranoid) continue;
+      if (maximizing) alpha = Math.max(alpha, value);
+      else beta = Math.min(beta, value);
+      if (alpha >= beta) break;
+    }
+    if (node && bestMove) node.best = bestMove;
     return best ?? evaluateDeep(position);
   }
 
@@ -98,31 +161,58 @@ function search(input: FastPosition, config: DeepSearchConfig): Candidate[] {
       const position = input.advance(move);
       const initial = evaluateDeep(position)[root]!;
       const candidate = { move, position, initial, score: initial, refuted: false };
-      if (wins(position, root)) return [candidate];
+      if (wins(position, root)) return { ranked: [candidate], completedDepth: 1 };
       candidates.push(candidate);
     }
+    completedDepth = 1;
     complete = candidates.toSorted(sort);
     for (let depth = 2; depth <= config.depth; depth++) {
-      const round = complete
-        .map((candidate) => {
-          const { position } = candidate;
-          const score =
-            position.state.status === "finished"
-              ? candidate.initial
-              : depth === 2
-                ? reply(position, 1, config.extensions, candidate)[root]!
-                : read(position, depth - 1, config.extensions)[root]!;
-          return { ...candidate, score };
-        })
-        .toSorted(sort);
+      // 根の全手を静的に比べてから、深さ 2 は上位と戦術手を幅に入れる。
+      const selected =
+        depth === 2
+          ? complete.filter(
+              ({ move }, index) =>
+                index < (config.firstWidth ?? config.rootWidth) ||
+                move.captured ||
+                input.checksAfter(move) & input.enemies[root]!,
+            )
+          : complete;
+      const round: Candidate[] = [];
+      let best = -Infinity;
+      try {
+        for (const candidate of selected) {
+          const next = { ...candidate };
+          next.score =
+            next.position.state.status === "finished"
+              ? next.initial
+              : read(
+                  next.position,
+                  depth - 1,
+                  // 最初の応手の評価を揃えてから、次の反復で王手を延長する。
+                  depth === 2 ? 0 : config.extensions,
+                  depth === 2 || config.strategy === "maxn" ? -Infinity : best - config.margin - 1,
+                  Infinity,
+                  config.reusePlies ?? 0,
+                  depth === 2 ? next : undefined,
+                )[root]!;
+          round.push(next);
+          if (!next.refuted) best = Math.max(best, next.score);
+        }
+      } catch (error) {
+        if (error !== fastWorkLimit) throw error;
+        // 深さ 2 が打ち切られた場合も、反証されなかった評価済みの根を優先する。
+        if (depth === 2 && round.some(({ refuted }) => !refuted)) complete = round;
+        break;
+      }
       const viable = round.filter(({ refuted }) => !refuted);
-      complete = (viable.length ? viable : round).slice(0, config.rootWidth);
+      complete = (viable.length ? viable : round).toSorted(sort).slice(0, config.rootWidth);
+      completedDepth = depth;
     }
   } catch (error) {
     if (error !== fastWorkLimit) throw error;
   }
   const viable = complete.filter(({ refuted }) => !refuted);
-  return (viable.length ? viable : complete).toSorted(sort);
+  return { ranked: (viable.length ? viable : complete).toSorted(sort), completedDepth };
 }
 
 export function chooseDeepWithWork(
@@ -130,7 +220,7 @@ export function chooseDeepWithWork(
   seat: Seat,
   config: DeepSearchConfig,
   random: () => number,
-): { action: PlayAction | null; work: number } {
+): { action: PlayAction | null; work: number; completedDepth: number } {
   if (
     view.status !== "playing" ||
     view.sides?.[seat] !== view.turn ||
@@ -142,6 +232,7 @@ export function chooseDeepWithWork(
           ? (view.legalActions[0] ?? null)
           : null,
       work: 0,
+      completedDepth: 0,
     };
   const {
     sides: _sides,
@@ -152,7 +243,7 @@ export function chooseDeepWithWork(
     ...state
   } = view;
   const work = new FastWork(config.work);
-  const ranked = search(
+  const { ranked, completedDepth } = search(
     new FastPosition(
       {
         ...state,
@@ -164,18 +255,20 @@ export function chooseDeepWithWork(
     config,
   );
   const first = ranked[0];
-  if (!first) return { action: legalActions[0]!, work: work.used };
+  if (!first) return { action: legalActions[0]!, work: work.used, completedDepth };
   const weighted = ranked
     .filter(({ score }) => score >= first.score - config.margin)
     .map(({ move, score }) => ({
       move,
       weight: Math.exp((score - first.score) / config.temperature),
     }));
-  if (weighted.length === 1) return { action: fromEngine(actionOf(first.move)), work: work.used };
+  if (weighted.length === 1)
+    return { action: fromEngine(actionOf(first.move)), work: work.used, completedDepth };
   let remaining = random() * weighted.reduce((sum, { weight }) => sum + weight, 0);
   for (const { move, weight } of weighted) {
     remaining -= weight;
-    if (remaining <= 0) return { action: fromEngine(actionOf(move)), work: work.used };
+    if (remaining <= 0)
+      return { action: fromEngine(actionOf(move)), work: work.used, completedDepth };
   }
-  return { action: fromEngine(actionOf(first.move)), work: work.used };
+  return { action: fromEngine(actionOf(first.move)), work: work.used, completedDepth };
 }

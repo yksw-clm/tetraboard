@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const expansion = args.includes("--expansion");
 const names = args.filter((arg) => !["--rated", "--quick", "--expansion"].includes(arg));
 if (names.some((name) => !Object.hasOwn(ratedCandidates, name)))
-  throw new Error("timing --rated [--quick] [--expansion] [A B C D E]");
+  throw new Error("timing --rated [--quick] [--expansion] [A B C D E F]");
 const candidates = (names.length ? names : Object.keys(ratedCandidates)) as RatedCandidate[];
 const quick = args.includes("--quick");
 const corpus: { view: ReturnType<typeof fourShogi.view>; seat: number }[] = [];
@@ -103,11 +103,14 @@ for (const candidate of expansion ? (names as RatedCandidate[]) : candidates) {
   const config = ratedCandidates[candidate];
   const measurements = corpus.flatMap(({ view, seat }) =>
     measureAction((random) =>
-      config.shape === "iterative-maxn"
+      config.shape === "deep"
         ? chooseDeepWithWork(view, seat, config, random)
         : chooseRatedCandidate(view, seat, candidate, random),
     ),
   );
+  const completedDepth: Record<number, number> = {};
+  for (const { depth } of measurements)
+    if (depth !== undefined) completedDepth[depth] = (completedDepth[depth] ?? 0) + 1;
   const times = measurements.map(({ ms }) => ms).toSorted((a, b) => a - b);
   const work = measurements.map((sample) => sample.work);
   console.log(
@@ -119,6 +122,7 @@ for (const candidate of expansion ? (names as RatedCandidate[]) : candidates) {
       p95Ms: times[Math.ceil(times.length * 0.95) - 1],
       maxMs: times.at(-1),
       meanWork: work.reduce((sum, value) => sum + value, 0) / work.length,
+      ...(config.shape === "deep" ? { completedDepth } : {}),
       maxWork: Math.max(...work),
     }),
   );

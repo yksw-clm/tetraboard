@@ -482,6 +482,14 @@ export class FastPosition {
     );
   }
 
+  isMateAfter(move: FastMove, side: number): boolean {
+    const checks = this.checksAfter(move);
+    // 詰みの集合は脱落者の利きを消す前に、通常の応手だけで判定する。
+    return (
+      Boolean(checks & (1 << side)) && this.moved(move, checks).ordinary(side).next().done === true
+    );
+  }
+
   advance(move: FastMove): FastPosition {
     this.work.spend(2);
     const next = this.moved(move, this.checksAfter(move));

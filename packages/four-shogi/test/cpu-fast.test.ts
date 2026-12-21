@@ -8,7 +8,7 @@ import { fourShogi } from "../src/index.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
 import { drop, fixture, move, succeeded } from "./helpers.ts";
 
-function compare(state: FourShogiState) {
+function compare(state: FourShogiState, verifyMate = false) {
   // CPU は千日手を数えないため repetitions を除く。駒 ID は攻撃履歴が参照するので比較する。
   const input = { ...state, repetitions: {} };
   const fast = new FastPosition(input, new FastWork());
@@ -18,6 +18,22 @@ function compare(state: FourShogiState) {
   for (const [index, candidate] of actual.entries()) {
     const reference = applyLegalMove(input, input.turn!, expected[index]!).state;
     assert.deepEqual(fast.advance(candidate).toState(), { ...reference, repetitions: {} });
+    if (verifyMate) {
+      const mated = reference.eliminations.reduce(
+        (mask, entry) =>
+          entry.reason === "checkmate" &&
+          !input.eliminations.some((previous) => previous.side === entry.side)
+            ? mask | (1 << sides.indexOf(entry.side))
+            : mask,
+        0,
+      );
+      const fastMated = sides.reduce(
+        (mask, _, side) => mask | (Number(fast.isMateAfter(candidate, side)) << side),
+        0,
+      );
+      assert.equal(fastMated, mated);
+      assert.equal(fast.checksAfter(candidate) & mated, mated);
+    }
   }
   expect(fast.toState()).toEqual(input);
   return actual.map(actionOf);
@@ -64,6 +80,7 @@ test("王手、打ち歩詰め、三人攻撃制限の局面が一致する", ()
       pieces: [{ side: "west", kind: "rook", at: "E1" }],
       hands: { south: { gold: 1 } },
     }),
+    true,
   );
   const pawnMate = fixture({
     kings: { north: "E1" },
@@ -74,7 +91,7 @@ test("王手、打ち歩詰め、三人攻撃制限の局面が一致する", ()
     ],
     hands: { south: { pawn: 1 } },
   });
-  expect(compare(pawnMate)).not.toContainEqual(drop("pawn", "E2"));
+  expect(compare(pawnMate, true)).not.toContainEqual(drop("pawn", "E2"));
   const restricted = fixture({
     threePlayerAttackProhibited: true,
     pieces: [
@@ -89,7 +106,7 @@ test("王手、打ち歩詰め、三人攻撃制限の局面が一致する", ()
       pendingSides: sides.filter((side) => side !== attacker),
     })),
   });
-  expect(compare(restricted)).not.toContainEqual(move("D5", "D4"));
+  expect(compare(restricted, true)).not.toContainEqual(move("D5", "D4"));
 });
 
 test.each(["singles", "doubles"] as const)("同時の詰みと終局が一致する (%s)", (mode) => {
@@ -105,7 +122,7 @@ test.each(["singles", "doubles"] as const)("同時の詰みと終局が一致す
     eliminations:
       mode === "doubles" ? [] : [{ side: "east", rank: 4, reason: "resigned", group: 1 }],
   });
-  expect(compare(state)).toContainEqual(move("E2", "E1"));
+  expect(compare(state, true)).toContainEqual(move("E2", "E1"));
   const mate = getLegalMoves(state).find(
     ({ action }) => JSON.stringify(action) === JSON.stringify(move("E2", "E1")),
   )!;
@@ -123,7 +140,7 @@ test("合法手なしの脱落と詰みでの持ち駒の破棄が一致する",
       { side: "south", kind: "pawn", at: "F6" },
     ],
   });
-  compare(stuck);
+  compare(stuck, true);
   expect(
     succeeded(applyAction(stuck, "south", move("F6", "F5"))).state.eliminations,
   ).toContainEqual({
@@ -143,7 +160,7 @@ test("合法手なしの脱落と詰みでの持ち駒の破棄が一致する",
     ],
     hands: { east: { pawn: 1, gold: 1 } },
   });
-  compare(forced);
+  compare(forced, true);
   expect(
     succeeded(applyAction(forced, "south", move("I7", "I8"))).state.discardedHands.east,
   ).toMatchObject({ pawn: 1, gold: 1 });

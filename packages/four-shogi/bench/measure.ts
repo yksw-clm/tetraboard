@@ -18,7 +18,11 @@ export function measureAction(choose: (random: () => number) => unknown) {
       result && typeof result === "object" && "work" in result
         ? (result as { work: number }).work
         : readWork();
-    return { ms, work };
+    const depth =
+      result && typeof result === "object" && "completedDepth" in result
+        ? (result as { completedDepth: number }).completedDepth
+        : undefined;
+    return { ms, work, depth };
   });
 }
 

@@ -2,12 +2,38 @@ import { handPieceKinds, sides, teamForSide } from "../../engine/types.ts";
 import { destinations, neighbors, squares } from "./board.ts";
 import type { FastPosition } from "./position.ts";
 
-const handValues = [990, 572, 495, 110] as const;
+export const defaultDeepWeights = {
+  handRook: 990,
+  handGold: 572,
+  handSilver: 495,
+  handPawn: 110,
+  pawnProgress: 6,
+  mobility: 3,
+  kingExchangeCost: 5000,
+  guardedLoss: 0.45,
+  unguardedLoss: 0.7,
+  secondThreat: 0.65,
+  thirdThreat: 0.45,
+  fourthThreat: 0.35,
+  ownTurnRisk: 0.18,
+  totalRisk: 0.6,
+  worstRisk: 0.4,
+  check: 320,
+  threatenedEscape: 32,
+  defendedEscape: 8,
+  trappedKing: 65,
+  elimination: 4000,
+  meanOpponent: 0.6,
+  strongestOpponent: 0.4,
+} as const;
+
+export type DeepWeights = { readonly [Name in keyof typeof defaultDeepWeights]: number };
 const rankValue = 1_000_000;
-const urgency = [1, 0.65, 0.45, 0.35] as const;
 
 // 評価の作業領域は探索ごとに一つ。返す評価ベクトルは各局面で独立させる。
-export function createDeepEvaluator() {
+export function createDeepEvaluator(weights: DeepWeights = defaultDeepWeights) {
+  const handValues = [weights.handRook, weights.handGold, weights.handSilver, weights.handPawn];
+  const urgency = [1, weights.secondThreat, weights.thirdThreat, weights.fourthThreat];
   const costs = new Uint16Array(4 * 81);
   const assets = [0, 0, 0, 0];
   const order = [0, 0, 0, 0];
@@ -39,13 +65,13 @@ export function createDeepEvaluator() {
       if (kind === "pawn" && !piece.promoted) {
         const { x, y } = squares[from]!;
         const progress = owner === 0 ? 8 - y : owner === 1 ? x : owner === 2 ? y : 8 - x;
-        assets[owner]! += 6 * progress;
+        assets[owner]! += weights.pawnProgress * progress;
       }
       for (const to of destinations(board, piece, from)) {
         const index = owner * 81 + to;
-        const cost = kind === "king" ? 5000 : value;
+        const cost = kind === "king" ? weights.kingExchangeCost : value;
         if (!costs[index] || costs[index]! > cost) costs[index] = cost;
-        if (kind !== "king" && board[to]?.owner !== owner) assets[owner]! += 3;
+        if (kind !== "king" && board[to]?.owner !== owner) assets[owner]! += weights.mobility;
       }
     }
 
@@ -66,21 +92,23 @@ export function createDeepEvaluator() {
       for (let enemy = 0; enemy < 4; enemy++) {
         const cost = costs[enemy * 81 + square]!;
         if (cost && foes & (1 << enemy)) {
-          const loss = guarded ? 0.45 * Math.max(0, value - cost) : 0.7 * value;
+          const loss = guarded
+            ? weights.guardedLoss * Math.max(0, value - cost)
+            : weights.unguardedLoss * value;
           risk = Math.max(risk, loss * urgency[order[enemy]!]!);
         }
       }
-      if (turn === owner) risk *= 0.18;
-      assets[owner]! -= risk * 0.6;
+      if (turn === owner) risk *= weights.ownTurnRisk;
+      assets[owner]! -= risk * weights.totalRisk;
       worst[owner] = Math.max(worst[owner]!, risk);
     }
     for (let side = 0; side < 4; side++) {
       if (!(active & (1 << side))) continue;
-      assets[side]! -= worst[side]! * 0.4;
+      assets[side]! -= worst[side]! * weights.worstRisk;
       const hand = state.hands[sides[side]!];
       for (const [index, kind] of handPieceKinds.entries())
         assets[side]! += hand[kind] * handValues[index]!;
-      if (checks & (1 << side)) assets[side]! -= 320;
+      if (checks & (1 << side)) assets[side]! -= weights.check;
       const king = kings[side]!;
       if (king < 0) continue;
       let escapes = 0;
@@ -89,11 +117,11 @@ export function createDeepEvaluator() {
         for (let enemy = 0; enemy < 4; enemy++) {
           if (enemies[side]! & (1 << enemy) && costs[enemy * 81 + square]) threatened = true;
         }
-        if (threatened) assets[side]! -= 32;
+        if (threatened) assets[side]! -= weights.threatenedEscape;
         else if (!board[square] || enemies[side]! & (1 << board[square]!.owner)) escapes++;
-        if (costs[side * 81 + square]) assets[side]! += 8;
+        if (costs[side * 81 + square]) assets[side]! += weights.defendedEscape;
       }
-      if (!escapes) assets[side]! -= 65;
+      if (!escapes) assets[side]! -= weights.trappedKing;
     }
     if (state.mode === "doubles") {
       const advantage = assets[0]! + assets[2]! - assets[1]! - assets[3]!;
@@ -110,10 +138,10 @@ export function createDeepEvaluator() {
         strongest = Math.max(strongest, assets[enemy]!);
       }
       return (
-        4000 * (4 - distance) +
+        weights.elimination * (4 - distance) +
         assets[index]! -
-        (0.6 * sum) / Math.max(1, distance - 1) -
-        0.4 * (strongest === -Infinity ? 0 : strongest)
+        (weights.meanOpponent * sum) / Math.max(1, distance - 1) -
+        weights.strongestOpponent * (strongest === -Infinity ? 0 : strongest)
       );
     });
   };
