@@ -8,7 +8,8 @@ test("自分か黒の席を手前にして黒・白・赤・青の順に並べ�
   expect(orderSeats(colors, 0)).toEqual([0, 1, 3, 2]);
   expect(orderSeats(colors, 1)).toEqual([1, 3, 2, 0]);
   expect(orderSeats(colors, null)).toEqual([3, 2, 0, 1]);
-  expect(orderSeats(null, 2)).toEqual([0, 1, 2, 3]);
+  expect(orderSeats(null, null)).toEqual([0, 1, 2, 3]);
+  expect(orderSeats(null, 2)).toEqual([2, 3, 0, 1]);
 });
 
 const ranks = [

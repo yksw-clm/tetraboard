@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { observeResize } from "@tetraboard/ui/observe-resize";
   import {
     CHAT_TEXT_MAX,
     parseChatText,
@@ -63,9 +64,7 @@
 
   $effect(() => {
     if (!log) return;
-    const observer = new ResizeObserver(scrollToLatest);
-    observer.observe(log);
-    return () => observer.disconnect();
+    return observeResize(log, scrollToLatest);
   });
 
   function sendText() {

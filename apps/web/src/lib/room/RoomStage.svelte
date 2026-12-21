@@ -397,7 +397,11 @@
         1px
       );
     }
-    main.waiting {
+    main.two-seats {
+      padding-bottom: calc(var(--status-h) + var(--gap));
+      align-content: center;
+    }
+    main.waiting:has(:global(.status button)) {
       --status-h: 88px;
     }
     /* 帯にゲームのボタンが並ぶときは、文とボタンを 2 段にするので帯を高くする。盤の式もこの高さで解く。 */

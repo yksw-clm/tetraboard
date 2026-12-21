@@ -35,3 +35,19 @@ test("文字列を省略せず、幅が足りないときだけ 0.5px 単位で�
     target.remove();
   }
 });
+
+test("折り返しを許すと、下限でも入らないときだけ 2 行になる", async () => {
+  const text = "とても長いルームの名前をここに入れてみる";
+  const { container } = await render(FitText, { text, base: 17, minimum: 11, wrap: true });
+  const label = container.querySelector("span span")!;
+  const range = document.createRange();
+  range.selectNodeContents(label);
+  container.style.width = "140px";
+  await expect.poll(() => getComputedStyle(label).fontSize).toBe("11px");
+  expect(range.getClientRects()).toHaveLength(2);
+  expect(range.getBoundingClientRect().width).toBeLessThanOrEqual(140);
+  expect(label.textContent).toBe(text);
+  container.style.width = "500px";
+  await expect.poll(() => getComputedStyle(label).fontSize).toBe("17px");
+  expect(range.getClientRects()).toHaveLength(1);
+});

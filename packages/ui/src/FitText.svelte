@@ -1,9 +1,24 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  let { text, base, minimum = 9 }: { text: string; base?: number; minimum?: number } = $props();
+  import { observeResize } from "./observe-resize";
+  let {
+    text,
+    base,
+    minimum = 9,
+    wrap = false,
+    wrapped = $bindable(false),
+  }: {
+    text: string;
+    base?: number;
+    minimum?: number;
+    /** 下限でも入らないときだけ折り返す。 */
+    wrap?: boolean;
+    wrapped?: boolean;
+  } = $props();
   let box: HTMLSpanElement;
   let label: HTMLSpanElement;
   function measure() {
+    label.style.whiteSpace = "nowrap";
     label.style.fontSize = base === undefined ? "" : `${base}px`;
     const size = Number.parseFloat(getComputedStyle(label).fontSize);
     const range = document.createRange();
@@ -11,7 +26,10 @@
     const width = () => range.getBoundingClientRect().width;
     const need = width();
     const room = box.getBoundingClientRect().width;
-    if (room <= 0 || need <= room) return;
+    if (room <= 0 || need <= room) {
+      wrapped = false;
+      return;
+    }
     let next = Math.max(minimum, Math.floor(((size * room) / need) * 2) / 2);
     label.style.fontSize = `${next}px`;
     // 字形の幅は文字の大きさに比例しきらない（フォントによる）。入るまで 0.5px ずつ下げる。
@@ -19,18 +37,18 @@
       next = Math.max(minimum, next - 0.5);
       label.style.fontSize = `${next}px`;
     }
+    const overflow = wrap && width() > room;
+    if (overflow) label.style.whiteSpace = "normal";
+    wrapped = overflow;
   }
   $effect(() => {
     void text;
     void base;
     void minimum;
+    void wrap;
     measure();
   });
-  onMount(() => {
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  });
+  onMount(() => observeResize(box, measure));
 </script>
 
 <span bind:this={box} class="box">
@@ -51,6 +69,7 @@
   }
   .label {
     white-space: nowrap;
+    overflow-wrap: anywhere;
     font-size: var(--fit-base, var(--fs-body));
     font-weight: var(--fw-strong);
   }

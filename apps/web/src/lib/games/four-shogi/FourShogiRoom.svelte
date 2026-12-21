@@ -7,7 +7,7 @@
   import PromotionDialog from "@tetraboard/shogi-ui/PromotionDialog";
   import DirectionBadge from "@tetraboard/ui/DirectionBadge";
   import { waitingNote } from "../shared/mode";
-  import { resolveMatchSettings, timeControlLabels } from "../shared/presentation";
+  import { resolveMatchSettings, timeControlLabels, waitingSeats } from "../shared/presentation";
   import type { GameView, GameViewProps, SeatNote } from "#lib/room/game-view.ts";
   import {
     shape,
@@ -35,12 +35,14 @@
   let seat = $derived(snapshot.yourSeat ?? null);
   let ownSide = $derived(seat === null ? undefined : game?.sides?.[seat]);
   let viewer: Side = $derived(ownSide ?? "south");
-  let seatOrder = $derived(
-    sides.map((_, index) => {
+  const seatOrder = $derived.by(() => {
+    const assigned = game?.sides;
+    if (!assigned) return waitingSeats(shape.seatCount, seat);
+    return sides.map((_, index) => {
       const direction = sides[(sides.indexOf(viewer) + index) % 4]!;
-      return game?.sides?.indexOf(direction) ?? index;
-    }),
-  );
+      return assigned.indexOf(direction);
+    });
+  });
   const notes: readonly (SeatNote | undefined)[] = $derived(
     game?.sides?.map((side) => {
       const entry = game?.eliminations.find((item) => item.side === side);

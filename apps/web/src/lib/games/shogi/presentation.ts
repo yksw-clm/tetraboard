@@ -4,7 +4,12 @@ import { describeShogiMove } from "../shared/shogi-move-label";
 import type { CpuLevels, Position, ShogiEvent, ShogiView, Side } from "@tetraboard/shogi";
 import { impassePoints, MOVE_LIMIT } from "@tetraboard/shogi/adjudication";
 import type { GameEntry, GameView, SeatNote } from "#lib/room/game-view.ts";
-import { cpuOptions as optionsForLevels, forfeitCopy, winText } from "../shared/presentation";
+import {
+  waitingSeats,
+  cpuOptions as optionsForLevels,
+  forfeitCopy,
+  winText,
+} from "../shared/presentation";
 
 export const shape = {
   title: "将棋",
@@ -32,7 +37,8 @@ export function pieceName(kind: keyof typeof pieceNames, side: Side | undefined)
 }
 
 export function orderSeats(sides: readonly Side[] | null, ownSeat: number | null) {
-  const near = sides ? (ownSeat ?? sides.indexOf("south")) : 0;
+  if (!sides) return waitingSeats(shape.seatCount, ownSeat);
+  const near = ownSeat ?? sides.indexOf("south");
   return [near, 1 - near];
 }
 
