@@ -6,6 +6,7 @@ import {
   lobbyMeta,
   matchMeta,
   ogpImageExtension,
+  ogpImageVersion,
   pageMeta,
   practiceMeta,
   roomMeta,
@@ -16,7 +17,7 @@ test("ページとゲーム画像の絶対 URL を出し、ページ URL のク�
   const url = new URL("https://preview.example/games/four-shogi?filter=open#rooms");
   expect(pageMeta(url, lobbyMeta(game))).toMatchObject({
     url: "https://preview.example/games/four-shogi",
-    image: `https://preview.example/ogp/four-shogi.${ogpImageExtension}?v=1`,
+    image: `https://preview.example/ogp/four-shogi.${ogpImageExtension}?v=${ogpImageVersion}`,
     imageAlt: "四人将棋の盤と TetraBoard のロゴ",
   });
 });
@@ -24,7 +25,7 @@ test("ページとゲーム画像の絶対 URL を出し、ページ URL のク�
 test("共通の画像にも版と代替説明を付ける", () => {
   const url = new URL("https://tetraboard.net/");
   expect(pageMeta(url, homeMeta)).toMatchObject({
-    image: `https://tetraboard.net/ogp/tetraboard.${ogpImageExtension}?v=1`,
+    image: `https://tetraboard.net/ogp/tetraboard.${ogpImageExtension}?v=${ogpImageVersion}`,
     imageAlt: "TetraBoard のロゴと 6 つのゲームの盤",
   });
 });
@@ -36,7 +37,7 @@ test("ゲームが分からないルームでは共通の題と画像を使う",
   expect(pageMeta(url, meta)).toMatchObject({
     title: "ルーム | TetraBoard",
     description: "ブラウザで遊べるルームです。リンクから参加・観戦できます。",
-    image: `https://tetraboard.net/ogp/tetraboard.${ogpImageExtension}?v=1`,
+    image: `https://tetraboard.net/ogp/tetraboard.${ogpImageExtension}?v=${ogpImageVersion}`,
   });
 });
 
