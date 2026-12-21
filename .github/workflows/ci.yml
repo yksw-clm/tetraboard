@@ -43,6 +43,7 @@ jobs:
         run: bash scripts/ci/playwright-wait.sh
       - run: bun run test:browser
   # ルールセットの必須チェック名を保つため、3 ジョブの結果をまとめる。
+  # テストのジョブを足したら、needs と下の env・判定の両方に足す。足し忘れると、そのジョブは必須から漏れる。
   check:
     needs: [static, unit, browser]
     if: always()

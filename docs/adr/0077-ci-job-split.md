@@ -15,7 +15,7 @@ main の CI（run 50787864120）で、`check` ジョブは 1 分 46 秒かかっ
 2. `unit` は `bun run test:unit` でブラウザを使わないパッケージのテストを走らせる。Playwright の準備はブラウザのジョブで行う。
 3. `browser` は Playwright の Chromium ヘッドレスシェル（`chromium --only-shell`）を準備し、`bun run test:browser` を走らせる。
 4. `webkit` は引き続き、[0019](0019-webkit-component-tests.md) の印をつけたテストを WebKit で走らせる。
-5. `check` は `static`・`unit`・`browser` の結果がすべて成功の場合だけ成功する。PR に必須のチェック名は `check` と `webkit` のままとする。
+5. `check` は `static`・`unit`・`browser` の結果がすべて成功の場合だけ成功する。PR に必須のチェック名は `check` と `webkit` のままとする。テストのジョブを足すときは、`check` の `needs` と、成否を見る `env` と判定の両方に足す。足し忘れると、そのジョブは失敗しても PR のマージを止めない。
 
 `scripts/ci/run-tests.ts` は、ワークスペースで `test` を持つパッケージを、`test:webkit` があれば `browser`、なければ `unit` に割り当てる。対象が空なら失敗する。手元の `bun run check` は静的検査と全パッケージの通常のテストを走らせる。
 
