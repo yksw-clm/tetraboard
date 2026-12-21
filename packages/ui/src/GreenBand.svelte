@@ -18,9 +18,10 @@
     color: var(--c-surface);
     /* 緑の地の上では緑の枠が見えないので、フォーカスの枠を白にする（ADR 0065 の決定 2）。 */
     --focus-color: var(--c-surface);
-    padding: var(--s5) var(--s4) var(--band-bottom, var(--s6));
+    padding-block: var(--s5) var(--band-bottom, var(--s6));
   }
   .body {
+    padding-inline: var(--s4);
     max-width: var(--app-lobby-width);
     margin-inline: auto;
   }

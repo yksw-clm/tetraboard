@@ -55,8 +55,10 @@ test("最初に戦績のあるゲームを選び、ゲームとモードを切�
     account: { state: "guest", id: "guest", profile: testProfile("guest") },
     mypage: {
       ...empty,
-      total: 3,
+      total: 5,
       standings: [
+        { gameId: "four-gomoku", mode: "singles", result: 1, count: 1 },
+        { gameId: "four-gomoku", mode: "singles", result: 3, count: 1 },
         { gameId: "four-reversi", mode: "doubles", result: "win", count: 2 },
         { gameId: "reversi", mode: "singles", result: "draw", count: 1 },
       ],
@@ -73,8 +75,13 @@ test("最初に戦績のあるゲームを選び、ゲームとモードを切�
   await expect.element(stats.getByText("まだ対局がありません。")).toBeVisible();
   await stats.getByRole("button", { name: "ダブルス" }).click();
   await expect.element(stats.getByText("2局")).toBeVisible();
-  await expect.element(stats.getByText("1.000")).toBeVisible();
+  await expect.element(stats.getByText("勝率 1.000")).toBeVisible();
   await stats.getByRole("button", { name: "リバーシ", exact: true }).click();
   await expect.element(stats.getByRole("heading", { name: "リバーシ" })).toBeVisible();
   await expect.element(stats.getByText("引き分け")).toBeVisible();
+  await expect.element(stats.getByText("勝率 .000")).toBeVisible();
+  expect(stats.getByRole("list").element().textContent).not.toMatch(/\.\d{3}/);
+  await stats.getByRole("button", { name: "四人五目並べ", exact: true }).click();
+  await expect.element(stats.getByText("1位率 .500")).toBeVisible();
+  expect(stats.getByRole("list").element().textContent).not.toMatch(/\.\d{3}/);
 });

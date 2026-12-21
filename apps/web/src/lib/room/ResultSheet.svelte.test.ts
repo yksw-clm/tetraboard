@@ -39,6 +39,7 @@ test.each([
     });
     const dialog = screen.getByRole("dialog", { name: "対局終了" });
     await expect.element(dialog).toBeVisible();
+    await expect.element(dialog.getByRole("button", { name: "ロビーへ" })).toBeVisible();
     const content = dialog.element();
     expect(content.querySelector(".rank")?.textContent?.trim() ?? null).toBe(heading);
     expect(content.querySelector("li b")).toBeNull();

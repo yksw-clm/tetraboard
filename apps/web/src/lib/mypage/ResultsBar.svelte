@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { rate, resultLabel, type MatchResult } from "./records";
+  import { resultLabel, type MatchResult } from "./records";
 
-  let { buckets, total }: { buckets: { result: MatchResult; count: number }[]; total: number } =
-    $props();
+  let { buckets }: { buckets: { result: MatchResult; count: number }[] } = $props();
 
   const colors = {
     1: "var(--c-crown)",
@@ -28,7 +27,6 @@
       <span class="dot" style:background={colors[result]}></span>
       <span>{resultLabel(result)}</span>
       <b>{count}</b>
-      {#if result !== "draw"}<small>{rate(count, total)}</small>{/if}
     </li>
   {/each}
 </ul>
@@ -65,10 +63,5 @@
   }
   b {
     margin-inline-start: auto;
-  }
-  small {
-    color: var(--c-muted);
-    min-width: 4ch;
-    text-align: end;
   }
 </style>
