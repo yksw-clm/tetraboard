@@ -162,8 +162,8 @@
   }
 }
 :where(:focus-visible, [data-focus-ring]:has(:focus-visible)) {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 2px;
+  outline: var(--bw-strong) solid var(--focus-color);
+  outline-offset: var(--bw-strong);
 }
 *,
 *::before,
