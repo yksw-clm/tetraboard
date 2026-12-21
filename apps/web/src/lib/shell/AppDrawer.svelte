@@ -1,7 +1,6 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
-  import { overlayMotion } from "@tetraboard/ui/motion";
-  import { onMount } from "svelte";
+  import Dialog from "@tetraboard/ui/Dialog";
   import type { Account } from "#lib/auth.ts";
   import AppLogo from "./AppLogo.svelte";
   import AppIcon from "./AppIcon.svelte";
@@ -14,40 +13,13 @@
     keyboard = false,
     close,
   }: { account: Account; pathname: string; keyboard?: boolean; close: () => void } = $props();
-  let dialog: HTMLDialogElement;
-  // 閉じる動きの途中か（Dialog と同じ。ADR 0065 の決定 3）。
-  let closing = $state(false);
-
-  onMount(() => {
-    dialog.showModal();
-    // 最初の要素（ロゴ）には焦点を置かない。キーボードで開いたときは閉じるボタンに置き、
-    // タップやクリックで開いたときは枠を出さないよう、ドロワーそのものに置く。
-    // WebKit は、スクリプトで移した焦点にも :focus-visible の枠を出すため。
-    const target = keyboard
-      ? dialog.querySelector<HTMLButtonElement>(".heading button")
-      : dialog.querySelector<HTMLElement>(".drawer");
-    target?.focus();
-    return () => dialog.close();
-  });
 </script>
 
-<dialog
-  bind:this={dialog}
-  aria-label="ナビゲーション"
-  onintrostart={() => {
-    // 閉じる途中で開き直したときは、焦点をドロワーへ戻す。
-    if (closing) dialog.querySelector<HTMLElement>(".drawer")?.focus();
-    closing = false;
-  }}
-  onoutrostart={() => (closing = true)}
-  transition:overlayMotion|global={{ motion: "left", backdrop: true }}
-  oncancel={(event) => {
-    event.preventDefault();
-    if (!closing) close();
-  }}
-  onclick={(event) => {
-    if (event.target === dialog && !closing) close();
-  }}
+<Dialog
+  label="ナビゲーション"
+  placement="left"
+  focusTarget={keyboard ? ".heading button" : ".drawer"}
+  {close}
 >
   <div class="drawer" tabindex="-1">
     <div class="heading">
@@ -62,32 +34,14 @@
     </div>
     {#if account.state === "member"}<div class="logout"><AccountLogout {close} /></div>{/if}
   </div>
-</dialog>
+</Dialog>
 
 <style>
-  dialog {
-    position: fixed;
-    inset: 0 auto 0 0;
-    margin: 0;
-    height: 100%;
-    max-height: 100%;
-    width: min(85vw, var(--app-drawer-width));
-    max-width: 100%;
-    padding: 0;
-    border: 0;
-    background: var(--c-surface);
-    color: var(--c-text);
-    box-shadow: var(--shadow-overlay);
-  }
-  dialog::backdrop {
-    background: var(--c-scrim);
-    opacity: var(--backdrop-opacity, 1);
-  }
   .drawer {
     min-height: 100%;
   }
-  .drawer:focus {
-    outline: none;
+  .drawer:focus-visible {
+    --focus-color: transparent;
   }
   .heading {
     display: flex;

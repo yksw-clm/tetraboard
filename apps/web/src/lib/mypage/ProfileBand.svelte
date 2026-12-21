@@ -3,7 +3,7 @@
   import { providerLabels, type Account } from "#lib/auth.ts";
   import ProfileEditor from "./ProfileEditor.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
-  import GreenBand from "#lib/shell/GreenBand.svelte";
+  import GreenBand from "@tetraboard/ui/GreenBand";
   import ProviderLogo from "#lib/shell/ProviderLogo.svelte";
   import { joinedMonth } from "./records";
 

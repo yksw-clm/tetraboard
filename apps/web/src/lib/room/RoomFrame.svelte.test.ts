@@ -264,7 +264,13 @@ test("自分の発言とチャットを見ている間はトーストを出さ�
   await expect.element(toast).not.toBeInTheDocument();
   await screen.rerender({ recentChat: [{ ...message, id: "next" }] });
   await expect.element(toast).toBeVisible();
+  const toastButton = toast.element() as HTMLButtonElement;
+  // 呼ぶ側が条件付きの部品を外しても、閉じる動きが始まることを確かめる。
+  toastButton.style.setProperty("--dur-base", "200ms");
+  const outro = vi.fn<() => void>();
+  toastButton.addEventListener("outrostart", outro);
   await toast.click();
+  expect(outro).toHaveBeenCalledOnce();
   await expect
     .element(screen.getByRole("tab", { name: "チャット" }))
     .toHaveAttribute("aria-selected", "true");

@@ -8,7 +8,7 @@ import DialogHarness from "./DialogHarness.svelte";
 // 動きの途中は、CI の WebKit ではフレームが進まず再現できない（ADR 0065 の決定 5）。
 // そこで、開閉の動きが途中で置く値（幕の濃さ、最前面の本体の transform）を決め打ちで置き、
 // WebKit がそれをどう描くかを確かめる。
-async function open(placement: "center" | "bottom") {
+async function open(placement: "center" | "bottom" | "left") {
   const screen = await render(DialogHarness, { duration: "0ms", placement });
   const toggle = screen.getByRole("button", { name: "表示を切り替える" }).element() as HTMLElement;
   flushSync(() => toggle.click());
@@ -30,4 +30,12 @@ test("最前面の本体に途中の transform を当てると、その位置と
   expect(moved.top - rest.top).toBeCloseTo(rest.height / 2, 0);
   sheet.style.transform = "scale(0.96)";
   expect(sheet.getBoundingClientRect().width).toBeCloseTo(rest.width * 0.96, 0);
+});
+
+test("左のダイアログは左端に付き、画面いっぱいの高さで描く", async () => {
+  const drawer = await open("left");
+  const box = drawer.getBoundingClientRect();
+  expect(box.left).toBe(0);
+  expect(box.top).toBe(0);
+  expect(box.height).toBe(window.innerHeight);
 });

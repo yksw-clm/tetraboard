@@ -49,6 +49,26 @@
     "./Tabs": {
       "svelte": "./src/Tabs.svelte",
       "default": "./src/Tabs.svelte"
+    },
+    "./ChoiceChip": {
+      "svelte": "./src/ChoiceChip.svelte",
+      "default": "./src/ChoiceChip.svelte"
+    },
+    "./ChoiceGroup": {
+      "svelte": "./src/ChoiceGroup.svelte",
+      "default": "./src/ChoiceGroup.svelte"
+    },
+    "./Segmented": {
+      "svelte": "./src/Segmented.svelte",
+      "default": "./src/Segmented.svelte"
+    },
+    "./Menu": {
+      "svelte": "./src/Menu.svelte",
+      "default": "./src/Menu.svelte"
+    },
+    "./GreenBand": {
+      "svelte": "./src/GreenBand.svelte",
+      "default": "./src/GreenBand.svelte"
     }
   },
   "scripts": {

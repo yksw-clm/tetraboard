@@ -1,6 +1,6 @@
 import type { TransitionConfig } from "svelte/transition";
 
-type Motion = "scale" | "bottom" | "left" | "fade";
+type Motion = "scale" | "bottom" | "top" | "left" | "fade";
 type Options = { motion: Motion; duration?: "base" | "slow"; backdrop?: boolean };
 
 function curve(t: number, p1: number, p2: number) {
@@ -48,6 +48,16 @@ export function readDuration(value: string) {
   return Number(match[1]) * (match[2] === "ms" ? 1 : 1000);
 }
 
+export function readNumber(value: string, fallback: number) {
+  const text = value.trim();
+  if (!text) return fallback;
+  const number = Number(text);
+  if (!/^[+-]?(?:[0-9]*\.)?[0-9]+(?:e[+-]?[0-9]+)?$/i.test(text) || !Number.isFinite(number)) {
+    throw new Error(`動きのトークンは単位のない数にする: ${value}`);
+  }
+  return number;
+}
+
 const linear = (x: number) => x;
 
 export function overlayMotion(
@@ -61,19 +71,22 @@ export function overlayMotion(
     const exiting = direction === "out";
     let milliseconds = 0;
     let ease = linear;
+    let ratio = 1;
+    let scale = 1;
     try {
       milliseconds = readDuration(read(`--dur-${duration}`));
       ease = readEase(read(exiting ? "--ease-exit" : "--ease-enter"));
+      ratio = readNumber(read("--exit-ratio"), 1);
+      scale = readNumber(read("--enter-scale"), 1);
     } catch (error) {
       // トークンが読めなくても開閉は止めない。動きを付けずに開閉し、誤りはコンソールに出す。
       // ここで投げると Svelte の transition が終わらず、閉じたダイアログが最前面に残る。
       console.error(error);
       milliseconds = 0;
     }
-    const scale = Number(read("--enter-scale") || "1");
 
     return {
-      duration: milliseconds * (exiting ? Number(read("--exit-ratio") || "1") : 1),
+      duration: milliseconds * (exiting ? ratio : 1),
       easing: ease,
       css: (t, u) => {
         switch (motion) {
@@ -81,6 +94,8 @@ export function overlayMotion(
             return `opacity: ${t}; transform: scale(${scale * u + t})`;
           case "bottom":
             return `transform: translateY(${100 * u}%)`;
+          case "top":
+            return `opacity: ${t}; transform: translateY(${-100 * u}%)`;
           case "left":
             return `transform: translateX(${-100 * u}%)`;
           case "fade":

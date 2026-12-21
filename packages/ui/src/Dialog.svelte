@@ -20,10 +20,11 @@
      * 幕の上端は `--dialog-top`（上に押せる帯を残すとき）で、呼ぶ側が決める。
      */
     modal?: boolean;
-    placement?: "center" | "bottom";
+    placement?: "center" | "bottom" | "left";
   } = $props();
   let dialog: HTMLDialogElement;
   let focused = false;
+  let initialFocus: HTMLElement | undefined;
   // 閉じる動きの途中か。呼ぶ側が外したあとも、動きが終わるまで要素は残る（ADR 0065 の決定 3）。
   // その間は Esc や二度目の `close` を受けず、非モーダルの幕と本体は押下を後ろへ通す。
   // 閉じる途中で呼ぶ側が戻したときは、開く動きに戻り、焦点を最初の置き場所へ戻す。
@@ -31,8 +32,7 @@
   function reopen() {
     if (!closing) return;
     closing = false;
-    const target = untrack(() => focusTarget);
-    if (target !== undefined) dialog.querySelector<HTMLElement>(target)?.focus();
+    initialFocus?.focus();
   }
   // `modal` は開いたあとに変わっても、開き直して合わせる。
   $effect(() => {
@@ -43,8 +43,24 @@
     // 開き方に応じて、最初の操作か、枠を付けない内容の箱に焦点を置く。焦点は最初の 1 回だけ動かす。
     const target = untrack(() => focusTarget);
     if (!focused && target !== undefined) dialog.querySelector<HTMLElement>(target)?.focus();
+    if (document.activeElement instanceof HTMLElement && dialog.contains(document.activeElement)) {
+      initialFocus = document.activeElement;
+    }
     focused = true;
   });
+  function onbackdrop(event: MouseEvent) {
+    if (placement !== "left" || closing || event.target !== dialog) return;
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    // 幕のクリックは dialog に届くので、本体の外側か座標で確かめる。
+    if (
+      event.clientX < left ||
+      event.clientX >= right ||
+      event.clientY < top ||
+      event.clientY >= bottom
+    ) {
+      close();
+    }
+  }
   function onkeydown(event: KeyboardEvent) {
     if (
       event.key === "Escape" &&
@@ -74,11 +90,13 @@
   aria-label={label}
   class:nonmodal={!modal}
   class:bottom={placement === "bottom"}
+  class:left={placement === "left"}
+  onclick={placement === "left" ? onbackdrop : undefined}
   class:closing
   onintrostart={reopen}
   onoutrostart={() => (closing = true)}
   transition:overlayMotion|global={{
-    motion: placement === "bottom" ? "bottom" : "scale",
+    motion: placement === "center" ? "scale" : placement,
     backdrop: true,
   }}
   oncancel={(event) => {
@@ -127,6 +145,18 @@
   }
   .nonmodal.bottom {
     top: auto;
+  }
+  .left {
+    position: fixed;
+    inset: 0 auto 0 0;
+    margin: 0;
+    height: 100%;
+    max-height: 100%;
+    width: min(85vw, var(--app-drawer-width));
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
   }
   /* 非モーダルは閉じる途中から後ろ（盤など）を押せるようにする。モーダルは最前面のあいだ後ろが
      操作を受けないので、閉じる動きの間（約 200ms）は待つ（ADR 0065 の決定 3）。 */

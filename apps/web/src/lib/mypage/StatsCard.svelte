@@ -1,7 +1,7 @@
 <script lang="ts">
   import { modeLabels } from "#lib/games/shared/mode.ts";
   import { lobbyGames, type LobbyMode, type LobbyGame } from "#lib/lobby/catalog.ts";
-  import ChoiceChip from "#lib/shell/ChoiceChip.svelte";
+  import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import ResultsBar from "./ResultsBar.svelte";
   import { type MatchResult, type Standing } from "./records";
 

@@ -1,5 +1,6 @@
 import { flushSync } from "svelte";
 import { expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "../src/tokens.css";
@@ -83,4 +84,17 @@ test("時間のトークンが読めなくても、動かさずに開閉して�
   await expect.poll(() => dialog.isConnected).toBe(false);
   expect(error).toHaveBeenCalled();
   error.mockRestore();
+});
+
+test("左のダイアログは幕を押すと閉じる", async () => {
+  const screen = await render(DialogHarness, { duration: "0ms", placement: "left" });
+  await screen.getByRole("button", { name: "表示を切り替える" }).click();
+  const drawer = screen.getByRole("dialog", { name: "確認" });
+  const dialog = drawer.element();
+  const { right } = dialog.getBoundingClientRect();
+  await page
+    .elementLocator(dialog)
+    .click({ position: { x: Math.ceil(right) + 1, y: 5 }, force: true });
+  await expect.element(drawer).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("status")).toHaveTextContent("1");
 });

@@ -35,6 +35,7 @@
   --c-danger-hover: #fbeceb;
   --c-accent-soft-pressed: color-mix(in srgb, var(--c-accent-soft) 92%, var(--c-accent));
   --focus-color: var(--c-accent);
+  --disabled-opacity: 0.45;
   --c-scrim: rgb(20 30 20 / 38%);
   --r-panel: 12px;
   --r-button: 10px;
@@ -72,6 +73,7 @@
   --control: 40px;
   --control-sm: 32px;
   --control-lg: 48px;
+  --button-compact-width: 88px;
   --fs-small: 12px;
   --fs-label: 13px;
   --fs-note: 14px;
@@ -110,6 +112,10 @@
   --c-lobby-panel-border: rgb(255 255 255 / 22%);
   --c-lobby-button-border: rgb(255 255 255 / 55%);
   --c-lobby-lime: #b9ec85;
+  --c-lobby-lime-hover: color-mix(in srgb, var(--c-lobby-lime) 94%, var(--c-lobby-lime-text));
+  --c-lobby-lime-pressed: color-mix(in srgb, var(--c-lobby-lime) 88%, var(--c-lobby-lime-text));
+  --c-lobby-band-hover: color-mix(in srgb, var(--c-surface) 10%, transparent);
+  --c-lobby-band-pressed: color-mix(in srgb, var(--c-surface) 18%, transparent);
   --c-lobby-lime-text: #173f1f;
   --c-lobby-shogi: #e3b45a;
   --c-lobby-four-reversi: #8dc76a;
@@ -123,7 +129,6 @@
   --lobby-dialog-art: 72px;
   --lobby-room-art: 48px;
   --lobby-room-avatar: 26px;
-  --lobby-room-action: 88px;
   --lobby-resume-actions: 320px;
   --lobby-dot-radius: 1.2px;
   --lobby-dot-edge: 1.4px;

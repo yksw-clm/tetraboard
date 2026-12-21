@@ -10,8 +10,8 @@
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
-  import ChoiceChip from "#lib/shell/ChoiceChip.svelte";
-  import GreenBand from "#lib/shell/GreenBand.svelte";
+  import ChoiceChip from "@tetraboard/ui/ChoiceChip";
+  import GreenBand from "@tetraboard/ui/GreenBand";
   import type { PageProps } from "./$types";
 
   let { data }: Pick<PageProps, "data"> = $props();
@@ -83,8 +83,8 @@
     <h2 id="lobby-games">ゲーム</h2>
     <div class="filters" role="group" aria-label="人数で絞り込む">
       {#each filters as { seats, label } (seats)}
-        <ChoiceChip pressed={filter === seats} onclick={() => (filter = seats)}>
-          {#if filter === seats}<span aria-hidden="true">✓ </span>{/if}{label}
+        <ChoiceChip check pressed={filter === seats} onclick={() => (filter = seats)}>
+          {label}
         </ChoiceChip>
       {/each}
     </div>

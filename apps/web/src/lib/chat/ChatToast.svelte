@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ChatMessage } from "@tetraboard/realtime-api";
   import Avatar from "@tetraboard/ui/Avatar";
+  import { overlayMotion } from "@tetraboard/ui/motion";
   import FitText from "@tetraboard/ui/FitText";
   import { avatarUrl } from "#lib/profile/avatars.ts";
   import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
@@ -17,7 +18,12 @@
 </script>
 
 <div class="placement">
-  <button type="button" aria-label={"チャットを開く: " + name + " " + body} onclick={open}>
+  <button
+    type="button"
+    aria-label={"チャットを開く: " + name + " " + body}
+    onclick={open}
+    transition:overlayMotion|global={{ motion: "top", duration: "base" }}
+  >
     <Avatar image={avatarUrl(avatar)} />
     <strong><FitText text={name} /></strong>
     <span class="preview">{body}</span>

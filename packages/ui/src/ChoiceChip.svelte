@@ -3,16 +3,20 @@
 
   let {
     pressed,
+    check = false,
     onclick,
     children,
   }: {
     pressed: boolean;
+    check?: boolean;
     onclick: () => void;
     children: Snippet;
   } = $props();
 </script>
 
-<button type="button" aria-pressed={pressed} {onclick}>{@render children()}</button>
+<button type="button" aria-pressed={pressed} {onclick}>
+  {#if check && pressed}<span aria-hidden="true">{"✓ "}</span>{/if}{@render children()}
+</button>
 
 <style>
   button {
