@@ -101,7 +101,7 @@
       <h2 bind:this={acceptedHeading} tabindex="-1">受け付けました</h2>
       <p>ありがとうございます。いただいた内容は運営が確かめます。</p>
       <Button variant="primary" size="large" onclick={reset}>もう 1 件送る</Button>
-      <a href="/">ロビーへ戻る</a>
+      <Button href="/" size="large">ロビーへ</Button>
     </div>
   {:else}
     <form class="card" onsubmit={submit}>
