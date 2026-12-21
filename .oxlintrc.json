@@ -36,7 +36,12 @@
       }
     },
     {
-      "files": ["apps/web/**/*.test.ts", "apps/web/**/*.spec.ts", "apps/web/**/test-fixtures.ts"],
+      "files": [
+        "apps/web/**/*.test.ts",
+        "apps/web/**/*.spec.ts",
+        "apps/web/**/test-fixtures.ts",
+        "apps/web/scripts/**"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",

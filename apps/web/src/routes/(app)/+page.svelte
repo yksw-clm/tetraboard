@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PageMeta from "#lib/shell/PageMeta.svelte";
+  import { homeMeta } from "#lib/shell/page-meta.ts";
   import { onMount } from "svelte";
   import FitText from "@tetraboard/ui/FitText";
   import { gameEntry } from "#lib/games/index.ts";
@@ -51,7 +53,7 @@
   }
 </script>
 
-<svelte:head><title>TetraBoard</title></svelte:head>
+<PageMeta {...homeMeta} />
 
 <main>
   <GreenBand>

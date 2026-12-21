@@ -7,6 +7,8 @@
   },
   "scripts": {
     "dev": "vite dev",
+    "game-art": "bun scripts/game-art.ts",
+    "ogp:images": "bun scripts/ogp-images.ts",
     "db:migrate": "cf d1 migrations apply 00000000-0000-4000-8000-000000000008 --local --persist-to .cloudflare/state",
     "build": "vite build",
     "preview": "vite preview",

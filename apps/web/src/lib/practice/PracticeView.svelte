@@ -13,7 +13,6 @@
   import type { GameView } from "#lib/room/game-view.ts";
   import type { PracticePlayer } from "#lib/room/presentation.ts";
   import RoomFrame from "#lib/room/RoomFrame.svelte";
-  import { practiceName } from "./match";
   import { practiceProgress } from "./progress";
   import { clearPractice } from "./storage";
 
@@ -122,7 +121,6 @@
 {/snippet}
 
 <svelte:head>
-  <title>{practiceName}・{game.name} | TetraBoard</title>
   {#each entry?.preload ?? [] as href (href)}
     <link rel="preload" as="image" {href} />
   {/each}

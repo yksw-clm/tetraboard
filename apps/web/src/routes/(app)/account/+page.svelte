@@ -1,11 +1,12 @@
 <script lang="ts">
+  import PageMeta from "#lib/shell/PageMeta.svelte";
   import Mypage from "#lib/mypage/Mypage.svelte";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>マイページ | TetraBoard</title></svelte:head>
+<PageMeta title="マイページ | TetraBoard" />
 
 {#key data.mypage}
   <Mypage account={data.account} mypage={data.mypage} now={data.now} />

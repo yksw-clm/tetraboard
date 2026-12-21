@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageMeta from "#lib/shell/PageMeta.svelte";
   import { onMount } from "svelte";
   import Segmented from "@tetraboard/ui/Segmented";
   import { settings, loadSettings } from "#lib/settings/settings.svelte.ts";
@@ -24,7 +25,7 @@
   }
 </script>
 
-<svelte:head><title>設定 | TetraBoard</title></svelte:head>
+<PageMeta title="設定 | TetraBoard" />
 
 <main>
   <h1>設定</h1>

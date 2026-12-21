@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PageMeta from "#lib/shell/PageMeta.svelte";
+  import { matchMeta } from "#lib/shell/page-meta.ts";
   import { page } from "$app/state";
   import { gameEntry } from "#lib/games/index.ts";
   import { initialStep, replaySteps } from "#lib/replay/frames.ts";
@@ -16,9 +18,9 @@
   );
 </script>
 
+<PageMeta {...matchMeta(record.gameId)} />
+
 <svelte:head>
-  <meta name="robots" content="noindex" />
-  <title>{entry ? `${entry.shape.title}の対局` : "対局の再生"} | TetraBoard</title>
   {#each entry?.preload ?? [] as href (href)}
     <link rel="preload" as="image" {href} />
   {/each}
