@@ -95,7 +95,7 @@ const games = new Map<string, Rules>([
     rules<ShogiTypes<CpuLevel>>(
       async (options) => {
         if (options?.cpu) {
-          // oxlint-disable-next-line eslint/no-restricted-imports -- 練習でだけ CPU 付きの規則を遅延読み込みする（ADR 0060）。
+          // oxlint-disable-next-line eslint/no-restricted-imports -- 練習でだけ CPU 付きの規則を遅延読み込みする（ADR 0061）。
           return (await import("@tetraboard/shogi")).shogi;
         }
         const { shogiRules } = await import("@tetraboard/shogi/rules");

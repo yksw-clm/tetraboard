@@ -38,7 +38,7 @@ const ownMatches = `
   ) AND ended_at IS NOT NULL
 `;
 
-// 戦績は対人戦だけを数える。CPU が 1 席でも入った局は、レート戦の補充の局も数えない（ADR 0060 の決定 4）。
+// 戦績は対人戦だけを数える。CPU が 1 席でも入った局は、レート戦の補充の局も数えない（ADR 0061 の決定 4）。
 function statsQuery(db: D1Database, accountId: string) {
   return db
     .prepare(`
@@ -103,7 +103,7 @@ export function matchResult(
 
 /**
  * 本人と統合元の内部 ID ごとに、索引 `(account_id, ended_at)` の順で 21 件だけを読み、
- * 合わせて新しい順に 20 件を選ぶ。そのあと、選んだ局の席だけを読む（ADR 0060 の決定 5）。
+ * 合わせて新しい順に 20 件を選ぶ。そのあと、選んだ局の席だけを読む（ADR 0061 の決定 5）。
  */
 export async function readRecentMatches(
   db: D1Database,
