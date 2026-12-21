@@ -13,6 +13,9 @@
 
 <style>
   .logo {
+    --logo-gap: var(--s2);
+    --logo-mark-size: 26px;
+    --logo-wordmark-height: 15.2px;
     display: inline-flex;
     align-items: center;
     gap: var(--logo-gap);
@@ -51,5 +54,12 @@
   .board {
     mask-image: url("#lib/assets/brand/tetraboard-wordmark-board.svg");
     background: var(--c-logo-board);
+  }
+  @media (min-width: 1024px) {
+    .logo {
+      --logo-gap: var(--s3);
+      --logo-mark-size: 28px;
+      --logo-wordmark-height: var(--s5);
+    }
   }
 </style>

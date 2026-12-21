@@ -148,9 +148,6 @@
   --c-mypage-rank-2: #9fb3a6;
   --c-mypage-rank-3: #c4a27a;
   --r-pill: 999px;
-  --logo-gap: var(--s2);
-  --logo-mark-size: 26px;
-  --logo-wordmark-height: 15.2px;
   --c-logo-tetra: #19251f;
   --c-logo-board: #278455;
 }
@@ -158,9 +155,6 @@
   :root {
     --mypage-columns: var(--mypage-stats-width) minmax(0, 1fr);
     --mypage-column-gap: var(--s6);
-    --logo-gap: var(--s3);
-    --logo-mark-size: 28px;
-    --logo-wordmark-height: var(--s5);
   }
 }
 @media (prefers-reduced-motion: reduce) {
