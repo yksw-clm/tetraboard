@@ -132,7 +132,7 @@
           <legend>理由</legend>
           <div class="reasons">
             {#each reportReasons[subject.kind] as value (value)}
-              <label>
+              <label data-focus-ring>
                 <input type="radio" name="reason" {value} bind:group={reason} />
                 <span>{reportReasonLabels[value]}</span>
               </label>
@@ -234,7 +234,11 @@
     background: var(--c-surface);
     cursor: pointer;
   }
-  .target:hover,
+  @media (hover: hover) and (pointer: fine) {
+    .target:hover {
+      background: var(--c-row);
+    }
+  }
   .subject {
     background: var(--c-row);
   }
@@ -304,10 +308,6 @@
     border-color: var(--c-accent);
     background: var(--c-accent-soft);
     color: var(--c-accent-text);
-  }
-  .reasons input:focus-visible + span {
-    outline: var(--bw-strong) solid var(--c-accent);
-    outline-offset: var(--bw);
   }
   .note {
     display: grid;

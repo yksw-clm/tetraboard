@@ -21,7 +21,15 @@
 </script>
 
 <div class="tabs">
-  <div class="list" role="tablist" aria-label={label} tabindex="-1" onkeydown={move}>
+  <div
+    class="list"
+    role="tablist"
+    aria-label={label}
+    tabindex="-1"
+    onkeydown={move}
+    style:--tab-count={tabs.length}
+    style:--selected={selected}
+  >
     {#each tabs as tab, index (index)}
       <button
         bind:this={buttons[index]}
@@ -36,6 +44,9 @@
         {tab.label}
       </button>
     {/each}
+    {#if tabs.length > 0 && selected >= 0 && selected < tabs.length}
+      <span class="indicator" aria-hidden="true"></span>
+    {/if}
   </div>
   {#each tabs as tab, index (index)}
     <div
@@ -58,25 +69,40 @@
     height: 100%;
   }
   .list {
-    display: flex;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));
     gap: var(--s1);
     padding: var(--s2) var(--s2) 0;
     border-bottom: var(--bw) solid var(--c-border);
   }
   button {
-    flex: 1;
     height: var(--tab-height, 36px);
     border: 0;
-    border-bottom: var(--bw-strong) solid transparent;
     background: transparent;
     color: var(--c-muted);
     font-size: var(--fs-label);
     font-weight: var(--fw-ui);
     cursor: pointer;
+    transition: color var(--dur-fast) var(--ease-enter);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button:hover {
+      color: var(--c-text);
+    }
   }
   button[aria-selected="true"] {
     color: var(--c-text);
-    border-bottom-color: var(--c-accent);
+  }
+  .indicator {
+    position: absolute;
+    inset: auto auto 0 var(--s2);
+    width: calc((100% - 2 * var(--s2) - (var(--tab-count) - 1) * var(--s1)) / var(--tab-count));
+    height: var(--bw-strong);
+    background: var(--c-accent);
+    pointer-events: none;
+    transform: translateX(calc(var(--selected) * (100% + var(--s1))));
+    transition: transform var(--dur-base) var(--ease-move);
   }
   .panel {
     flex: 1;

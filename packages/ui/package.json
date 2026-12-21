@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./keyboard": "./src/keyboard.ts",
+    "./motion": "./src/motion.ts",
     "./BoardSquares": {
       "svelte": "./src/BoardSquares.svelte",
       "default": "./src/BoardSquares.svelte"

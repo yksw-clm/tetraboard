@@ -3,8 +3,13 @@
   text-decoration: none;
 }
 
-:where(.admin-shell main) a:where(:not(nav a)):where(:hover, :focus-visible) {
+:where(.admin-shell main) a:where(:not(nav a)):where(:focus-visible) {
   text-decoration: underline;
+}
+@media (hover: hover) and (pointer: fine) {
+  :where(.admin-shell main) a:where(:not(nav a)):where(:hover) {
+    text-decoration: underline;
+  }
 }
 
 .admin-subheading {

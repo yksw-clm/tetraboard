@@ -1,0 +1,30 @@
+<script lang="ts">
+  import Dialog from "../src/Dialog.svelte";
+
+  // テストは動きを減らす設定で走るので（vitest.browser.ts）、開く時間をここで決める。
+  let {
+    duration = "280ms",
+    modal = true,
+    placement = "center",
+  }: { duration?: string; modal?: boolean; placement?: "center" | "bottom" } = $props();
+  let open = $state(false);
+  let closes = $state(0);
+</script>
+
+<div style:--dur-slow={duration}>
+  <button type="button" onclick={() => (open = !open)}>表示を切り替える</button>
+  <output>{closes}</output>
+  {#if open}
+    <Dialog
+      label="確認"
+      {modal}
+      {placement}
+      close={() => {
+        closes += 1;
+        open = false;
+      }}
+    >
+      <button type="button" onclick={() => (open = false)}>閉じる</button>
+    </Dialog>
+  {/if}
+</div>

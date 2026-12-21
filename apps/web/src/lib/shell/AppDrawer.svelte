@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
+  import { overlayMotion } from "@tetraboard/ui/motion";
   import { onMount } from "svelte";
   import type { Account } from "#lib/auth.ts";
   import AppLogo from "./AppLogo.svelte";
@@ -14,6 +15,8 @@
     close,
   }: { account: Account; pathname: string; keyboard?: boolean; close: () => void } = $props();
   let dialog: HTMLDialogElement;
+  // 閉じる動きの途中か（Dialog と同じ。ADR 0065 の決定 3）。
+  let closing = $state(false);
 
   onMount(() => {
     dialog.showModal();
@@ -31,9 +34,19 @@
 <dialog
   bind:this={dialog}
   aria-label="ナビゲーション"
-  onclose={close}
+  onintrostart={() => {
+    // 閉じる途中で開き直したときは、焦点をドロワーへ戻す。
+    if (closing) dialog.querySelector<HTMLElement>(".drawer")?.focus();
+    closing = false;
+  }}
+  onoutrostart={() => (closing = true)}
+  transition:overlayMotion|global={{ motion: "left", backdrop: true }}
+  oncancel={(event) => {
+    event.preventDefault();
+    if (!closing) close();
+  }}
   onclick={(event) => {
-    if (event.target === dialog) close();
+    if (event.target === dialog && !closing) close();
   }}
 >
   <div class="drawer" tabindex="-1">
@@ -68,6 +81,7 @@
   }
   dialog::backdrop {
     background: var(--c-scrim);
+    opacity: var(--backdrop-opacity, 1);
   }
   .drawer {
     min-height: 100%;

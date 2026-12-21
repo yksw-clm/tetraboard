@@ -26,8 +26,24 @@
     font-weight: var(--fw-ui);
     font-size: var(--choice-font, var(--fs-note));
     cursor: pointer;
+    --chip-pressed: var(--c-surface-pressed);
+    transition:
+      background-color var(--dur-fast) var(--ease-enter),
+      border-color var(--dur-fast) var(--ease-enter),
+      color var(--dur-fast) var(--ease-enter),
+      transform var(--dur-fast) var(--ease-enter);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button[aria-pressed="false"]:hover {
+      border-color: var(--c-muted);
+    }
+  }
+  button[aria-pressed]:active {
+    background: var(--chip-pressed);
+    transform: scale(var(--press-scale));
   }
   button[aria-pressed="true"] {
+    --chip-pressed: var(--c-accent-soft-pressed);
     border-color: var(--c-accent);
     background: var(--c-accent-soft);
     color: var(--c-accent-text);

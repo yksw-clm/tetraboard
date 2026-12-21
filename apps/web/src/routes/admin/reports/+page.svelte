@@ -228,9 +228,13 @@
     color: var(--c-text);
     text-decoration: none;
   }
-  .tabs a:hover,
+  @media (hover: hover) and (pointer: fine) {
+    .tabs a:hover,
+    .target:hover {
+      background: var(--c-accent-soft);
+    }
+  }
   .tabs a[aria-current],
-  .target:hover,
   .target[aria-current] {
     background: var(--c-accent-soft);
   }

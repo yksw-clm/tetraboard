@@ -32,9 +32,6 @@
     text-align: start;
     padding-inline: var(--s2);
   }
-  div :global(button:hover) {
-    background: var(--c-row);
-  }
   p {
     color: var(--c-danger);
     font-size: var(--fs-note);

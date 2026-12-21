@@ -28,9 +28,17 @@
     text-decoration: none;
     font-weight: var(--fw-ui);
     white-space: nowrap;
+    transition:
+      background-color var(--dur-fast) var(--ease-enter),
+      color var(--dur-fast) var(--ease-enter);
   }
-  a[aria-current="page"],
-  a:hover {
+  @media (hover: hover) and (pointer: fine) {
+    a:hover {
+      background: var(--c-accent-soft);
+      color: var(--c-accent-text);
+    }
+  }
+  a[aria-current="page"] {
     background: var(--c-accent-soft);
     color: var(--c-accent-text);
   }

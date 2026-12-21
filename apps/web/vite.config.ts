@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 import { defineBrowserCommand, playwright } from "@vitest/browser-playwright";
 import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
-import { browserInstances } from "../../vitest.browser.ts";
+import { browserContextOptions, browserInstances } from "../../vitest.browser.ts";
 
 // 起動方法にかかわらず、両 Worker が同じ dev registry を使う（ADR 0005）。
 process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
@@ -34,7 +34,7 @@ export default defineConfig({
           name: "client",
           browser: {
             enabled: true,
-            provider: playwright({ contextOptions: { hasTouch: true } }),
+            provider: playwright({ contextOptions: { ...browserContextOptions, hasTouch: true } }),
             commands: {
               tapButton: defineBrowserCommand(({ iframe }, name: string) =>
                 iframe.getByRole("button", { name, exact: true }).tap(),

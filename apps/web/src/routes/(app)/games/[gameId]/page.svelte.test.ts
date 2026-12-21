@@ -79,7 +79,7 @@ test("キーボードでシートを開き、既定値から両方なしは選�
   const dialog = page.getByRole("dialog", { name: "ルームを作る" });
   await expect.element(dialog).toBeVisible();
   const sheet = dialog.element();
-  expect(sheet.getBoundingClientRect().bottom).toBe(548);
+  await expect.poll(() => sheet.getBoundingClientRect().bottom).toBe(548);
   const mode = dialog.getByRole("radio", { name: "シングルス" });
   await expect.element(mode).toHaveFocus();
   await expect.element(mode).toBeChecked();
@@ -97,7 +97,7 @@ test("キーボードでシートを開き、既定値から両方なしは選�
   await noByoyomi.click();
   await expect.element(noMain).toBeDisabled();
   await userEvent.keyboard("{Escape}");
-  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.poll(() => sheet.isConnected).toBe(false);
 });
 
 test("ダブルスでゲストを作成してからルームに入る", async () => {

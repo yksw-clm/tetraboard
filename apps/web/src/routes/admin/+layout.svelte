@@ -65,7 +65,11 @@
     color: var(--c-text);
     text-decoration: none;
   }
-  nav a:hover,
+  @media (hover: hover) and (pointer: fine) {
+    nav a:hover {
+      background: var(--c-accent-soft);
+    }
+  }
   nav a[aria-current] {
     background: var(--c-accent-soft);
   }

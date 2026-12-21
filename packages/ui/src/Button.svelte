@@ -36,13 +36,37 @@
     font-weight: var(--fw-ui);
     white-space: nowrap;
     cursor: pointer;
+    --button-hover: var(--c-surface-hover);
+    --button-pressed: var(--c-surface-pressed);
+    transition:
+      background-color var(--dur-fast) var(--ease-enter),
+      border-color var(--dur-fast) var(--ease-enter),
+      transform var(--dur-fast) var(--ease-enter);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button:enabled:hover {
+      background: var(--button-hover);
+    }
+    .primary:enabled:hover {
+      border-color: var(--button-hover);
+    }
+  }
+  button:enabled:active {
+    background: var(--button-pressed);
+    transform: scale(var(--press-scale));
+  }
+  .primary:enabled:active {
+    border-color: var(--button-pressed);
   }
   .primary {
+    --button-hover: var(--c-accent-hover);
+    --button-pressed: var(--c-accent-hover);
     background: var(--c-accent);
     border-color: var(--c-accent);
     color: var(--c-surface);
   }
   .danger {
+    --button-hover: var(--c-danger-hover);
     color: var(--c-danger);
     border-color: var(--c-danger-border);
   }

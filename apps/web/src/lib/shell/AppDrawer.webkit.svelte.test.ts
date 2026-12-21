@@ -22,8 +22,9 @@ test("ドロワーはタップでは枠を出さず、キーボードで開い�
   const focused = document.activeElement;
   expect(drawer.element().contains(focused)).toBe(true);
   expect(focused?.matches("a, button")).toBe(false);
+  const panel = drawer.element();
   await close.click();
-  await expect.element(drawer).not.toBeInTheDocument();
+  await expect.poll(() => panel.isConnected).toBe(false);
 
   (trigger.element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
