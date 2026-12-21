@@ -1,3 +1,9 @@
+import { toEngine } from "../src/action.ts";
+import { evaluate } from "../src/cpu/evaluate.ts";
+import { createDeepEvaluator } from "../src/cpu/fast/evaluate.ts";
+import { FastPosition, FastWork } from "../src/cpu/fast/position.ts";
+import { applyLegalMove, getLegalMoves } from "../src/engine/transition.ts";
+import { chooseDeepWithWork } from "../src/cpu/deep.ts";
 import { fourShogi } from "../src/index.ts";
 import {
   chooseRatedCandidate,
@@ -9,8 +15,11 @@ import { playWithCpu } from "./game.ts";
 import { measureAction } from "./measure.ts";
 
 const args = process.argv.slice(2);
-if (args.some((arg) => arg !== "--rated" && arg !== "--quick"))
-  throw new Error("timing --rated [--quick]");
+const expansion = args.includes("--expansion");
+const names = args.filter((arg) => !["--rated", "--quick", "--expansion"].includes(arg));
+if (names.some((name) => !Object.hasOwn(ratedCandidates, name)))
+  throw new Error("timing --rated [--quick] [--expansion] [A B C D E F]");
+const candidates = (names.length ? names : Object.keys(ratedCandidates)) as RatedCandidate[];
 const quick = args.includes("--quick");
 const corpus: { view: ReturnType<typeof fourShogi.view>; seat: number }[] = [];
 
@@ -39,10 +48,69 @@ for (const seed of quick ? [1038] : [1038, 1043, 1006, 1002]) {
 const heavy = fourShogi.view(heavyCpuPosition(), { kind: "seat", seat: 2 });
 corpus.push({ view: heavy, seat: 2 });
 
-for (const candidate of Object.keys(ratedCandidates) as RatedCandidate[]) {
-  const measurements = corpus.flatMap(({ view, seat }) =>
-    measureAction((random) => chooseRatedCandidate(view, seat, candidate, random)),
+if (expansion) {
+  const states = corpus.map(
+    ({
+      view: {
+        sides: _sides,
+        clock: _clock,
+        legalActions: _legal,
+        forbiddenActions: _forbidden,
+        lastMove,
+        ...view
+      },
+    }) => ({
+      ...view,
+      repetitions: {},
+      lastMove: lastMove && { ...lastMove, action: toEngine(lastMove.action) },
+    }),
   );
+  const evaluateDeep = createDeepEvaluator();
+  for (const implementation of ["engine", "fast"] as const) {
+    const expand = () => {
+      let children = 0;
+      for (const state of states) {
+        if (state.status !== "playing") continue;
+        if (implementation === "engine") {
+          const moves = getLegalMoves(state);
+          for (const move of moves) evaluate(applyLegalMove(state, state.turn, move).state, 1);
+          children += moves.length;
+        } else {
+          const position = new FastPosition(state, new FastWork());
+          const moves = position.legalMoves();
+          for (const move of moves) evaluateDeep(position.advance(move));
+          children += moves.length;
+        }
+      }
+      return children;
+    };
+    expand();
+    let children = 0;
+    const start = performance.now();
+    for (let i = 0; i < 5; i++) children += expand();
+    console.log(
+      JSON.stringify({
+        implementation,
+        positions: states.length,
+        children,
+        microsecondsPerChild: ((performance.now() - start) * 1000) / children,
+      }),
+    );
+  }
+}
+
+for (const candidate of expansion ? (names as RatedCandidate[]) : candidates) {
+  const config = ratedCandidates[candidate];
+  const measurements = corpus.flatMap(({ view, seat }) =>
+    measureAction((random) =>
+      config.shape === "deep"
+        ? chooseDeepWithWork(view, seat, config, random)
+        : chooseRatedCandidate(view, seat, candidate, random),
+    ),
+  );
+  const completedDepth: Record<number, number> = {};
+  for (const { depth } of measurements)
+    if (depth !== undefined) completedDepth[depth] = (completedDepth[depth] ?? 0) + 1;
   const times = measurements.map(({ ms }) => ms).toSorted((a, b) => a - b);
   const work = measurements.map((sample) => sample.work);
   console.log(
@@ -54,6 +122,7 @@ for (const candidate of Object.keys(ratedCandidates) as RatedCandidate[]) {
       p95Ms: times[Math.ceil(times.length * 0.95) - 1],
       maxMs: times.at(-1),
       meanWork: work.reduce((sum, value) => sum + value, 0) / work.length,
+      ...(config.shape === "deep" ? { completedDepth } : {}),
       maxWork: Math.max(...work),
     }),
   );

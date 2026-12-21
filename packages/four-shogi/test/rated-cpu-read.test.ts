@@ -5,7 +5,7 @@ import { isInCheck } from "../src/engine/board.ts";
 import { sides } from "../src/engine/types.ts";
 import { readWork } from "../src/engine/work.ts";
 import { fourShogi, type FourShogiView } from "../src/index.ts";
-import { ratedCandidates, type RatedCandidate } from "../src/rated-cpu/index.ts";
+import { ratedCandidates } from "../src/rated-cpu/index.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
 import { fixture } from "./helpers.ts";
 
@@ -16,7 +16,7 @@ const context = () => ({ now: 0, random: seededRandom(0) });
 const viewer = (seat: number) => ({ kind: "seat" as const, seat });
 const candidates = ["A", "B", "C", "D"] as const;
 
-function select(view: FourShogiView, seat: number, candidate: RatedCandidate) {
+function select(view: FourShogiView, seat: number, candidate: (typeof candidates)[number]) {
   const index = candidates.indexOf(candidate);
   return choose(view, seat, tiers[index]!.id, seededRandom(0));
 }
