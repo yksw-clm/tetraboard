@@ -60,6 +60,15 @@ test.each(["google", "x", "discord"] as const)(
   },
 );
 
+test("ヘッダーにマーク画像付きの TetraBoard ホームリンクが出る", async () => {
+  const screen = await render(AppHeader, { account: none, pathname: "/" });
+  const logo = screen.getByRole("link", { name: "TetraBoard", exact: true });
+  await expect.element(logo).toHaveAttribute("href", "/");
+  const mark = logo.getByRole("presentation");
+  await expect.element(mark).toBeVisible();
+  await expect.poll(() => (mark.element() as HTMLImageElement).naturalWidth).toBeGreaterThan(0);
+});
+
 test("PC ではヘッダーのナビを強調し、アカウントメニューは Esc と外側で閉じる", async () => {
   await page.viewport(1024, 700);
   const screen = await render(AppHeader, { account: member, pathname: "/" });

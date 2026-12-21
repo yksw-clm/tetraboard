@@ -1,47 +1,55 @@
 <script lang="ts">
+  import mark from "#lib/assets/brand/tetraboard-mark.svg?no-inline";
+
   let { select }: { select?: () => void } = $props();
 </script>
 
-<a href="/" class="logo" onclick={select}>
-  <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-  TetraBoard
+<a href="/" class="logo" aria-label="TetraBoard" onclick={select}>
+  <span class="mark"><img src={mark} alt="" width="28" height="28" /></span>
+  <span class="wordmark" aria-hidden="true">
+    <span class="tetra"></span><span class="board"></span>
+  </span>
 </a>
 
 <style>
   .logo {
     display: inline-flex;
     align-items: center;
-    gap: var(--s2);
+    gap: var(--logo-gap);
     color: inherit;
     text-decoration: none;
-    font-weight: var(--fw-strong);
-    font-size: var(--fs-logo);
-    letter-spacing: -0.01em;
   }
   .mark {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--bw-strong);
-    padding: var(--bw-strong);
-    width: var(--s6);
-    height: var(--s6);
-    background: var(--c-text);
-    border-radius: var(--r-logo);
+    place-items: center;
+    width: var(--s8);
+    height: var(--s8);
+    flex: none;
   }
-  i {
-    border-radius: 50%;
+  img {
+    width: var(--logo-mark-size);
+    height: var(--logo-mark-size);
   }
-  i:nth-child(1) {
-    background: var(--c-logo-black);
-    border: var(--bw) solid var(--c-logo-outline);
+  .wordmark {
+    position: relative;
+    display: inline-block;
+    aspect-ratio: 485 / 80;
+    height: var(--logo-wordmark-height);
+    flex: none;
   }
-  i:nth-child(2) {
-    background: var(--c-surface);
+  .tetra,
+  .board {
+    position: absolute;
+    inset: 0;
+    mask-repeat: no-repeat;
+    mask-size: 100% 100%;
   }
-  i:nth-child(3) {
-    background: var(--c-logo-red);
+  .tetra {
+    mask-image: url("#lib/assets/brand/tetraboard-wordmark-tetra.svg");
+    background: var(--c-logo-tetra);
   }
-  i:nth-child(4) {
-    background: var(--c-logo-blue);
+  .board {
+    mask-image: url("#lib/assets/brand/tetraboard-wordmark-board.svg");
+    background: var(--c-logo-board);
   }
 </style>

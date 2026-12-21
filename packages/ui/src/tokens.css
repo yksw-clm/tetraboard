@@ -148,17 +148,19 @@
   --c-mypage-rank-2: #9fb3a6;
   --c-mypage-rank-3: #c4a27a;
   --r-pill: 999px;
-  --fs-logo: 20px;
-  --r-logo: 6px;
-  --c-logo-black: #2b2b2b;
-  --c-logo-outline: #888;
-  --c-logo-red: #e5483b;
-  --c-logo-blue: #2f7de1;
+  --logo-gap: var(--s2);
+  --logo-mark-size: 26px;
+  --logo-wordmark-height: 15.2px;
+  --c-logo-tetra: #19251f;
+  --c-logo-board: #278455;
 }
 @media (min-width: 1024px) {
   :root {
     --mypage-columns: var(--mypage-stats-width) minmax(0, 1fr);
     --mypage-column-gap: var(--s6);
+    --logo-gap: var(--s3);
+    --logo-mark-size: 28px;
+    --logo-wordmark-height: var(--s5);
   }
 }
 @media (prefers-reduced-motion: reduce) {
