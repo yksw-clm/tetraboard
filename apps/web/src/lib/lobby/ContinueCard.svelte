@@ -95,6 +95,7 @@
     grid-template-columns: 1.4fr 1fr;
   }
   button {
+    --focus-color: var(--c-surface);
     min-height: var(--control-lg);
     border-radius: var(--r-button);
     font-weight: var(--fw-strong);
@@ -104,10 +105,6 @@
   button:disabled {
     opacity: 0.65;
     cursor: default;
-  }
-  button:focus-visible {
-    outline: var(--bw-strong) solid var(--c-surface);
-    outline-offset: var(--bw-strong);
   }
   .again {
     border: 0;

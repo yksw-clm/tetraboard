@@ -1,7 +1,7 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
-import { browserInstances } from "../../vitest.browser.ts";
+import { browserContextOptions, browserInstances } from "../../vitest.browser.ts";
 export default defineConfig({
   plugins: [svelte()],
   test: {
@@ -16,7 +16,7 @@ export default defineConfig({
           include: ["src/**/*.svelte.test.ts"],
           browser: {
             enabled: true,
-            provider: playwright(),
+            provider: playwright({ contextOptions: browserContextOptions }),
             instances: browserInstances(),
           },
         },

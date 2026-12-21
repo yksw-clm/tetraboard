@@ -77,20 +77,23 @@ test("結果シートは自動表示とクリックでは枠を出さず、Enter
     },
   });
   await expectContentFocus();
+  await expect.poll(() => dialog.element().getBoundingClientRect().bottom).toBe(548);
   const sheet = dialog.element().getBoundingClientRect();
   expect(sheet.left).toBe(0);
   expect(sheet.width).toBe(375);
-  expect(sheet.bottom).toBe(548);
   const scrim = screen.container.querySelector(".scrim")!.getBoundingClientRect();
   expect(scrim.top).toBe(48);
   expect(scrim.bottom).toBe(548);
-  await close.click();
-  await expect.element(dialog).not.toBeInTheDocument();
+  async function closeSheet() {
+    const panel = dialog.element();
+    await close.click();
+    await expect.poll(() => panel.isConnected).toBe(false);
+  }
+  await closeSheet();
 
   await trigger.click();
   await expectContentFocus();
-  await close.click();
-  await expect.element(dialog).not.toBeInTheDocument();
+  await closeSheet();
 
   (trigger.element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
