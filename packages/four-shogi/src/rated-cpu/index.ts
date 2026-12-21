@@ -86,13 +86,14 @@ export const ratedCandidates = {
 
 export type RatedCandidate = keyof typeof ratedCandidates;
 
-// 新旧の混ぜた卓と、旧版 1 席 対 D 3 席の卓を使い、旧版の段を旧版の μ に固定して
-// 基準の μ を当てはめた（ADR 0064 の決定 6）。
+// 新旧の混ぜた卓と、旧版 1 席 対 新しい段 3 席などの卓を使い、旧版の段を旧版の μ に固定して
+// 基準の μ を当てはめた（ADR 0064 の決定 6、0079 の決定 1）。E は F と段の差が測れないので公開しない。
 const published = [
   { id: "four-shogi-rated-1-v1", rating: 15.75, candidate: "A" },
   { id: "four-shogi-rated-2-v1", rating: 17.42, candidate: "B" },
   { id: "four-shogi-rated-3-v1", rating: 17.49, candidate: "C" },
   { id: "four-shogi-rated-4-v1", rating: 21.2, candidate: "D" },
+  { id: "four-shogi-rated-5-v1", rating: 25.24, candidate: "F" },
 ] as const satisfies readonly (RatedCpuTier & { candidate: RatedCandidate })[];
 
 export function chooseRatedCandidate(

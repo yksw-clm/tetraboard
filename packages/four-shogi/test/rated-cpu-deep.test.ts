@@ -114,6 +114,23 @@ test.each(tiers)("段 $tier は単独 1 位が確定する手を選ぶ", ({ tier
   expect(result.standings.filter(({ rank }) => rank === 1)).toEqual([{ side: "south", rank: 1 }]);
 });
 
+test("公開の段 5 は F の読みで指す", () => {
+  const tier = fourShogi.ratedCpu!.tiers.find(({ id }) => id === "four-shogi-rated-5-v1");
+  expect(tier).toEqual({ id: "four-shogi-rated-5-v1", rating: 25.24 });
+  const state = {
+    ...initial("singles", true),
+    ...fixture({
+      threePlayerAttackProhibited: true,
+      pieces: [{ side: "west", kind: "rook", at: "C3" }],
+    }),
+  };
+  const view = fourShogi.view(state, viewer);
+  const config = ratedCandidates.F;
+  expect(fourShogi.ratedCpu!.choose(view, 2, tier!.id, seededRandom(0))).toEqual(
+    chooseDeepWithWork(view, 2, config, seededRandom(0)).action,
+  );
+});
+
 test("段 E と F の評価の重みを固定する", () => {
   expect(ratedCandidates.E.weights).toEqual({
     handRook: 990,
