@@ -68,6 +68,7 @@
     .desktop {
       display: block;
       --app-icon-size: var(--s5);
+      --app-nav-flow: column;
     }
     .toggle {
       display: none;
