@@ -1,4 +1,4 @@
-import { defaultSound, readSound, settingsKey, type SoundLevel } from "./read";
+import { defaultSound, readSound, settingsKey, writeSound, type SoundLevel } from "./read";
 
 let sound = $state<SoundLevel>();
 let saveFailed = $state(false);
@@ -36,7 +36,8 @@ function setSound(value: SoundLevel) {
   loadSettings();
   apply(value);
   try {
-    window.localStorage.setItem(settingsKey, JSON.stringify({ sound: value }));
+    const { localStorage } = window;
+    localStorage.setItem(settingsKey, writeSound(localStorage.getItem(settingsKey), value));
     saveFailed = false;
   } catch {
     saveFailed = true;

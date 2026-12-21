@@ -15,3 +15,18 @@ export function readSound(raw: string | null): SoundLevel {
   }
   return defaultSound;
 }
+
+/**
+ * 保存してある JSON の知らない項目を残したまま、効果音だけを書き換えた JSON を返す。
+ * 新しい版で項目が増えても、古い版のタブが保存し直したときに消さないため。読めない値は捨てる。
+ */
+export function writeSound(raw: string | null, sound: SoundLevel): string {
+  let saved: unknown;
+  try {
+    saved = JSON.parse(raw ?? "null");
+  } catch {
+    saved = null;
+  }
+  const base = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  return JSON.stringify({ ...base, sound });
+}

@@ -8,6 +8,11 @@ export type SeatNote =
 
 export type GameView = {
   seatCount: number;
+  /**
+   * 進んだ手数。効果音（ADR 0069）が、着手と練習の新しい対局を見分けるのに使う。
+   * 各ゲームが自分の view の型から読む。始まる前と、手数を持たない場面では null。
+   */
+  moves: number | null;
   header: {
     title: string;
     subtitle: string;

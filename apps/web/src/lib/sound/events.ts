@@ -1,19 +1,17 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { SoundName } from "./assets";
 
-export function readMoveCount(game: unknown): number | undefined {
-  if (game === null || typeof game !== "object") return;
-  if ("moveCount" in game && typeof game.moveCount === "number") return game.moveCount;
-  if ("moveNumber" in game && typeof game.moveNumber === "number") return game.moveNumber;
-}
+/** 音を決めるのに使う、ある時点の状態と、そのゲームの view から読んだ手数（`GameView.moves`）。 */
+export type SoundFrame = { readonly snapshot: RoomSnapshot; readonly moves: number | null };
 
 export function roomSounds(
-  previous: RoomSnapshot | undefined,
-  current: RoomSnapshot,
+  previousFrame: SoundFrame | undefined,
+  currentFrame: SoundFrame,
   ready: boolean,
-  count: (game: unknown) => number | undefined,
 ): SoundName[] {
-  if (!previous || !ready) return [];
+  if (!previousFrame || !ready) return [];
+  const previous = previousFrame.snapshot;
+  const current = currentFrame.snapshot;
   const sounds: SoundName[] = [];
   if (
     current.seats.some((seat, index) => {
@@ -32,9 +30,9 @@ export function roomSounds(
   )
     sounds.push("cpu");
 
-  const before = count(previous.game);
-  const after = count(current.game);
-  const changed = before !== undefined && after !== undefined;
+  const before = previousFrame.moves;
+  const after = currentFrame.moves;
+  const changed = before !== null && after !== null;
   if (
     current.status === "playing" &&
     (previous.status !== "playing" || (changed && after < before))

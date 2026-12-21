@@ -26,6 +26,7 @@ afterEach(() => {
 
 const view: GameView = {
   seatCount: 2,
+  moves: null,
   header: { title: "対局", subtitle: "", chips: [] },
   waiting: { subtitle: "", note: "", ready: "そろいました", startingTime: 0 },
   seats: {
@@ -393,13 +394,14 @@ test("再接続を基準に戻し、自分の番の時計だけを鳴らして�
   };
   const screen = await render(RoomFrame, {
     ...props,
-    snapshot: { ...snapshot, game: { moveCount: 1 } },
-    view: timed,
+    snapshot,
+    view: { ...timed, moves: 1 },
   });
   await screen.rerender({ serverTime: 1000 });
   expect(play).toHaveBeenLastCalledWith(["clock"], 5000);
   await screen.rerender({
-    snapshot: { ...snapshot, pendingSeats: [1], version: "v2", game: { moveCount: 3 } },
+    snapshot: { ...snapshot, pendingSeats: [1], version: "v2" },
+    view: { ...timed, moves: 3 },
   });
   expect(stop).toHaveBeenCalledOnce();
   expect(play).toHaveBeenLastCalledWith(["move"]);
@@ -407,10 +409,30 @@ test("再接続を基準に戻し、自分の番の時計だけを鳴らして�
   await screen.rerender({ ready: false });
   await screen.rerender({
     ready: true,
-    snapshot: { ...snapshot, version: "v3", game: { moveCount: 4 } },
+    snapshot: { ...snapshot, version: "v3" },
+    view: { ...timed, moves: 4 },
   });
   expect(play.mock.calls.filter(([names]) => names.length > 0)).toEqual([
     [["clock"], 5000],
     [["move"]],
   ]);
 });
+
+test.each([
+  [true, [["start"]]],
+  [false, []],
+])(
+  "練習のもう一局（%s）では、対局中から始まる最初の状態で開始の音を鳴らす",
+  async (rematched, expected) => {
+    const play = vi.spyOn(soundPlayer, "play").mockImplementation(() => {});
+    await render(RoomFrame, {
+      ...props,
+      view: { ...view, moves: 0 },
+      snapshot,
+      practice: { player: { name: "プレイヤー" }, rematch: () => {}, lobby: () => {}, rematched },
+    });
+    expect(play.mock.calls.filter(([names]) => names.length > 0)).toEqual(
+      expected.map((names) => [names]),
+    );
+  },
+);

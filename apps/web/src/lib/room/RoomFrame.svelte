@@ -27,7 +27,7 @@
     remainingTime,
     type PracticePlayer,
   } from "./presentation";
-  import { readMoveCount, roomSounds } from "#lib/sound/events.ts";
+  import { roomSounds, type SoundFrame } from "#lib/sound/events.ts";
   import { clockWarning, type ClockState } from "#lib/sound/clock.ts";
   import { soundPlayer } from "#lib/sound/player.ts";
 
@@ -58,7 +58,8 @@
     practice?: {
       player: PracticePlayer;
       rematch: () => void;
-      previousMatch?: RoomSnapshot;
+      /** もう一局で枠を作り直したか。最初の状態が対局中なら、開始の音を鳴らす。 */
+      rematched?: boolean;
       lobby: () => void;
       ownOut?: (out: boolean) => void;
     };
@@ -157,18 +158,23 @@
 
   $effect(() => practice?.ownOut?.(ownNote?.kind === "out"));
 
-  let previousSoundSnapshot: RoomSnapshot | undefined;
+  let previousSoundFrame: SoundFrame | undefined;
   let firstSoundSnapshot = true;
   $effect(() => {
-    const current = ready && !closed ? snapshot : undefined;
+    const current: SoundFrame | undefined =
+      ready && !closed && snapshot ? { snapshot, moves: view.moves } : undefined;
     if (current) {
-      // 練習の再戦では盤と枠を作り直すので、直前の対局を基準にする。
-      const previous = firstSoundSnapshot ? practice?.previousMatch : previousSoundSnapshot;
-      const sounds = roomSounds(previous, current, ready, readMoveCount);
+      // 練習のもう一局では盤と枠を作り直すので、対局中から始まれば開始の音を鳴らす。
+      const sounds =
+        firstSoundSnapshot && practice?.rematched
+          ? current.snapshot.status === "playing"
+            ? (["start"] as const)
+            : []
+          : roomSounds(previousSoundFrame, current, ready);
       untrack(() => soundPlayer.play(sounds));
       firstSoundSnapshot = false;
     }
-    previousSoundSnapshot = current;
+    previousSoundFrame = current;
   });
 
   let clockState: ClockState | undefined;
@@ -181,7 +187,7 @@
     const clock = seats.clock;
     const visible = document.visibilityState === "visible";
     const seat = current?.yourSeat;
-    const rematch = firstClockSnapshot && !!practice?.previousMatch;
+    const rematch = firstClockSnapshot && !!practice?.rematched;
     const baseline = clockBaseline && !rematch;
 
     // 表示に戻ったら、次の時刻で時計を読み直す。
