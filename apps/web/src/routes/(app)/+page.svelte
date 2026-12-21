@@ -9,7 +9,7 @@
   import RoomList from "#lib/lobby/RoomList.svelte";
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
-  import { displayName } from "#lib/lobby/room-name.ts";
+  import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
   import ChoiceChip from "#lib/shell/ChoiceChip.svelte";
   import GreenBand from "#lib/shell/GreenBand.svelte";
   import type { PageProps } from "./$types";
@@ -54,7 +54,8 @@
       <p>登録しなくても、すぐに遊べます。人数がそろわなくても CPU が入ります。</p>
     {:else}
       <h1 class="greeting">
-        <FitText text={`おかえりなさい、${displayName(data.account.state)}さん`} />
+        <AccountAvatar account={data.account} />
+        <FitText text={`おかえりなさい、${data.account.profile.name}さん`} />
       </h1>
       {#if data.previous && previousGame}
         {@const previous = data.previous}
@@ -109,6 +110,10 @@
     font-size: var(--fs-lobby-title);
   }
   .greeting {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    --avatar-size: var(--app-avatar-size);
     margin: 0;
     --fit-base: var(--fs-lobby-greeting);
   }

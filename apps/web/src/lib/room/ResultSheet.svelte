@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { avatarUrl } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
   import SeatBadge from "@tetraboard/ui/SeatBadge";
@@ -76,6 +77,9 @@
       {#if !grouped && !twoPlayer}<b class:first={rank === 1}>{rank}</b>{/if}
       <div class="player-avatar">
         <Avatar
+          image={chair?.kind === "self" || chair?.kind === "other"
+            ? avatarUrl(chair.avatar)
+            : undefined}
           host={(chair.kind === "self" || chair.kind === "other") && chair.host}
           kind={chair.kind === "cpu" ? "cpu" : "human"}
         >

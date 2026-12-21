@@ -1,3 +1,4 @@
+import { testProfile } from "../../../test/profile.ts";
 import { page } from "vitest/browser";
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
@@ -49,7 +50,7 @@ test.each([
     await page.viewport(width, height);
     const screen = await render(RoomList, {
       rooms,
-      account: { state: "guest", id: "guest" },
+      account: { state: "guest", id: "guest", profile: testProfile("guest") },
       showGame,
     });
     const list = screen.getByRole("list").element() as HTMLElement;

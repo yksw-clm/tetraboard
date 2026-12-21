@@ -1,6 +1,6 @@
 import type { ChatMessage, RoomSnapshot } from "@tetraboard/realtime-api";
 import { createRawSnippet } from "svelte";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
@@ -8,6 +8,11 @@ import "@tetraboard/ui/tokens.css";
 import type { RoomCommand } from "./connection";
 import RoomFrame from "./RoomFrame.svelte";
 import type { GameView } from "./game-view";
+
+beforeEach(() => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({}));
+});
+afterEach(() => vi.restoreAllMocks());
 
 const view: GameView = {
   seatCount: 2,
@@ -264,6 +269,39 @@ test("自分の発言とチャットを見ている間はトーストを出さ�
     .element(screen.getByRole("tab", { name: "チャット" }))
     .toHaveAttribute("aria-selected", "true");
   await expect.element(toast).not.toBeInTheDocument();
+});
+
+test("引いたプロフィールを席の札とチャットに出す", async () => {
+  await page.viewport(1280, 800);
+  const profile = { name: "みかん", avatar: "a7e7ab0a-0001-4000-8000-000000000001" } as const;
+  const fetchMock = vi.mocked(fetch);
+  fetchMock.mockResolvedValueOnce(Response.json({ player0000: profile }));
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot,
+    initialPlayers: new Map([["player0001", { ...profile, name: "すずめ" }]]),
+    messages: [
+      {
+        id: "profile-chat",
+        kind: "text",
+        playerId: "player0000",
+        seat: 0,
+        sentAt: 0,
+        text: "こんにちは",
+      },
+    ],
+  });
+  await expect
+    .poll(() => screen.container.querySelector(".top-card")?.textContent)
+    .toContain(profile.name);
+  expect(screen.container.querySelector(".top-card img")?.getAttribute("src")).toBe(
+    "/avatars/v1/shogi-smile.webp",
+  );
+  await expect
+    .element(screen.getByRole("list", { name: "チャットのログ" }).getByText(profile.name))
+    .toBeVisible();
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/players?ids=player0000");
 });
 
 test("練習では本人名と棋譜・ルームのタブを出し、共有・チャット・通報・王冠を隠す", async () => {

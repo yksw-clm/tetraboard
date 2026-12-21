@@ -3,6 +3,8 @@ import type { SeatOccupant } from "@tetraboard/realtime-api";
 import { isShortId } from "@tetraboard/short-id";
 import type { ReplayRecord } from "#lib/replay/record.ts";
 
+import { loadPlayers } from "#lib/server/profile/players.ts";
+
 interface MatchRow {
   public_id: string;
   game_id: string;
@@ -88,6 +90,10 @@ async function readMatch(
     ),
   };
 
+  const profiles = await loadPlayers(
+    db,
+    rows.flatMap((row) => (row.kind === "human" ? [row.account_id] : [])),
+  );
   try {
     const settings: unknown = JSON.parse(match.settings);
     const events: unknown = JSON.parse(String(records?.results[0]?.events));
@@ -103,7 +109,7 @@ async function readMatch(
     ) {
       throw new Error("棋譜の形式が正しくありません");
     }
-    return { ...record, settings, events, players: occupants };
+    return { ...record, settings, events, players: occupants, profiles };
   } catch {
     return { ...record, settings: null, events: [], players: [] };
   }

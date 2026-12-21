@@ -1,0 +1,50 @@
+import { env } from "cloudflare:workers";
+import { isAvatarPresetId } from "#lib/profile/avatars.ts";
+import { isDefaultNameShape, parseDisplayName, parseHandle } from "#lib/profile/rules.ts";
+import { getAccount } from "#lib/server/account/account.ts";
+import { allowsOrigin } from "#lib/server/origin.ts";
+import type { RequestHandler } from "./$types";
+
+function failure(code: string, status = 400) {
+  return Response.json({ error: { code } }, { status });
+}
+
+export const PUT: RequestHandler = async ({ locals, request, url }) => {
+  if (!allowsOrigin(request, url)) return failure("forbidden", 403);
+  const account = await getAccount(env.DB, locals.session);
+  if (account.state === "none") return failure("unauthorized", 401);
+  const body: unknown = await request.json().catch(() => null);
+  if (body === null || typeof body !== "object") return failure("invalid_name");
+  const input = body as Record<string, unknown>;
+  if (typeof input.name === "string" && isDefaultNameShape(input.name)) {
+    return failure("reserved_name");
+  }
+  const name = parseDisplayName(input.name);
+  if (name === null) return failure("invalid_name");
+  const avatar = input.avatar;
+  if (!isAvatarPresetId(avatar)) return failure("invalid_avatar");
+  if (account.state === "guest" && Object.hasOwn(input, "handle")) {
+    return failure("handle_requires_login", 403);
+  }
+  const parsed = parseHandle(account.state === "member" ? input.handle : null);
+  if ("error" in parsed) {
+    return failure(parsed.error === "reserved" ? "reserved_handle" : "invalid_handle");
+  }
+  const { handle } = parsed;
+  try {
+    await env.DB.prepare(`
+      INSERT INTO profiles (account_id, display_name, avatar_preset, handle, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(account_id) DO UPDATE SET display_name = excluded.display_name,
+        avatar_preset = excluded.avatar_preset, handle = excluded.handle, updated_at = excluded.updated_at
+    `)
+      .bind(account.id, name, avatar, handle, Date.now())
+      .run();
+  } catch (error) {
+    if (String(error).includes("UNIQUE constraint failed: profiles.handle")) {
+      return failure("handle_taken", 409);
+    }
+    throw error;
+  }
+  return Response.json({ profile: { name, avatar, handle, nameSet: true } });
+};

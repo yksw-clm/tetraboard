@@ -123,10 +123,16 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
       target_kind: "account",
       target_id: "player0",
       target_account_id: "player0",
-      snapshot: JSON.stringify({ seat: 0, roomName: name, gameId, status: "waiting" }),
+      snapshot: JSON.stringify({
+        name: "ゲストyer0",
+        seat: 0,
+        roomName: name,
+        gameId,
+        status: "waiting",
+      }),
       reason: "harassment",
       note: null,
-      dedup_key: `account:${roomId}:player0`,
+      dedup_key: `account:${roomId}:player0:ゲストyer0`,
     },
   ]);
   for (const id of ["player1", "player2"]) {
@@ -212,6 +218,7 @@ test("発言の写しを保存し、重複、自分の発言、消えた発言�
       target_account_id: message.playerId,
       dedup_key: "chat_message:" + chatRoomId + ":" + message.id,
       snapshot: JSON.stringify({
+        name: "ゲストyer0",
         messageId: message.id,
         playerId: message.playerId,
         seat: 0,
@@ -225,4 +232,40 @@ test("発言の写しを保存し、重複、自分の発言、消えた発言�
     },
   ]);
   expect(options.limiter.keys).toHaveLength(4);
+});
+
+test("名前が変わった着席者は別の名前の通報として保存する", async () => {
+  const id = "0000000066";
+  const player = "reported-profile";
+  const room = env.GAME_ROOM.getByName(id);
+  expect((await room.create({ roomId: id, name, gameId, hostId: player })).ok).toBe(true);
+  expect((await room.join({ playerId: player, seat: 0 })).ok).toBe(true);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(player),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, updated_at) VALUES (?, '前の名前', 0)",
+    ).bind(player),
+  ]);
+  const options = deps("changed-profile");
+  const send = () =>
+    reportResponse(
+      post({ target: account(player, id), reason: "other" }),
+      { accountId: "changed-profile-reporter" },
+      options,
+    );
+  await expectResponse(await send(), 201);
+  await expectResponse(await send(), 200);
+  await env.DB.prepare("UPDATE profiles SET display_name = '次の名前' WHERE account_id = ?")
+    .bind(player)
+    .run();
+  await expectResponse(await send(), 201);
+  const { results } = await env.DB.prepare(
+    "SELECT json_extract(snapshot, '$.name') AS name, dedup_key FROM reports WHERE room_id = ? ORDER BY id",
+  )
+    .bind(id)
+    .all();
+  expect(results).toEqual([
+    { name: "前の名前", dedup_key: `account:${id}:${player}:前の名前` },
+    { name: "次の名前", dedup_key: `account:${id}:${player}:次の名前` },
+  ]);
 });

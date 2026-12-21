@@ -1,5 +1,6 @@
 import { activeHumanSeatSql, type IndexedSeat, type PlayerId } from "@tetraboard/realtime-api";
 import type { OpenRoom } from "#lib/lobby/open-rooms.ts";
+import { loadPlayers } from "#lib/server/profile/players.ts";
 import { parseSavedSettings } from "./rules";
 
 type Row = {
@@ -49,11 +50,19 @@ export async function readOpenRooms(
     .bind(accountId, lobby ? JSON.stringify(game) : game, lobby ? 4 : 50)
     .all<Row>();
 
-  return results.flatMap((row) => {
+  const rooms = results.map((row) => ({ ...row, seats: JSON.parse(row.seats) as IndexedSeat[] }));
+  const players = await loadPlayers(
+    db,
+    rooms.flatMap(({ seats }) =>
+      seats.flatMap((seat) => (seat?.kind === "human" ? [seat.playerId] : [])),
+    ),
+  );
+  return rooms.flatMap((row) => {
     const settings = parseSavedSettings(row.game_id, JSON.parse(row.settings));
     if (settings === null) return [];
-    const seats = (JSON.parse(row.seats) as IndexedSeat[]).map((seat) => ({
+    const seats = row.seats.map((seat) => ({
       kind: seat?.kind ?? ("empty" as const),
+      ...(seat?.kind === "human" ? { avatar: players.get(seat.playerId)?.avatar } : {}),
       host: seat?.kind === "human" && seat.playerId === row.host_id,
     }));
     return [

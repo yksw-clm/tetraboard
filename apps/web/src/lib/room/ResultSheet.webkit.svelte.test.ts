@@ -1,5 +1,6 @@
 import { createRawSnippet } from "svelte";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { autoAvatar } from "#lib/profile/avatars.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -101,6 +102,7 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記
   for (const seatCount of [2, 4]) {
     const chairs: Chair[] = Array.from({ length: seatCount }, (_, seat) => ({
       kind: "other",
+      avatar: autoAvatar(String(seat)),
       connected: true,
       name: `ゲスト000${seat}`,
       host: seat === 0,

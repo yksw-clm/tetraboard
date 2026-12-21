@@ -7,5 +7,5 @@
 </script>
 
 {#key page.params.roomId}
-  <RoomView roomId={page.params.roomId ?? ""} shape={data.shape} />
+  <RoomView roomId={page.params.roomId ?? ""} shape={data.shape} initialPlayers={data.players} />
 {/key}

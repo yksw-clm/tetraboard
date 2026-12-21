@@ -1,7 +1,7 @@
 <script lang="ts">
   import FitText from "@tetraboard/ui/FitText";
   import { providerLabels, type Account } from "#lib/auth.ts";
-  import { displayName } from "#lib/lobby/room-name.ts";
+  import ProfileEditor from "./ProfileEditor.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
   import GreenBand from "#lib/shell/GreenBand.svelte";
   import ProviderLogo from "#lib/shell/ProviderLogo.svelte";
@@ -16,18 +16,22 @@
     createdAt: number | null;
     total: number;
   } = $props();
+  let editing = $state(false);
 </script>
 
 <GreenBand --band-bottom="var(--s5)">
   <div class="profile">
-    <span class="avatar-frame"><AccountAvatar state={account.state} /></span>
+    <span class="avatar-frame"><AccountAvatar {account} /></span>
     <div class="details">
       {#if account.state === "none"}
         <h1>マイページ</h1>
         <p>ログインすると、ほかの端末でも記録を続けられます。</p>
         <a href="/login">ログイン</a>
       {:else}
-        <h1><FitText text={displayName(account.state)} /></h1>
+        <h1><FitText text={account.profile.name} /></h1>
+        {#if account.state === "member" && account.profile.handle}<p>
+            @{account.profile.handle}
+          </p>{/if}
         {#if account.state === "guest"}
           <p>ゲストで遊んでいます</p>
         {:else}
@@ -36,15 +40,29 @@
           {/each}
         {/if}
         <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
-        {#if account.state === "guest"}
-          <a href="/login">ログインして記録を残す</a>
-        {/if}
+        <div class="actions">
+          <button type="button" onclick={() => (editing = true)}>
+            {account.profile.nameSet ? "プロフィールを編集" : "名前とアイコンを決める"}
+          </button>
+          {#if account.state === "guest"}
+            <a href="/login">ログインして記録を残す</a>
+          {/if}
+        </div>
       {/if}
     </div>
   </div>
+  {#if editing && account.state !== "none"}
+    <ProfileEditor {account} close={() => (editing = false)} />
+  {/if}
 </GreenBand>
 
 <style>
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    margin-top: var(--s2);
+  }
   .profile {
     display: flex;
     align-items: center;
@@ -80,9 +98,12 @@
     color: var(--c-mypage-profile-note);
     --provider-logo-size: var(--fs-label);
   }
-  a {
-    justify-self: start;
+  .details > a {
     margin-top: var(--s2);
+  }
+  a,
+  button {
+    justify-self: start;
     padding: var(--s1) var(--s3);
     border: var(--bw) solid var(--c-lobby-button-border);
     border-radius: var(--r-button);
@@ -91,5 +112,6 @@
     font-size: var(--fs-label);
     font-weight: var(--fw-strong);
     text-decoration: none;
+    cursor: pointer;
   }
 </style>

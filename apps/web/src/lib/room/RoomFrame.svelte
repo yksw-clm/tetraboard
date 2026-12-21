@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { SvelteMap } from "svelte/reactivity";
+  import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
   import { onMount, type Snippet } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
@@ -18,10 +20,11 @@
   import ResultSheet from "./ResultSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand } from "./connection";
-  import { guestName, readSeats, matchName, statusText } from "./presentation";
+  import { readSeats, matchName, statusText } from "./presentation";
 
   let {
     roomId,
+    initialPlayers,
     view,
     snapshot,
     ready,
@@ -50,6 +53,7 @@
       ownOut?: (out: boolean) => void;
     };
     roomId: string;
+    initialPlayers?: ReadonlyMap<string, PlayerProfile>;
     view: GameView;
     snapshot?: RoomSnapshot;
     ready: boolean;
@@ -67,8 +71,46 @@
     chat?: (text: string) => boolean;
     stamp?: (id: ChatStampId) => boolean;
   } = $props();
+  const PLAYERS_RETRY_MS = 5000;
   const { seatCount, cpuOptions, result, seats, board, play } = $derived(view);
-  const chairs = $derived(snapshot ? readSeats(snapshot, ready, practice?.playerName) : []);
+  const fetched = new SvelteMap<string, PlayerProfile>();
+  const requested = new Set<string>();
+  const players = $derived(new Map([...fetched, ...(initialPlayers ?? [])]));
+  // 引けなかった内部 ID は、少し待ってから引き直す。
+  let retry = $state(0);
+  function failed(batch: string[]) {
+    for (const id of batch) requested.delete(id);
+    setTimeout(() => retry++, PLAYERS_RETRY_MS);
+  }
+  $effect(() => {
+    void retry;
+    const ids = new Set(messages.map(({ playerId }) => playerId));
+    for (const occupant of snapshot?.seats ?? []) {
+      if (occupant?.kind === "human") ids.add(occupant.playerId);
+    }
+    for (const { playerId } of recentChat) ids.add(playerId);
+    // 練習対局はブラウザの中だけで動き、名前を引く相手がいない。
+    if (practice) return;
+    const missing = [...ids].filter((id) => !players.has(id) && !requested.has(id));
+    for (let i = 0; i < missing.length; i += 16) {
+      const batch = missing.slice(i, i + 16);
+      for (const id of batch) requested.add(id);
+      void fetch(`/api/players?ids=${encodeURIComponent(batch.join(","))}`)
+        .then((response) => {
+          if (!response.ok) throw new Error("名前を引けませんでした");
+          return response.json() as Promise<Record<string, PlayerProfile>>;
+        })
+        .then((profiles) => {
+          for (const [id, profile] of Object.entries(profiles)) fetched.set(id, profile);
+          const missed = batch.filter((id) => !(id in profiles));
+          if (missed.length > 0) failed(missed);
+        })
+        .catch(() => failed(batch));
+    }
+  });
+  const chairs = $derived(
+    snapshot ? readSeats(snapshot, ready, players, practice?.playerName) : [],
+  );
   const ownSeat = $derived(snapshot?.yourSeat ?? null);
   const ownChair = $derived(ownSeat === null ? undefined : chairs[ownSeat]);
   const host = $derived(ownChair?.kind === "self" && ownChair.host);
@@ -154,7 +196,7 @@
     reportInitial = {
       kind: "chat_message",
       messageId: message.id,
-      label: guestName(message.playerId),
+      label: playerProfile(message.playerId, players).name,
       body: message.kind === "text" ? message.text : stampText(message.stamp),
     };
     reporting = true;
@@ -216,6 +258,7 @@
 {#snippet chatPanel()}
   <ChatPanel
     {messages}
+    {players}
     playerId={chatPlayerId}
     {ready}
     {closed}
@@ -261,7 +304,7 @@
     {record}
     bind:selected={selectedTab}
   />
-  {#if toast && !resultOpen}<ChatToast message={toast} open={openChat} />{/if}
+  {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
   {#if resultOpen && result && snapshot?.outcome}
     <ResultSheet
       modal={false}
@@ -293,7 +336,7 @@
 {#if reporting && snapshot}
   <ReportSheet
     {roomId}
-    targets={reportTargets(snapshot)}
+    targets={reportTargets(snapshot, players)}
     initial={reportInitial}
     close={() => {
       reporting = false;

@@ -1,3 +1,4 @@
+import { testProfile } from "../../../test/profile.ts";
 import { goto } from "$app/navigation";
 import { afterEach, expect, test, vi } from "vitest";
 import { takeArrivalNotice } from "#lib/room/arrival-notice.ts";
@@ -5,7 +6,7 @@ import { joinRoom } from "./join-room";
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn<() => Promise<void>>() }));
 
-const account = { state: "guest", id: "guest" } as const;
+const account = { state: "guest", id: "guest", profile: testProfile("guest") } as const;
 const guestUrl = "/api/session/guest";
 const joinUrl = "/api/rooms/room/join";
 const joinRequest = {

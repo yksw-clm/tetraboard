@@ -1,3 +1,4 @@
+import { autoAvatar } from "#lib/profile/avatars.ts";
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
@@ -6,8 +7,8 @@ import ResultSheet from "./ResultSheet.svelte";
 import type { Chair } from "./presentation";
 
 const chairs: Chair[] = [
-  { kind: "other", connected: true, name: "ゲスト1", host: true },
-  { kind: "other", connected: true, name: "ゲスト2", host: false },
+  { kind: "other", connected: true, avatar: autoAvatar("1"), name: "ゲスト1", host: true },
+  { kind: "other", connected: true, avatar: autoAvatar("2"), name: "ゲスト2", host: false },
 ];
 
 test.each([

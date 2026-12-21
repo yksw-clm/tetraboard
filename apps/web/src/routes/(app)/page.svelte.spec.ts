@@ -1,3 +1,4 @@
+import { testProfile } from "../../../test/profile.ts";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
@@ -12,8 +13,13 @@ vi.mock("$app/navigation", () => ({
   invalidate: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }));
 
-const guest = { state: "guest", id: "guest" } satisfies Account;
-const member = { state: "member", id: "member", providers: ["google"] } satisfies Account;
+const guest = { state: "guest", id: "guest", profile: testProfile("guest") } satisfies Account;
+const member = {
+  state: "member",
+  id: "member",
+  profile: testProfile("member", true),
+  providers: ["google"],
+} satisfies Account;
 const previous: PreviousMatch = {
   gameId: "four-shogi",
   endedAt: Date.UTC(2026, 11, 19, 16),
@@ -38,8 +44,8 @@ afterEach(() => {
 
 test.each([
   [{ state: "none" }, "TetraBoard へようこそ"],
-  [guest, "おかえりなさい、ゲストさん"],
-  [member, "おかえりなさい、プレイヤーさん"],
+  [guest, "おかえりなさい、ゲストuestさん"],
+  [member, "おかえりなさい、プレイヤーmberさん"],
 ] satisfies [Account, string][])("本人の状態 %j に合わせてあいさつする", async (account, title) => {
   const screen = await lobby(account);
   await expect.element(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);

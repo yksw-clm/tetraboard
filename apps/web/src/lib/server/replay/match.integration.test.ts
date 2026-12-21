@@ -1,4 +1,5 @@
 import { isHttpError, isRedirect } from "@sveltejs/kit";
+import { playerProfile } from "#lib/profile/players.ts";
 import { env } from "cloudflare:workers";
 import { reversi } from "@tetraboard/reversi";
 import { assert, expect, test } from "vitest";
@@ -78,6 +79,10 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     rulesVersion: reversi.rulesVersion,
     settings,
     seatCount: 2,
+    profiles: new Map([
+      [member, playerProfile(member)],
+      [merged, playerProfile(merged)],
+    ]),
     players: [
       { kind: "human", playerId: member },
       // 統合したゲストの席は、統合先の内部 ID で返す（ADR 0029）。

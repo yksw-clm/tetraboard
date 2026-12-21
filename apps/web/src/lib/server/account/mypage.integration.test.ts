@@ -1,3 +1,4 @@
+import { autoAvatar } from "#lib/profile/avatars.ts";
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import type { MatchPage } from "#lib/mypage/records.ts";
@@ -118,7 +119,7 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
   );
   expect(first.matches[0]?.opponents).toEqual([
     { seat: 0, kind: "cpu", name: "CPU（ふつう）" },
-    { seat: 2, kind: "human", name: "ゲストabcd" },
+    { seat: 2, kind: "human", name: "ゲストabcd", avatar: autoAvatar(other) },
     { seat: 3, kind: "cpu", name: "CPU（ふつう）" },
   ]);
   expect(first.before).toBe("50.history.02");

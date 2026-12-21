@@ -1,6 +1,7 @@
 import { clientAddress } from "@tetraboard/client-address";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { parseReportNote, reportReasons } from "#lib/report/reasons.ts";
+import { loadOwnProfile } from "#lib/server/profile/players.ts";
 import type { Session } from "../account/session";
 import { readBody } from "../read-body";
 import { isRoomId } from "../room/room-id";
@@ -98,7 +99,11 @@ export async function reportResponse(
       resolved = resolveTarget.room_name(target, room.value);
       break;
     case "account":
-      resolved = resolveTarget.account(target, room.value);
+      resolved = resolveTarget.account(
+        target,
+        room.value,
+        (await loadOwnProfile(db, target.accountId)).name,
+      );
       break;
     case "chat_message": {
       const message = await rpc.chatMessage({ messageId: target.messageId });
@@ -106,7 +111,12 @@ export async function reportResponse(
       if (message.value.playerId === reporterId) {
         return json({ error: { code: "cannot_report_self" } }, 400);
       }
-      resolved = resolveTarget.chat_message(target, room.value, message.value);
+      resolved = resolveTarget.chat_message(
+        target,
+        room.value,
+        message.value,
+        (await loadOwnProfile(db, message.value.playerId)).name,
+      );
       break;
     }
   }

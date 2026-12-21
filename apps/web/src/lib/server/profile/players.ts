@@ -1,0 +1,54 @@
+import { autoAvatar, isAvatarPresetId } from "#lib/profile/avatars.ts";
+import type { OwnProfile, PlayerProfile } from "#lib/profile/players.ts";
+import { defaultName } from "#lib/profile/rules.ts";
+
+export type ProfileRow = {
+  display_name: string | null;
+  avatar_preset: string | null;
+  handle: string | null;
+};
+
+export function ownProfile(id: string, member: boolean, row?: ProfileRow): OwnProfile {
+  return {
+    name: row?.display_name ?? defaultName(id, member),
+    avatar: isAvatarPresetId(row?.avatar_preset) ? row.avatar_preset : autoAvatar(id),
+    handle: member ? (row?.handle ?? null) : null,
+    nameSet: row?.display_name != null,
+  };
+}
+
+async function loadRows(db: D1Database, ids: readonly string[]) {
+  const { results } = await db
+    .prepare(`
+    WITH ids AS (
+      SELECT DISTINCT value AS source_id FROM json_each(?)
+    )
+    SELECT ids.source_id, COALESCE(m.target_account_id, ids.source_id) AS id,
+      p.display_name, p.avatar_preset, p.handle,
+      EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = COALESCE(m.target_account_id, ids.source_id)) AS member
+    FROM ids
+    LEFT JOIN account_merges m ON m.source_account_id = ids.source_id
+    LEFT JOIN profiles p ON p.account_id = COALESCE(m.target_account_id, ids.source_id)
+  `)
+    .bind(JSON.stringify(ids))
+    .all<ProfileRow & { source_id: string; id: string; member: number }>();
+  return results;
+}
+
+export async function loadPlayers(
+  db: D1Database,
+  ids: readonly string[],
+): Promise<Map<string, PlayerProfile>> {
+  if (ids.length === 0) return new Map();
+  return new Map(
+    (await loadRows(db, ids)).map((row) => {
+      const { name, avatar } = ownProfile(row.id, Boolean(row.member), row);
+      return [row.source_id, { name, avatar }];
+    }),
+  );
+}
+
+export async function loadOwnProfile(db: D1Database, accountId: string): Promise<OwnProfile> {
+  const [row] = await loadRows(db, [accountId]);
+  return ownProfile(row?.id ?? accountId, Boolean(row?.member), row);
+}

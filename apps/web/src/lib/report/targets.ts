@@ -1,5 +1,5 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
-import { guestName } from "#lib/room/presentation.ts";
+import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
 
 export type ReportTarget =
   | { kind: "room_name"; label: string }
@@ -8,6 +8,7 @@ export type ReportTarget =
 
 export function reportTargets(
   snapshot: Pick<RoomSnapshot, "name" | "seats" | "yourSeat">,
+  players?: ReadonlyMap<string, PlayerProfile>,
 ): Exclude<ReportTarget, { kind: "chat_message" }>[] {
   const targets: Exclude<ReportTarget, { kind: "chat_message" }>[] = [
     { kind: "room_name", label: snapshot.name },
@@ -17,7 +18,7 @@ export function reportTargets(
       targets.push({
         kind: "account",
         accountId: occupant.playerId,
-        label: guestName(occupant.playerId),
+        label: playerProfile(occupant.playerId, players).name,
         seat,
       });
     }

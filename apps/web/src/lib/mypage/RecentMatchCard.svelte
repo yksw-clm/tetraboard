@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { avatarUrl } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
   import { modeLabels } from "#lib/games/shared/mode.ts";
@@ -22,7 +23,12 @@
   <div class="details">
     <ul role="list" aria-label="相手">
       {#each match.opponents as opponent (opponent.seat)}
-        <li><Avatar kind={opponent.kind} /><FitText text={opponent.name} /></li>
+        <li>
+          <Avatar
+            kind={opponent.kind}
+            image={opponent.avatar && avatarUrl(opponent.avatar)}
+          /><FitText text={opponent.name} />
+        </li>
       {/each}
     </ul>
     <time datetime={new Date(match.endedAt).toISOString()}>{endedDate(match.endedAt, now)}</time>

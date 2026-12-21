@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { avatarUrl } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
   import FitText from "@tetraboard/ui/FitText";
@@ -52,6 +53,9 @@
     <div class="row" class:mine={chair.kind === "self"}>
       <span class="number">席{seat + 1}</span>
       <Avatar
+        image={chair?.kind === "self" || chair?.kind === "other"
+          ? avatarUrl(chair.avatar)
+          : undefined}
         host={(chair.kind === "self" || chair.kind === "other") && chair.host}
         kind={chair.kind === "cpu" ? "cpu" : chair.kind === "empty" ? "empty" : "human"}
       />

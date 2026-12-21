@@ -12,6 +12,8 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     roomId: "0000000001",
     gameId: "four-reversi",
     name: "通報された名前",
+    playerId: undefined,
+    currentName: undefined,
     snapshot: { name: "通報された名前", status: "waiting", hostId: "test-host" },
     members: 1,
     guests: 0,

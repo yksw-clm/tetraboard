@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { PlayerProfile } from "#lib/profile/players.ts";
   import { goto } from "$app/navigation";
   import {
     CHAT_INTERVAL_MS,
@@ -16,7 +17,12 @@
   let {
     roomId,
     shape = null,
-  }: { roomId: string; shape?: Pick<RoomSnapshot, "gameId" | "seatCount"> | null } = $props();
+    initialPlayers,
+  }: {
+    roomId: string;
+    shape?: Pick<RoomSnapshot, "gameId" | "seatCount"> | null;
+    initialPlayers?: ReadonlyMap<string, PlayerProfile>;
+  } = $props();
   let snapshot = $state<RoomSnapshot>();
   let ready = $state(false);
   let closed = $state(false);
@@ -146,6 +152,7 @@
 
 {#snippet frame(view: GameView)}
   <RoomFrame
+    {initialPlayers}
     {roomId}
     {view}
     snapshot={entry ? snapshot : undefined}

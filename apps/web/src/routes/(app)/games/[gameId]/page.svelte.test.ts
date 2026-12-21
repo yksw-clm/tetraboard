@@ -1,3 +1,4 @@
+import { testProfile } from "../../../../../test/profile.ts";
 import { page, userEvent } from "vitest/browser";
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
@@ -14,7 +15,7 @@ vi.mock("$app/navigation", () => ({
   invalidate: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }));
 
-const guest = { state: "guest", id: "guest" } satisfies Account;
+const guest = { state: "guest", id: "guest", profile: testProfile("guest") } satisfies Account;
 function gamePage(account: Account, rooms: OpenRoom[] = []) {
   return render(Page, {
     data: {
@@ -170,7 +171,7 @@ test.each([
   await vi.waitFor(() => expect(goto).toHaveBeenCalledWith("/rooms/room"));
   expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
     gameId,
-    name: "ゲストの部屋",
+    name: "ゲストuestの部屋",
     settings: { ...fixed, timeControl: { mainMs: 300_000, byoyomiMs: 30_000 } },
   });
 });
