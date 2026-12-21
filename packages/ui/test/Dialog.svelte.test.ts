@@ -28,7 +28,6 @@ test("本体と幕が現れ、呼ぶ側が外しても消える動きが終わ�
   flushSync(() => toggle.click());
   expect(dialog.isConnected).toBe(true);
   expect(dialog.matches(":modal")).toBe(true);
-  expect(dialog.inert).toBe(true);
   await expect.poll(() => partiallyVisible(dialog), { interval: 10 }).toBe(true);
   await expect.poll(() => dialog.isConnected).toBe(false);
 });
@@ -41,4 +40,24 @@ test("動きの時間が 0 なら呼ぶ側が外した直後に消える", async
   flushSync(() => toggle.click());
   await Promise.resolve();
   expect(dialog.isConnected).toBe(false);
+});
+
+test("非モーダルは閉じる途中から後ろを押せ、Esc でもう一度閉じない", async () => {
+  const screen = await render(DialogHarness, { modal: false, placement: "bottom" });
+  const toggle = screen.getByRole("button", { name: "表示を切り替える" }).element() as HTMLElement;
+  flushSync(() => toggle.click());
+  const dialog = screen.getByRole("dialog", { name: "確認" }).element() as HTMLDialogElement;
+  await expect.poll(() => opacity(dialog)).toBe(1);
+  const box = toggle.getBoundingClientRect();
+  const center = () => document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  expect(center()).not.toBe(toggle);
+
+  // 呼ぶ側の閉じる関数を 1 度だけ呼び、外したあとも閉じる動きの間は要素が残る。
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  flushSync();
+  expect(dialog.isConnected).toBe(true);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(screen.container.querySelector("output")?.textContent).toBe("1");
+  expect(center()).toBe(toggle);
+  await expect.poll(() => dialog.isConnected).toBe(false);
 });

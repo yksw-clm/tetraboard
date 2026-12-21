@@ -24,6 +24,16 @@
   } = $props();
   let dialog: HTMLDialogElement;
   let focused = false;
+  // 閉じる動きの途中か。呼ぶ側が外したあとも、動きが終わるまで要素は残る（ADR 0065 の決定 3）。
+  // その間は Esc や二度目の `close` を受けず、非モーダルの幕と本体は押下を後ろへ通す。
+  // 閉じる途中で呼ぶ側が戻したときは、開く動きに戻り、焦点を最初の置き場所へ戻す。
+  let closing = $state(false);
+  function reopen() {
+    if (!closing) return;
+    closing = false;
+    const target = untrack(() => focusTarget);
+    if (target !== undefined) dialog.querySelector<HTMLElement>(target)?.focus();
+  }
   // `modal` は開いたあとに変わっても、開き直して合わせる。
   $effect(() => {
     const wantModal = modal;
@@ -40,7 +50,7 @@
       event.key === "Escape" &&
       !event.defaultPrevented &&
       dialog.open &&
-      !dialog.inert &&
+      !closing &&
       !document.querySelector(":modal")
     ) {
       event.preventDefault();
@@ -52,20 +62,28 @@
 <svelte:window onkeydown={modal ? undefined : onkeydown} />
 
 {#if !modal}
-  <div class="scrim" aria-hidden="true" transition:overlayMotion|global={{ motion: "fade" }}></div>
+  <div
+    class="scrim"
+    class:closing
+    aria-hidden="true"
+    transition:overlayMotion|global={{ motion: "fade" }}
+  ></div>
 {/if}
 <dialog
   bind:this={dialog}
   aria-label={label}
   class:nonmodal={!modal}
   class:bottom={placement === "bottom"}
+  class:closing
+  onintrostart={reopen}
+  onoutrostart={() => (closing = true)}
   transition:overlayMotion|global={{
     motion: placement === "bottom" ? "bottom" : "scale",
     backdrop: true,
   }}
   oncancel={(event) => {
     event.preventDefault();
-    if (!dialog.inert) close();
+    if (!closing) close();
   }}
 >
   {@render children()}
@@ -107,6 +125,12 @@
   }
   .nonmodal.bottom {
     top: auto;
+  }
+  /* 非モーダルは閉じる途中から後ろ（盤など）を押せるようにする。モーダルは最前面のあいだ後ろが
+     操作を受けないので、閉じる動きの間（約 200ms）は待つ（ADR 0065 の決定 3）。 */
+  .scrim.closing,
+  .nonmodal.closing {
+    pointer-events: none;
   }
   @media (max-width: 1023px) {
     .bottom {

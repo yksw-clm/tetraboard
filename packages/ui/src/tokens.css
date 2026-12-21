@@ -44,6 +44,8 @@
   --bw-badge: 1.5px;
   --shadow-panel: 0 1px 3px rgb(30 40 30 / 7%), 0 3px 10px rgb(30 40 30 / 5%);
   --shadow-lift: 0 4px 10px rgb(30 40 30 / 10%), 0 10px 24px rgb(30 40 30 / 8%);
+  /* 動きのトークン（ADR 0065）。開閉の動き（motion.ts）が JavaScript でも読むので、時間は ms か s、
+     曲線は cubic-bezier() の形に限る。ほかの形にすると motion.ts が例外を投げる。 */
   --dur-fast: 120ms;
   --dur-base: 200ms;
   --dur-slow: 280ms;
