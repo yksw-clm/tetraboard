@@ -22,16 +22,11 @@
 </script>
 
 <div>
-  <Button variant="ghost" onclick={logout} disabled={busy}>ログアウト</Button>
+  <Button variant="menu" onclick={logout} disabled={busy}>ログアウト</Button>
   {#if failed}<p role="alert">ログアウトできませんでした。</p>{/if}
 </div>
 
 <style>
-  div :global(button) {
-    width: 100%;
-    text-align: start;
-    padding-inline: var(--s2);
-  }
   p {
     color: var(--c-danger);
     font-size: var(--fs-note);

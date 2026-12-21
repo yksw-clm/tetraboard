@@ -32,6 +32,10 @@ test("本人の欄に本人なし、ゲスト、ログイン中の案内が出�
     .element(screen.getByRole("link", { name: "ログイン" }))
     .toHaveAttribute("href", "/login");
 
+  await expect
+    .element(screen.getByRole("link", { name: "設定" }))
+    .toHaveAttribute("href", "/settings");
+
   const mypage = screen.getByRole("link", { name: "マイページ" });
   await expect.element(mypage).not.toBeInTheDocument();
 
@@ -86,6 +90,10 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   await expect
     .element(screen.getByRole("link", { name: "マイページ" }))
     .toHaveAttribute("href", "/account");
+  await expect
+    .element(screen.getByRole("link", { name: "設定" }))
+    .toHaveAttribute("href", "/settings");
+  await expect.element(nav.getByRole("link", { name: "設定" })).not.toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: "ログアウト" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   expect(document.activeElement).toBe(account.element());
@@ -114,6 +122,9 @@ test.each([
   await expect
     .element(drawer.getByRole("link", { name: "マイページ" }))
     .toHaveAttribute("href", "/account");
+  await expect
+    .element(drawer.getByRole("link", { name: "設定" }))
+    .toHaveAttribute("href", "/settings");
   await expect.element(drawer.getByRole("link", { name: "ログインして記録を残す" })).toBeVisible();
   expect(drawer.element().getBoundingClientRect().right).toBeLessThanOrEqual(width!);
   await drawer.getByRole("button", { name: "閉じる" }).click();

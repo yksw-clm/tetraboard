@@ -7,6 +7,7 @@ const content = createRawSnippet(() => ({ render: () => "<div></div>" }));
 export function replayLayout(seatCount: number) {
   const view: GameView = {
     seatCount,
+    moves: null,
     header: { title: "対局", subtitle: "", chips: [] },
     waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
     seats: { order: [], notes: [] },

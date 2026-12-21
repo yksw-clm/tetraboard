@@ -204,6 +204,7 @@
   },
   seats: { order: seatOrder, notes, badge, clock: game?.clock },
   seatCount: snapshot.seatCount,
+  moves: game?.moveNumber ?? null,
   cpuOptions,
   board: { render: board, panel: stand, layoutClass: shape.layoutClass, overlay },
   result,

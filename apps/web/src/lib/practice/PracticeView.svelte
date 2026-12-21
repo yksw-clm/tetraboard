@@ -49,6 +49,7 @@
     waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
     seats: { order: [], notes: [] },
     seatCount: game.seats,
+    moves: null,
     cpuOptions: [],
     board: {
       panel: entry?.shape.panel ? emptyPanel : undefined,
@@ -144,6 +145,7 @@
     practice={{
       player,
       rematch,
+      rematched: matchNumber > 0,
       lobby: () => leave("/"),
       ownOut: (out) => progress?.setOwnOut(out),
     }}
