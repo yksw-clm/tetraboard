@@ -45,10 +45,26 @@ test("脱落で決まる結果は勝者名と脱落理由を表示する", () =>
     { reason: "last_player", loser: 0, forfeit: "disconnected" },
   );
   expect(result.reason((seat) => (seat === 1 ? "花子" : undefined))).toBe(
-    "相手が抜けたため、花子さんの勝ちです。",
+    "相手の切断で、花子さんの勝ちです。",
   );
   expect(result.notes).toEqual(new Map([[0, "切断"]]));
   expect(result.draw).toBe(false);
+});
+
+test("脱落で決まり end がないときは従来の文を表示する", () => {
+  const result = describeResult(
+    {
+      placements: [
+        { seat: 0, rank: 2 },
+        { seat: 1, rank: 1 },
+      ],
+      detail: { reason: "last_player", stones: [4, 5] },
+    },
+    null,
+  );
+  expect(result.reason((seat) => (seat === 1 ? "花子" : undefined))).toBe(
+    "相手が抜けたため、花子さんの勝ちです。",
+  );
 });
 
 test("規則が自動で追加する出来事を判定する", () => {
