@@ -33,7 +33,7 @@ for (const seed of quick ? [99] : [99, 101, 105, 107, 109, 113, 115, 117]) {
 }
 for (const seed of quick ? [1038] : [1038, 1043, 1006, 1002]) {
   collect(seed, quick ? [48] : [48, 64, 80, 96, 112, 128, 140], (seat) =>
-    seat === seed % 4 ? "D" : seat === (seed + 1) % 4 ? "E" : "A",
+    seat === seed % 4 || seat === (seed + 1) % 4 ? "D" : "A",
   );
 }
 const heavy = fourShogi.view(heavyCpuPosition(), { kind: "seat", seat: 2 });

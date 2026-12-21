@@ -48,27 +48,16 @@ export const ratedCandidates = {
     margin: 20,
     temperature: 8,
   },
-  E: {
-    shape: "paranoid",
-    depth: 4,
-    rootWidth: 32,
-    width: 10,
-    work: 1_000_000,
-    extendCheck: true,
-    risk: 1,
-    margin: 10,
-    temperature: 3,
-  },
 } as const satisfies Record<string, CpuSearchConfig>;
 
 export type RatedCandidate = keyof typeof ratedCandidates;
 
-// 強さの計測後に、公開する候補と基準の μ を決める。
+// 基準の μ は旧版との対局も含めた当てはめで求めた（ADR 0060 の決定 6）。
 const published = [
-  { id: "four-shogi-rated-1-v1", rating: 22, candidate: "A" },
-  { id: "four-shogi-rated-2-v1", rating: 25, candidate: "C" },
-  { id: "four-shogi-rated-3-v1", rating: 27, candidate: "D" },
-  { id: "four-shogi-rated-4-v1", rating: 28, candidate: "E" },
+  { id: "four-shogi-rated-1-v1", rating: 11.89, candidate: "A" },
+  { id: "four-shogi-rated-2-v1", rating: 15.67, candidate: "B" },
+  { id: "four-shogi-rated-3-v1", rating: 16.95, candidate: "C" },
+  { id: "four-shogi-rated-4-v1", rating: 23.39, candidate: "D" },
 ] as const satisfies readonly (RatedCpuTier & { candidate: RatedCandidate })[];
 
 export function chooseRatedCandidate(

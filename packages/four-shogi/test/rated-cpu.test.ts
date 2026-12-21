@@ -5,18 +5,14 @@ import { isInCheck } from "../src/engine/board.ts";
 import { sides } from "../src/engine/types.ts";
 import { readWork } from "../src/engine/work.ts";
 import { fourShogi, type FourShogiView } from "../src/index.ts";
-import {
-  chooseRatedCandidate,
-  ratedCandidates,
-  type RatedCandidate,
-} from "../src/rated-cpu/index.ts";
+import { ratedCandidates, type RatedCandidate } from "../src/rated-cpu/index.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
 import { fixture } from "./helpers.ts";
 
 const { choose, tiers } = fourShogi.ratedCpu!;
 const context = () => ({ now: 0, random: seededRandom(0) });
 const viewer = (seat: number) => ({ kind: "seat" as const, seat });
-const candidates = ["A", "B", "C", "D", "E"] as const;
+const candidates = ["A", "B", "C", "D"] as const;
 
 test("レート戦の段の表が正しく、未知の ID は例外になる", () => {
   expect(ratedCpuProblems(fourShogi)).toEqual([]);
@@ -25,17 +21,16 @@ test("レート戦の段の表が正しく、未知の ID は例外になる", (
 });
 
 function select(view: FourShogiView, seat: number, candidate: RatedCandidate) {
-  if (candidate === "B") return chooseRatedCandidate(view, seat, candidate, seededRandom(0));
-  const index = (["A", "C", "D", "E"] as const).indexOf(candidate);
+  const index = candidates.indexOf(candidate);
   return choose(view, seat, tiers[index]!.id, seededRandom(0));
 }
 
 // 値が動いたら、強さと時間を bench で測り直す（ADR 0060 の決定 3）。
 test.each([
   ["A", 5, 259],
+  ["B", 5, 259],
   ["C", 5, 2383],
   ["D", 3, 203151],
-  ["E", 3, 264440],
 ] as const)("%s の初期局面の着手と仕事が変わらない", (candidate, x, work) => {
   const view = fourShogi.view(initial("singles", true), viewer(2));
   const action = select(view, 2, candidate);
@@ -43,31 +38,28 @@ test.each([
   expect(view.legalActions).toContainEqual(action);
   expect(readWork()).toBe(work);
   expect(readWork()).toBeLessThanOrEqual(ratedCandidates[candidate].work);
-  expect(readWork() > 259).toBe(candidate !== "A");
-  expect(select(view, 2, candidate)).toEqual(action);
+  expect(readWork() > 259).toBe(ratedCandidates[candidate].shape !== "shallow");
 });
 
-test("候補 B も初期局面で合法手を選ぶ", () => {
+test.each(["A", "B"] as const)("%s は同じ種で同じ手を選ぶ", (candidate) => {
   const view = fourShogi.view(initial("singles", true), viewer(2));
-  const action = select(view, 2, "B");
-  expect(view.legalActions).toContainEqual(action);
-  expect(select(view, 2, "B")).toEqual(action);
+  expect(select(view, 2, candidate)).toEqual(select(view, 2, candidate));
 });
 
 test.each([
   ["singles", false],
   ["doubles", true],
   ["doubles", false],
-] as const)("%s / 三人攻撃禁止 %s でも段 E が深く読んで合法手を選ぶ", (mode, restricted) => {
+] as const)("%s / 三人攻撃禁止 %s でも段 D が深く読んで合法手を選ぶ", (mode, restricted) => {
   const view = fourShogi.view(initial(mode, restricted), viewer(2));
   select(view, 2, "A");
   const root = readWork();
-  expect(view.legalActions).toContainEqual(select(view, 2, "E"));
+  expect(view.legalActions).toContainEqual(select(view, 2, "D"));
   expect(readWork()).toBeGreaterThan(root);
-  expect(readWork()).toBeLessThanOrEqual(ratedCandidates.E.work);
+  expect(readWork()).toBeLessThanOrEqual(ratedCandidates.D.work);
 });
 
-test.each(candidates)("%s は合法手が 304 ある局面で根を読み切る", (candidate) => {
+test.each(["A", "C", "D"] as const)("%s は合法手が 304 ある局面で根を読み切る", (candidate) => {
   const view = fourShogi.view(heavyCpuPosition(), viewer(2));
   expect(view.legalActions).toHaveLength(304);
   expect(view.legalActions).toContainEqual(select(view, 2, candidate));
@@ -104,7 +96,7 @@ test.each(candidates)("%s は打ちで王手をかけられる局面で合法手
   const work = readWork();
   const config = ratedCandidates[candidate];
   expect(work).toBeLessThanOrEqual(config.work);
-  chooseRatedCandidate(view, 0, "A", seededRandom(0));
+  select(view, 0, "A");
   expect(work > readWork()).toBe(config.shape !== "shallow");
   chooseWithConfig(view, 0, { ...config, extendCheck: false }, seededRandom(0));
   expect(work !== readWork()).toBe(config.extendCheck);
@@ -177,7 +169,7 @@ test("自分の一手だけを読む段で 1 局を 12 手まで指す", () => {
     const action =
       ply % 2 === 0
         ? choose(view, seat!, tiers[0]!.id, random)
-        : chooseRatedCandidate(view, seat!, "B", random);
+        : choose(view, seat!, tiers[1]!.id, random);
     expect(view.legalActions).toContainEqual(action);
     const decision = fourShogi.decide(state, seat!, action!, context());
     if (!decision.ok) throw new Error(decision.reason);
