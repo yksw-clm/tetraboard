@@ -104,11 +104,24 @@ export function chooseRatedCandidate(
 ) {
   const config = ratedCandidates[candidate];
   if (config.shape !== "deep") return chooseWithConfig(view, seat, config, random);
+  return chooseGuardedDeep(view, seat, config, candidate, random).action;
+}
+
+export function chooseGuardedDeep(
+  view: FourShogiView,
+  seat: Seat,
+  config: DeepSearchConfig,
+  candidate: string,
+  random: () => number,
+) {
   const choice = chooseDeepWithWork(view, seat, config, random);
-  if (!choice.mismatch) return choice.action;
+  if (!choice.mismatch) return choice;
   // 速い進め方が規則とずれた。合法な候補が残ればそれを、なければ D の読みで指す（ADR 0079 の決定 2）。
   console.error("レート戦の CPU の速い進め方が規則とずれました", candidate, view.moveNumber);
-  return choice.action ?? chooseWithConfig(view, seat, ratedCandidates.D, random);
+  return {
+    ...choice,
+    action: choice.action ?? chooseWithConfig(view, seat, ratedCandidates.D, random),
+  };
 }
 
 export const ratedCpu = {

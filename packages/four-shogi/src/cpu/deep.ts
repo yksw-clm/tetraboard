@@ -15,6 +15,9 @@ export type DeepSearchConfig = {
   readonly firstWidth?: number;
   readonly reusePlies?: number;
   readonly positionalOrdering?: boolean;
+  readonly evalOrdering?: number;
+  readonly quiescence?: number;
+  readonly history?: boolean;
   readonly width: number;
   readonly work: number;
   readonly extensions: number;
@@ -26,8 +29,19 @@ type OrderedMove = { move: FastMove; check: boolean; priority: number };
 type Node = {
   moves: OrderedMove[];
   children: Map<FastMove, FastPosition>;
+  evaluatedMoves?: OrderedMove[];
   best?: FastMove;
 };
+
+const quiescenceWidth = 4;
+
+function quiet({ move, check }: OrderedMove): boolean {
+  return !check && !move.captured && !move.promote;
+}
+
+function historyKey(side: number, { piece, to }: FastMove): string {
+  return `${side}:${piece.kind}:${to}`;
+}
 
 type Candidate = {
   move: FastMove;
@@ -51,6 +65,7 @@ function ordered(
   side: number,
   width: number,
   positional: boolean,
+  full: boolean,
 ): OrderedMove[] {
   const checked = position.checks & (1 << side);
   return position
@@ -59,16 +74,16 @@ function ordered(
       const check = (position.checksAfter(move) & position.enemies[side]!) !== 0;
       const { x, y } = squares[move.to]!;
       const centrality = 8 - Math.abs(x - 4) - Math.abs(y - 4);
-      const quiet =
+      const positionalBonus =
         positional && move.piece.kind !== "king" ? centrality - Number(move.from < 0) * 5 : 0;
       return {
         move,
         check,
-        priority: (move.captured?.value ?? 0) * 2 + (move.promote ? 300 : 0) + quiet,
+        priority: (move.captured?.value ?? 0) * 2 + (move.promote ? 300 : 0) + positionalBonus,
       };
     })
     .toSorted((a, b) => Number(b.check) - Number(a.check) || b.priority - a.priority)
-    .filter(({ move, check }, index) => checked || check || move.captured || index < width);
+    .filter(({ move, check }, index) => full || checked || check || move.captured || index < width);
 }
 
 function search(input: FastPosition, config: DeepSearchConfig) {
@@ -80,6 +95,44 @@ function search(input: FastPosition, config: DeepSearchConfig) {
   let completedDepth = 0;
   // 反復深化の上位数手分だけ、局面と直前の最善手を使い回す。
   const nodes = new WeakMap<FastPosition, Node>();
+  const history =
+    config.history && config.strategy === "paranoid" ? new Map<string, number>() : undefined;
+  const maximizingSide = (position: FastPosition, side: number) =>
+    side === root ||
+    (position.state.mode === "doubles" && teamForSide(sides[side]!) === teamForSide(sides[root]!));
+
+  function settle(
+    position: FastPosition,
+    remaining: number,
+    alpha: number,
+    beta: number,
+  ): readonly number[] {
+    let best = evaluateDeep(position);
+    if (remaining <= 0 || position.state.status === "finished") return best;
+    const side = sides.indexOf(position.state.turn);
+    if (position.checks & (1 << side)) return best;
+    const maximizing = maximizingSide(position, side);
+    const value = best[root]!;
+    if (maximizing) alpha = Math.max(alpha, value);
+    else beta = Math.min(beta, value);
+    if (alpha >= beta) return best;
+
+    const legal = position.legalMoves();
+    position.work.spend(legal.length);
+    const captures = legal
+      .flatMap((move) => (move.captured ? [{ move, value: move.captured.value }] : []))
+      .toSorted((a, b) => b.value - a.value)
+      .slice(0, quiescenceWidth);
+    for (const { move } of captures) {
+      const values = settle(position.advance(move), remaining - 1, alpha, beta);
+      const score = values[root]!;
+      if (maximizing ? score > best[root]! : score < best[root]!) best = values;
+      if (maximizing) alpha = Math.max(alpha, score);
+      else beta = Math.min(beta, score);
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
 
   function read(
     position: FastPosition,
@@ -93,20 +146,25 @@ function search(input: FastPosition, config: DeepSearchConfig) {
     const { state } = position;
     if (state.status === "finished") return evaluateDeep(position);
     const side = sides.indexOf(state.turn);
+    const checked = position.checks & (1 << side);
+    const evalOrdering = !rootMove && depth >= (config.evalOrdering ?? Infinity);
+    const paranoid = config.strategy === "paranoid";
     if (depth === 0) {
-      if (!extensions || !(position.checks & (1 << side))) return evaluateDeep(position);
+      if (!extensions || !checked)
+        return paranoid && config.quiescence
+          ? settle(position, config.quiescence, alpha, beta)
+          : evaluateDeep(position);
       depth = 1;
       extensions--;
     }
 
     // 手番はチェックによる割り込みや脱落の結果も含め、進行後の局面から取る。
-    const paranoid = config.strategy === "paranoid";
-    const maximizing =
-      side === root ||
-      (state.mode === "doubles" && teamForSide(sides[side]!) === teamForSide(sides[root]!));
+    const maximizing = maximizingSide(position, side);
+    const full = !!history || config.evalOrdering !== undefined;
     let node = nodes.get(position);
-    const moves =
-      node?.moves ?? ordered(position, side, config.width, config.positionalOrdering ?? false);
+    let moves =
+      node?.moves ??
+      ordered(position, side, config.width, config.positionalOrdering ?? false, full);
     if (reuse > 0) {
       position.work.spend();
       if (!node) {
@@ -124,13 +182,51 @@ function search(input: FastPosition, config: DeepSearchConfig) {
       }
     }
 
+    let orderedChildren: Map<FastMove, FastPosition> | undefined;
+    if (evalOrdering) {
+      if (node?.evaluatedMoves) {
+        moves = node.evaluatedMoves;
+      } else {
+        const evaluated = moves
+          .filter(quiet)
+          .map((entry) => {
+            const child = node?.children.get(entry.move) ?? position.advance(entry.move);
+            return { entry, child, value: evaluateDeep(child)[side]! };
+          })
+          .toSorted((a, b) => b.value - a.value);
+        const selected = checked ? evaluated : evaluated.slice(0, config.width);
+        const children = node?.children ?? new Map<FastMove, FastPosition>();
+        for (const { entry, child } of selected) children.set(entry.move, child);
+        orderedChildren = children;
+        moves = [...moves.filter((entry) => !quiet(entry)), ...selected.map(({ entry }) => entry)];
+        if (node) node.evaluatedMoves = moves;
+      }
+    } else if (full) {
+      if (history && !rootMove) {
+        position.work.spend(moves.length);
+        moves = moves
+          .map((entry) => ({
+            ...entry,
+            priority:
+              entry.priority +
+              (quiet(entry) ? (history.get(historyKey(side, entry.move)) ?? 0) : 0),
+          }))
+          .toSorted((a, b) => Number(b.check) - Number(a.check) || b.priority - a.priority);
+      }
+      moves = moves.filter(
+        ({ move, check }, index) => checked || check || move.captured || index < config.width,
+      );
+    }
+
     let best: readonly number[] | undefined;
     let bestMove: FastMove | undefined;
-    const previousBest = node?.best;
-    for (const { move } of previousBest
-      ? [{ move: previousBest }, ...moves.filter((entry) => entry.move !== previousBest)]
+    const bestBefore = node?.best;
+    const previousBest = bestBefore && moves.find(({ move }) => move === bestBefore);
+    for (const entry of previousBest
+      ? [previousBest, ...moves.filter((other) => other !== previousBest)]
       : moves) {
-      let child = node?.children.get(move);
+      const { move } = entry;
+      let child = orderedChildren?.get(move) ?? node?.children.get(move);
       if (!child) {
         child = position.advance(move);
         node?.children.set(move, child);
@@ -150,7 +246,14 @@ function search(input: FastPosition, config: DeepSearchConfig) {
       if (!paranoid) continue;
       if (maximizing) alpha = Math.max(alpha, value);
       else beta = Math.min(beta, value);
-      if (alpha >= beta) break;
+      if (alpha >= beta) {
+        if (history && !rootMove && quiet(entry)) {
+          position.work.spend();
+          const key = historyKey(side, move);
+          history.set(key, (history.get(key) ?? 0) + depth ** 2);
+        }
+        break;
+      }
     }
     if (node && bestMove) node.best = bestMove;
     return best ?? evaluateDeep(position);

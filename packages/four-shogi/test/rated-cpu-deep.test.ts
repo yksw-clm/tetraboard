@@ -226,3 +226,38 @@ test.each([
     expect(work).toBeLessThanOrEqual(config.work);
   }
 });
+
+test("実験の選択肢を使っても、同じ種で同じ合法手を選ぶ", () => {
+  const state = {
+    ...initial("singles", true),
+    ...fixture({
+      threePlayerAttackProhibited: true,
+      pieces: [
+        { side: "south", kind: "silver", at: "E6" },
+        { side: "west", kind: "rook", at: "C5" },
+        { side: "north", kind: "pawn", at: "D5" },
+      ],
+    }),
+  };
+  const view = fourShogi.view(state, viewer);
+  const config = {
+    ...ratedCandidates.F,
+    depth: 4,
+    work: 80_000,
+    evalOrdering: 3,
+    quiescence: 4,
+    history: true,
+  };
+  const choose = (work: number) =>
+    chooseDeepWithWork(view, 2, { ...config, work }, seededRandom(0));
+  const result = choose(config.work);
+  expect(result.completedDepth).toBe(4);
+  expect(view.legalActions).toContainEqual(result.action);
+  expect(result).toEqual(choose(config.work));
+  expect(result.work).toBeLessThanOrEqual(config.work);
+
+  const capped = choose(2_000);
+  expect(view.legalActions).toContainEqual(capped.action);
+  expect(capped.completedDepth).toBeLessThan(config.depth);
+  expect(capped.work).toBeLessThanOrEqual(2_000);
+});

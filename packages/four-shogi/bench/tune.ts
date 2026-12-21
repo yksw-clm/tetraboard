@@ -1,78 +1,27 @@
 import { appendFileSync, renameSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
-import { chooseDeepWithWork, type DeepSearchConfig } from "../src/cpu/deep.ts";
 import type { DeepWeights } from "../src/cpu/fast/evaluate.ts";
-import type { FourShogiState, FourShogiView } from "../src/index.ts";
-import { ratedCandidates, type RatedCandidate } from "../src/rated-cpu/index.ts";
-import { matchScore, playWithCpu } from "./game.ts";
+import { benchCandidates, isBenchCandidate } from "./candidates.ts";
+import { runGame } from "./tune-game.ts";
+import { spsa, validate } from "./tune-spsa.ts";
 
 type Weight = keyof DeepWeights;
-type Job = {
-  seed: number;
-  seat: number;
-  limit: number;
-  config: DeepSearchConfig;
-  weights: DeepWeights;
-  record: boolean;
-};
-type Result = {
-  score: number;
-  unfinished: boolean;
-  turns: FourShogiView[];
-  result: FourShogiState["result"];
-  eliminations: FourShogiState["eliminations"];
-};
-
-function play({ seed, seat, limit, config, weights, record }: Job): Result {
-  const trial = { ...config, weights };
-  const turns = playWithCpu(
-    "singles",
-    true,
-    seed,
-    limit,
-    (view, player, random) =>
-      chooseDeepWithWork(view, player, player === seat ? trial : config, random).action,
-  );
-  const views: FourShogiView[] = [];
-  let next = turns.next();
-  while (!next.done) {
-    if (record) views.push(next.value.view);
-    next = turns.next();
-  }
-  return {
-    score: matchScore(next.value, seat),
-    unfinished: next.value.status !== "finished",
-    turns: views,
-    result: next.value.result,
-    eliminations: next.value.eliminations,
-  };
-}
-
-function runGame(job: Job): Promise<Result> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./tune.ts", import.meta.url), { workerData: job });
-    let result: Result | undefined;
-    worker.on("message", (value: Result) => {
-      result = value;
-    });
-    worker.on("error", reject);
-    worker.on("exit", (code) => {
-      if (code === 0 && result) resolve(result);
-      else reject(new Error(`調整の対局に失敗しました (${job.seed}): ${code}`));
-    });
-  });
-}
-
-if (!isMainThread) {
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node の MessagePort は送信先が固定。
-  parentPort!.postMessage(play(workerData as Job));
-} else if (process.argv.includes("--help")) {
+const [command, ...rest] = process.argv.slice(2);
+if (process.argv.includes("--help")) {
   console.log(
-    "tune <tier> <weight[,weight...]> <games-per-trial> <seed> [parallel] [--out prefix] [--positions] [--limit 400] [--step 0.25]",
+    "tune [step] <tier> <weight[,weight...]> <games-per-trial> <seed> [parallel] [--out prefix] [--positions] [--limit 400] [--step 0.25]",
   );
+  console.log(
+    "tune spsa <candidate> <weight,...|all> <iterations> <seed> [parallel] [--pairs 8] [--work N] [--c 0.1] [--a 0.05] [--out prefix]",
+  );
+  console.log("tune spsa --resume <prefix> [--iterations <total>]");
+  console.log("tune validate <candidate> <weights.json> <games> <seed> [parallel] [--work N]");
+} else if (command === "spsa") {
+  await spsa(rest);
+} else if (command === "validate") {
+  await validate(rest);
 } else {
-  const args = process.argv.slice(2);
+  const args = command === "step" ? rest : process.argv.slice(2);
   const positional: string[] = [];
   let prefix = "tune";
   let record = false;
@@ -93,9 +42,7 @@ if (!isMainThread) {
   const games = Number(count);
   const seed = Number(startSeed);
   const parallel = Number(concurrency ?? availableParallelism());
-  const config = Object.hasOwn(ratedCandidates, name ?? "")
-    ? ratedCandidates[name as RatedCandidate]
-    : undefined;
+  const config = name && isBenchCandidate(name) ? benchCandidates[name] : undefined;
   if (config?.shape !== "deep") throw new Error("深い読みの段を指定してください。tune --help");
   const base = config;
   const names = requested?.split(",") ?? [];
@@ -145,6 +92,7 @@ if (!isMainThread) {
           const trial = game % trials.length;
           const index = Math.floor(game / trials.length);
           const job = {
+            name: name!,
             seed: start + index,
             seat: index % 4,
             limit,
