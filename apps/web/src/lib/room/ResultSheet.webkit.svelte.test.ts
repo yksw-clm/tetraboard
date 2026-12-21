@@ -40,6 +40,36 @@ const snapshot: RoomSnapshot = {
   outcome: null,
 };
 
+test("PC の結果は非モーダルのまま画面の中央に出る", async () => {
+  await page.viewport(1280, 800);
+  const screen = await render(ResultSheet, {
+    modal: false,
+    keyboard: false,
+    outcome: {
+      detail: null,
+      placements: [
+        { seat: 0, rank: 1 },
+        { seat: 1, rank: 2 },
+      ],
+    },
+    reason: "投了",
+    draw: false,
+    notes: new Map(),
+    chairs: [
+      { kind: "cpu", level: 1 },
+      { kind: "cpu", level: 1 },
+    ],
+    ownSeat: 0,
+    close: vi.fn<() => void>(),
+    home: vi.fn<() => void>(),
+  });
+  const dialog = screen.getByRole("dialog").element();
+  expect(dialog.matches(":modal")).toBe(false);
+  const box = dialog.getBoundingClientRect();
+  expect(Math.abs(box.left + box.width / 2 - 640)).toBeLessThan(1);
+  expect(Math.abs(box.top + box.height / 2 - 400)).toBeLessThan(1);
+});
+
 test("結果シートは自動表示とクリックでは枠を出さず、Enter では盤を見るボタンに焦点を置く", async () => {
   await page.viewport(375, 548);
   const screen = await render(RoomFrame, {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { untrack } from "svelte";
+  import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
   import Segmented from "@tetraboard/ui/Segmented";
@@ -103,9 +104,11 @@
       </fieldset>
     {/if}
     <p class="clock">持ち時間 10分・秒読み 30秒</p>
-    <Button type="submit" variant="primary" size="large" disabled={busy}>対局を始める</Button>
-    <Button variant="ghost" onclick={close}>閉じる</Button>
     {#if failed}<p role="alert" class="hint">練習対局を開けませんでした。</p>{/if}
+    <SheetActions>
+      <Button type="submit" variant="primary" size="large" disabled={busy}>対局を始める</Button>
+      <Button variant="ghost" onclick={close}>閉じる</Button>
+    </SheetActions>
   </form>
 </Overlay>
 
@@ -114,6 +117,8 @@
     display: grid;
     gap: var(--s3);
     padding: var(--s4);
+    /* フォームも左右に余白を持つので、ボタンの行はダイアログの余白とあわせて 2 つ分はみ出す。 */
+    --sheet-actions-bleed: calc(2 * var(--s4));
   }
   @media (max-width: 1023px) {
     .practice {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
   import ChoiceGroup from "@tetraboard/ui/ChoiceGroup";
   import Dialog from "@tetraboard/ui/Dialog";
@@ -121,7 +122,7 @@
       <p class="detail">
         <span>運営が内容を確かめます。</span><span>結果のお知らせはしていません。</span>
       </p>
-      <Button variant="primary" onclick={close}>閉じる</Button>
+      <SheetActions><Button variant="primary" onclick={close}>閉じる</Button></SheetActions>
     {:else if subject}
       <form onsubmit={submit}>
         <div class="subject" class:message={subject.kind === "chat_message"}>
@@ -149,18 +150,20 @@
         </label>
         <p class="detail">通報したことは相手に知らされません。</p>
         {#if error}<p class="invalid" role="alert">{error}</p>{/if}
-        <div class="actions">
-          <Button disabled={sending} onclick={initial ? close : () => choose()}>
-            {initial ? "閉じる" : "戻る"}
-          </Button>
-          <Button
-            variant="primary"
-            type="submit"
-            disabled={!reason || sending || length > REPORT_NOTE_MAX || parsedNote === undefined}
-          >
-            通報する
-          </Button>
-        </div>
+        <SheetActions>
+          <div class="actions">
+            <Button disabled={sending} onclick={initial ? close : () => choose()}>
+              {initial ? "閉じる" : "戻る"}
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={!reason || sending || length > REPORT_NOTE_MAX || parsedNote === undefined}
+            >
+              通報する
+            </Button>
+          </div>
+        </SheetActions>
       </form>
     {:else}
       <p class="detail">何を通報しますか。</p>
@@ -177,7 +180,7 @@
           </button>
         {/each}
       </div>
-      <Button onclick={close}>閉じる</Button>
+      <SheetActions><Button onclick={close}>閉じる</Button></SheetActions>
     {/if}
   </div>
 </Dialog>

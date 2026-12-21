@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
   import ChoiceGroup from "@tetraboard/ui/ChoiceGroup";
   import Segmented from "@tetraboard/ui/Segmented";
@@ -122,10 +123,13 @@
       />
     </fieldset>
     {#if error}<p role="alert">ルームを作れませんでした。</p>{/if}
-    <Button type="submit" variant="primary" size="large" disabled={busy || invalidName}>
-      ルームを作る
-    </Button>
-    <Button variant="ghost" onclick={close}>閉じる</Button>
+
+    <SheetActions>
+      <Button type="submit" variant="primary" size="large" disabled={busy || invalidName}>
+        ルームを作る
+      </Button>
+      <Button variant="ghost" onclick={close}>閉じる</Button>
+    </SheetActions>
   </form>
 </Overlay>
 
@@ -134,6 +138,8 @@
     display: grid;
     gap: var(--s3);
     padding: var(--s4);
+    /* フォームも左右に余白を持つので、ボタンの行はダイアログの余白とあわせて 2 つ分はみ出す。 */
+    --sheet-actions-bleed: calc(2 * var(--s4));
   }
   @media (max-width: 1023px) {
     .create-room {
