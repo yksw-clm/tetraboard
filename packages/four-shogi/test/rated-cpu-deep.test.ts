@@ -11,36 +11,32 @@ import { fixture } from "./fixture.ts";
 const viewer = { kind: "seat", seat: 2 } as const;
 
 const tiers = [
-  {
-    tier: "E",
-    initial: {
-      action: { type: "move", from: { x: 5, y: 7 }, to: { x: 5, y: 6 }, promote: false },
-      work: 392_682,
-      completedDepth: 7,
-    },
-    heavy: { work: 1_350_000, completedDepth: 6 },
-    extensionWork: 819,
-  },
-  {
-    tier: "F",
-    initial: {
-      action: { type: "move", from: { x: 4, y: 6 }, to: { x: 4, y: 5 }, promote: false },
-      work: 2_150_000,
-      completedDepth: 6,
-    },
-    heavy: { work: 2_150_000, completedDepth: 6 },
-    extensionWork: 1_354,
-  },
+  { tier: "E", extensionWork: 819 },
+  { tier: "F", extensionWork: 1_354 },
 ] as const;
 
 // 仕事の上限まで読む重いテストは、公開の段（F）だけに置く。E は公開しないので bench で測る（ADR 0054）。
-const published = tiers.filter(({ tier }) => tier === "F");
+const published = [
+  {
+    tier: "F",
+    initial: {
+      action: { type: "move", from: { x: 3, y: 7 }, to: { x: 3, y: 6 }, promote: false },
+      work: 200_000,
+      completedDepth: 5,
+    },
+    heavy: { work: 2_150_000, completedDepth: 6 },
+  },
+] as const;
+
+// 初期局面の固定値は、段の設定のまま仕事だけを絞って確かめる。探索、評価、重みのどこが変わっても
+// 値が動く。段の本来の仕事の上限まで読むことは、次の 304 手の局面のテストで確かめる。
+const initialWork = 200_000;
 
 test.each(published)(
   "段 $tier の初期局面の着手と仕事が再現する",
   { timeout: 15_000 },
   ({ tier, initial: expected }) => {
-    const config = ratedCandidates[tier];
+    const config = { ...ratedCandidates[tier], work: initialWork };
     const view = fourShogi.view(initial("singles", true), viewer);
     const actual = chooseDeepWithWork(view, 2, config, seededRandom(0));
     expect(actual).toEqual(expected);
