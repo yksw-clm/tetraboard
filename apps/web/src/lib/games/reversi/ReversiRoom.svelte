@@ -87,6 +87,7 @@
   },
   seats: { order, notes, badge, resultBadge, clock: game?.clock },
   seatCount: snapshot.seatCount,
+  moves: game?.moveCount ?? null,
   cpuOptions,
   board: { render: boardView },
   result,

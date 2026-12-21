@@ -14,6 +14,7 @@ import type { Chair } from "./presentation";
 
 const view: GameView = {
   seatCount: 2,
+  moves: null,
   header: { title: "対局", subtitle: "", chips: [] },
   waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
   seats: { order: [0, 1], notes: [] },

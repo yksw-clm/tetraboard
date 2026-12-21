@@ -76,15 +76,15 @@
               <div class="menu-items">
                 <span>CPU の強さ</span>
                 {#each options as option, index (index)}
-                  <button
-                    type="button"
+                  <Button
+                    variant="menu"
                     onclick={() => {
                       close();
                       send({ type: "addCpu", seat, level: option.level });
                     }}
                   >
                     {option.label}<small>Lv{index + 1}</small>
-                  </button>
+                  </Button>
                 {/each}
               </div>
             {/snippet}
@@ -241,33 +241,6 @@
     padding: var(--s1) var(--s2);
     font-size: var(--fs-small);
     color: var(--c-muted);
-  }
-  .menu-items button {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: transparent;
-    border: 0;
-    height: var(--control);
-    padding-inline: var(--s2);
-    border-radius: var(--r-button);
-    cursor: pointer;
-    font-weight: var(--fw-ui);
-    transition:
-      background-color var(--dur-fast) var(--ease-enter),
-      transform var(--dur-fast) var(--ease-enter);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .menu-items button:hover {
-      background: var(--c-accent-soft);
-    }
-  }
-  .menu-items button:focus-visible {
-    background: var(--c-accent-soft);
-  }
-  .menu-items button:active {
-    background: var(--c-accent-soft-pressed);
-    transform: scale(var(--press-scale));
   }
   .menu-items small {
     color: var(--c-muted);

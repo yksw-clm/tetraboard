@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SvelteMap } from "svelte/reactivity";
   import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
@@ -20,7 +20,16 @@
   import ResultSheet from "./ResultSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand } from "./connection";
-  import { readSeats, matchName, statusText, type PracticePlayer } from "./presentation";
+  import {
+    readSeats,
+    matchName,
+    statusText,
+    remainingTime,
+    type PracticePlayer,
+  } from "./presentation";
+  import { roomSounds, type SoundFrame } from "#lib/sound/events.ts";
+  import { clockWarning, type ClockState } from "#lib/sound/clock.ts";
+  import { soundPlayer } from "#lib/sound/player.ts";
 
   let {
     roomId,
@@ -49,6 +58,8 @@
     practice?: {
       player: PracticePlayer;
       rematch: () => void;
+      /** もう一局で枠を作り直したか。最初の状態が対局中なら、開始の音を鳴らす。 */
+      rematched?: boolean;
       lobby: () => void;
       ownOut?: (out: boolean) => void;
     };
@@ -147,13 +158,79 @@
 
   $effect(() => practice?.ownOut?.(ownNote?.kind === "out"));
 
+  let previousSoundFrame: SoundFrame | undefined;
+  let firstSoundSnapshot = true;
+  $effect(() => {
+    const current: SoundFrame | undefined =
+      ready && !closed && snapshot ? { snapshot, moves: view.moves } : undefined;
+    if (current) {
+      // 練習のもう一局では盤と枠を作り直すので、対局中から始まれば開始の音を鳴らす。
+      const sounds =
+        firstSoundSnapshot && practice?.rematched
+          ? current.snapshot.status === "playing"
+            ? (["start"] as const)
+            : []
+          : roomSounds(previousSoundFrame, current, ready);
+      untrack(() => soundPlayer.play(sounds));
+      firstSoundSnapshot = false;
+    }
+    previousSoundFrame = current;
+  });
+
+  let clockState: ClockState | undefined;
+  let clockBaseline = true;
+  let firstClockSnapshot = true;
+  let hiddenAt = $state<number>();
+  $effect(() => {
+    const time = serverTime;
+    const current = ready && !closed ? snapshot : undefined;
+    const clock = seats.clock;
+    const visible = document.visibilityState === "visible";
+    const seat = current?.yourSeat;
+    const rematch = firstClockSnapshot && !!practice?.rematched;
+    const baseline = clockBaseline && !rematch;
+
+    // 表示に戻ったら、次の時刻で時計を読み直す。
+    if (!visible || time === hiddenAt || !current) {
+      if (!visible) firstClockSnapshot = false;
+      clockState = undefined;
+      clockBaseline = true;
+      soundPlayer.stopClock();
+      return;
+    }
+    const turn =
+      current.status === "playing" && seat != null && clock && current.pendingSeats.includes(seat)
+        ? { version: current.version, seat, remaining: remainingTime(clock, seat, time) }
+        : undefined;
+    const warning = clockWarning(clockState, turn, baseline);
+    clockState = warning.state;
+    clockBaseline = false;
+    firstClockSnapshot = false;
+    if (warning.stop) soundPlayer.stopClock();
+    const { duration } = warning;
+    if (duration !== undefined) untrack(() => soundPlayer.play(["clock"], duration));
+  });
+
+  function visibility() {
+    if (document.visibilityState !== "visible") {
+      firstClockSnapshot = false;
+      clockBaseline = true;
+      clockState = undefined;
+      soundPlayer.stopClock();
+    } else hiddenAt = serverTime;
+  }
+
   onMount(() => {
+    soundPlayer.prepare();
     const media = matchMedia("(min-width: 1024px)");
+    document.addEventListener("visibilitychange", visibility);
     const update = () => (desktop = media.matches);
     update();
     media.addEventListener("change", update);
     return () => {
       media.removeEventListener("change", update);
+      document.removeEventListener("visibilitychange", visibility);
+      soundPlayer.stopClock();
       clearTimeout(toastTimer);
     };
   });
@@ -279,6 +356,7 @@
     waitingSubtitle={view.waiting.subtitle}
     layoutClass={board.layoutClass}
     home={leaveFromHeader}
+    soundMenu
     report={snapshot && !practice ? () => (reporting = true) : undefined}
     chat={!practice && chat ? openChat : undefined}
     {unread}

@@ -4,7 +4,7 @@
 
   type Props = {
     children?: Snippet;
-    variant?: "default" | "primary" | "danger" | "ghost" | "band-primary" | "band";
+    variant?: "default" | "primary" | "danger" | "ghost" | "menu" | "band-primary" | "band";
     /** `compact` は、カードの中に並べる幅のそろった小さめの操作（ルームのカードの「観戦する」「参加する」）。 */
     size?: "default" | "small" | "large" | "icon" | "compact";
   } & (({ href: string } & HTMLAnchorAttributes) | ({ href?: undefined } & HTMLButtonAttributes));
@@ -110,7 +110,21 @@
     color: var(--c-danger);
     border-color: var(--c-danger-border);
   }
-  .ghost {
+  .menu {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    color: var(--c-text);
+    padding-inline: var(--s2);
+    --button-hover: var(--c-accent-soft);
+    --button-pressed: var(--c-accent-soft-pressed);
+  }
+  .menu:focus-visible {
+    background: var(--button-hover);
+  }
+  .ghost,
+  .menu {
     background: transparent;
     border-color: transparent;
   }

@@ -1,6 +1,8 @@
 <script lang="ts">
   import FitText from "@tetraboard/ui/FitText";
   import Button from "@tetraboard/ui/Button";
+  import Menu from "@tetraboard/ui/Menu";
+  import { settings } from "#lib/settings/settings.svelte.ts";
   import type { Snippet } from "svelte";
   import type { GameView } from "./game-view";
 
@@ -13,6 +15,7 @@
     layoutClass,
     home,
     report,
+    soundMenu = false,
     share = true,
     chat,
     unread = false,
@@ -31,6 +34,7 @@
     home: () => void;
     share?: boolean;
     report?: () => void;
+    soundMenu?: boolean;
     chat?: () => void;
     unread?: boolean;
     homeLabel?: string;
@@ -57,14 +61,53 @@
     <path d="M12 5h6v14h-6M14 12H4m0 0 4-4m-4 4 4 4" />
   </svg>
 {/snippet}
-{#snippet reportIcon()}
+{#snippet moreIcon()}
   <svg class="header-icon more-icon" viewBox="0 0 24 24" aria-hidden="true">
     <circle cx="5" cy="12" r="1.5" />
     <circle cx="12" cy="12" r="1.5" />
     <circle cx="19" cy="12" r="1.5" />
   </svg>
 {/snippet}
-<header class={layoutClass}>
+{#snippet menu(mobile: boolean)}
+  <Menu side="below" label="対局のメニュー">
+    {#snippet trigger(attributes)}
+      <Button
+        variant={mobile ? "ghost" : "default"}
+        size="icon"
+        aria-label="メニュー"
+        {...attributes}
+      >
+        {@render moreIcon()}
+      </Button>
+    {/snippet}
+    {#snippet children(close)}
+      {#if soundMenu}
+        <Button
+          variant="menu"
+          onclick={() => {
+            settings.toggleSound();
+            close(true);
+          }}
+        >
+          {settings.sound === "off" ? "効果音をオンにする" : "効果音をオフにする"}
+        </Button>
+      {/if}
+      {#if report}
+        <Button
+          variant="menu"
+          onclick={() => {
+            close(true);
+            report?.();
+          }}
+        >
+          通報
+        </Button>
+      {/if}
+    {/snippet}
+  </Menu>
+{/snippet}
+
+<header class={layoutClass} class:with-menu={soundMenu || report}>
   <div class="desktop exit">
     <Button onclick={home}>{@render (homeIcon ?? exitIcon)()}{homeLabel}</Button>
   </div>
@@ -111,15 +154,11 @@
       {#if unread}<span class="unread" aria-hidden="true"></span>{/if}
     </div>
   {/if}
-  {#if report}
-    <div class="desktop">
-      <Button size="icon" aria-label="通報" onclick={report}>{@render reportIcon()}</Button>
+  {#if soundMenu || report}
+    <div class="desktop menu-anchor" class:menu-at-end={!share && !rightLabel}>
+      {@render menu(false)}
     </div>
-    <div class="mobile">
-      <Button variant="ghost" size="icon" aria-label="通報" onclick={report}>
-        {@render reportIcon()}
-      </Button>
-    </div>
+    <div class="mobile menu-anchor">{@render menu(true)}</div>
   {/if}
   {#if share}
     <div class="desktop"><Button onclick={copy}>{copied ? "コピーしました" : "共有"}</Button></div>
@@ -157,6 +196,19 @@
     background: var(--c-surface);
     border-bottom: var(--bw) solid var(--c-border);
     font-size: var(--fs-label);
+  }
+  .with-menu {
+    position: relative;
+    z-index: 3;
+  }
+  /* メニューは「…」のボタンの右端にそろえて、その下に開く。 */
+  .menu-anchor {
+    position: relative;
+    --menu-inset-end: 0px;
+    --menu-width: max-content;
+  }
+  .menu-at-end {
+    margin-inline-start: auto;
   }
   .mobile {
     display: none;

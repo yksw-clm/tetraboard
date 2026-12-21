@@ -52,6 +52,7 @@
     waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
     seats: { order: [], notes: [] },
     seatCount: entry ? (shape?.seatCount ?? entry.shape.seatCount) : 4,
+    moves: null,
     cpuOptions: [],
     board: {
       panel: (entry?.shape.panel ?? true) ? emptyPanel : undefined,
