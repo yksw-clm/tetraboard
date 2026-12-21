@@ -435,7 +435,7 @@
     label="友達を呼ぶ"
     lead="URL を送ると、友達がこのルームに入れます。"
     url={shareUrl}
-    text={shareText(snapshot.name, view.header.title)}
+    text={shareText(view.header.title)}
     note={shareNote(snapshot.status, allSeated)}
     close={() => (shareOpen = false)}
   />

@@ -6,7 +6,7 @@ afterEach(() => vi.restoreAllMocks());
 
 test("URL のコピー、失敗時の URL 欄、端末の共有がないときの X のリンクを出す", async () => {
   const url = "https://example.com/rooms/abc";
-  const text = "「金曜の部屋」で四人将棋をしよう！";
+  const text = "四人将棋の相手を募集中！ブラウザですぐ遊べます。";
   const writeText = vi
     .spyOn(navigator.clipboard, "writeText")
     .mockResolvedValueOnce(undefined)

@@ -1,7 +1,10 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 
-export function shareText(roomName: string, gameName: string): string {
-  return `「${roomName}」で${gameName}をしよう！`;
+/**
+ * X と端末の共有で送る文。ルーム名は入れない（既定のルーム名に作った人の表示名が入るため。ADR 0075）。
+ */
+export function shareText(gameName: string): string {
+  return `${gameName}の相手を募集中！ブラウザですぐ遊べます。`;
 }
 
 export function shareNote(status: RoomSnapshot["status"], allSeated: boolean): string | undefined {

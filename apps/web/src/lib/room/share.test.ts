@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { shareNote, shareText } from "./share";
 
-test("ルーム名とゲーム名を入れた招待文を作る", () => {
-  expect(shareText("金曜の部屋", "四人将棋")).toBe("「金曜の部屋」で四人将棋をしよう！");
+test("ゲーム名だけを入れた募集の文を作る（ルーム名は入れない）", () => {
+  expect(shareText("四人将棋")).toBe("四人将棋の相手を募集中！ブラウザですぐ遊べます。");
 });
 
 test.each([

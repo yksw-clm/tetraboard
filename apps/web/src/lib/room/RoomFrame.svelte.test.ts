@@ -168,7 +168,9 @@ test("作った直後に共有のシートを一度開き、満室になった�
     openShareOnArrival: true,
   });
   const dialog = screen.getByRole("dialog", { name: "友達を呼ぶ" });
-  await expect.element(dialog.getByText("「ルーム」で対局をしよう！")).toBeVisible();
+  await expect
+    .element(dialog.getByText("対局の相手を募集中！ブラウザですぐ遊べます。"))
+    .toBeVisible();
   await expect.element(dialog.getByText(location.origin + "/rooms/abc")).toBeVisible();
   await screen.rerender({ snapshot: waiting });
   await expect
