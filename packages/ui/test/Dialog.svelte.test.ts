@@ -1,5 +1,5 @@
 import { flushSync } from "svelte";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "../src/tokens.css";
@@ -60,4 +60,27 @@ test("非モーダルは閉じる途中から後ろを押せ、Esc でもう一�
   expect(screen.container.querySelector("output")?.textContent).toBe("1");
   expect(center()).toBe(toggle);
   await expect.poll(() => dialog.isConnected).toBe(false);
+});
+
+test("本番のビルドが縮めた時間（.28s）でも開閉し、閉じたあとに消える", async () => {
+  const screen = await render(DialogHarness, { duration: ".28s" });
+  const toggle = screen.getByRole("button", { name: "表示を切り替える" }).element() as HTMLElement;
+  flushSync(() => toggle.click());
+  const dialog = screen.getByRole("dialog", { name: "確認" }).element() as HTMLDialogElement;
+  await expect.poll(() => partiallyVisible(dialog), { interval: 10 }).toBe(true);
+  await expect.poll(() => opacity(dialog)).toBe(1);
+  flushSync(() => toggle.click());
+  await expect.poll(() => dialog.isConnected).toBe(false);
+});
+
+test("時間のトークンが読めなくても、動かさずに開閉して最前面に残らない", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const screen = await render(DialogHarness, { duration: "slow" });
+  const toggle = screen.getByRole("button", { name: "表示を切り替える" }).element() as HTMLElement;
+  flushSync(() => toggle.click());
+  const dialog = screen.getByRole("dialog", { name: "確認" }).element();
+  flushSync(() => toggle.click());
+  await expect.poll(() => dialog.isConnected).toBe(false);
+  expect(error).toHaveBeenCalled();
+  error.mockRestore();
 });

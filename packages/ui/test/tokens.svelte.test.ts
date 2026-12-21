@@ -20,6 +20,10 @@ test("cubic-bezier() 以外の曲線と単位のない時間は読まずに知�
   expect(() => readEase("linear(0, 1)")).toThrow("cubic-bezier()");
   expect(() => readDuration("200")).toThrow("ms か s");
   expect(readDuration("0.2s")).toBe(200);
+  // 本番のビルドが CSS を縮めた形（ADR 0066）。
+  expect(readDuration(".28s")).toBe(280);
+  expect(readDuration("0s")).toBe(0);
+  expect(readEase("cubic-bezier(.2,0,0,1)")(1)).toBe(1);
   // トークンがない（読んでいない、要素が外れた）ときは動かさない。
   expect(readDuration("")).toBe(0);
   expect(readEase("")(0.3)).toBe(0.3);
