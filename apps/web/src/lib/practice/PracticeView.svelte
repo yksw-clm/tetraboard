@@ -42,6 +42,7 @@
   let serverTime = $state(0);
   let selectionEpoch = $state(0);
   let matchNumber = $state(0);
+  let previousMatch = $state.raw<RoomSnapshot>();
   let leaving = false;
   let progress: ReturnType<typeof practiceProgress> | undefined;
   const placeholder: GameView = $derived({
@@ -98,6 +99,7 @@
   }
 
   function rematch() {
+    previousMatch = snapshot;
     matchNumber++;
     progress?.rematch();
   }
@@ -144,6 +146,7 @@
     practice={{
       player,
       rematch,
+      previousMatch,
       lobby: () => leave("/"),
       ownOut: (out) => progress?.setOwnOut(out),
     }}

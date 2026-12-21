@@ -28,8 +28,9 @@
     {/if}
   </div>
   {#if account.state !== "none"}
-    <a class="mypage" href="/account" onclick={select}>マイページ</a>
+    <a class="personal" href="/account" onclick={select}>マイページ</a>
   {/if}
+  <a class="personal" href="/settings" onclick={select}>設定</a>
   {#if account.state !== "member"}
     <a href="/login" onclick={select}>
       {account.state === "guest" ? "ログインして記録を残す" : "ログイン"}
@@ -68,7 +69,7 @@
     font-size: var(--fs-note);
     margin: 0;
   }
-  .mypage {
+  .personal {
     background: var(--c-surface);
     border: var(--bw) solid var(--c-border);
     color: var(--c-text);

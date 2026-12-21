@@ -5,14 +5,24 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
+import { settings } from "#lib/settings/settings.svelte.ts";
+import { soundPlayer } from "#lib/sound/player.ts";
+import { settingsKey } from "#lib/settings/read.ts";
 import type { RoomCommand } from "./connection";
 import RoomFrame from "./RoomFrame.svelte";
 import type { GameView } from "./game-view";
 
 beforeEach(() => {
+  vi.spyOn(soundPlayer, "prepare").mockImplementation(() => {});
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({}));
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.removeItem(settingsKey);
+  window.dispatchEvent(
+    new StorageEvent("storage", { key: settingsKey, storageArea: localStorage }),
+  );
+});
 
 const view: GameView = {
   seatCount: 2,
@@ -65,6 +75,7 @@ test("2 席を上下に並べて箱を省き、対局中だけ席の印を出す
     view,
     snapshot: { ...snapshot, status: "waiting", pendingSeats: [] },
   });
+  expect(soundPlayer.prepare).toHaveBeenCalledOnce();
   const find = (selector: string) => screen.container.querySelector(selector);
   expect(find(".top-card")?.textContent).toContain("ゲスト0000");
   expect(find(".bottom-card")?.textContent).toContain("ゲスト0001");
@@ -184,6 +195,7 @@ test("結果を開いたまま上のバーから通報と退室ができる", as
   await expect.element(result).toBeVisible();
   expect(screen.container.querySelector("main")?.inert).toBe(true);
   expect(screen.container.querySelector("aside")?.inert).toBe(true);
+  await screen.getByRole("button", { name: "メニュー", exact: true }).click();
   await screen.getByRole("button", { name: "通報", exact: true }).click();
   await expect.element(screen.getByRole("dialog", { name: "通報する" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
@@ -342,4 +354,63 @@ test("練習では本人名と棋譜・ルームのタブを出し、共有・�
   expect(home).not.toHaveBeenCalled();
   await dialog.getByRole("button", { name: "退室する" }).click();
   expect(home).toHaveBeenCalledOnce();
+});
+
+test.each([375, 1280])("%ipx の練習のメニューは音量を戻せて、通報は表示しない", async (width) => {
+  await page.viewport(width, 700);
+  settings.setSound("low");
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot,
+    practice: { player: { name: "プレイヤー" }, rematch: () => {}, lobby: () => {} },
+  });
+  const menu = screen.getByRole("button", { name: "メニュー", exact: true });
+  await menu.click();
+  await expect
+    .element(screen.getByRole("button", { name: "通報", exact: true }))
+    .not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "効果音をオフにする" }).click();
+  expect(localStorage.getItem(settingsKey)).toBe('{"sound":"off"}');
+  await menu.click();
+  await screen.getByRole("button", { name: "効果音をオンにする" }).click();
+  expect(localStorage.getItem(settingsKey)).toBe('{"sound":"low"}');
+});
+
+test("再接続を基準に戻し、自分の番の時計だけを鳴らして手番が変わると止める", async () => {
+  const play = vi.spyOn(soundPlayer, "play").mockImplementation(() => {});
+  const stop = vi.spyOn(soundPlayer, "stopClock");
+  const timed = {
+    ...view,
+    seats: {
+      ...view.seats,
+      clock: {
+        remainingMs: [6000, 6000],
+        running: { seat: 0, since: 0 },
+        timeControl: { byoyomiMs: 0 },
+      },
+    },
+  };
+  const screen = await render(RoomFrame, {
+    ...props,
+    snapshot: { ...snapshot, game: { moveCount: 1 } },
+    view: timed,
+  });
+  await screen.rerender({ serverTime: 1000 });
+  expect(play).toHaveBeenLastCalledWith(["clock"], 5000);
+  await screen.rerender({
+    snapshot: { ...snapshot, pendingSeats: [1], version: "v2", game: { moveCount: 3 } },
+  });
+  expect(stop).toHaveBeenCalledOnce();
+  expect(play).toHaveBeenLastCalledWith(["move"]);
+
+  await screen.rerender({ ready: false });
+  await screen.rerender({
+    ready: true,
+    snapshot: { ...snapshot, version: "v3", game: { moveCount: 4 } },
+  });
+  expect(play.mock.calls.filter(([names]) => names.length > 0)).toEqual([
+    [["clock"], 5000],
+    [["move"]],
+  ]);
 });
