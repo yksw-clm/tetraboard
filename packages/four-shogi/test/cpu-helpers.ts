@@ -1,3 +1,4 @@
+import { fixture } from "./fixture.ts";
 import { fourShogi, type FourShogiState } from "../src/index.ts";
 import type { GameMode } from "../src/engine/types.ts";
 
@@ -17,4 +18,25 @@ export function initial(mode: GameMode, restricted: boolean): FourShogiState {
     at: 0,
     sides: ["west", "east", "south", "north"],
   });
+}
+
+// cpu-work.test.ts と同じ、合法手 304 の局面。
+export function heavyCpuPosition(): FourShogiState {
+  return {
+    ...initial("singles", true),
+    ...fixture({
+      threePlayerAttackProhibited: true,
+      attackRelations: (["south", "east"] as const).map((attacker) => ({
+        attacker,
+        target: "north",
+        reasons: ["check"],
+        targetPieceIds: [],
+        pendingSides: ["west", "north"],
+      })),
+      hands: {
+        south: { rook: 1, silver: 1, gold: 1, pawn: 1 },
+        west: { rook: 1, silver: 1, gold: 1, pawn: 1 },
+      },
+    }),
+  };
 }

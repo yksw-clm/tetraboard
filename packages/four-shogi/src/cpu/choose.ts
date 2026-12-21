@@ -17,8 +17,22 @@ import { evaluate, pieceValue } from "./evaluate.ts";
 
 export type CpuLevels = readonly [1, 2, 3];
 export type CpuLevel = CpuLevels[number];
+export type CpuSearchConfig = {
+  readonly shape: "shallow" | "maxn" | "paranoid";
+  readonly depth: number;
+  readonly rootWidth: number;
+  readonly width: number;
+  readonly work: number;
+  readonly extendCheck: boolean;
+  readonly temperature: number;
+  readonly margin: number;
+  readonly risk: number;
+};
+
 const settings = {
   1: {
+    shape: "shallow",
+    extendCheck: false,
     depth: 1,
     rootWidth: Infinity,
     width: 0,
@@ -27,9 +41,29 @@ const settings = {
     margin: 400,
     risk: 0.5,
   },
-  2: { depth: 2, rootWidth: 16, width: 8, work: 150_000, temperature: 30, margin: 80, risk: 1 },
-  3: { depth: 4, rootWidth: 24, width: 8, work: 400_000, temperature: 8, margin: 20, risk: 1 },
-} as const;
+  2: {
+    shape: "maxn",
+    extendCheck: false,
+    depth: 2,
+    rootWidth: 16,
+    width: 8,
+    work: 150_000,
+    temperature: 30,
+    margin: 80,
+    risk: 1,
+  },
+  3: {
+    shape: "paranoid",
+    extendCheck: true,
+    depth: 4,
+    rootWidth: 24,
+    width: 8,
+    work: 400_000,
+    temperature: 8,
+    margin: 20,
+    risk: 1,
+  },
+} satisfies Record<CpuLevel, CpuSearchConfig>;
 
 type Candidate = {
   move: OrdinaryMove;
@@ -71,9 +105,8 @@ function advance(state: FourShogiState, side: Side, move: OrdinaryMove) {
   return applyLegalMove(state, side, move).state;
 }
 
-function search(input: FourShogiState & { turn: Side }, level: CpuLevel): Candidate[] {
+function search(input: FourShogiState & { turn: Side }, config: CpuSearchConfig): Candidate[] {
   const root = input.turn;
-  const config = settings[level];
   const score = (state: FourShogiState) => {
     addWork(5);
     return evaluate(state, config.risk);
@@ -89,7 +122,8 @@ function search(input: FourShogiState & { turn: Side }, level: CpuLevel): Candid
   const sortCandidates = (a: Candidate, b: Candidate) =>
     b.score - a.score || b.initial - a.initial || a.index - b.index;
   candidates = candidates.toSorted(sortCandidates);
-  if (level === 1 || candidates.length <= 1 || readWork() >= config.work) return candidates;
+  if (config.shape === "shallow" || candidates.length <= 1 || readWork() >= config.work)
+    return candidates;
 
   function read(state: FourShogiState, depth: number, alpha: number, beta: number): number {
     if (depth === 0 || state.status === "finished") return score(state)[root];
@@ -129,20 +163,20 @@ function search(input: FourShogiState & { turn: Side }, level: CpuLevel): Candid
 
   setWorkLimit(config.work);
   try {
-    const checked = level === 3 && isInCheck(input, root);
+    const checked = config.extendCheck && isInCheck(input, root);
     for (let depth = 2; depth <= config.depth; depth++) {
       const selected = candidates.filter(
         ({ move }, index) =>
           index < config.rootWidth ||
           move.captured ||
-          (level === 3 && (checked || givesCheck(move, root))),
+          (config.extendCheck && (checked || givesCheck(move, root))),
       );
       // 各深さの全候補が揃ってから、前の深さの結果を置き換える。
       candidates = selected
         .map((candidate) => ({
           ...candidate,
           score:
-            level === 2
+            config.shape === "maxn"
               ? maxNReply(candidate.state)
               : read(candidate.state, depth - 1, -Infinity, Infinity),
         }))
@@ -158,6 +192,15 @@ export function chooseCpuAction(
   view: FourShogiView,
   seat: Seat,
   level: CpuLevel,
+  random: () => number,
+): PlayAction | null {
+  return chooseWithConfig(view, seat, settings[level], random);
+}
+
+export function chooseWithConfig(
+  view: FourShogiView,
+  seat: Seat,
+  config: CpuSearchConfig,
   random: () => number,
 ): PlayAction | null {
   resetWork();
@@ -178,7 +221,7 @@ export function chooseCpuAction(
         repetitions: {},
         lastMove: lastMove && { ...lastMove, action: toEngine(lastMove.action) },
       },
-      level,
+      config,
     );
   } finally {
     stopCountingWork();
@@ -188,7 +231,7 @@ export function chooseCpuAction(
   if (!first) return null;
   if (candidates.length === 1) return fromEngine(first.move.action);
 
-  const { margin, temperature } = settings[level];
+  const { margin, temperature } = config;
   const weighted = candidates
     .filter(({ score }) => score >= first.score - margin)
     .map(({ move, score }) => ({

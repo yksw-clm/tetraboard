@@ -33,6 +33,7 @@ import {
 
 import { fromEngine, toEngine, type PlayAction } from "./action.ts";
 import { chooseCpuAction, type CpuLevel, type CpuLevels } from "./cpu/choose.ts";
+import { ratedCpu } from "./rated-cpu/index.ts";
 import { defaultSettings, parseSettings, type FourShogiSettings } from "./settings.ts";
 
 const SEAT_COUNT = 4;
@@ -297,6 +298,7 @@ export const fourShogi = defineGame<
     };
   },
   cpu: { levels: [1, 2, 3] satisfies CpuLevels, choose: chooseCpuAction },
+  ratedCpu,
   view: (state) => {
     const { repetitions: _repetitions, lastMove, ...rest } = state;
     const publicState = {
