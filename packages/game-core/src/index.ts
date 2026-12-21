@@ -71,6 +71,14 @@ export interface GameTypes {
   cpuLevel: unknown;
 }
 
+/** レート戦の CPU の段。 */
+export interface RatedCpuTier {
+  /** 保存した対局に残る ID。 */
+  readonly id: string;
+  /** Elo または μ（σ は 1）。 */
+  readonly rating: number;
+}
+
 export interface GameDefinition<T extends GameTypes, Id extends string = string> {
   // --- 説明 ---
 
@@ -157,6 +165,51 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
       random: () => number,
     ) => T["action"] | null;
   };
+  readonly ratedCpu?: {
+    /** 補充で選べる段。弱い順。 */
+    readonly tiers: readonly RatedCpuTier[];
+    /** cpu.choose と同じ約束で手を選ぶ。tiers にない ID なら例外を投げる。 */
+    readonly choose: (
+      view: T["view"],
+      seat: Seat,
+      tierId: string,
+      random: () => number,
+    ) => T["action"] | null;
+  };
+}
+
+/** レート戦の CPU の段の表を確かめる。 */
+export function ratedCpuProblems(
+  definition: { readonly id: string; readonly rating: RatingMethod } & RatedCpuTable,
+): string[] {
+  const { id, rating, ratedCpu } = definition;
+  if (!ratedCpu) return [];
+  const { tiers } = ratedCpu;
+  const problems: string[] = [];
+  if (rating === "none") problems.push("レートの方式がありません");
+  if (tiers.length < 2) problems.push("段が 2 つ未満です");
+  const ids = new Set<string>();
+  for (const [index, tier] of tiers.entries()) {
+    const prefix = `${id}-rated-${index + 1}-v`;
+    if (!tier.id.startsWith(prefix) || !/^[1-9]\d*$/.test(tier.id.slice(prefix.length))) {
+      problems.push(`段の ID が順番か形式に合いません: ${tier.id}`);
+    }
+    if (ids.has(tier.id)) problems.push(`段の ID が重複しています: ${tier.id}`);
+    ids.add(tier.id);
+    if (!Number.isFinite(tier.rating))
+      problems.push(`段のレートが有限数ではありません: ${tier.id}`);
+    if (index > 0 && tier.rating <= tiers[index - 1]!.rating) {
+      problems.push(`段のレートが前の段より大きくありません: ${tier.id}`);
+    }
+  }
+  return problems;
+}
+
+type RatedCpuTable = { readonly ratedCpu?: { readonly tiers: readonly RatedCpuTier[] } };
+
+/** ID に合う段を返す。 */
+export function ratedCpuTier(definition: RatedCpuTable, id: string): RatedCpuTier | null {
+  return definition.ratedCpu?.tiers.find((tier) => tier.id === id) ?? null;
 }
 
 /** 型の推論を効かせるための入口。中身はそのまま返す。 */
