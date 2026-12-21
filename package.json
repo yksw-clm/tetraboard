@@ -16,7 +16,7 @@
     "test": "bun run --parallel --no-exit-on-error --filter '*' test",
     "test:webkit": "bun scripts/check-webkit-tests.ts && bun run --parallel --no-exit-on-error --filter '*' test:webkit",
     "build": "bun run --parallel --no-exit-on-error --filter '*' build",
-    "check:static": "bun run format:check && bun run lint && bun run typecheck && bun run build",
+    "check:static": "bun run format:check && bun run lint && bun run typecheck && bun run build && bun scripts/check-built-tokens.ts",
     "check": "bun run check:static && bun run test",
     "legacy-migration": "bun scripts/legacy-migration/src/cli.ts"
   },

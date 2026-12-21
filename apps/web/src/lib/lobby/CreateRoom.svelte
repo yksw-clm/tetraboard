@@ -1,5 +1,7 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
+  import ChoiceGroup from "@tetraboard/ui/ChoiceGroup";
+  import Segmented from "@tetraboard/ui/Segmented";
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
   import { untrack } from "svelte";
@@ -85,14 +87,11 @@
     {#if game.modes.length > 1}
       <fieldset>
         <legend>モード</legend>
-        <div class="options modes">
-          {#each game.modes as choice (choice)}
-            <label data-focus-ring>
-              <input type="radio" name="mode" value={choice} bind:group={mode} />
-              <span>{modes[choice]}</span>
-            </label>
-          {/each}
-        </div>
+        <Segmented
+          name="mode"
+          options={game.modes.map((value) => ({ value, label: modes[value] }))}
+          bind:value={mode}
+        />
         <p class="hint">
           {modeHints[mode]}
         </p>
@@ -100,37 +99,27 @@
     {/if}
     <fieldset>
       <legend>持ち時間</legend>
-      <div class="options">
-        {#each minutes as value (value)}
-          <label data-focus-ring>
-            <input
-              type="radio"
-              name="main"
-              {value}
-              bind:group={main}
-              disabled={value === 0 && byoyomi === 0}
-            />
-            <span>{timeOptionLabel("main", value * 60_000)}</span>
-          </label>
-        {/each}
-      </div>
+      <ChoiceGroup
+        name="main"
+        options={minutes.map((value) => ({
+          value,
+          label: timeOptionLabel("main", value * 60_000),
+          disabled: value === 0 && byoyomi === 0,
+        }))}
+        bind:value={main}
+      />
     </fieldset>
     <fieldset>
       <legend>秒読み</legend>
-      <div class="options">
-        {#each seconds as value (value)}
-          <label data-focus-ring>
-            <input
-              type="radio"
-              name="byoyomi"
-              {value}
-              bind:group={byoyomi}
-              disabled={value === 0 && main === 0}
-            />
-            <span>{timeOptionLabel("byoyomi", value * 1_000)}</span>
-          </label>
-        {/each}
-      </div>
+      <ChoiceGroup
+        name="byoyomi"
+        options={seconds.map((value) => ({
+          value,
+          label: timeOptionLabel("byoyomi", value * 1_000),
+          disabled: value === 0 && main === 0,
+        }))}
+        bind:value={byoyomi}
+      />
     </fieldset>
     {#if error}<p role="alert">ルームを作れませんでした。</p>{/if}
     <Button type="submit" variant="primary" size="large" disabled={busy || invalidName}>
@@ -206,66 +195,6 @@
     color: var(--c-muted);
     font-size: var(--fs-label);
     font-weight: var(--fw-strong);
-  }
-  .options {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s2);
-  }
-  .options label {
-    position: relative;
-  }
-  .options span {
-    display: grid;
-    place-items: center;
-    min-width: var(--control-lg);
-    min-height: var(--control-sm);
-    padding-inline: var(--s2);
-    border: var(--bw-badge) solid var(--c-border);
-    border-radius: var(--r-button);
-    font-size: var(--fs-note);
-    cursor: pointer;
-  }
-  .options input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-  .options input:checked + span {
-    border-color: var(--c-accent);
-    background: var(--c-accent-soft);
-    color: var(--c-accent-text);
-    font-weight: var(--fw-strong);
-  }
-  .options input:disabled,
-  .options input:disabled + span {
-    cursor: default;
-  }
-  .options input:disabled + span {
-    color: var(--c-muted);
-    background: var(--c-row);
-  }
-  .modes {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: var(--s1);
-    padding: var(--s1);
-    border-radius: var(--r-button);
-    background: var(--c-chip);
-  }
-  .modes span {
-    border-color: transparent;
-    font-size: var(--fs-body);
-  }
-  .modes input:checked + span {
-    background: var(--c-surface);
-    border-color: transparent;
-    color: var(--c-text);
-    box-shadow: var(--shadow-panel);
   }
   .name-hint,
   .hint {

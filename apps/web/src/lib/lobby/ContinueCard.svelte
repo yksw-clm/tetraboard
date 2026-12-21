@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Button from "@tetraboard/ui/Button";
   import GameArt from "./GameArt.svelte";
   import type { LobbyGame } from "./catalog";
   import type { PreviousMatch } from "./previous-match";
@@ -37,19 +38,19 @@
   </div>
   <div class="actions" class:pair={withCpus}>
     {#if previous.cpus.length === 0 || withCpus}
-      <button type="button" class="again" {disabled} onclick={() => create(true)}>
+      <Button size="large" variant="band-primary" {disabled} onclick={() => create(true)}>
         もう一局
-      </button>
+      </Button>
     {/if}
     {#if previous.cpus.length > 0}
-      <button
-        type="button"
-        class={withCpus ? "friends" : "again"}
+      <Button
+        size="large"
+        variant={withCpus ? "band" : "band-primary"}
         {disabled}
         onclick={() => create(false)}
       >
         友達を呼ぶ
-      </button>
+      </Button>
     {/if}
   </div>
   {#if error}<p role="alert">{error}</p>{/if}
@@ -93,27 +94,6 @@
   }
   .pair {
     grid-template-columns: 1.4fr 1fr;
-  }
-  button {
-    min-height: var(--control-lg);
-    border-radius: var(--r-button);
-    font-weight: var(--fw-strong);
-    font-size: var(--fs-body);
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.65;
-    cursor: default;
-  }
-  .again {
-    border: 0;
-    background: var(--c-lobby-lime);
-    color: var(--c-lobby-lime-text);
-  }
-  .friends {
-    border: var(--bw-badge) solid var(--c-lobby-button-border);
-    background: transparent;
-    color: var(--c-surface);
   }
   p {
     grid-column: 1 / -1;

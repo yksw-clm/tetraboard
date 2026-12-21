@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import Button from "@tetraboard/ui/Button";
+  import ChoiceGroup from "@tetraboard/ui/ChoiceGroup";
   import Dialog from "@tetraboard/ui/Dialog";
   import FitText from "@tetraboard/ui/FitText";
   import {
@@ -130,14 +131,14 @@
         </div>
         <fieldset>
           <legend>理由</legend>
-          <div class="reasons">
-            {#each reportReasons[subject.kind] as value (value)}
-              <label data-focus-ring>
-                <input type="radio" name="reason" {value} bind:group={reason} />
-                <span>{reportReasonLabels[value]}</span>
-              </label>
-            {/each}
-          </div>
+          <ChoiceGroup
+            name="reason"
+            options={reportReasons[subject.kind].map((value) => ({
+              value,
+              label: reportReasonLabels[value],
+            }))}
+            bind:value={reason}
+          />
         </fieldset>
         <label class="note">
           詳しく（任意）
@@ -277,37 +278,6 @@
   legend {
     padding: 0;
     margin-bottom: var(--s2);
-  }
-  .reasons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s2);
-  }
-  .reasons label {
-    position: relative;
-  }
-  .reasons input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-  .reasons span {
-    display: flex;
-    align-items: center;
-    min-height: var(--control-sm);
-    padding: var(--s1) var(--s3);
-    border: var(--bw) solid var(--c-border);
-    border-radius: var(--r-pill);
-    font-size: var(--fs-label);
-  }
-  .reasons input:checked + span {
-    border-color: var(--c-accent);
-    background: var(--c-accent-soft);
-    color: var(--c-accent-text);
   }
   .note {
     display: grid;

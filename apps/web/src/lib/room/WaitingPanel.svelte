@@ -2,6 +2,7 @@
   import { avatarUrl } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
+  import Menu from "@tetraboard/ui/Menu";
   import FitText from "@tetraboard/ui/FitText";
   import type { RoomCommand } from "./connection";
   import { chairName, cpuLabel, type Chair, type CpuOption } from "./presentation";
@@ -26,7 +27,6 @@
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
   } = $props();
-  let menu = $state<number | null>(null);
   let copied = $state(false);
   let copyError = $state(false);
   const filled = $derived(chairs.filter((chair) => chair.kind !== "empty").length);
@@ -68,14 +68,32 @@
             この席に座る
           </Button>{/if}
         {#if host && options.length}
-          <Button
-            size="small"
+          <Menu
+            origin="bottom right"
+            label="CPU の強さ"
+            panelStyle="right: 0; bottom: 100%; width: var(--cpu-menu);"
             disabled={!ready}
-            aria-expanded={menu === seat}
-            onclick={() => (menu = menu === seat ? null : seat)}
           >
-            CPU を入れる
-          </Button>
+            {#snippet trigger(attributes)}
+              <Button size="small" disabled={!ready} {...attributes}>CPU を入れる</Button>
+            {/snippet}
+            {#snippet children(close)}
+              <div class="menu-items">
+                <span>CPU の強さ</span>
+                {#each options as option, index (index)}
+                  <button
+                    type="button"
+                    onclick={() => {
+                      close();
+                      send({ type: "addCpu", seat, level: option.level });
+                    }}
+                  >
+                    {option.label}<small>Lv{index + 1}</small>
+                  </button>
+                {/each}
+              </div>
+            {/snippet}
+          </Menu>
         {/if}
       {:else if chair.kind === "cpu"}
         {#if host}<Button
@@ -86,22 +104,6 @@
             外す
           </Button>{/if}
       {:else}<span class="tag">着席</span>{/if}
-      {#if menu === seat && chair.kind === "empty" && ready}
-        <div class="menu" role="group" aria-label="CPU の強さ">
-          <span>CPU の強さ</span>
-          {#each options as option, index (index)}
-            <button
-              type="button"
-              onclick={() => {
-                menu = null;
-                send({ type: "addCpu", seat, level: option.level });
-              }}
-            >
-              {option.label}<small>Lv{index + 1}</small>
-            </button>
-          {/each}
-        </div>
-      {/if}
     </div>
   {/each}
   <div class="actions">
@@ -237,45 +239,42 @@
       display: none;
     }
   }
-  .menu {
-    position: absolute;
-    right: 0;
-    bottom: 100%;
-    width: var(--cpu-menu);
-    z-index: 1;
+  .menu-items {
     display: grid;
-    padding: 6px;
-    background: var(--c-surface);
-    border: var(--bw) solid var(--c-border);
-    border-radius: var(--r-panel);
-    box-shadow: var(--shadow-overlay);
   }
-  .menu > span {
+  .menu-items > span {
     padding: var(--s1) var(--s2);
     font-size: var(--fs-small);
     color: var(--c-muted);
   }
-  .menu button {
+  .menu-items button {
     display: flex;
     align-items: center;
     justify-content: space-between;
     background: transparent;
     border: 0;
     height: var(--control);
-    padding-inline: 10px;
+    padding-inline: var(--s2);
     border-radius: var(--r-button);
     cursor: pointer;
     font-weight: var(--fw-ui);
+    transition:
+      background-color var(--dur-fast) var(--ease-enter),
+      transform var(--dur-fast) var(--ease-enter);
   }
   @media (hover: hover) and (pointer: fine) {
-    .menu button:hover {
+    .menu-items button:hover {
       background: var(--c-accent-soft);
     }
   }
-  .menu button:focus-visible {
+  .menu-items button:focus-visible {
     background: var(--c-accent-soft);
   }
-  .menu small {
+  .menu-items button:active {
+    background: var(--c-accent-soft-pressed);
+    transform: scale(var(--press-scale));
+  }
+  .menu-items small {
     color: var(--c-muted);
   }
 </style>

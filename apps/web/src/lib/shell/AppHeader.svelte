@@ -28,7 +28,7 @@
       size="icon"
       aria-label="ナビゲーションを開く"
       aria-expanded={drawer}
-      onclick={(event) => {
+      onclick={(event: MouseEvent) => {
         keyboard = openedByKeyboard(event);
         drawer = true;
       }}

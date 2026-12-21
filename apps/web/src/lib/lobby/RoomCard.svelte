@@ -1,6 +1,7 @@
 <script lang="ts">
   import { avatarUrl } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
+  import Button from "@tetraboard/ui/Button";
   import FitText from "@tetraboard/ui/FitText";
   import type { Account } from "#lib/auth.ts";
   import { modeLabels } from "#lib/games/shared/mode.ts";
@@ -65,12 +66,12 @@
     </div>
     <div class="actions">
       {#if canJoin}
-        <a class="action" {href}>観戦する</a>
-        <a class="action primary" {href} onclick={join} aria-disabled={joining}>参加する</a>
+        <Button {href}>観戦する</Button>
+        <Button variant="primary" {href} onclick={join} aria-disabled={joining}>参加する</Button>
       {:else}
-        <a class="action" class:primary={room.mine} {href}>
+        <Button variant={room.mine ? "primary" : "default"} {href}>
           {room.mine ? "ルームへ戻る" : "観戦する"}
-        </a>
+        </Button>
       {/if}
     </div>
   </div>
@@ -97,6 +98,10 @@
     grid-template-areas: "art heading" "art settings" "art footer";
   }
   .actions {
+    --button-min-width: var(--lobby-room-action);
+    --button-padding: var(--s3);
+    --button-font: var(--fs-note);
+    --button-weight: var(--fw-strong);
     flex: none;
     margin-inline-start: auto;
     display: grid;
@@ -170,48 +175,5 @@
     font-size: var(--fs-label);
     font-weight: var(--fw-ui);
     color: var(--c-muted);
-  }
-  .action {
-    display: grid;
-    place-items: center;
-    min-width: var(--lobby-room-action);
-    min-height: var(--control);
-    padding-inline: var(--s3);
-    border: var(--bw) solid var(--c-border);
-    border-radius: var(--r-pill);
-    background: var(--c-surface);
-    color: var(--c-text);
-    text-decoration: none;
-    font-weight: var(--fw-strong);
-    font-size: var(--fs-note);
-    white-space: nowrap;
-    --action-hover: var(--c-surface-hover);
-    --action-pressed: var(--c-surface-pressed);
-    transition:
-      background-color var(--dur-fast) var(--ease-enter),
-      border-color var(--dur-fast) var(--ease-enter),
-      transform var(--dur-fast) var(--ease-enter);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .action:not([aria-disabled="true"]):hover {
-      background: var(--action-hover);
-    }
-    .primary:not([aria-disabled="true"]):hover {
-      border-color: var(--action-hover);
-    }
-  }
-  .action:not([aria-disabled="true"]):active {
-    background: var(--action-pressed);
-    transform: scale(var(--press-scale));
-  }
-  .primary:not([aria-disabled="true"]):active {
-    border-color: var(--action-pressed);
-  }
-  .primary {
-    --action-hover: var(--c-accent-hover);
-    --action-pressed: var(--c-accent-hover);
-    border-color: var(--c-accent);
-    background: var(--c-accent);
-    color: var(--c-surface);
   }
 </style>

@@ -6,7 +6,7 @@
     duration = "280ms",
     modal = true,
     placement = "center",
-  }: { duration?: string; modal?: boolean; placement?: "center" | "bottom" } = $props();
+  }: { duration?: string; modal?: boolean; placement?: "center" | "bottom" | "left" } = $props();
   let open = $state(false);
   let closes = $state(0);
 </script>
@@ -25,6 +25,7 @@
       }}
     >
       <button type="button" onclick={() => (open = false)}>閉じる</button>
+      <button type="button">別の操作</button>
     </Dialog>
   {/if}
 </div>
