@@ -20,7 +20,7 @@
   import ResultSheet from "./ResultSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand } from "./connection";
-  import { readSeats, matchName, statusText } from "./presentation";
+  import { readSeats, matchName, statusText, type PracticePlayer } from "./presentation";
 
   let {
     roomId,
@@ -47,7 +47,7 @@
     /** PC の右の列の「棋譜」タブの中身。ないときは準備中と出す。 */
     record?: Snippet;
     practice?: {
-      playerName: string;
+      player: PracticePlayer;
       rematch: () => void;
       lobby: () => void;
       ownOut?: (out: boolean) => void;
@@ -108,9 +108,7 @@
         .catch(() => failed(batch));
     }
   });
-  const chairs = $derived(
-    snapshot ? readSeats(snapshot, ready, players, practice?.playerName) : [],
-  );
+  const chairs = $derived(snapshot ? readSeats(snapshot, ready, players, practice?.player) : []);
   const ownSeat = $derived(snapshot?.yourSeat ?? null);
   const ownChair = $derived(ownSeat === null ? undefined : chairs[ownSeat]);
   const host = $derived(ownChair?.kind === "self" && ownChair.host);

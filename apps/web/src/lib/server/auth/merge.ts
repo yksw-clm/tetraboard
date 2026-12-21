@@ -18,6 +18,7 @@ async function mergeCandidate(
   if (!guestHash) return null;
   const memberHash = await hashSessionToken(token);
   const targetId = session.accountId;
+  // セッションの有効の境目（expires_at > 今）は account/session.ts とそろえる（ADR 0063）。
   const sourceId = await db
     .prepare(`
     SELECT guest.account_id FROM sessions AS guest, sessions AS member
@@ -52,6 +53,7 @@ export async function mergeGuest(
   if (!candidate) return new Response(null, { status: 409, headers });
 
   const { sourceId, targetId, guestHash, memberHash } = candidate;
+  // 有効の境目は mergeCandidate と同じ（expires_at > 今）。
   const [insert] = await db.batch([
     db
       .prepare(`INSERT INTO account_merges (source_account_id, target_account_id, merged_at)

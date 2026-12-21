@@ -11,12 +11,13 @@
   import { replayMoves } from "#lib/replay/moves.ts";
   import type { LobbyGame } from "#lib/lobby/catalog.ts";
   import type { GameView } from "#lib/room/game-view.ts";
+  import type { PracticePlayer } from "#lib/room/presentation.ts";
   import RoomFrame from "#lib/room/RoomFrame.svelte";
   import { practiceName } from "./match";
   import { practiceProgress } from "./progress";
   import { clearPractice } from "./storage";
 
-  let { game, playerName }: { game: LobbyGame; playerName: string } = $props();
+  let { game, player }: { game: LobbyGame; player: PracticePlayer } = $props();
   const entry = $derived(gameEntry(game.id));
   const Game = $derived(entry?.component);
   let snapshot = $state.raw<RoomSnapshot>();
@@ -141,7 +142,7 @@
       if (command.type === "resign") progress?.resign();
     }}
     practice={{
-      playerName,
+      player,
       rematch,
       lobby: () => leave("/"),
       ownOut: (out) => progress?.setOwnOut(out),

@@ -1,0 +1,4 @@
+# ステージングの検索よけ（ADR 0063）
+https://next.tetraboard.net/*
+  ! X-Robots-Tag
+  X-Robots-Tag: noindex, nofollow

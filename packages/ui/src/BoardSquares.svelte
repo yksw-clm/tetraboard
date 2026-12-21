@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Square } from "./types";
+  type Square = { x: number; y: number };
 
   let {
     size,
@@ -20,10 +20,10 @@
 </script>
 
 {#if label || onSquare}
-  <!-- 番でないときも石を読めるよう、押せないマスは aria-disabled のボタンにする（ADR 0058）。
+  <!-- 番でないときも盤を読めるよう、押せないマスは aria-disabled のボタンにする（ADR 0058）。
        disabled にしないのは、置いた直後に押したボタンからフォーカスが外れないようにするため。
        tabindex="-1" でタブの順からは外す。 -->
-  <div class="squares" role="group" aria-label="盤">
+  <div class="squares" role="group" aria-label="盤" style:--cell-count={size}>
     {#each squares as square (square.y * size + square.x)}
       <button
         type="button"

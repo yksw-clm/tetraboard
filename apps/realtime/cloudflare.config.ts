@@ -10,7 +10,10 @@ export default defineConfig(({ mode }) => {
       compatibilityDate: "2026-12-01",
       entrypoint,
       ...config.exposure,
-      ...(config.realtimeRoute ? { triggers: [triggers.fetch(config.realtimeRoute)] } : {}),
+      triggers: [
+        ...(config.realtimeRoute ? [triggers.fetch(config.realtimeRoute)] : []),
+        triggers.scheduled({ schedule: "23 * * * *" }),
+      ],
       env: {
         DB: bindings.d1(config.database),
         WS_RATE_LIMITER: bindings.rateLimit({

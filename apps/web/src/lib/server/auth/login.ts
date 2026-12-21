@@ -49,6 +49,7 @@ export async function completeLogin({
     const next = await prepareSession(db, request, id, now, LOGIN_SESSION_MAX_AGE_MS, random);
     try {
       if (account.state === "guest") {
+        // セッションの有効の境目（expires_at > 今）は account/session.ts とそろえる（ADR 0063）。
         const [promotion] = await db.batch([
           db
             .prepare(`INSERT INTO account_identities (provider, subject, account_id, created_at)

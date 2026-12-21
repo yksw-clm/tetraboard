@@ -6,5 +6,5 @@
 </script>
 
 {#key data.game.id}
-  <PracticeView game={data.game} playerName={data.playerName} />
+  <PracticeView game={data.game} player={data.player} />
 {/key}

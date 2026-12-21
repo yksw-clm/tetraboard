@@ -13,23 +13,27 @@ export type Chair =
       connected: boolean | undefined;
     };
 
+export type PracticePlayer = { name: string; avatar?: AvatarPresetId };
+
 export function readSeats(
   snapshot: RoomSnapshot,
   ready: boolean,
   players?: ReadonlyMap<string, PlayerProfile>,
-  ownName?: string,
+  ownPlayer?: PracticePlayer,
 ): Chair[] {
   return snapshot.seats.map((occupant, seat) => {
     if (!occupant) return { kind: "empty" };
     if (occupant.kind === "cpu") return occupant;
+    const profile = playerProfile(occupant.playerId, players);
+    const own = seat === snapshot.yourSeat ? ownPlayer : undefined;
     return {
       kind: seat === snapshot.yourSeat ? "self" : "other",
       host: occupant.playerId === snapshot.hostId,
       connected: snapshot.leftSeats.includes(seat)
         ? undefined
         : (seat !== snapshot.yourSeat || ready) && !snapshot.disconnectedSeats.includes(seat),
-      ...playerProfile(occupant.playerId, players),
-      ...(seat === snapshot.yourSeat && ownName !== undefined ? { name: ownName } : {}),
+      name: own?.name ?? profile.name,
+      avatar: own?.avatar ?? profile.avatar,
     };
   });
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
   // oxlint-disable-next-line import/no-unassigned-import -- 石の盤で使う色。
   import "./stone.css";
-  import BoardSquares from "./BoardSquares.svelte";
+  import BoardSquares from "@tetraboard/ui/BoardSquares";
   import Stone from "./Stone.svelte";
   import type { BoardStone, Square } from "./types";
 
@@ -27,12 +27,7 @@
   const stars = $derived(size > 4 ? [2, size - 2] : []);
 </script>
 
-<div
-  class="stone-board"
-  data-room-board
-  style:--grid-inset={`${(padding / extent) * 100}%`}
-  style:--cell-count={size}
->
+<div class="stone-board" data-room-board style:--grid-inset={`${(padding / extent) * 100}%`}>
   <svg viewBox={`0 0 ${extent} ${extent}`} aria-hidden="true">
     <g transform={`translate(${padding} ${padding})`}>
       <rect width={size} height={size} class="line rim" />

@@ -86,7 +86,7 @@ test("自分の手番だけ駒の選択、着手、投了ができる", async ()
   const status = screen.getByRole("status");
   transport.receive?.(snapshotOf(state, 0));
   await expect.element(screen.getByRole("heading", { name: "ルーム" })).toBeVisible();
-  await expect.element(pawn).not.toBeInTheDocument();
+  await expect.element(pawn).toBeDisabled();
   await expect.element(resign).not.toBeInTheDocument();
 
   transport.receive?.(snapshotOf(state));
@@ -218,7 +218,7 @@ test("王手は玉の升と状態の帯に出し、駒の選択中は行き先�
   await king.click();
   await expect.element(status).toHaveTextContent("自分の番です。玉の動ける先を出しています");
   transport.receive?.(snapshotOf(state, null));
-  await expect.element(king).not.toBeInTheDocument();
+  await expect.element(king).toBeDisabled();
   expect(Number(check()?.getAttribute("y"))).toBeCloseTo(8.04);
   transport.receive?.(snapshotOf(state, 0));
   await vi.waitFor(() => expect(Number(check()?.getAttribute("y"))).toBeCloseTo(0.04));

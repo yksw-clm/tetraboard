@@ -27,7 +27,8 @@ test.each([
     pattern: "next.tetraboard.net/ws/*",
     zone: "tetraboard.net",
   });
-  expect(worker.triggers).toEqual(staging ? [stagingRoute] : undefined);
+  const cron = expect.objectContaining({ schedule: "23 * * * *" });
+  expect(worker.triggers).toEqual(staging ? [stagingRoute, cron] : [cron]);
   expect(worker.env.DB.name).toBe(dbName);
   expect(worker.env.DB.id).toBe(dbId);
   expect(worker.env.WS_RATE_LIMITER.namespace).toBe(staging ? "2001" : "1001");

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { autoAvatar, avatarPresets } from "#lib/profile/avatars.ts";
 import { formatTime, readSeats, remainingTime, statusText } from "./presentation";
 
 test("席を空き、自分、ほかの人、CPU に分類する", () => {
@@ -41,6 +42,43 @@ test("席を空き、自分、ほかの人、CPU に分類する", () => {
     connected: undefined,
   });
 });
+
+test.each([true, false])(
+  "練習の本人の名前とアイコンを表示する（アイコン指定 %s）",
+  (withAvatar) => {
+    const playerId = "practice-player";
+    const otherId = "other-player";
+    const automatic = autoAvatar(playerId);
+    const chosen = avatarPresets.find(({ id }) => id !== automatic)!.id;
+    const snapshot: RoomSnapshot = {
+      name: "練習",
+      gameId: "shogi",
+      settings: null,
+      hostId: playerId,
+      seatCount: 2,
+      status: "waiting",
+      yourSeat: 0,
+      seats: [
+        { kind: "human", playerId },
+        { kind: "human", playerId: otherId },
+      ],
+      leftSeats: [],
+      disconnectedSeats: [],
+      pendingSeats: [],
+      game: null,
+      version: "v",
+      outcome: null,
+    };
+    const player = withAvatar ? { name: "本人", avatar: chosen } : { name: "ゲスト" };
+    const [own, other] = readSeats(snapshot, true, undefined, player);
+    expect(own).toMatchObject({
+      kind: "self",
+      name: player.name,
+      avatar: withAvatar ? chosen : automatic,
+    });
+    expect(other).toMatchObject({ kind: "other", avatar: autoAvatar(otherId) });
+  },
+);
 test("持ち時間から秒読みに切り替え、0 で止める", () => {
   const clock = {
     remainingMs: [5000, 0],
