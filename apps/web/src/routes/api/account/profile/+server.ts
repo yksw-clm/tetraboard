@@ -5,8 +5,8 @@ import { getAccount } from "#lib/server/account/account.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
 import type { RequestHandler } from "./$types";
 
-function failure(error: string, status = 400) {
-  return Response.json({ error }, { status });
+function failure(code: string, status = 400) {
+  return Response.json({ error: { code } }, { status });
 }
 
 export const PUT: RequestHandler = async ({ locals, request, url }) => {

@@ -38,7 +38,7 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
   expect((await put(guest, input, "https://other.example")).status).toBe(403);
   expect((await put(null, input)).status).toBe(401);
   expect(await (await put(guest, { ...input, handle: null })).json()).toEqual({
-    error: "handle_requires_login",
+    error: { code: "handle_requires_login" },
   });
   expect(await (await put(guest, input)).json()).toEqual({
     profile: { name: "すずめ", avatar, handle: null, nameSet: true },
@@ -48,7 +48,7 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
   });
   const taken = await put(another, { ...input, handle: "EXAMPLE" });
   expect(taken.status).toBe(409);
-  expect(await taken.json()).toEqual({ error: "handle_taken" });
+  expect(await taken.json()).toEqual({ error: { code: "handle_taken" } });
   expect(await (await put(member, { ...input, handle: "" })).json()).toMatchObject({
     profile: { handle: null },
   });

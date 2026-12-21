@@ -5,6 +5,7 @@ import type { RequestHandler } from "./$types";
 export const GET: RequestHandler = async ({ url }) => {
   const ids = url.searchParams.get("ids")?.split(",").filter(Boolean) ?? [];
   const headers = { "Cache-Control": "no-store" };
-  if (ids.length > 16) return Response.json({ error: "too_many_ids" }, { status: 400, headers });
+  if (ids.length > 16)
+    return Response.json({ error: { code: "too_many_ids" } }, { status: 400, headers });
   return Response.json(Object.fromEntries(await loadPlayers(env.DB, ids)), { headers });
 };

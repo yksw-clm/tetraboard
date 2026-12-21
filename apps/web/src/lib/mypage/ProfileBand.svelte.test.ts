@@ -26,7 +26,7 @@ test("ゲストには ID 欄がなく、保存に失敗しても編集を続け�
   await page.viewport(375, 548);
   const fetchMock = vi
     .spyOn(globalThis, "fetch")
-    .mockResolvedValue(Response.json({ error: "invalid_name" }, { status: 400 }));
+    .mockResolvedValue(Response.json({ error: { code: "invalid_name" } }, { status: 400 }));
   try {
     const screen = await render(ProfileBand, {
       account: { state: "guest", id: "guest", profile: testProfile("guest") },

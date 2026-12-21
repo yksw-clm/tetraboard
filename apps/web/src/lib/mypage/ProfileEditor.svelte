@@ -50,8 +50,10 @@
         body: JSON.stringify({ name, avatar, ...(account.state === "member" ? { handle } : {}) }),
       });
       if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        error = messages[body?.error ?? ""] ?? "プロフィールを保存できませんでした。";
+        const body = (await response.json().catch(() => null)) as {
+          error?: { code?: string };
+        } | null;
+        error = messages[body?.error?.code ?? ""] ?? "プロフィールを保存できませんでした。";
         return;
       }
       close();
@@ -102,6 +104,7 @@
         ID
         <span class="handle">
           <span aria-hidden="true">@</span><input
+            aria-label="ID"
             type="text"
             name="handle"
             bind:value={handle}
@@ -157,7 +160,8 @@
   }
   header h2 {
     margin: 0;
-    font-size: var(--fs-body);
+    font-size: var(--fs-heading);
+    outline: none;
   }
   footer {
     justify-content: flex-end;
@@ -208,7 +212,8 @@
     color: var(--c-surface);
     font-size: var(--fs-compact);
   }
-  .field input {
+  .field input,
+  .handle {
     width: 100%;
     min-width: 0;
     height: var(--control);
@@ -216,6 +221,21 @@
     border-radius: var(--r-button);
     padding-inline: var(--s2);
     font: inherit;
+    background: var(--c-surface);
+  }
+  .handle {
+    gap: var(--s1);
+    color: var(--c-muted);
+  }
+  .handle:focus-within {
+    outline: var(--bw-strong) solid var(--c-accent);
+  }
+  .handle input {
+    height: auto;
+    padding: 0;
+    border: 0;
+    outline: none;
+    color: var(--c-text);
   }
   .hint {
     font-size: var(--fs-label);

@@ -1,7 +1,6 @@
 <script lang="ts">
   import FitText from "@tetraboard/ui/FitText";
   import { providerLabels, type Account } from "#lib/auth.ts";
-  import Button from "@tetraboard/ui/Button";
   import ProfileEditor from "./ProfileEditor.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
   import GreenBand from "#lib/shell/GreenBand.svelte";
@@ -41,25 +40,28 @@
           {/each}
         {/if}
         <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
-        {#if account.state === "guest"}
-          <a href="/login">ログインして記録を残す</a>
-        {/if}
+        <div class="actions">
+          <button type="button" onclick={() => (editing = true)}>
+            {account.profile.nameSet ? "プロフィールを編集" : "名前とアイコンを決める"}
+          </button>
+          {#if account.state === "guest"}
+            <a href="/login">ログインして記録を残す</a>
+          {/if}
+        </div>
       {/if}
     </div>
   </div>
-  {#if account.state !== "none"}
-    <div class="edit">
-      <Button size="small" onclick={() => (editing = true)}>
-        {account.profile.nameSet ? "プロフィールを編集" : "名前とアイコンを決める"}
-      </Button>
-    </div>
-    {#if editing}<ProfileEditor {account} close={() => (editing = false)} />{/if}
+  {#if editing && account.state !== "none"}
+    <ProfileEditor {account} close={() => (editing = false)} />
   {/if}
 </GreenBand>
 
 <style>
-  .edit {
-    margin-block-start: var(--s2);
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    margin-top: var(--s2);
   }
   .profile {
     display: flex;
@@ -96,9 +98,12 @@
     color: var(--c-mypage-profile-note);
     --provider-logo-size: var(--fs-label);
   }
-  a {
-    justify-self: start;
+  .details > a {
     margin-top: var(--s2);
+  }
+  a,
+  button {
+    justify-self: start;
     padding: var(--s1) var(--s3);
     border: var(--bw) solid var(--c-lobby-button-border);
     border-radius: var(--r-button);
@@ -107,5 +112,6 @@
     font-size: var(--fs-label);
     font-weight: var(--fw-strong);
     text-decoration: none;
+    cursor: pointer;
   }
 </style>
