@@ -1,14 +1,18 @@
 import { autoAvatar, isAvatarPresetId } from "#lib/profile/avatars.ts";
 import type { OwnProfile, PlayerProfile } from "#lib/profile/players.ts";
-import { defaultName } from "#lib/profile/rules.ts";
+import { defaultName, deletedPlayerName } from "#lib/profile/rules.ts";
 
 export type ProfileRow = {
   display_name: string | null;
   avatar_preset: string | null;
   handle: string | null;
+  deleted?: number;
 };
 
 export function ownProfile(id: string, member: boolean, row?: ProfileRow): OwnProfile {
+  if (row?.deleted) {
+    return { name: deletedPlayerName, avatar: autoAvatar(id), handle: null, nameSet: false };
+  }
   return {
     name: row?.display_name ?? defaultName(id, member),
     avatar: isAvatarPresetId(row?.avatar_preset) ? row.avatar_preset : autoAvatar(id),
@@ -25,10 +29,12 @@ async function loadRows(db: D1Database, ids: readonly string[]) {
     )
     SELECT ids.source_id, COALESCE(m.target_account_id, ids.source_id) AS id,
       p.display_name, p.avatar_preset, p.handle,
+      d.account_id IS NOT NULL AS deleted,
       EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = COALESCE(m.target_account_id, ids.source_id)) AS member
     FROM ids
     LEFT JOIN account_merges m ON m.source_account_id = ids.source_id
     LEFT JOIN profiles p ON p.account_id = COALESCE(m.target_account_id, ids.source_id)
+    LEFT JOIN deleted_accounts d ON d.account_id = ids.source_id
   `)
     .bind(JSON.stringify(ids))
     .all<ProfileRow & { source_id: string; id: string; member: number }>();

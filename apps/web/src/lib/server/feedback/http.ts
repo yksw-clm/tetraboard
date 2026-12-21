@@ -71,12 +71,12 @@ export async function feedbackResponse(
   if (!success) return limited(60);
 
   const createdAt = now();
-  const [, inserted] = await db.batch([
+  const [, inserted, sender] = await db.batch([
     cleanupFeedback(db, createdAt),
     db
       .prepare(`INSERT INTO feedback (id, account_id, kind, body, page, user_agent, viewport, created_at)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
-      WHERE NOT EXISTS (
+      WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?2) AND NOT EXISTS (
         SELECT 1 FROM feedback WHERE account_id = ?2 AND created_at > ?9 LIMIT 1 OFFSET 9
       )`)
       .bind(
@@ -90,6 +90,8 @@ export async function feedbackResponse(
         createdAt,
         createdAt - HOUR_MS,
       ),
+    db.prepare("SELECT 1 FROM accounts WHERE id = ?").bind(session.accountId),
   ]);
+  if (!sender!.results.length) return json({ error: { code: "unauthenticated" } }, 401);
   return inserted!.meta.changes > 0 ? json({ status: "accepted" }, 201) : limited(3600);
 }

@@ -14,6 +14,7 @@
     usersHref,
   } from "#lib/admin/presentation.ts";
   import { stampText } from "#lib/chat/stamps.ts";
+  import { deletedPlayerName } from "#lib/profile/rules.ts";
   import { reportReasonLabels } from "#lib/report/reasons.ts";
   import type { PageProps } from "./$types";
   // oxlint-disable-next-line import/no-unassigned-import -- 管理画面の共通の枠。
@@ -59,7 +60,11 @@
             >
               <span class="target-title">
                 <span class="admin-chip">{targetLabels[item.kind]}</span>
-                <strong>{item.name || item.currentName}</strong>
+                <strong>
+                  {item.currentName === deletedPlayerName
+                    ? item.currentName
+                    : item.name || item.currentName}
+                </strong>
               </span>
               <span class="count admin-muted">
                 <span class:members-present={item.members > 0}>
@@ -119,10 +124,14 @@
             <time class="admin-muted" datetime={new Date(report.createdAt).toISOString()}>
               {adminTime(report.createdAt)}
             </time>
-            <a href={usersHref(report.accountId)}>
-              {report.member ? "ログイン" : "ゲスト"}
-              {report.accountId.slice(-4)}
-            </a>
+            {#if report.deleted}
+              <span>{deletedPlayerName}</span>
+            {:else}
+              <a href={usersHref(report.accountId)}>
+                {report.member ? "ログイン" : "ゲスト"}
+                {report.accountId.slice(-4)}
+              </a>
+            {/if}
             {#if report.note}<p class="note">{report.note}</p>{/if}
           </li>
         {/each}

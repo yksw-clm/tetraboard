@@ -2,9 +2,13 @@
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { onMount } from "svelte";
   import Segmented from "@tetraboard/ui/Segmented";
+  import Button from "@tetraboard/ui/Button";
   import { settings, loadSettings } from "#lib/settings/settings.svelte.ts";
   import type { SoundLevel } from "#lib/settings/read.ts";
   import { soundPlayer } from "#lib/sound/player.ts";
+  import type { PageProps } from "./$types";
+
+  let { data }: PageProps = $props();
 
   const options: readonly { value: SoundLevel; label: string }[] = [
     { value: "off", label: "オフ" },
@@ -42,6 +46,15 @@
   {/if}
   <p>音が出ないときは、端末の音量と消音の設定を確かめてください。</p>
   <p class="storage">設定はこの端末のブラウザに保存します。</p>
+  {#if data.account.state !== "none"}
+    <h2 class="account-heading" id="account-heading">アカウント</h2>
+    <div class="card account-card" role="group" aria-labelledby="account-heading">
+      <span>退会</span>
+      <Button variant="danger" size="small" href="/settings/account-deletion">
+        退会の手続きへ
+      </Button>
+    </div>
+  {/if}
 </main>
 
 <style>
@@ -72,5 +85,15 @@
   }
   .storage {
     margin-top: var(--s5);
+  }
+  .account-heading {
+    margin-top: var(--s5);
+  }
+  .account-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    font-size: var(--fs-label);
   }
 </style>

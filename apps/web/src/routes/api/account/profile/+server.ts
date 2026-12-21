@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { isAvatarPresetId } from "#lib/profile/avatars.ts";
-import { isDefaultNameShape, parseDisplayName, parseHandle } from "#lib/profile/rules.ts";
+import { isReservedDisplayName, parseDisplayName, parseHandle } from "#lib/profile/rules.ts";
 import { getAccount } from "#lib/server/account/account.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
 import type { RequestHandler } from "./$types";
@@ -16,7 +16,7 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   const body: unknown = await request.json().catch(() => null);
   if (body === null || typeof body !== "object") return failure("invalid_name");
   const input = body as Record<string, unknown>;
-  if (typeof input.name === "string" && isDefaultNameShape(input.name)) {
+  if (typeof input.name === "string" && isReservedDisplayName(input.name)) {
     return failure("reserved_name");
   }
   const name = parseDisplayName(input.name);

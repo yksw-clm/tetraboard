@@ -79,13 +79,14 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
 
   const user = await findAdminAccount(env.DB, source, now);
   expect(user).toMatchObject({ id: member, mergedInto: member, providers: ["google"] });
-  expect(user?.sent.map((row) => row.id)).toEqual(["newest", "from-source", "from-member"]);
-  expect(user?.sent).toMatchObject([
+  if (!user || user.deleted) throw new Error("統合先のアカウントが見つかりません");
+  expect(user.sent.map((row) => row.id)).toEqual(["newest", "from-source", "from-member"]);
+  expect(user.sent).toMatchObject([
     { target_kind: "account", room_name: null },
     { target_kind: "room_name", room_name: before },
     { target_kind: "room_name", room_name: before },
   ]);
-  expect(user?.sent[0]).not.toHaveProperty("note");
+  expect(user.sent[0]).not.toHaveProperty("note");
 
   const memo = " 改名\r\n確認 ";
   const send = () => {
@@ -179,6 +180,7 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
   ).toBe(1);
 
   await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES ('test-new-reporter', 0)"),
     fixture("expired-duplicate", "test-new-reporter", now - REPORT_RETENTION_MS - 1),
     oldAction("expired-log", now - ACTION_RETENTION_MS - 1),
   ]);
