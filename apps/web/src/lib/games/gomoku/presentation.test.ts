@@ -36,7 +36,7 @@ const cases: { end: GomokuEnd; text: string; notes: [number, string][] }[] = [
   },
   {
     end: { reason: "last_player", loser: 0, forfeit: "resigned" },
-    text: "相手が抜けたため、花子さんの勝ちです。",
+    text: "相手の投了で、花子さんの勝ちです。",
     notes: [[0, "投了"]],
   },
 ];
@@ -57,6 +57,22 @@ test.each(cases)("終局理由 $end.reason の文、注記と引き分けを表�
   expect(result.notes).toEqual(new Map(notes));
   expect(result.draw).toBe(draw);
   expect(result.stats).toBeUndefined();
+});
+
+test("脱落で決まり end がないときは従来の文を表示する", () => {
+  const result = describeResult(
+    {
+      placements: [
+        { seat: 0, rank: 2 },
+        { seat: 1, rank: 1 },
+      ],
+      detail: { reason: "last_player", stones: [4, 5] },
+    },
+    null,
+  );
+  expect(result.reason((seat) => (seat === 1 ? "花子" : undefined))).toBe(
+    "相手が抜けたため、花子さんの勝ちです。",
+  );
 });
 
 test("規則が自動で追加する出来事を判定する", () => {

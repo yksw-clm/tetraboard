@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { resolveMatchSettings, timeControlLabels } from "./presentation";
+import { forfeitCopy, resolveMatchSettings, timeControlLabels } from "./presentation";
 import { waitingNote } from "./mode";
 import { timeOptionLabel } from "./time-control";
 
@@ -54,4 +54,11 @@ test("待合せの説明は、ダブルスでだけ組み方とチームの抽�
   expect(waitingNote("doubles", "方角（南・西・北・東）")).toBe(
     "ダブルス: 2 人ずつのチームで戦います。方角（南・西・北・東）とチームは始めるときに抽選で決まります。",
   );
+});
+
+test("脱落の理由ごとに勝因を表示する", () => {
+  expect(forfeitCopy.resigned.winCause).toBe("相手の投了で");
+  expect(forfeitCopy.left.winCause).toBe("相手の退出で");
+  expect(forfeitCopy.timeout.winCause).toBe("相手の時間切れで");
+  expect(forfeitCopy.disconnected.winCause).toBe("相手の切断で");
 });

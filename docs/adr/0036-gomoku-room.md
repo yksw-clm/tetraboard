@@ -3,6 +3,7 @@
 - 状態: 採用
 - 一部を [0050](0050-gomoku-cpu.md) で変更: 五目並べの CPU をルームにつなぎ、cpuOptions と canAddCpu を開けた
 - 一部を [0057](0057-room-small-fixes.md) で変更: 手番の文を「自分の番です」にした（決定 1）
+- 一部を [0070](0070-forfeit-result-copy.md) で変更: `last_player` の結果の文を、脱落の理由ごとに変えた（決定の結果の文の表）
 - 日付: 2026-12-20
 
 ## 状況
