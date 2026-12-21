@@ -1,8 +1,14 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
 
-  let { status }: { status: number } = $props();
-  const title = $derived(status === 404 ? "ページが見つかりません" : "問題が起きました");
+  let { status, roomNotFound = false }: { status: number; roomNotFound?: boolean } = $props();
+  const title = $derived(
+    roomNotFound
+      ? "ルームが見つかりません"
+      : status === 404
+        ? "ページが見つかりません"
+        : "問題が起きました",
+  );
 </script>
 
 <svelte:head><title>{title} | TetraBoard</title></svelte:head>
@@ -10,9 +16,11 @@
 <main>
   <h1>{title}</h1>
   <p>
-    {status === 404
-      ? "URL が正しいか確認してください。"
-      : "しばらくしてから、もう一度お試しください。"}
+    {roomNotFound
+      ? "ルームが終わったか、URL が違います。"
+      : status === 404
+        ? "URL が正しいか確認してください。"
+        : "しばらくしてから、もう一度お試しください。"}
   </p>
   <Button href="/" variant="primary">ロビーへ</Button>
 </main>

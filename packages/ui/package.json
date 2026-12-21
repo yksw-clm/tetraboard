@@ -18,6 +18,10 @@
       "svelte": "./src/Sheet.svelte",
       "default": "./src/Sheet.svelte"
     },
+    "./ShareSheet": {
+      "svelte": "./src/ShareSheet.svelte",
+      "default": "./src/ShareSheet.svelte"
+    },
     "./SheetActions": {
       "svelte": "./src/SheetActions.svelte",
       "default": "./src/SheetActions.svelte"

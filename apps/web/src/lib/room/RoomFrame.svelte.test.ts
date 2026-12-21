@@ -155,7 +155,32 @@ test("待機中にルームが閉じたら待合せと開始ボタンを消す",
   await screen.rerender({ closed: true, ready: false });
   await expect.element(lobby).not.toBeInTheDocument();
   await expect.element(start).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "友達を呼ぶ" })).not.toBeInTheDocument();
   await expect.element(screen.getByRole("status")).toHaveTextContent("このルームは閉じました。");
+});
+
+test("作った直後に共有のシートを一度開き、満室になったら注意の文を更新する", async () => {
+  const waiting = { ...snapshot, status: "waiting" as const, pendingSeats: [] };
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: { ...waiting, seats: [waiting.seats[0]!, null] },
+    openShareOnArrival: true,
+  });
+  const dialog = screen.getByRole("dialog", { name: "友達を呼ぶ" });
+  await expect
+    .element(dialog.getByText("対局の相手を募集中！ブラウザですぐ遊べます。"))
+    .toBeVisible();
+  await expect.element(dialog.getByText(location.origin + "/rooms/abc")).toBeVisible();
+  await screen.rerender({ snapshot: waiting });
+  await expect
+    .element(dialog.getByText("席が埋まっているため、今は観戦だけできます。"))
+    .toBeVisible();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await screen.rerender({ snapshot });
+  await expect.element(dialog).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "友達を呼ぶ", exact: true }).click();
+  await expect.element(dialog.getByText("対局中のため、今は観戦だけできます。")).toBeVisible();
 });
 
 const finished: RoomSnapshot = {
@@ -341,7 +366,7 @@ test("練習では本人名と棋譜・ルームのタブを出し、共有・�
   });
   await expect.element(screen.getByRole("heading", { name: "CPU と練習" })).toBeVisible();
   await expect.element(screen.getByText("プレイヤー", { exact: true })).toBeVisible();
-  for (const name of ["共有", "チャット", "通報"]) {
+  for (const name of ["友達を呼ぶ", "チャット", "通報"]) {
     await expect.element(screen.getByRole("button", { name, exact: true })).not.toBeInTheDocument();
   }
   expect(screen.container.querySelector(".crown")).toBeNull();

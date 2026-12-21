@@ -74,7 +74,6 @@ export const ROOM_CLOSED_TEXT = "このルームは閉じました。";
 export function statusText({
   closed = false,
   error,
-  copyError,
   ready,
   snapshotStatus,
   spectator,
@@ -89,7 +88,6 @@ export function statusText({
   /** ルームが閉じたか。ほかのどの文よりも先に出す。 */
   closed?: boolean;
   error: string;
-  copyError: boolean;
   ready: boolean;
   spectator: boolean;
   snapshotStatus?: RoomSnapshot["status"];
@@ -104,12 +102,11 @@ export function statusText({
 }): string {
   if (closed) return ROOM_CLOSED_TEXT;
   if (error) return error;
-  if (copyError) return "URL をコピーできませんでした。";
   if (!ready) return snapshotStatus ? "つなぎ直しています…" : "";
   const prefix = spectator ? "観戦中・" : "";
   if (snapshotStatus === "finished") return `${prefix}対局終了`;
   if (snapshotStatus === "waiting") {
-    if (allSeated) return waitingReady;
+    if (allSeated) return `${prefix}${waitingReady}`;
     return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると、ホストが始められます`;
   }
   if (ownOut) return `${ownOut.message}。ほかの人の対局は続いています`;

@@ -107,6 +107,15 @@
     if (next !== step) resultOpen = false;
     go(next);
   }
+  let copied = $state(false);
+  async function copyReplayUrl() {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      copied = true;
+    } catch {
+      // 再生画面ではコピーに成功したときだけ表示を変える。
+    }
+  }
 </script>
 
 {#snippet backIcon()}
@@ -147,6 +156,10 @@
     home={back}
     homeLabel="戻る"
     homeIcon={backIcon}
+    share={copyReplayUrl}
+    shareLabel={copied ? "コピーしました" : "共有"}
+    shareIconPath={copied ? "m5 12 4 4L19 6" : undefined}
+    shareAriaLabel={copied ? "URL をコピーしました" : "共有"}
     rightLabel="対局の再生"
     mobileSubtitle="対局の再生"
   />

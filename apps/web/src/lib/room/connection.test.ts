@@ -52,6 +52,7 @@ function setup() {
     connected: vi.fn<(value: boolean) => void>(),
     error: vi.fn<(message: string) => void>(),
     closed: vi.fn<() => void>(),
+    notFound: vi.fn<() => void>(),
     stale: vi.fn<() => void>(),
     chat: vi.fn<(messages: readonly ChatMessage[], replace: boolean) => void>(),
     chatError: vi.fn<(message: string) => void>(),
@@ -264,4 +265,16 @@ test("チャットの履歴を渡し、発言の失敗はチャットに出す",
   socket.message({ type: "unknown" } as unknown as ServerMessage);
   expect(events.error).not.toHaveBeenCalled();
   room.close();
+});
+
+test("入室券でルームが見つからなければつなぎ直さない", async () => {
+  const events = setup();
+  const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 404 }));
+  vi.stubGlobal("fetch", request);
+  connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(events.notFound).toHaveBeenCalledOnce();
+  window.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(request).toHaveBeenCalledOnce();
 });

@@ -17,14 +17,16 @@
     home,
     report,
     soundMenu = false,
-    share = true,
+    share,
+    shareLabel = "共有",
+    shareIconPath = "M6 11v9h12v-9M12 16V3m0 0-4 4m4-4 4 4",
+    shareAriaLabel = "友達を呼ぶ",
     chat,
     unread = false,
     homeLabel = "退室",
     homeIcon,
     rightLabel,
     mobileSubtitle,
-    copyError = $bindable(false),
   }: {
     roomName?: string;
     header: GameView["header"];
@@ -33,7 +35,10 @@
     waitingSubtitle: string;
     layoutClass?: string;
     home: () => void;
-    share?: boolean;
+    share?: () => void;
+    shareLabel?: string;
+    shareIconPath?: string;
+    shareAriaLabel?: string;
     report?: () => void;
     soundMenu?: boolean;
     chat?: () => void;
@@ -42,21 +47,10 @@
     homeIcon?: Snippet;
     rightLabel?: string;
     mobileSubtitle?: string;
-    copyError?: boolean;
   } = $props();
   const { title, subtitle, chips, icon } = $derived(header);
   const mobile = new MediaQuery("max-width: 1023px");
   let wrapped = $state(false);
-  let copied = $state(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(location.href);
-      copied = true;
-      copyError = false;
-    } catch {
-      copyError = true;
-    }
-  }
 </script>
 
 {#snippet exitIcon()}
@@ -171,17 +165,13 @@
     <div class="mobile menu-anchor">{@render menu(true)}</div>
   {/if}
   {#if share}
-    <div class="desktop"><Button onclick={copy}>{copied ? "コピーしました" : "共有"}</Button></div>
+    <div class="desktop">
+      <Button aria-label={shareAriaLabel} onclick={share}>{shareLabel}</Button>
+    </div>
     <div class="mobile">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={copied ? "URL をコピーしました" : "共有"}
-        onclick={copy}
-      >
+      <Button variant="ghost" size="icon" aria-label={shareAriaLabel} onclick={share}>
         <svg class="header-icon" viewBox="0 0 24 24" aria-hidden="true">
-          {#if copied}<path d="m5 12 4 4L19 6" />
-          {:else}<path d="M6 11v9h12v-9M12 16V3m0 0-4 4m4-4 4 4" />{/if}
+          <path d={shareIconPath} />
         </svg>
       </Button>
     </div>

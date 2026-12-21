@@ -1,0 +1,212 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import Button from "./Button.svelte";
+  import Dialog from "./Dialog.svelte";
+  import Sheet from "./Sheet.svelte";
+  import SheetActions from "./SheetActions.svelte";
+
+  let {
+    label,
+    lead,
+    url,
+    text,
+    note,
+    close,
+  }: {
+    label: string;
+    lead: string;
+    url: string;
+    text: string;
+    note?: string;
+    close: () => void;
+  } = $props();
+
+  const COPY_FEEDBACK_MS = 3000;
+  const desktop = new MediaQuery("min-width: 1024px");
+  const Overlay = $derived(desktop.current ? Dialog : Sheet);
+  const xUrl = $derived(`https://x.com/intent/post?${new URLSearchParams({ text, url })}`);
+  let mounted = $state(false);
+  let copying = $state(false);
+  let copied = $state(false);
+  let failed = $state(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const canShare = $derived(mounted && navigator.canShare?.({ text, url }) === true);
+
+  onMount(() => {
+    mounted = true;
+    return () => {
+      mounted = false;
+      clearTimeout(timer);
+    };
+  });
+
+  async function copy() {
+    if (copying) return;
+    copying = true;
+    failed = false;
+    copied = false;
+    clearTimeout(timer);
+    try {
+      await navigator.clipboard.writeText(url);
+      if (!mounted) return;
+      copied = true;
+      timer = setTimeout(() => (copied = false), COPY_FEEDBACK_MS);
+    } catch {
+      failed = true;
+    } finally {
+      copying = false;
+    }
+  }
+
+  async function share() {
+    failed = false;
+    try {
+      await navigator.share({ text, url });
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) failed = true;
+    }
+  }
+</script>
+
+<Overlay {label} {close} focusTarget=".share-copy">
+  <section>
+    <h2>{label}</h2>
+    <p class="lead">{lead}</p>
+    {#if note}<p class="note">{note}</p>{/if}
+    <div class="preview">
+      <h3>送る文</h3>
+      <p>{text}</p>
+      <p class="url">{url}</p>
+    </div>
+    <Button
+      class="share-copy"
+      size="large"
+      variant="primary"
+      aria-disabled={copying}
+      onclick={copy}
+    >
+      {copied ? "コピーしました" : "URL をコピー"}
+    </Button>
+    {#if failed}
+      <p role="alert">コピーできませんでした。下の URL を選んでコピーしてください。</p>
+      <input
+        aria-label="URL"
+        value={url}
+        readonly
+        onfocus={(event) => event.currentTarget.select()}
+      />
+    {/if}
+    <div class="apps" class:two-columns={canShare}>
+      {#if canShare}
+        <Button onclick={share}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 11v9h12v-9M12 16V3m0 0-4 4m4-4 4 4" />
+          </svg>
+          ほかのアプリで送る
+        </Button>
+      {/if}
+      <Button href={xUrl} target="_blank" rel="noopener noreferrer">
+        <svg class="x" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8zm-1.1 16.2h1.7L7.4 4.7H5.6z"
+          />
+        </svg>
+        X で募集
+      </Button>
+    </div>
+    <SheetActions><Button size="large" onclick={close}>閉じる</Button></SheetActions>
+  </section>
+</Overlay>
+
+<style>
+  section {
+    --share-icon: 18px;
+    display: grid;
+    gap: var(--s3);
+  }
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  h2 {
+    font-size: var(--fs-heading);
+  }
+  h3,
+  .lead {
+    color: var(--c-muted);
+  }
+  h3 {
+    font-size: var(--fs-small);
+    font-weight: var(--fw-ui);
+  }
+  .lead,
+  .preview,
+  [role="alert"] {
+    font-size: var(--fs-note);
+  }
+  .note,
+  .preview {
+    border-radius: var(--r-chip);
+  }
+  .note {
+    padding: var(--s2) var(--s3);
+    background: var(--c-note-bg);
+    color: var(--c-note-text);
+    font-size: var(--fs-label);
+  }
+  .preview {
+    display: grid;
+    gap: var(--s1);
+    padding: var(--s3);
+    background: var(--c-row);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .url {
+    color: var(--c-accent-text);
+  }
+  [role="alert"] {
+    color: var(--c-danger);
+  }
+  input {
+    min-width: 0;
+    height: var(--control);
+    padding-inline: var(--s3);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-button);
+    font: inherit;
+    color: var(--c-text);
+    background: var(--c-surface);
+  }
+  .apps {
+    display: grid;
+    gap: var(--s2);
+  }
+  .two-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .apps :global(.button) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s1);
+    padding-inline: var(--s1);
+    font-size: var(--fs-note);
+  }
+  svg {
+    width: var(--share-icon);
+    height: var(--share-icon);
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: var(--bw-strong);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .x {
+    fill: currentColor;
+    stroke: none;
+  }
+</style>

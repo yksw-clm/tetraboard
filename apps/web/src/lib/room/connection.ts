@@ -17,6 +17,7 @@ type Events = {
   connected: (value: boolean) => void;
   error: (message: string) => void;
   closed: () => void;
+  notFound: () => void;
   stale: () => void;
   chat: (messages: readonly ChatMessage[], replace: boolean) => void;
   chatError: (message: string) => void;
@@ -27,7 +28,6 @@ const RESUME_TIMEOUT_MS = 3_000;
 
 const errorMessages: Record<string, string> = {
   seat_taken: "その席は埋まっています。",
-  room_not_found: "ルームが見つかりません。",
   already_seated: "すでに席に着いています。",
 };
 const chatErrors: Record<string, string> = {
@@ -159,7 +159,8 @@ export function connectRoom(roomId: string, events: Events) {
       const response = await post(`${url}/tickets`);
       if (attempt !== generation) return;
       if (response.status === 404) {
-        events.error(errorMessages.room_not_found!);
+        close();
+        events.notFound();
         return;
       }
       if (!response.ok) throw new Error("ticket");
@@ -204,7 +205,10 @@ export function connectRoom(roomId: string, events: Events) {
           if (message.result.ok) return;
           const { code } = message.result.error;
           if (chat) events.chatError(chatErrors[code] ?? "送れませんでした。");
-          else if (code === "stale") events.stale();
+          else if (code === "room_not_found") {
+            close();
+            events.notFound();
+          } else if (code === "stale") events.stale();
           else events.error(errorMessages[code] ?? "操作できませんでした。");
         }
       });
@@ -261,6 +265,11 @@ export function connectRoom(roomId: string, events: Events) {
         const result = await requestJoin(roomId, { seat, cancelled: () => closed });
         if (closed) return;
         if (!result.ok) {
+          if (result.code === "room_not_found") {
+            close();
+            events.notFound();
+            return;
+          }
           events.error(errorMessages[result.code ?? ""] ?? "席に着けませんでした。");
         }
         if (result.guestCreated) {

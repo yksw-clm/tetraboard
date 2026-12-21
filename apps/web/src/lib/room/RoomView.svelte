@@ -9,6 +9,8 @@
   } from "@tetraboard/realtime-api";
   import { onMount } from "svelte";
   import { gameEntry } from "#lib/games/index.ts";
+  import { takeArrivalShare } from "./arrival-share";
+  import ErrorPage from "#lib/shell/ErrorPage.svelte";
   import { takeArrivalNotice } from "#lib/room/arrival-notice.ts";
   import { connectRoom, type RoomCommand } from "#lib/room/connection.ts";
   import type { GameView } from "./game-view";
@@ -26,6 +28,8 @@
   let snapshot = $state<RoomSnapshot>();
   let ready = $state(false);
   let closed = $state(false);
+  let notFound = $state(false);
+  let openShareOnArrival = $state(false);
   let error = $state("");
   let messages = $state<ChatMessage[]>([]);
   let chatError = $state("");
@@ -62,6 +66,7 @@
   });
 
   onMount(() => {
+    openShareOnArrival = takeArrivalShare(roomId);
     error = takeArrivalNotice(roomId) ?? "";
     const current = connectRoom(roomId, {
       snapshot: (value, skew) => {
@@ -85,6 +90,9 @@
       },
       chatError: (message) => {
         chatError = message;
+      },
+      notFound: () => {
+        notFound = true;
       },
       closed: () => {
         closed = true;
@@ -145,7 +153,7 @@
 {#snippet emptyPanel()}{/snippet}
 
 <svelte:head>
-  <title>{placeholder.header.title} | TetraBoard</title>
+  {#if !notFound}<title>{placeholder.header.title} | TetraBoard</title>{/if}
   {#each entry?.preload ?? [] as href (href)}
     <link rel="preload" as="image" {href} />
   {/each}
@@ -159,6 +167,8 @@
     snapshot={entry ? snapshot : undefined}
     {ready}
     {closed}
+    {openShareOnArrival}
+    arrivalShared={() => (openShareOnArrival = false)}
     {serverTime}
     error={snapshot && !entry ? "このルームのゲームは表示できません。" : error}
     {home}
@@ -174,7 +184,9 @@
   />
 {/snippet}
 
-{#if snapshot && Game}
+{#if notFound}
+  <ErrorPage status={404} roomNotFound />
+{:else if snapshot && Game}
   <Game {snapshot} {ready} {serverTime} {selectionEpoch} {act} children={frame} />
 {:else}
   {@render frame(placeholder)}

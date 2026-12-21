@@ -1,3 +1,5 @@
+import { load } from "../../../routes/rooms/[roomId]/+page.server";
+
 import type { GameRoomRpc, RoomError, RoomSnapshot } from "@tetraboard/realtime-api";
 import { expect, test, vi } from "vitest";
 import {
@@ -288,15 +290,15 @@ test("読み込み用の形には観戦者の局面からゲーム ID と席数�
   expect(deps.accessLimiter.limit).not.toHaveBeenCalled();
 });
 
-test("読み込み用の形はルームがなければ null", async () => {
+test("読み込み用の形はルームがなければ not_found", async () => {
   const deps = fakeDeps();
   deps.stub.snapshot.mockResolvedValueOnce({ ok: false, error: { code: "room_not_found" } });
-  expect(await roomShape(request(), roomId, deps)).toBeNull();
+  expect(await roomShape(request(), roomId, deps)).toBe("not_found");
 });
 
 test("回数制限に達したら形を読まず、不正な ID は制限の回数にも入れない", async () => {
   const deps = fakeDeps(false);
-  expect(await roomShape(request(), "invalid", deps)).toBeNull();
+  expect(await roomShape(request(), "invalid", deps)).toBe("not_found");
   expect(deps.shapeLimiter.limit).not.toHaveBeenCalled();
   expect(await roomShape(request(), roomId, deps)).toBeNull();
   expect(deps.shapeLimiter.limit).toHaveBeenCalledTimes(1);
@@ -402,5 +404,18 @@ test.each([null, 20, "仲間\nと対局", "example.jp", "対".repeat(21)])(
       { code: "invalid_room_name" },
     );
     expect(deps.rooms.getByName).not.toHaveBeenCalled();
+  },
+);
+
+test.each(["invalid", "9999999999"])(
+  "存在しないルーム %s を開くとルーム用の 404 になる",
+  async (missingId) => {
+    const pageRequest = new Request(`https://tetraboard.test/rooms/${missingId}`);
+    await expect(
+      load({ params: { roomId: missingId }, request: pageRequest } as Parameters<typeof load>[0]),
+    ).rejects.toMatchObject({
+      status: 404,
+      body: { roomNotFound: true, message: "ルームが見つかりません" },
+    });
   },
 );

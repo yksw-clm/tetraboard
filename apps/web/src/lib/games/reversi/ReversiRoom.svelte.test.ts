@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import RoomView from "#lib/room/RoomView.svelte";
+import { setArrivalShare } from "#lib/room/arrival-share.ts";
 import { setArrivalNotice } from "#lib/room/arrival-notice.ts";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のルームと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
@@ -86,6 +87,25 @@ test("参加できなかったお知らせは最初のスナップショット�
   receive({ ...waiting, yourSeat: null });
   await expect.element(screen.getByRole("heading", { name: "ルーム 2/2人" })).toBeVisible();
   await expect.element(screen.getByText(notice)).toBeVisible();
+});
+
+test("到着の印は最初のスナップショットで共有のシートを開く一度だけ使う", async () => {
+  const roomId = "abc";
+  const snapshot = { ...waiting, seats: [waiting.seats[0]!, null] };
+  setArrivalShare(roomId);
+  const first = await render(RoomView, { roomId });
+  await expect.element(first.getByRole("dialog")).not.toBeInTheDocument();
+  receive(snapshot);
+  await expect.element(first.getByRole("dialog", { name: "友達を呼ぶ" })).toBeVisible();
+  await first.unmount();
+
+  const second = await render(RoomView, { roomId });
+  receive(snapshot);
+  const lobby = second.getByRole("region", { name: "対局前の席" });
+  await expect.element(lobby).toBeVisible();
+  await expect.element(second.getByRole("dialog")).not.toBeInTheDocument();
+  await lobby.getByRole("button", { name: "友達を呼ぶ" }).click();
+  await expect.element(second.getByRole("dialog", { name: "友達を呼ぶ" })).toBeVisible();
 });
 
 test("待合せは初期配置と選んだ時間、CPU の案内を見せる", async () => {
