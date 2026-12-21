@@ -1,31 +1,47 @@
 import { expect, test } from "vitest";
 import { fitEloTiers, fitSkillTiers, type CalibrationGame } from "../src/calibration.ts";
 
-test("既知の μ から作った四人卓の順位を当てはめ、同じ種で同じ区間を返す", () => {
-  const mu = { A: 20, B: 25, C: 28, D: 33 };
+// 既知の μ の 4 段の四人卓を、各着順の確率に比例する局数だけ作る。
+const knownMu = { A: 20, B: 25, C: 28, D: 33 };
+const knownGames = (() => {
   const scale = Math.sqrt(4 * (1 + (25 / 6) ** 2));
   const games: CalibrationGame[] = [];
-  // 各着順をその確率に比例する局数だけ作る。
-  function add(ordered: string[], remaining: (keyof typeof mu)[], probability: number) {
+  function add(ordered: string[], remaining: (keyof typeof knownMu)[], probability: number) {
     if (!remaining.length) {
       const game = ordered.map((name, seat) => ({ name, rank: seat + 1 }));
       for (let i = 0; i < Math.round(1000 * probability); i++) games.push(game);
       return;
     }
-    const total = remaining.reduce((sum, name) => sum + Math.exp(mu[name] / scale), 0);
+    const total = remaining.reduce((sum, name) => sum + Math.exp(knownMu[name] / scale), 0);
     for (const name of remaining)
       add(
         [...ordered, name],
         remaining.filter((other) => other !== name),
-        (probability * Math.exp(mu[name] / scale)) / total,
+        (probability * Math.exp(knownMu[name] / scale)) / total,
       );
   }
   add([], ["A", "B", "C", "D"], 1);
-  const options = { anchor: "B", bootstrapSamples: 30, seed: 12 };
-  const fitted = fitSkillTiers(games, options);
-  expect(fitSkillTiers(games, options)).toEqual(fitted);
+  return games;
+})();
+
+// 当てはめ 1 回は数百回の反復を回すので、再標本化の回数がそのまま時間になる。
+// CI で並列のテストと CPU を取り合っても速く通るよう、ここでは回数を絞る。
+// 既定の 200 回での当てはめは、bench（四人将棋の rated-match）で回す。
+
+test("既知の μ から作った四人卓の順位を当てはめ、μ を取り戻す", () => {
+  const fitted = fitSkillTiers(knownGames, { anchor: "B", bootstrapSamples: 0 });
+  expect(fitted.map(({ name }) => name)).toEqual(["A", "B", "C", "D"]);
   for (const tier of fitted) {
-    expect(Math.abs(tier.mu - mu[tier.name as keyof typeof mu])).toBeLessThan(0.2);
+    expect(Math.abs(tier.mu - knownMu[tier.name as keyof typeof knownMu])).toBeLessThan(0.2);
+    expect(tier.confidence95).toBeNull();
+  }
+});
+
+test("同じ種では同じ区間を返し、区間は推定値を含む", () => {
+  const options = { anchor: "B", bootstrapSamples: 5, seed: 12 };
+  const fitted = fitSkillTiers(knownGames, options);
+  expect(fitSkillTiers(knownGames, options)).toEqual(fitted);
+  for (const tier of fitted) {
     expect(tier.confidence95![0]).toBeLessThanOrEqual(tier.mu);
     expect(tier.confidence95![1]).toBeGreaterThanOrEqual(tier.mu);
   }
