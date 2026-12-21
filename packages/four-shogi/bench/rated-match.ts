@@ -22,9 +22,10 @@ function permutations<T>(values: readonly T[]): T[][] {
 const args = process.argv.slice(2);
 if (args.includes("--help")) {
   console.log(
-    "rated-match mixed <A,B,C,D> <games> <start-seed> [parallel] [--anchor C=25] [--out <path>]",
+    "rated-match mixed <three or four candidates> <games> <start-seed> [parallel] [--anchor C=25] [--out <path>]",
   );
   console.log("rated-match versus <upper> <lower> <games> <start-seed> [parallel]");
+  console.log(`候補: ${Object.keys(ratedCandidates).join(", ")}`);
   console.log("旧版との比較を含む基準の μ は、ADR 0064 の決定 6 の当てはめで求めた値です。");
   process.exit(0);
 }

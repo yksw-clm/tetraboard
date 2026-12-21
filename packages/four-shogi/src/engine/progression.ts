@@ -74,7 +74,7 @@ export function finishIfDrawAgreed(state: FourShogiState): FourShogiState {
     : state;
 }
 
-function finishIfEliminated(state: FourShogiState): FourShogiState {
+export function finishIfEliminated(state: FourShogiState): FourShogiState {
   if (state.status === "finished") return state;
   if (state.mode === "doubles" && state.eliminations.length > 0) {
     const lostTeams = new Set(state.eliminations.map((entry) => teamForSide(entry.side)));

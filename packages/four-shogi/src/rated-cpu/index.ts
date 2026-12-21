@@ -1,5 +1,7 @@
 import { type RatedCpuTier, type Seat } from "@tetraboard/game-core";
 import { chooseWithConfig, type CpuSearchConfig } from "../cpu/choose.ts";
+import { chooseDeepWithWork, type DeepSearchConfig } from "../cpu/deep.ts";
+import { defaultDeepWeights } from "../cpu/fast/evaluate.ts";
 import type { FourShogiView } from "../game.ts";
 
 // ソロの Lv1〜3 の設定とは別に持つ。
@@ -48,17 +50,50 @@ export const ratedCandidates = {
     margin: 20,
     temperature: 8,
   },
-} as const satisfies Record<string, CpuSearchConfig>;
+  E: {
+    shape: "deep",
+    strategy: "paranoid",
+    weights: defaultDeepWeights,
+    depth: 7,
+    rootWidth: 14,
+    width: 5,
+    work: 1_350_000,
+    extensions: 2,
+    margin: 12,
+    temperature: 5,
+  },
+  F: {
+    shape: "deep",
+    strategy: "paranoid",
+    weights: {
+      ...defaultDeepWeights,
+      threatenedEscape: 48,
+      trappedKing: 110,
+      unguardedLoss: 0.9,
+    },
+    depth: 9,
+    firstWidth: 32,
+    rootWidth: 12,
+    width: 6,
+    work: 2_150_000,
+    extensions: 3,
+    reusePlies: 2,
+    positionalOrdering: true,
+    margin: 10,
+    temperature: 4,
+  },
+} as const satisfies Record<string, CpuSearchConfig | DeepSearchConfig>;
 
 export type RatedCandidate = keyof typeof ratedCandidates;
 
-// 新旧の混ぜた卓と、旧版 1 席 対 D 3 席の卓を使い、旧版の段を旧版の μ に固定して
-// 基準の μ を当てはめた（ADR 0064 の決定 6）。
+// 新旧の混ぜた卓と、旧版 1 席 対 新しい段 3 席などの卓を使い、旧版の段を旧版の μ に固定して
+// 基準の μ を当てはめた（ADR 0064 の決定 6、0079 の決定 1）。E は F と段の差が測れないので公開しない。
 const published = [
   { id: "four-shogi-rated-1-v1", rating: 15.75, candidate: "A" },
   { id: "four-shogi-rated-2-v1", rating: 17.42, candidate: "B" },
   { id: "four-shogi-rated-3-v1", rating: 17.49, candidate: "C" },
   { id: "four-shogi-rated-4-v1", rating: 21.2, candidate: "D" },
+  { id: "four-shogi-rated-5-v1", rating: 25.24, candidate: "F" },
 ] as const satisfies readonly (RatedCpuTier & { candidate: RatedCandidate })[];
 
 export function chooseRatedCandidate(
@@ -67,7 +102,13 @@ export function chooseRatedCandidate(
   candidate: RatedCandidate,
   random: () => number,
 ) {
-  return chooseWithConfig(view, seat, ratedCandidates[candidate], random);
+  const config = ratedCandidates[candidate];
+  if (config.shape !== "deep") return chooseWithConfig(view, seat, config, random);
+  const choice = chooseDeepWithWork(view, seat, config, random);
+  if (!choice.mismatch) return choice.action;
+  // 速い進め方が規則とずれた。合法な候補が残ればそれを、なければ D の読みで指す（ADR 0079 の決定 2）。
+  console.error("レート戦の CPU の速い進め方が規則とずれました", candidate, view.moveNumber);
+  return choice.action ?? chooseWithConfig(view, seat, ratedCandidates.D, random);
 }
 
 export const ratedCpu = {

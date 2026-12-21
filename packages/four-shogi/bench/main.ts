@@ -9,12 +9,15 @@ switch (command) {
   case "length":
     await import("./length.ts");
     break;
+  case "tune":
+    await import("./tune.ts");
+    break;
   case "timing":
     await import("./timing.ts");
     break;
   default:
     console.log(
-      "Usage: bun run --cwd packages/four-shogi bench <match|rated-match|timing|length> [--help]",
+      "Usage: bun run --cwd packages/four-shogi bench <match|rated-match|timing|length|tune> [--help]",
     );
     if (command && command !== "--help") process.exitCode = 1;
 }
