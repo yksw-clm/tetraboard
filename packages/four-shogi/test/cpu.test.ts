@@ -1,5 +1,6 @@
 import { seededRandom } from "@tetraboard/game-core";
 import { expect, test } from "vitest";
+import { readWork } from "../src/engine/work.ts";
 import { sides, type Side } from "../src/engine/types.ts";
 import { fourShogi, type FourShogiState } from "../src/index.ts";
 import { initial } from "./cpu-helpers.ts";
@@ -37,18 +38,36 @@ for (const mode of ["singles", "doubles"] as const) {
   }
 }
 
-test("レベルは弱い順で、同じ種なら同じ手、Lv1 は種により別の手を選ぶ", { timeout: 15_000 }, () => {
-  const view = fourShogi.view(initial("singles", true), { kind: "seat", seat: 2 });
-  expect(levels).toEqual([1, 2, 3]);
-  for (const level of levels) {
-    expect(choose(view, 2, level, seededRandom(41))).toEqual(
-      choose(view, 2, level, seededRandom(41)),
+test(
+  "レベルは弱い順で、Lv1 と Lv2 は同じ種なら同じ手、Lv1 は種により別の手を選ぶ",
+  { timeout: 15_000 },
+  () => {
+    const view = fourShogi.view(initial("singles", true), { kind: "seat", seat: 2 });
+    expect(levels).toEqual([1, 2, 3]);
+    for (const level of [1, 2] as const) {
+      expect(choose(view, 2, level, seededRandom(41))).toEqual(
+        choose(view, 2, level, seededRandom(41)),
+      );
+    }
+    const choices = Array.from({ length: 12 }, (_, seed) =>
+      JSON.stringify(choose(view, 2, 1, seededRandom(seed))),
     );
-  }
-  const choices = Array.from({ length: 12 }, (_, seed) =>
-    JSON.stringify(choose(view, 2, 1, seededRandom(seed))),
-  );
-  expect(new Set(choices).size).toBeGreaterThan(1);
+    expect(new Set(choices).size).toBeGreaterThan(1);
+  },
+);
+
+test("Lv3 は候補が少ない局面でも深く読み、同じ種なら同じ手を選ぶ", () => {
+  // 隅にいる南の玉だけが動ける局面で、反復深化と乱数による選択を通す。
+  const state = { ...initial("singles", false), ...fixture() };
+  const view = fourShogi.view(state, { kind: "seat", seat: 2 });
+  expect(view.legalActions).toHaveLength(3);
+  choose(view, 2, 1, seededRandom(41));
+  const rootWork = readWork();
+  const chooseWithSeed = () => choose(view, 2, 3, seededRandom(41));
+  const action = chooseWithSeed();
+  expect(view.legalActions).toContainEqual(action);
+  expect(readWork()).toBeGreaterThan(rootWork);
+  expect(chooseWithSeed()).toEqual(action);
 });
 
 test("未開始、手番外、終局後は指さない", () => {

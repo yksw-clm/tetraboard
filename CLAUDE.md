@@ -46,14 +46,14 @@
 - 長く残すブランチは `main` だけです。`develop` のようなブランチは作りません。
 - 作業ごとに `main` から短いブランチを切ります。名前は `種類/TB-123-short-name` の形にします（例: `feat/TB-123-room-chat`）。タスクがない作業では、ID を省いて `種類/short-name` にします。
   - 種類は `feat`、`fix`、`docs`、`refactor`、`test`、`chore` から選びます。
-- `main` へは PR を通してだけ入れます。`main` への直接の push、force push、`main` の削除は、GitHub のルールセットで禁止しています。CI（`.github/workflows/ci.yml` の `check` と `webkit`）が通らない PR はマージできません。
+- `main` へは PR を通してだけ入れます。`main` への直接の push、force push、`main` の削除は、GitHub のルールセットで禁止しています。CI の必須チェックは、`.github/workflows/ci.yml` の `check`（`static`・`unit`・`browser` の結果を集約）と `webkit` です。
 - マージは squash merge だけです。1 つの PR が `main` の 1 コミットになり、PR のタイトルがコミットメッセージになります。PR のタイトルは `種類: 内容（TB-123）` の形にします。
 - マージしたブランチは GitHub が自動で消します。
 
 ## 開発の決まり
 
 - コマンドと動かし方は README に書いています。
-- PR を出す前に `bun run check` を通します。CI では同じ検査を `check:static` と `test` に分け、`check:static` を Playwright の準備と並行して実行します。整形がずれていたら `bun run format` で直します。
+- PR を出す前に `bun run check` を通します。CI では同じ検査を `static`（`check:static`）、`unit`（`test:unit`）、`browser`（`test:browser`）の 3 ジョブに分けて並行に実行します。整形がずれていたら `bun run format` で直します。
 - 技術上の判断は `docs/adr/NNNN-短い名前.md` に ADR として書きます。番号は連番です。判断を変えるときは、古い ADR を書き換えず、新しい ADR を足して古いほうの状態を「置き換え済み」にします。
   一部だけを変えるときは、古い ADR の本文は書き換えず、状態の行の下に「`- 一部を [NNNN](NNNN-名前.md) で変更: 何を`」の行を足します。状態は変えません。
 
