@@ -27,3 +27,7 @@ const games = new Map(
 export function findGame(id: string): AnyGame | null {
   return games.get(id) ?? null;
 }
+
+export function listGames(): readonly AnyGame[] {
+  return [...games.values()];
+}

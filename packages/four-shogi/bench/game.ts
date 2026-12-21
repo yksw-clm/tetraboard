@@ -12,6 +12,22 @@ export function* play(
   limit: number,
   levelFor: (seat: number) => CpuLevel,
 ): Generator<Turn, FourShogiState> {
+  return yield* playWithCpu(mode, restricted, seed, limit, (view, seat, random) =>
+    fourShogi.cpu!.choose(view, seat, levelFor(seat), random),
+  );
+}
+
+export function* playWithCpu(
+  mode: GameMode,
+  restricted: boolean,
+  seed: number,
+  limit: number,
+  choose: (
+    view: FourShogiView,
+    seat: number,
+    random: () => number,
+  ) => ReturnType<NonNullable<typeof fourShogi.cpu>["choose"]>,
+): Generator<Turn, FourShogiState> {
   const random = seededRandom(seed);
   const context = { now: 0, random };
   const initial = fourShogi.initialState(
@@ -28,7 +44,7 @@ export function* play(
     const seat = sides.indexOf(state.turn);
     const view = fourShogi.view(state, { kind: "seat", seat });
     yield { view, seat };
-    const action = fourShogi.cpu!.choose(view, seat, levelFor(seat), random);
+    const action = choose(view, seat, random);
     if (!action) throw new Error(`No CPU action at seed ${seed}, ply ${state.moveNumber}`);
     const decision = fourShogi.decide(state, seat, action, context);
     if (!decision.ok) throw new Error(`Seed ${seed}, ply ${state.moveNumber}: ${decision.reason}`);
