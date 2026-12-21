@@ -1,6 +1,6 @@
 # 0063 ステージングの検索よけ、将棋の盤の読み上げ、期限切れのセッションの片付け、練習の札のアイコン
 
-- 状態: 採用
+- 状態: 提案
 - 日付: 2026-12-21
 
 ## 状況
@@ -37,14 +37,14 @@
 ### 2. 将棋の盤のマスも、番でないときは押せないボタンとして読めるようにする（0058 の決定 1 を将棋の盤に広げる）
 
 - 0058 の決定 1 の考えをそのまま将棋の盤に当てる。`label` か `onSquare` のどちらかがあればマスを描き、`label` だけのときは `aria-disabled="true"` と `tabindex="-1"` のボタンにし、マスの並びを `role="group"` と `aria-label="盤"` でまとめる。どちらもないとき（ロビーの絵）は描かない。
-- 石の盤の `BoardSquares`（`packages/stone-ui`）を、共有部品の `packages/ui` に移し、石の盤と将棋の盤の両方で使う。置いた直後にフォーカスを残す工夫（`disabled` でなく `aria-disabled`）を 1 か所で持つため。`shogi-ui` と `stone-ui` はどちらも `@tetraboard/ui` に頼っていて、互いには頼っていない。
+- 石の盤の `BoardSquares`（`packages/stone-ui`）を、共有部品の `packages/ui` に移し、石の盤と将棋の盤の両方で使う。置いた直後にフォーカスを残す工夫（`disabled` でなく `aria-disabled`）を 1 か所で持つため。`shogi-ui` と `stone-ui` はどちらも `@tetraboard/ui` に頼っていて、互いには頼っていない。マスの並びの列と行の数（`--cell-count`）は、部品が `size` から自分で決める。
 - 将棋と四人将棋のルームは、今も `label` を常に渡しているので、ルーム側は変えない。
 - 駒台（`HandStand`）は、押せないときも `disabled` のボタンとして駒の名前と枚数を読めるので、変えない。
 
 ### 3. 期限切れのセッションは、realtime の Worker の Cron で毎時消す（0009 の「まだ決めていないこと」を決める）
 
 - realtime の Worker に `scheduled` を足し、Cron Trigger（`triggers.scheduled`）を毎時 23 分（`23 * * * *`）にする。毎時 0 分の混む時刻を避けた。どの mode の設定にも足す（開発とテストでは、呼ばない限り動かない）。
-- 消す行は、`expires_at` が Cron の予定の時刻（`controller.scheduledTime`）以下の行。本人の確認（「`expires_at` が今より後」）で使えない行と同じ境目にする。
+- 消す行は、`expires_at` が Cron の予定の時刻（`controller.scheduledTime`）以下の行。本人の確認（「`expires_at` が今より後」）で使えない行と同じ境目にする。この境目は、画面の Worker の本人の確認（`account/session.ts`）、ログイン（`auth/login.ts`）、統合（`auth/merge.ts`）と、realtime の片付け（`session-cleanup.ts`）の 4 か所で持つので、互いを指すコメントを置き、変えるときは 4 か所をそろえる。
 - 1 つの文で消すのは 1,000 行まで。`expires_at` の古い順に選び、`rowid` で消す。消した行が 1,000 行に満たなければ終わり、満ちていれば次の文を流す。1 回の Cron で流す文は 10 個（10,000 行）まで。
   - 索引 `sessions_expires_at` で選べるので、表の全体を読まない。索引は足さない。
   - 1 つの文を短くして、D1 を長く占めない。毎時 10,000 行まで消せれば、ゲストを作る上限（接続元ごとに 1 分 20 回）で一時にたまった分も数時間で片付く。

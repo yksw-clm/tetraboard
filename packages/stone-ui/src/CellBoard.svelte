@@ -27,12 +27,7 @@
   const stars = $derived(size > 4 ? [2, size - 2] : []);
 </script>
 
-<div
-  class="stone-board"
-  data-room-board
-  style:--grid-inset={`${(padding / extent) * 100}%`}
-  style:--cell-count={size}
->
+<div class="stone-board" data-room-board style:--grid-inset={`${(padding / extent) * 100}%`}>
   <svg viewBox={`0 0 ${extent} ${extent}`} aria-hidden="true">
     <g transform={`translate(${padding} ${padding})`}>
       <rect width={size} height={size} class="line rim" />

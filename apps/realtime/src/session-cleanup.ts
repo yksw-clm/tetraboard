@@ -1,3 +1,5 @@
+// 消すのは、画面の Worker の本人の確認（apps/web/src/lib/server/account/session.ts）で
+// 使えない行（expires_at <= 今）だけ。境目を変えるときは、そちらと auth/login.ts、auth/merge.ts もそろえる（ADR 0063）。
 export async function cleanupSessions(
   db: D1Database,
   now: number,

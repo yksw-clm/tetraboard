@@ -38,7 +38,6 @@
 <div
   class="board shogi-board"
   data-room-board
-  style:--cell-count={cellCount}
   style:--grid-inset={`${(padding / boardSize) * 100}%`}
 >
   <svg viewBox={`0 0 ${boardSize} ${boardSize}`} aria-hidden="true">

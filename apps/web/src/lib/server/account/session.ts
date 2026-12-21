@@ -50,6 +50,8 @@ export async function resolveSession(
     .bind(hash);
   type SessionRow = { account_id: string; expires_at: number; max_age_ms: number };
   const row = await lookup.first<SessionRow>();
+  // 有効なのは expires_at が今より後の行だけ。この境目は auth/login.ts、auth/merge.ts と、
+  // 期限切れの行を消す apps/realtime/src/session-cleanup.ts（expires_at <= 今）でもそろえる（ADR 0063）。
   if (row === null || row.expires_at <= now) return invalid;
 
   const session = { accountId: row.account_id };
