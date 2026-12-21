@@ -34,7 +34,7 @@ function saveMatch(id: string, endedAt: number, players: Player[], game = "four-
 const person = (account: string, rank: number, team?: number): Player => ({ account, rank, team });
 const cpu = (rank: number): Player => ({ level: 2, rank });
 
-test("本人と統合元の戦績を対人戦とレート戦からモード別に集計する", async () => {
+test("本人と統合元の戦績を対人戦だけからモード別に集計し、CPU の入ったレート戦は数えない", async () => {
   const own = "stats-self";
   const source = "stats-merged";
   const rivals = [person("rival1", 1), person("rival2", 2), person("rival3", 4)];
@@ -44,6 +44,7 @@ test("本人と統合元の戦績を対人戦とレート戦からモード別�
     ...saveMatch("stats-tie", 1, [person(source, 2), ...rivals]),
     ...saveMatch("stats-unrated-cpu", 2, [person(own, 1), cpu(2), cpu(3), cpu(4)]),
     ...saveMatch("stats-rated-cpu", 3, [person(own, 1), cpu(2), cpu(3), cpu(4)], "four-shogi", 1),
+    ...saveMatch("stats-rated-human", 3, [person(own, 3), ...rivals], "four-shogi", 1),
     ...saveMatch("stats-team", 4, [
       person(own, 1, 0),
       person("rival1", 1, 0),
@@ -57,18 +58,26 @@ test("本人と統合元の戦績を対人戦とレート戦からモード別�
 
   const page = await readMypage(env.DB, own);
   expect(page.createdAt).toBe(100);
-  expect(page.total).toBe(6);
+  expect(page.total).toBe(7);
   expect(page.standings).toHaveLength(5);
   expect(page.standings).toEqual(
     expect.arrayContaining([
-      { gameId: "four-shogi", mode: "singles", result: 1, count: 1 },
       { gameId: "four-shogi", mode: "singles", result: 2, count: 1 },
+      { gameId: "four-shogi", mode: "singles", result: 3, count: 1 },
       { gameId: "four-shogi", mode: "doubles", result: "win", count: 1 },
       { gameId: "reversi", mode: "singles", result: "draw", count: 1 },
       { gameId: "reversi", mode: "singles", result: "loss", count: 1 },
     ]),
   );
-  expect(page.recent.matches.map(({ result }) => result)).toEqual(["loss", "draw", "win", 1, 1, 2]);
+  expect(page.recent.matches.map(({ result }) => result)).toEqual([
+    "loss",
+    "draw",
+    "win",
+    3,
+    1,
+    1,
+    2,
+  ]);
 });
 
 function get(session: Session | null, before?: string) {

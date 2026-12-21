@@ -60,9 +60,7 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   const lobby = screen.getByRole("link", { name: "ロビー" });
   await expect.element(lobby).toHaveAttribute("aria-current", "page");
   const nav = screen.getByRole("navigation", { name: "メインナビゲーション" });
-  await expect
-    .element(nav.getByRole("link", { name: "マイページ" }))
-    .toHaveAttribute("href", "/account");
+  await expect.element(nav.getByRole("link", { name: "マイページ" })).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("button", { name: "ナビゲーションを開く" }))
     .not.toBeInTheDocument();
@@ -70,7 +68,9 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   await expect.element(account).toHaveAttribute("aria-expanded", "false");
   await account.click();
   await expect.element(account).toHaveAttribute("aria-expanded", "true");
-  await expect.element(screen.getByRole("link", { name: "マイページ" })).toHaveLength(2);
+  await expect
+    .element(screen.getByRole("link", { name: "マイページ" }))
+    .toHaveAttribute("href", "/account");
   await expect.element(screen.getByRole("button", { name: "ログアウト" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   expect(document.activeElement).toBe(account.element());
@@ -96,7 +96,9 @@ test.each([
   await expect
     .element(drawer.getByRole("link", { name: "ロビー" }))
     .toHaveAttribute("aria-current", "page");
-  await expect.element(drawer.getByRole("link", { name: "マイページ" })).toHaveLength(2);
+  await expect
+    .element(drawer.getByRole("link", { name: "マイページ" }))
+    .toHaveAttribute("href", "/account");
   await expect.element(drawer.getByRole("link", { name: "ログインして記録を残す" })).toBeVisible();
   expect(drawer.element().getBoundingClientRect().right).toBeLessThanOrEqual(width!);
   await drawer.getByRole("button", { name: "閉じる" }).click();

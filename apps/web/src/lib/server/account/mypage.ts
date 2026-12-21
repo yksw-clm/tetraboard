@@ -37,21 +37,22 @@ const ownMatches = `
     SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
   ) AND ended_at IS NOT NULL
 `;
-const modeSql = "CASE WHEN MAX(p.team IS NOT NULL) THEN 'doubles' ELSE 'singles' END";
-const resultSql = `CASE
-  WHEN m.seat_count = 4 AND MAX(p.team IS NOT NULL) = 0 THEN viewer.rank
-  WHEN MIN(p.rank) = MAX(p.rank) THEN 'draw'
-  WHEN viewer.rank = 1 THEN 'win'
-  ELSE 'loss'
-END`;
 
+// 戦績は対人戦だけを数える。CPU が 1 席でも入った局は、レート戦の補充の局も数えない（ADR 0060 の決定 4）。
 function statsQuery(db: D1Database, accountId: string) {
   return db
     .prepare(`
     WITH own AS (${ownMatches} GROUP BY match_id),
     played AS (
-      SELECT m.game_id AS gameId, ${modeSql} AS mode, ${resultSql} AS result,
-        m.rated = 1 OR MAX(p.kind = 'cpu') = 0 AS eligible
+      SELECT m.game_id AS gameId,
+        CASE WHEN MAX(p.team IS NOT NULL) THEN 'doubles' ELSE 'singles' END AS mode,
+        CASE
+          WHEN m.seat_count = 4 AND MAX(p.team IS NOT NULL) = 0 THEN viewer.rank
+          WHEN MIN(p.rank) = MAX(p.rank) THEN 'draw'
+          WHEN viewer.rank = 1 THEN 'win'
+          ELSE 'loss'
+        END AS result,
+        MAX(p.kind = 'cpu') = 0 AS eligible
       FROM own
       JOIN matches m ON m.id = own.match_id
       JOIN match_players viewer ON viewer.match_id = m.id AND viewer.seat = own.own_seat
@@ -64,49 +65,19 @@ function statsQuery(db: D1Database, accountId: string) {
     .bind(accountId);
 }
 
-function historyQuery(db: D1Database, accountId: string, before?: Cursor) {
-  return db
-    .prepare(`
-    WITH own AS (
-      ${ownMatches}
-      ${before ? "AND (ended_at, match_id) < (?2, ?3)" : ""}
-      GROUP BY match_id
-    ),
-    recent AS (
-      SELECT m.id, m.public_id, m.game_id, m.ended_at, m.seat_count, own.own_seat
-      FROM own JOIN matches m ON m.id = own.match_id
-      ORDER BY m.ended_at DESC, m.id DESC LIMIT ${pageSize + 1}
-    ),
-    results AS (
-      SELECT m.id, ${modeSql} AS mode, ${resultSql} AS result
-      FROM recent m
-      JOIN match_players viewer ON viewer.match_id = m.id AND viewer.seat = m.own_seat
-      JOIN match_players p ON p.match_id = m.id
-      GROUP BY m.id
-    )
-    SELECT m.id, m.public_id AS publicId, m.game_id AS gameId, m.ended_at AS endedAt,
-      results.mode, results.result, p.seat, p.kind, p.cpu_level AS cpuLevel,
-      COALESCE(merges.target_account_id, p.account_id) AS opponentId
-    FROM recent m
-    JOIN results ON results.id = m.id
-    JOIN match_players p ON p.match_id = m.id
-    LEFT JOIN account_merges merges ON merges.source_account_id = p.account_id
-    ORDER BY m.ended_at DESC, m.id DESC, p.seat
-  `)
-    .bind(...(before ? [accountId, before.endedAt, before.id] : [accountId]));
-}
-
-type HistoryRow = {
+type OwnRow = { match_id: string; seat: number; ended_at: number };
+type PlayerRow = {
   id: string;
   publicId: string;
   gameId: string;
   endedAt: number;
-  mode: LobbyMode;
-  result: MatchResult;
+  seatCount: number;
   seat: number;
+  rank: number;
+  team: number | null;
 } & (
-  | { kind: "human"; opponentId: string; cpuLevel: null }
-  | { kind: "cpu"; opponentId: null; cpuLevel: string }
+  | { kind: "human"; accountId: string; cpuLevel: null }
+  | { kind: "cpu"; accountId: null; cpuLevel: string }
 );
 
 function parseCpuLevel(json: string): unknown {
@@ -117,34 +88,99 @@ function parseCpuLevel(json: string): unknown {
   }
 }
 
-function matchPage(rows: HistoryRow[], accountId: string): MatchPage {
-  const matches = new Map<string, RecentMatch>();
-  let before: string | null = null;
-  for (const row of rows) {
-    let match = matches.get(row.id);
-    if (!match) {
-      if (matches.size === pageSize) return { matches: [...matches.values()], before };
-      const { publicId, gameId, endedAt, mode, result } = row;
-      match = { publicId, gameId, endedAt, mode, result, opponents: [] };
-      matches.set(row.id, match);
-      before = `${endedAt}.${row.id}`;
-    }
-    if (row.opponentId === accountId) continue;
-    const name =
-      row.kind === "human"
-        ? guestName(row.opponentId)
-        : matchName(
-            { kind: "cpu", level: parseCpuLevel(row.cpuLevel) },
-            cpuOptions.get(row.gameId) ?? [],
-          );
-    match.opponents.push({ seat: row.seat, kind: row.kind, name });
-  }
-  return { matches: [...matches.values()], before: null };
+/** 戦績の SQL（statsQuery）と同じ決まりで、本人の席の結果を決める。 */
+export function matchResult(
+  players: readonly { seat: number; rank: number; team: number | null }[],
+  ownSeat: number,
+): { mode: LobbyMode; result: MatchResult } {
+  const mode = players.some(({ team }) => team !== null) ? "doubles" : "singles";
+  const own = players.find(({ seat }) => seat === ownSeat)!;
+  const ranks = players.map(({ rank }) => rank);
+  if (players.length === 4 && mode === "singles") return { mode, result: own.rank };
+  if (Math.min(...ranks) === Math.max(...ranks)) return { mode, result: "draw" };
+  return { mode, result: own.rank === 1 ? "win" : "loss" };
 }
 
-export async function readRecentMatches(db: D1Database, accountId: string, before?: Cursor) {
-  const { results } = await historyQuery(db, accountId, before).all<HistoryRow>();
-  return matchPage(results, accountId);
+/**
+ * 本人と統合元の内部 ID ごとに、索引 `(account_id, ended_at)` の順で 21 件だけを読み、
+ * 合わせて新しい順に 20 件を選ぶ。そのあと、選んだ局の席だけを読む（ADR 0060 の決定 5）。
+ */
+export async function readRecentMatches(
+  db: D1Database,
+  accountId: string,
+  before?: Cursor,
+): Promise<MatchPage> {
+  const { results: sources } = await db
+    .prepare("SELECT source_account_id AS id FROM account_merges WHERE target_account_id = ?")
+    .bind(accountId)
+    .all<{ id: string }>();
+  const own = db.prepare(`
+    SELECT match_id, seat, ended_at FROM match_players
+    WHERE account_id = ?1 AND ended_at IS NOT NULL
+      ${before ? "AND ended_at <= ?2 AND (ended_at < ?2 OR match_id < ?3)" : ""}
+    ORDER BY ended_at DESC, match_id DESC LIMIT ${pageSize + 1}
+  `);
+  const ownRows = (
+    await db.batch<OwnRow>(
+      [accountId, ...sources.map(({ id }) => id)].map((id) =>
+        before ? own.bind(id, before.endedAt, before.id) : own.bind(id),
+      ),
+    )
+  ).flatMap(({ results }) => results);
+  // 統合で同じ局に本人の席が 2 つあるときは、席順の最初を使う。
+  const seats = new Map<string, OwnRow>();
+  for (const row of ownRows) {
+    const found = seats.get(row.match_id);
+    if (!found || row.seat < found.seat) seats.set(row.match_id, row);
+  }
+  const picked = [...seats.values()]
+    .toSorted((a, b) =>
+      a.ended_at === b.ended_at ? (a.match_id < b.match_id ? 1 : -1) : b.ended_at - a.ended_at,
+    )
+    .slice(0, pageSize + 1);
+  const page = picked.slice(0, pageSize);
+  if (page.length === 0) return { matches: [], before: null };
+
+  const { results: players } = await db
+    .prepare(`
+    SELECT m.id, m.public_id AS publicId, m.game_id AS gameId, m.ended_at AS endedAt,
+      m.seat_count AS seatCount, p.seat, p.kind, p.cpu_level AS cpuLevel, p.rank, p.team,
+      COALESCE(merges.target_account_id, p.account_id) AS accountId
+    FROM matches m
+    JOIN match_players p ON p.match_id = m.id
+    LEFT JOIN account_merges merges ON merges.source_account_id = p.account_id
+    WHERE m.id IN (SELECT value FROM json_each(?1))
+    ORDER BY p.seat
+  `)
+    .bind(JSON.stringify(page.map(({ match_id }) => match_id)))
+    .all<PlayerRow>();
+
+  const matches: RecentMatch[] = [];
+  for (const { match_id: id, seat: ownSeat } of page) {
+    const rows = players.filter((row) => row.id === id);
+    const first = rows[0];
+    if (!first) continue;
+    const { publicId, gameId, endedAt } = first;
+    const opponents = rows
+      .filter((row) => row.seat !== ownSeat && row.accountId !== accountId)
+      .map((row) => ({
+        seat: row.seat,
+        kind: row.kind,
+        name:
+          row.kind === "human"
+            ? guestName(row.accountId)
+            : matchName(
+                { kind: "cpu", level: parseCpuLevel(row.cpuLevel) },
+                cpuOptions.get(gameId) ?? [],
+              ),
+      }));
+    matches.push({ publicId, gameId, endedAt, ...matchResult(rows, ownSeat), opponents });
+  }
+  const last = page.at(-1)!;
+  return {
+    matches,
+    before: picked.length > pageSize ? `${last.ended_at}.${last.match_id}` : null,
+  };
 }
 
 export const emptyMypage = {
@@ -155,10 +191,12 @@ export const emptyMypage = {
 };
 
 export async function readMypage(db: D1Database, accountId: string) {
-  const [account, stats, history] = await db.batch([
-    db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(accountId),
-    statsQuery(db, accountId),
-    historyQuery(db, accountId),
+  const [[account, stats], recent] = await Promise.all([
+    db.batch([
+      db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(accountId),
+      statsQuery(db, accountId),
+    ]),
+    readRecentMatches(db, accountId),
   ]);
   const standings = stats!.results as (Standing & { total: number })[];
   const profile = account!.results[0] as { created_at: number } | undefined;
@@ -166,6 +204,6 @@ export async function readMypage(db: D1Database, accountId: string) {
     createdAt: profile?.created_at ?? null,
     total: standings.reduce((sum, row) => sum + row.total, 0),
     standings: standings.flatMap(({ total: _total, ...row }) => (row.count > 0 ? [row] : [])),
-    recent: matchPage(history!.results as HistoryRow[], accountId),
+    recent,
   };
 }
