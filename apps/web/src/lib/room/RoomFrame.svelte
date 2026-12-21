@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
@@ -38,7 +38,17 @@
     cooldown = false,
     chat,
     stamp,
+    practice,
+    record,
   }: {
+    /** PC の右の列の「棋譜」タブの中身。ないときは準備中と出す。 */
+    record?: Snippet;
+    practice?: {
+      playerName: string;
+      rematch: () => void;
+      lobby: () => void;
+      ownOut?: (out: boolean) => void;
+    };
     roomId: string;
     view: GameView;
     snapshot?: RoomSnapshot;
@@ -58,7 +68,7 @@
     stamp?: (id: ChatStampId) => boolean;
   } = $props();
   const { seatCount, cpuOptions, result, seats, board, play } = $derived(view);
-  const chairs = $derived(snapshot ? readSeats(snapshot, ready) : []);
+  const chairs = $derived(snapshot ? readSeats(snapshot, ready, practice?.playerName) : []);
   const ownSeat = $derived(snapshot?.yourSeat ?? null);
   const ownChair = $derived(ownSeat === null ? undefined : chairs[ownSeat]);
   const host = $derived(ownChair?.kind === "self" && ownChair.host);
@@ -81,7 +91,7 @@
   const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
 
   const confirmLeave = $derived(
-    snapshot?.status === "playing" && ownSeat !== null && ownNote?.kind !== "out",
+    snapshot?.status === "playing" && ownSeat !== null && (!!practice || ownNote?.kind !== "out"),
   );
   let leave = $state(false);
   let reporting = $state(false);
@@ -94,6 +104,8 @@
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let seenChat: readonly ChatMessage[] | undefined;
   const viewingChat = $derived(desktop ? selectedTab === 0 : chatOpen);
+
+  $effect(() => practice?.ownOut?.(ownNote?.kind === "out"));
 
   onMount(() => {
     const media = matchMedia("(min-width: 1024px)");
@@ -219,14 +231,15 @@
 <div class="room" class:result-open={resultOpen}>
   <RoomHeader
     header={view.header}
-    roomName={snapshot?.name}
+    roomName={practice ? "CPU と練習" : snapshot?.name}
+    share={!practice}
     {roomId}
     {waiting}
     waitingSubtitle={view.waiting.subtitle}
     layoutClass={board.layoutClass}
     home={leaveFromHeader}
-    report={snapshot ? () => (reporting = true) : undefined}
-    chat={chat && openChat}
+    report={snapshot && !practice ? () => (reporting = true) : undefined}
+    chat={!practice && chat ? openChat : undefined}
     {unread}
     bind:copyError
   />
@@ -240,7 +253,14 @@
     {status}
     statusActions={statusActions !== undefined}
   />
-  <RoomAside inert={resultOpen} {chatPanel} bind:selected={selectedTab} />
+  <RoomAside
+    inert={resultOpen}
+    hideChat={!!practice}
+    hideRoom={!!practice}
+    {chatPanel}
+    {record}
+    bind:selected={selectedTab}
+  />
   {#if toast && !resultOpen}<ChatToast message={toast} open={openChat} />{/if}
   {#if resultOpen && result && snapshot?.outcome}
     <ResultSheet
@@ -260,7 +280,8 @@
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
       close={() => (hideResult = true)}
-      {home}
+      home={practice?.lobby ?? home}
+      rematch={practice?.rematch}
     />
   {/if}
 </div>
@@ -282,6 +303,7 @@
 {/if}
 {#if leave && confirmLeave}
   <LeaveDialog
+    practice={!!practice}
     close={() => (leave = false)}
     confirm={() => {
       leave = false;

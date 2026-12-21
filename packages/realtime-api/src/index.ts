@@ -1,5 +1,7 @@
 import type { Outcome, Seat } from "@tetraboard/game-core";
 
+export { gameVersion } from "./version.ts";
+
 const graphemes = new Intl.Segmenter("ja", { granularity: "grapheme" });
 
 function containsUrl(text: string): boolean {

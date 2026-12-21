@@ -22,3 +22,17 @@ test("今の手だけに印を付け、行を押すとその手へ移動する",
   await expect.element(first).toHaveAttribute("aria-current", "step");
   await expect.element(second).not.toHaveAttribute("aria-current");
 });
+
+test("手を選べないときは、行を押せない一覧にして最後の手に印を付ける", async () => {
+  const screen = await render(MoveList, {
+    moves: [
+      { mark: "", text: "開始", move: false },
+      { mark: "▲", markLabel: "先手", text: "7六歩", move: true },
+    ],
+    step: 1,
+  });
+  expect(screen.container.querySelectorAll("button")).toHaveLength(0);
+  const rows = [...screen.container.querySelectorAll(".entry")];
+  expect(rows.map((row) => row.getAttribute("aria-current"))).toEqual([null, "step"]);
+  await expect.element(screen.getByText("▲7六歩")).toBeVisible();
+});

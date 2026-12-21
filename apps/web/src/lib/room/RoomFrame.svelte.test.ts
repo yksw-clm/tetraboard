@@ -265,3 +265,37 @@ test("自分の発言とチャットを見ている間はトーストを出さ�
     .toHaveAttribute("aria-selected", "true");
   await expect.element(toast).not.toBeInTheDocument();
 });
+
+test("練習では本人名と棋譜・ルームのタブを出し、共有・チャット・通報・王冠を隠す", async () => {
+  await page.viewport(1280, 800);
+  const home = vi.fn<() => void>();
+  const screen = await render(RoomFrame, {
+    ...props,
+    home,
+    view,
+    snapshot: {
+      ...snapshot,
+      hostId: "practice-host",
+      seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }],
+    },
+    chat: () => true,
+    practice: { playerName: "プレイヤー", rematch: () => {}, lobby: () => {} },
+    record: createRawSnippet(() => ({ render: () => "<p>手の一覧</p>" })),
+  });
+  await expect.element(screen.getByRole("heading", { name: "CPU と練習" })).toBeVisible();
+  await expect.element(screen.getByText("プレイヤー", { exact: true })).toBeVisible();
+  for (const name of ["共有", "チャット", "通報"]) {
+    await expect.element(screen.getByRole("button", { name, exact: true })).not.toBeInTheDocument();
+  }
+  expect(screen.container.querySelector(".crown")).toBeNull();
+  expect(
+    [...screen.container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
+  ).toEqual(["棋譜"]);
+  await expect.element(screen.getByText("手の一覧", { exact: true })).toBeInTheDocument();
+  await screen.getByRole("button", { name: "退室", exact: true }).click();
+  const dialog = screen.getByRole("dialog", { name: "退室しますか？" });
+  await expect.element(dialog).toBeVisible();
+  expect(home).not.toHaveBeenCalled();
+  await dialog.getByRole("button", { name: "退室する" }).click();
+  expect(home).toHaveBeenCalledOnce();
+});

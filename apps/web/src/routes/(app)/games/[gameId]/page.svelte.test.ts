@@ -16,7 +16,14 @@ vi.mock("$app/navigation", () => ({
 
 const guest = { state: "guest", id: "guest" } satisfies Account;
 function gamePage(account: Account, rooms: OpenRoom[] = []) {
-  return render(Page, { data: { account, game: lobbyGames[0], rooms, availableProviders: [] } });
+  return render(Page, {
+    data: {
+      account,
+      game: lobbyGames[0],
+      rooms,
+      availableProviders: [],
+    },
+  });
 }
 
 afterEach(() => {
@@ -166,4 +173,40 @@ test.each([
     name: "ゲストの部屋",
     settings: { ...fixed, timeControl: { mainMs: 300_000, byoyomiMs: 30_000 } },
   });
+});
+
+test("練習のシートの初期値を出し、選択と開始の頼みを保存する", async () => {
+  await page.viewport(375, 650);
+  const game = lobbyGames[0];
+  const optionsKey = `tetraboard:practice-options:${game.id}`;
+  const requestKey = `tetraboard:practice:${game.id}:start`;
+  localStorage.removeItem(optionsKey);
+  sessionStorage.removeItem(requestKey);
+  try {
+    const screen = await gamePage(guest);
+    const practice = screen.getByRole("button", { name: "CPU と練習" });
+    await expect.element(screen.getByRole("button", { name: "ルームを作る" })).toBeVisible();
+    (practice.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    const dialog = screen.getByRole("dialog", { name: "CPU と練習" });
+    const easy = dialog.getByRole("radio", { name: "やさしい" });
+    await expect.element(easy).toBeChecked();
+    await expect.element(easy).toHaveFocus();
+    await expect.element(dialog.getByRole("radio", { name: "シングルス" })).toBeChecked();
+    await expect.element(dialog.getByText("持ち時間 10分・秒読み 30秒")).toBeVisible();
+    await dialog.getByRole("radio", { name: "つよい" }).click();
+    await dialog.getByRole("radio", { name: "ダブルス" }).click();
+    await dialog.getByRole("button", { name: "対局を始める" }).click();
+    const values = { level: 3, side: "random", mode: "doubles" };
+    expect(JSON.parse(localStorage.getItem(optionsKey)!)).toEqual(values);
+    expect(JSON.parse(sessionStorage.getItem(requestKey)!)).toEqual(values);
+    expect(goto).toHaveBeenCalledWith(`/games/${game.id}/practice`);
+    await dialog.getByRole("button", { name: "閉じる" }).click();
+    await practice.click();
+    await expect.element(dialog.getByRole("radio", { name: "つよい" })).toBeChecked();
+    await expect.element(dialog.getByRole("radio", { name: "ダブルス" })).toBeChecked();
+  } finally {
+    localStorage.removeItem(optionsKey);
+    sessionStorage.removeItem(requestKey);
+  }
 });

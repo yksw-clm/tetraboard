@@ -13,6 +13,7 @@
     layoutClass,
     home,
     report,
+    share = true,
     chat,
     unread = false,
     homeLabel = "退室",
@@ -28,6 +29,7 @@
     waitingSubtitle: string;
     layoutClass?: string;
     home: () => void;
+    share?: boolean;
     report?: () => void;
     chat?: () => void;
     unread?: boolean;
@@ -91,7 +93,9 @@
   {#each chips as chip (chip)}
     <span class="desktop header-chip">{chip}</span>
   {/each}
-  <span class="desktop room-number">{rightLabel ?? `ルーム ${roomId}`}</span>
+  {#if rightLabel || share}<span class="desktop room-number">
+      {rightLabel ?? `ルーム ${roomId}`}
+    </span>{/if}
   {#if chat}
     <div class="mobile chat-button">
       <Button
@@ -117,20 +121,22 @@
       </Button>
     </div>
   {/if}
-  <div class="desktop"><Button onclick={copy}>{copied ? "コピーしました" : "共有"}</Button></div>
-  <div class="mobile">
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={copied ? "URL をコピーしました" : "共有"}
-      onclick={copy}
-    >
-      <svg class="header-icon" viewBox="0 0 24 24" aria-hidden="true">
-        {#if copied}<path d="m5 12 4 4L19 6" />
-        {:else}<path d="M6 11v9h12v-9M12 16V3m0 0-4 4m4-4 4 4" />{/if}
-      </svg>
-    </Button>
-  </div>
+  {#if share}
+    <div class="desktop"><Button onclick={copy}>{copied ? "コピーしました" : "共有"}</Button></div>
+    <div class="mobile">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={copied ? "URL をコピーしました" : "共有"}
+        onclick={copy}
+      >
+        <svg class="header-icon" viewBox="0 0 24 24" aria-hidden="true">
+          {#if copied}<path d="m5 12 4 4L19 6" />
+          {:else}<path d="M6 11v9h12v-9M12 16V3m0 0-4 4m4-4 4 4" />{/if}
+        </svg>
+      </Button>
+    </div>
+  {/if}
 </header>
 
 <style>

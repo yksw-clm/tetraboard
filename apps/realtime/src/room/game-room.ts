@@ -1,14 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
-import type {
-  ChatMessage,
-  ClientMessage,
-  CreateRoomInput,
-  GameRoomRpc,
-  PlayerId,
-  RoomRecord,
-  RoomResult,
-  RoomSnapshot,
+import {
+  gameVersion,
+  type ChatMessage,
+  type ClientMessage,
+  type CreateRoomInput,
+  type GameRoomRpc,
+  type PlayerId,
+  type RoomRecord,
+  type RoomResult,
+  type RoomSnapshot,
 } from "@tetraboard/realtime-api";
 import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
@@ -52,7 +53,6 @@ import {
   readSeats,
 } from "./store.ts";
 import { parseClientMessage, sendRoomMessage, type RoomAttachment } from "./socket.ts";
-import { gameVersion } from "./version.ts";
 import { consumeRoomTicket, issueRoomTicket } from "./ticket.ts";
 
 const ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;

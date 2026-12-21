@@ -23,6 +23,7 @@ export default defineConfig({
   ],
   // ブラウザと同じ origin から realtime の WebSocket につなぐ（ADR 0007）。
   server: { proxy: { "/ws": { target: "http://localhost:5174", ws: true } } },
+  worker: { format: "es" },
   test: {
     expect: { requireAssertions: true },
     projects: [

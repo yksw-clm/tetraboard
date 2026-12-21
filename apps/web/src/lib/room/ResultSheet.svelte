@@ -23,6 +23,7 @@
     ownSeat,
     close,
     home,
+    rematch,
   }: {
     keyboard: boolean;
     /** ルームが閉じたか。真なら見出しの下に一文を出す。 */
@@ -39,6 +40,7 @@
     ownSeat: number | null;
     close: () => void;
     home: () => void;
+    rematch?: () => void;
   } = $props();
   type Placement = NonNullable<RoomSnapshot["outcome"]>["placements"][number];
   const placements = $derived(outcome.placements.toSorted((a, b) => a.rank - b.rank));
@@ -134,13 +136,21 @@
       </ol>
     {/if}
     <div class="actions">
-      <Button size="large" onclick={close}>盤を見る</Button><Button
-        size="large"
-        variant="primary"
-        onclick={home}
-      >
-        トップへ
-      </Button>
+      {#if rematch}
+        <div class="rematch">
+          <Button size="large" variant="primary" onclick={rematch}>もう一局</Button>
+        </div>
+        <Button size="large" onclick={close}>盤を見る</Button>
+        <Button size="large" variant="primary" onclick={home}>ロビーへ</Button>
+      {:else}
+        <Button size="large" onclick={close}>盤を見る</Button><Button
+          size="large"
+          variant="primary"
+          onclick={home}
+        >
+          トップへ
+        </Button>
+      {/if}
     </div>
   </section>
 </Sheet>
@@ -258,6 +268,10 @@
   }
   .result.winner {
     font-weight: var(--fw-strong);
+  }
+  .rematch {
+    grid-column: 1 / -1;
+    display: grid;
   }
   .actions {
     display: grid;

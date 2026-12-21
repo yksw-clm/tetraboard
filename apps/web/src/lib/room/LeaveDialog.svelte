@@ -2,12 +2,20 @@
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
 
-  let { close, confirm }: { close: () => void; confirm: () => void } = $props();
+  let {
+    close,
+    confirm,
+    practice = false,
+  }: { close: () => void; confirm: () => void; practice?: boolean } = $props();
 </script>
 
 <Dialog label="退室しますか？" {close}>
   <h2>退室しますか？</h2>
-  <p>対局中に退室すると、負けになります。</p>
+  <p>
+    {practice
+      ? "退室すると、この練習対局は続けられません。"
+      : "対局中に退室すると、負けになります。"}
+  </p>
   <div class="confirmation">
     <Button onclick={close}>戻る</Button>
     <Button variant="danger" onclick={confirm}>退室する</Button>
