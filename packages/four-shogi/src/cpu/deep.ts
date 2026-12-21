@@ -8,7 +8,7 @@ import { actionOf, FastPosition, FastWork, fastWorkLimit, type FastMove } from "
 
 export type DeepSearchConfig = {
   readonly shape: "deep";
-  readonly strategy: "paranoid" | "maxn";
+  readonly strategy: "paranoid" | "maxn" | "brs";
   readonly weights: DeepWeights;
   readonly depth: number;
   readonly rootWidth: number;
@@ -18,6 +18,7 @@ export type DeepSearchConfig = {
   readonly evalOrdering?: number;
   readonly quiescence?: number;
   readonly history?: boolean;
+  readonly brsFocus?: boolean;
   readonly width: number;
   readonly work: number;
   readonly extensions: number;
@@ -34,6 +35,13 @@ type Node = {
 };
 
 const quiescenceWidth = 4;
+type BrsLayer = "max" | "min";
+type FocusedMove = {
+  position: FastPosition;
+  entry: OrderedMove;
+  mandatory: boolean;
+  child?: FastPosition;
+};
 
 function quiet({ move, check }: OrderedMove): boolean {
   return !check && !move.captured && !move.promote;
@@ -95,8 +103,12 @@ function search(input: FastPosition, config: DeepSearchConfig) {
   let completedDepth = 0;
   // 反復深化の上位数手分だけ、局面と直前の最善手を使い回す。
   const nodes = new WeakMap<FastPosition, Node>();
-  const history =
-    config.history && config.strategy === "paranoid" ? new Map<string, number>() : undefined;
+  const turns = new WeakMap<FastPosition, Map<number, FastPosition>>();
+  const focusedOrdering = new WeakMap<FastPosition, FocusedMove[]>();
+  const focusedBest = new WeakMap<FastPosition, FastMove>();
+  const brs = config.strategy === "brs";
+  const paranoid = config.strategy !== "maxn";
+  const history = config.history && paranoid ? new Map<string, number>() : undefined;
   const maximizingSide = (position: FastPosition, side: number) =>
     side === root ||
     (position.state.mode === "doubles" && teamForSide(sides[side]!) === teamForSide(sides[root]!));
@@ -142,25 +154,193 @@ function search(input: FastPosition, config: DeepSearchConfig) {
     beta: number,
     reuse: number,
     rootMove?: Candidate,
+    layer?: BrsLayer,
   ): readonly number[] {
     const { state } = position;
-    if (state.status === "finished") return evaluateDeep(position);
+    if (state.status === "finished" || (layer && !(position.active & (1 << root))))
+      return evaluateDeep(position);
     const side = sides.indexOf(state.turn);
-    const checked = position.checks & (1 << side);
+    const opponents = position.enemies[root]!;
+    const checked =
+      position.checks & (layer === "min" ? opponents : 1 << (layer === "max" ? root : side));
     const evalOrdering = !rootMove && depth >= (config.evalOrdering ?? Infinity);
-    const paranoid = config.strategy === "paranoid";
     if (depth === 0) {
-      if (!extensions || !checked)
+      if (!extensions || !checked) {
+        // 静止探索には実手番を使い、根の層だけ先に根へ手番を戻す。
+        const leaf = layer === "max" ? turnFor(position, side, root, reuse) : position;
         return paranoid && config.quiescence
-          ? settle(position, config.quiescence, alpha, beta)
-          : evaluateDeep(position);
+          ? settle(leaf, config.quiescence, alpha, beta)
+          : evaluateDeep(leaf);
+      }
       depth = 1;
       extensions--;
     }
 
+    if (layer === "min") {
+      if (config.brsFocus)
+        return readFocused(position, side, depth, extensions, alpha, beta, reuse, evalOrdering);
+      let best: readonly number[] | undefined;
+      // 実手番から順に敵を試す。王手された敵の応手には幅を掛けない。
+      for (let offset = 0; offset < sides.length; offset++) {
+        const enemy = (side + offset) % sides.length;
+        if (!(opponents & (1 << enemy))) continue;
+        const values = readTurn(
+          turnFor(position, side, enemy, reuse),
+          enemy,
+          depth,
+          extensions,
+          alpha,
+          beta,
+          reuse,
+          evalOrdering,
+          undefined,
+          layer,
+        );
+        if (!values) continue;
+        if (!best || values[root]! < best[root]!) best = values;
+        beta = Math.min(beta, values[root]!);
+        if (alpha >= beta) break;
+      }
+      return best ?? evaluateDeep(position);
+    }
+    const mover = layer === "max" ? root : side;
+    const current = layer === "max" ? turnFor(position, side, root, reuse) : position;
+    return (
+      readTurn(
+        current,
+        mover,
+        depth,
+        extensions,
+        alpha,
+        beta,
+        reuse,
+        evalOrdering,
+        rootMove,
+        layer,
+      ) ?? evaluateDeep(current)
+    );
+  }
+
+  function turnFor(position: FastPosition, side: number, target: number, reuse: number) {
+    if (side === target) return position;
+    if (reuse <= 0) return position.withTurn(target);
+    let variants = turns.get(position);
+    if (!variants) {
+      variants = new Map();
+      turns.set(position, variants);
+    }
+    const cached = variants.get(target);
+    if (cached) return cached;
+    const current = position.withTurn(target);
+    variants.set(target, current);
+    return current;
+  }
+
+  function focusedMoves(
+    position: FastPosition,
+    side: number,
+    reuse: number,
+    byEval: boolean,
+  ): FocusedMove[] {
+    const cached = byEval && focusedOrdering.get(position);
+    if (cached) return cached;
+    const mandatory: FocusedMove[] = [];
+    const optional: { move: FocusedMove; priority: number }[] = [];
+    const opponents = position.enemies[root]!;
+    for (let offset = 0; offset < sides.length; offset++) {
+      const enemy = (side + offset) % sides.length;
+      if (!(opponents & (1 << enemy))) continue;
+      const current = turnFor(position, side, enemy, reuse);
+      let node = nodes.get(current);
+      const moves =
+        node?.moves ??
+        ordered(current, enemy, config.width, config.positionalOrdering ?? false, true);
+      if (reuse > 0 && !node) {
+        current.work.spend();
+        node = { moves, children: new Map() };
+        nodes.set(current, node);
+      }
+      current.work.spend(moves.length);
+      const checked = current.checks & (1 << enemy);
+      for (const entry of moves) {
+        const { move } = entry;
+        const required = !!(checked || move.captured?.owner === root || move.checks! & (1 << root));
+        const candidate = { position: current, entry, mandatory: required };
+        if (required) {
+          mandatory.push(candidate);
+        } else if (byEval) {
+          const child = node?.children.get(move) ?? current.advance(move);
+          optional.push({ move: { ...candidate, child }, priority: -evaluateDeep(child)[root]! });
+        } else {
+          const bonus = history?.get(historyKey(enemy, move)) ?? 0;
+          optional.push({ move: candidate, priority: entry.priority + bonus });
+        }
+      }
+    }
+    const selected = optional.toSorted((a, b) => b.priority - a.priority).slice(0, config.width);
+    const picks = [...mandatory, ...selected.map(({ move }) => move)];
+    if (byEval && reuse > 0) focusedOrdering.set(position, picks);
+    return picks;
+  }
+
+  function readFocused(
+    position: FastPosition,
+    side: number,
+    depth: number,
+    extensions: number,
+    alpha: number,
+    beta: number,
+    reuse: number,
+    byEval: boolean,
+  ): readonly number[] {
+    const moves = focusedMoves(position, side, reuse, byEval);
+    const previous = focusedBest.get(position);
+    const first = previous && moves.find(({ entry }) => entry.move === previous);
+    let best: readonly number[] | undefined;
+    let bestMove: FastMove | undefined;
+    for (const { position: current, entry, mandatory, child: evaluated } of first
+      ? [first, ...moves.filter((move) => move !== first)]
+      : moves) {
+      const { move } = entry;
+      const node = nodes.get(current);
+      const child = evaluated ?? node?.children.get(move) ?? current.advance(move);
+      node?.children.set(move, child);
+      const values = read(child, depth - 1, extensions, alpha, beta, reuse - 1, undefined, "max");
+      const value = values[root]!;
+      if (!best || value < best[root]!) {
+        best = values;
+        bestMove = move;
+      }
+      beta = Math.min(beta, value);
+      if (alpha >= beta) {
+        if (history && !mandatory) {
+          current.work.spend();
+          const key = historyKey(move.piece.owner, move);
+          history.set(key, (history.get(key) ?? 0) + depth ** 2);
+        }
+        break;
+      }
+    }
+    if (bestMove && reuse > 0) focusedBest.set(position, bestMove);
+    return best ?? evaluateDeep(position);
+  }
+
+  function readTurn(
+    position: FastPosition,
+    side: number,
+    depth: number,
+    extensions: number,
+    alpha: number,
+    beta: number,
+    reuse: number,
+    evalOrdering: boolean,
+    rootMove?: Candidate,
+    layer?: BrsLayer,
+  ): readonly number[] | undefined {
     // 手番はチェックによる割り込みや脱落の結果も含め、進行後の局面から取る。
-    const maximizing = maximizingSide(position, side);
-    const full = !!history || config.evalOrdering !== undefined;
+    const maximizing = layer ? layer === "max" : maximizingSide(position, side);
+    const checked = position.checks & (1 << side);
+    const full = brs || !!history || config.evalOrdering !== undefined;
     let node = nodes.get(position);
     let moves =
       node?.moves ??
@@ -213,9 +393,14 @@ function search(input: FastPosition, config: DeepSearchConfig) {
           }))
           .toSorted((a, b) => Number(b.check) - Number(a.check) || b.priority - a.priority);
       }
-      moves = moves.filter(
-        ({ move, check }, index) => checked || check || move.captured || index < config.width,
-      );
+      if (layer) {
+        let quietCount = 0;
+        moves = moves.filter((entry) => checked || !quiet(entry) || quietCount++ < config.width);
+      } else {
+        moves = moves.filter(
+          ({ move, check }, index) => checked || check || move.captured || index < config.width,
+        );
+      }
     }
 
     let best: readonly number[] | undefined;
@@ -232,7 +417,17 @@ function search(input: FastPosition, config: DeepSearchConfig) {
         node?.children.set(move, child);
       }
       if (rootMove && !maximizing && !(child.active & (1 << root))) rootMove.refuted = true;
-      const values = read(child, depth - 1, extensions, alpha, beta, reuse - 1);
+      const nextLayer = layer === "min" ? "max" : layer && "min";
+      const values = read(
+        child,
+        depth - 1,
+        extensions,
+        alpha,
+        beta,
+        reuse - 1,
+        undefined,
+        nextLayer,
+      );
       const value = values[root]!;
       const improves = paranoid
         ? !best || (maximizing ? value > best[root]! : value < best[root]!)
@@ -256,7 +451,7 @@ function search(input: FastPosition, config: DeepSearchConfig) {
       }
     }
     if (node && bestMove) node.best = bestMove;
-    return best ?? evaluateDeep(position);
+    return best;
   }
 
   try {
@@ -297,6 +492,7 @@ function search(input: FastPosition, config: DeepSearchConfig) {
                   Infinity,
                   config.reusePlies ?? 0,
                   depth === 2 ? next : undefined,
+                  brs && depth > 2 ? "min" : undefined,
                 )[root]!;
           round.push(next);
           if (!next.refuted) best = Math.max(best, next.score);

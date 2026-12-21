@@ -7,6 +7,9 @@ import { chooseGuardedDeep, ratedCandidates } from "../src/rated-cpu/index.ts";
 const base = ratedCandidates.F;
 const combined = { ...base, evalOrdering: 3, quiescence: 4, history: true };
 const extraWork = 4_300_000;
+const brs = { ...combined, strategy: "brs" } as const;
+const { evalOrdering: _evalOrdering, ...brsWithoutEvalOrdering } = brs;
+const focused = { ...brs, brsFocus: true };
 
 const experiments = {
   G0: { ...base, work: extraWork },
@@ -15,6 +18,11 @@ const experiments = {
   G3: { ...base, history: true },
   G4: combined,
   G5: { ...combined, work: extraWork },
+  G6: brs,
+  G7: brsWithoutEvalOrdering,
+  G8: { ...brs, width: 4 },
+  G9: focused,
+  G10: { ...brsWithoutEvalOrdering, brsFocus: true },
 } satisfies Record<string, DeepSearchConfig>;
 
 export const benchCandidates = { ...ratedCandidates, ...experiments };

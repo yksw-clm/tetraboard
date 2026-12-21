@@ -110,6 +110,46 @@ test.each([
   expect(actions.filter(pick)).toHaveLength(count);
 });
 
+test("手番を替えた局面の合法手が一致する", () => {
+  const state = fixture({
+    turn: "south",
+    threePlayerAttackProhibited: true,
+    kings: { south: "E9" },
+    pieces: [{ side: "west", kind: "rook", at: "E1" }],
+    hands: { south: { gold: 1 } },
+    attackRelations: [
+      {
+        attacker: "west",
+        target: "south",
+        reasons: ["check"],
+        targetPieceIds: [],
+        pendingSides: ["south", "east"],
+      },
+    ],
+    recaptureSquares: { south: [{ x: 4, y: 0 }], west: [{ x: 4, y: 8 }] },
+  });
+  const work = new FastWork();
+  const fast = new FastPosition(state, work);
+  fast.legalMoves();
+  const used = work.used;
+  const next = fast.withTurn(sides.indexOf("west"));
+  expect(work.used).toBe(used + 1);
+  expect(next.checks).toBe(fast.checks);
+  assert(state.status === "playing");
+  const expected: FourShogiState = {
+    ...state,
+    turn: "west",
+    attackRelations: [{ ...state.attackRelations[0]!, pendingSides: ["east"] }],
+    recaptureSquares: { ...state.recaptureSquares, south: [] },
+  };
+  expect(next.state.attackRelations).toEqual(expected.attackRelations);
+  expect(next.state.recaptureSquares).toEqual(expected.recaptureSquares);
+  expect(next.legalMoves().map(actionOf)).toEqual(
+    getLegalMoves(expected).map(({ action }) => action),
+  );
+  expect(fast.state.turn).toBe("south");
+});
+
 test("王手、打ち歩詰め、三人攻撃制限の局面が一致する", () => {
   compare(
     fixture({
