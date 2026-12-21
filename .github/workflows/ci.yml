@@ -13,8 +13,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 整形・lint・型・ビルド・テスト（Chromium）。
-  check:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: bun install --frozen-lockfile
+      - run: bun run check:static
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: bun install --frozen-lockfile
+      - run: bun run test:unit
+  browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -24,13 +39,25 @@ jobs:
       # Chromium の OS 依存パッケージとヘッドレスシェルを並行して入れる。
       - name: Start Playwright setup
         run: bash scripts/ci/playwright-start.sh chromium --only-shell
-      # ブラウザを使わない検査を Playwright の準備と重ねる。
-      - run: bun run check:static
-      # 準備のログと終了コードを確認してからテストに進む。
       - name: Wait for Playwright setup
         run: bash scripts/ci/playwright-wait.sh
-      # ビルドとテストで SvelteKit の同期が重ならないようにする。
-      - run: bun run test
+      - run: bun run test:browser
+  # ルールセットの必須チェック名を保つため、3 ジョブの結果をまとめる。
+  check:
+    needs: [static, unit, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check required job results
+        env:
+          STATIC_RESULT: ${{ needs.static.result }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: |
+          test "$STATIC_RESULT" = success &&
+          test "$UNIT_RESULT" = success &&
+          test "$BROWSER_RESULT" = success
   # ファイル名に `.webkit` の印がついたテストだけを WebKit で走らせる（ADR 0019）。
   webkit:
     runs-on: ubuntu-latest

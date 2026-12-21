@@ -14,6 +14,8 @@
     "lint": "oxlint --deny-warnings .",
     "typecheck": "bun run --parallel --no-exit-on-error --filter '*' typecheck",
     "test": "bun run --parallel --no-exit-on-error --filter '*' test",
+    "test:unit": "bun scripts/ci/run-tests.ts unit",
+    "test:browser": "bun scripts/ci/run-tests.ts browser",
     "test:webkit": "bun scripts/check-webkit-tests.ts && bun run --parallel --no-exit-on-error --filter '*' test:webkit",
     "build": "bun run --parallel --no-exit-on-error --filter '*' build",
     "check:static": "bun run format:check && bun run lint && bun run typecheck && bun run build && bun scripts/check-built-tokens.ts",
