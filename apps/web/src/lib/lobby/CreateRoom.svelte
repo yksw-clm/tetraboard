@@ -138,6 +138,8 @@
     display: grid;
     gap: var(--s3);
     padding: var(--s4);
+    /* フォームも左右に余白を持つので、ボタンの行はダイアログの余白とあわせて 2 つ分はみ出す。 */
+    --sheet-actions-bleed: calc(2 * var(--s4));
   }
   @media (max-width: 1023px) {
     .create-room {
