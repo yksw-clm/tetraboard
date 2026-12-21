@@ -16,6 +16,8 @@
         0 0 / var(--lobby-dot-spacing) var(--lobby-dot-spacing),
       linear-gradient(160deg, var(--c-lobby-green), var(--c-lobby-green-dark));
     color: var(--c-surface);
+    /* 緑の地の上では緑の枠が見えないので、フォーカスの枠を白にする（ADR 0065 の決定 2）。 */
+    --focus-color: var(--c-surface);
     padding: var(--s5) var(--s4) var(--band-bottom, var(--s6));
   }
   .body {
