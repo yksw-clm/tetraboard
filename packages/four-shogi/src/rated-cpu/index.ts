@@ -52,7 +52,7 @@ export const ratedCandidates = {
 
 export type RatedCandidate = keyof typeof ratedCandidates;
 
-// 基準の μ は旧版との対局も含めた当てはめで求めた（ADR 0060 の決定 6）。
+// 基準の μ は旧版との対局も含めた当てはめで求めた（ADR 0064 の決定 6）。
 const published = [
   { id: "four-shogi-rated-1-v1", rating: 11.89, candidate: "A" },
   { id: "four-shogi-rated-2-v1", rating: 15.67, candidate: "B" },

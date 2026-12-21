@@ -25,7 +25,7 @@ if (args.includes("--help")) {
     "rated-match mixed <A,B,C,D> <games> <start-seed> [parallel] [--anchor C=25] [--out <path>]",
   );
   console.log("rated-match versus <upper> <lower> <games> <start-seed> [parallel]");
-  console.log("旧版との比較を含む基準の μ は、ADR 0060 の決定 6 の当てはめで求めた値です。");
+  console.log("旧版との比較を含む基準の μ は、ADR 0064 の決定 6 の当てはめで求めた値です。");
   process.exit(0);
 }
 

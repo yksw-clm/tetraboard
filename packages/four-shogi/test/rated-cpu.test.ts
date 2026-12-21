@@ -25,7 +25,7 @@ function select(view: FourShogiView, seat: number, candidate: RatedCandidate) {
   return choose(view, seat, tiers[index]!.id, seededRandom(0));
 }
 
-// 値が動いたら、強さと時間を bench で測り直す（ADR 0060 の決定 3）。
+// 値が動いたら、強さと時間を bench で測り直す（ADR 0064 の決定 3）。
 test.each([
   ["A", 5, 259],
   ["B", 5, 259],
