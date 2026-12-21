@@ -1,6 +1,7 @@
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
 import type { ReportStatus } from "#lib/admin/presentation.ts";
+import { deletedPlayerName } from "#lib/profile/rules.ts";
 import { loadOwnProfile, loadPlayers } from "#lib/server/profile/players.ts";
 import { REPORT_RETENTION_MS } from "../report/retention";
 
@@ -43,7 +44,13 @@ export async function findAdminAccount(db: D1Database, query: string, now: numbe
     .prepare("SELECT created_at FROM accounts WHERE id = ?")
     .bind(id)
     .first<{ created_at: number }>();
-  if (!account) return null;
+  if (!account) {
+    const deleted = await db
+      .prepare("SELECT 1 AS deleted FROM deleted_accounts WHERE account_id = ?")
+      .bind(id)
+      .first<number>("deleted");
+    return deleted ? { deleted: true as const, id, profile: await loadOwnProfile(db, id) } : null;
+  }
 
   const accountIds = `SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1`;
   const reports = (column: "target_account_id" | "reporter_id") =>
@@ -81,7 +88,19 @@ export async function findAdminAccount(db: D1Database, query: string, now: numbe
     loadOwnProfile(db, id),
   ]);
 
+  const targets = await loadPlayers(
+    db,
+    [...received.results, ...sent.results].flatMap((row) =>
+      row.target_kind === "account" ? [row.target_id] : [],
+    ),
+  );
+  const reportName = (row: ReportSummary) =>
+    row.target_kind === "account" && targets.get(row.target_id)?.name === deletedPlayerName
+      ? { ...row, name: deletedPlayerName }
+      : row;
+
   return {
+    deleted: false as const,
     id,
     mergedInto,
     profile,
@@ -90,7 +109,7 @@ export async function findAdminAccount(db: D1Database, query: string, now: numbe
     matchCount: matches?.count ?? 0,
     lastMatchAt: matches?.last ?? null,
     rooms: rooms.results.map((row) => row.room_id),
-    received: received.results,
-    sent: sent.results,
+    received: received.results.map(reportName),
+    sent: sent.results.map(reportName),
   };
 }

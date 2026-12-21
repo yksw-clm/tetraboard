@@ -178,6 +178,14 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     readonly playerId: PlayerId;
     readonly seat?: Seat;
   }): Promise<RoomResult<RoomSnapshot>> {
+    // 退会の前に開いた接続や、退会の前に発行した券からは席に着かせない（ADR 0080 決定 5）。
+    // 席に着いている人は退会できないので、確かめるのは着くときだけでよい。
+    const deleted = await this.env.DB.prepare(
+      "SELECT 1 AS deleted FROM deleted_accounts WHERE account_id = ?",
+    )
+      .bind(input.playerId)
+      .first<number>("deleted");
+    if (deleted) return { ok: false, error: { code: "account_deleted" } };
     const now = Date.now();
     return this.#save(joinRoom(this.#room, input, now), now);
   }

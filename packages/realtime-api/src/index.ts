@@ -132,6 +132,8 @@ export type RoomErrorCode =
   | "seat_taken"
   | "room_full"
   | "already_seated"
+  /** 退会した内部 ID では席に着けない（ADR 0080）。 */
+  | "account_deleted"
   | "invalid_cpu_level"
   | "invalid_cpu_move_delay"
   | "cpu_unavailable"

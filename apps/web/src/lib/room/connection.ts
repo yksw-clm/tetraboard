@@ -29,6 +29,7 @@ const RESUME_TIMEOUT_MS = 3_000;
 const errorMessages: Record<string, string> = {
   seat_taken: "その席は埋まっています。",
   already_seated: "すでに席に着いています。",
+  account_deleted: "退会したアカウントでは席に着けません。",
 };
 const chatErrors: Record<string, string> = {
   chat_rate_limited: "少し待ってから送ってください。",

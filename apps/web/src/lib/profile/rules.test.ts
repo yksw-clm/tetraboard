@@ -27,3 +27,9 @@ test("ID は小文字にそろえ、予約語と不正な文字数や文字を�
     expect(parseHandle(id)).toEqual({ error: "invalid" });
   }
 });
+
+test("退会した人の表示名は空白や半角カナを使っても名乗れない", () => {
+  expect(parseDisplayName("退会したプレイヤー")).toBeNull();
+  expect(parseDisplayName("　退会したﾌﾟﾚｲﾔｰ ")).toBeNull();
+  expect(parseDisplayName("退会したプレイヤー達")).toBe("退会したプレイヤー達");
+});

@@ -125,7 +125,7 @@ export async function reportResponse(
   const { targetId, targetAccountId, dedupKey, snapshot } = resolved;
   const createdAt = now();
   // 件数の確認と書き込みを同じ SQL にして、同時に送っても上限を超えないようにする。
-  // 書かなかったときは、同じ通報があるかで重複と上限を見分ける。
+  // 書かなかったときは、送り主の有無と通報の重複を同じ batch で確かめる。
   const written = await db.batch([
     ...cleanupReports(db, createdAt, { reporterId, dedupKey }),
     db
@@ -135,7 +135,7 @@ export async function reportResponse(
         game_id, snapshot, reason, note, dedup_key, created_at
       )
       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
-      WHERE NOT EXISTS (
+      WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?2) AND NOT EXISTS (
         SELECT 1 FROM reports WHERE reporter_id = ?2 AND dedup_key = ?11 AND created_at >= ?15
       ) AND NOT EXISTS (
         SELECT 1 FROM reports WHERE reporter_id = ?2 AND created_at > ?13
@@ -163,9 +163,10 @@ export async function reportResponse(
     db
       .prepare("SELECT 1 FROM reports WHERE reporter_id = ? AND dedup_key = ? AND created_at >= ?")
       .bind(reporterId, dedupKey, createdAt - REPORT_RETENTION_MS),
+    db.prepare("SELECT 1 FROM accounts WHERE id = ?").bind(reporterId),
   ]);
-  // 片付けの文の数によらず、最後の 2 つが書き込みと確かめになる。
-  const [insert, existing] = written.slice(-2);
+  const [insert, existing, sender] = written.slice(-3);
+  if (!sender!.results.length) return json({ error: { code: "unauthenticated" } }, 401);
   if (insert!.meta.changes > 0) return json({ status: "accepted" }, 201);
   if (existing!.results.length > 0) return json({ status: "accepted" }, 200);
   return limited(3600);

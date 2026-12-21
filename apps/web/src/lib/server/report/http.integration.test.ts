@@ -77,6 +77,7 @@ test("体とセッションを対象より先に確かめる", async () => {
 
 test("観戦者がルーム名と着席者を通報でき、重複を除いて 1 時間に 5 件まで保存する", async () => {
   const options = deps();
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(reporterId).run();
   const send = (target: object, reason = "other", note?: string) =>
     reportResponse(post({ target, reason, note }), session, options);
   await expectResponse(await send(roomName("0000000999")), 404, "target_not_found");
@@ -149,6 +150,8 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
 
   options.now = () => 3 * hour;
   await expectResponse(await send(account("player0", anotherRoomId)), 201);
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(reporterId).run();
+  await expectResponse(await send(roomName()), 401, "unauthenticated");
 });
 
 test("接続元ごとの上限を超えたら、ルームを読まずに 429 を返す", async () => {
@@ -168,6 +171,7 @@ test("接続元ごとの上限を超えたら、ルームを読まずに 429 を
 test("発言の写しを保存し、重複、自分の発言、消えた発言を見分ける", async () => {
   const options = deps("chat-report");
   const chatSession = { accountId: "chat-viewer" };
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(chatSession.accountId).run();
   const chatRoomId = "0000000003";
   const room = env.GAME_ROOM.getByName(chatRoomId);
   expect((await room.create({ roomId: chatRoomId, name, gameId, hostId: "player0" })).ok).toBe(
@@ -242,6 +246,7 @@ test("名前が変わった着席者は別の名前の通報として保存す�
   expect((await room.join({ playerId: player, seat: 0 })).ok).toBe(true);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(player),
+    env.DB.prepare("INSERT INTO accounts VALUES ('changed-profile-reporter', 0)"),
     env.DB.prepare(
       "INSERT INTO profiles (account_id, display_name, updated_at) VALUES (?, '前の名前', 0)",
     ).bind(player),

@@ -21,7 +21,7 @@
   const label = "プロフィールの編集";
   const messages: Record<string, string> = {
     invalid_name: "名前は URL や改行を含まない 1〜10 文字で入力してください。",
-    reserved_name: "「ゲスト」「プレイヤー」と英数字 4 字の名前は使えません。",
+    reserved_name: "未設定の名前と同じ形の名前や「退会したプレイヤー」は使えません。",
     invalid_avatar: "アイコンを選んでください。",
     invalid_handle: "ID は半角の英小文字・数字・_ で 3〜20 文字で入力してください。",
     reserved_handle: "この ID は使えません。",

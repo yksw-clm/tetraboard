@@ -47,7 +47,12 @@
     <p>ルームが見つかりません</p>
   {/if}
 {:else if data.result.kind === "account"}
-  {#if data.result.account}
+  {#if data.result.account?.deleted}
+    <section class="admin-panel">
+      <h2>{data.result.account.profile.name}</h2>
+      <p>内部 ID {data.result.account.id}</p>
+    </section>
+  {:else if data.result.account}
     {@const user = data.result.account}
     {#if user.mergedInto}
       <p>統合済み → <a href={usersHref(user.mergedInto)}>{user.mergedInto}</a></p>

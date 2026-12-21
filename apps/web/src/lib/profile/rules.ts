@@ -1,6 +1,7 @@
 import { parseRoomName } from "@tetraboard/realtime-api";
 
 const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
+export const deletedPlayerName = "退会したプレイヤー";
 const reserved = new Set([
   "admin",
   "administrator",
@@ -31,9 +32,13 @@ export function isDefaultNameShape(name: string): boolean {
   return /^(ゲスト|プレイヤー)[0-9a-z]{4}$/i.test(name.trim().normalize("NFKC"));
 }
 
+export function isReservedDisplayName(name: string): boolean {
+  return isDefaultNameShape(name) || name.normalize("NFKC").trim() === deletedPlayerName;
+}
+
 export function parseDisplayName(value: unknown): string | null {
   const name = parseRoomName(value);
-  return name !== null && nameLength(name) <= 10 && !isDefaultNameShape(name) ? name : null;
+  return name !== null && nameLength(name) <= 10 && !isReservedDisplayName(name) ? name : null;
 }
 
 export function parseHandle(

@@ -1,0 +1,339 @@
+import { env } from "cloudflare:workers";
+import { expect, test } from "vitest";
+import { autoAvatar } from "#lib/profile/avatars.ts";
+import { DELETE } from "../../../routes/api/account/+server";
+import { isAdmin } from "../admin/auth";
+import { findAdminAccount } from "../admin/users";
+import { completeLogin } from "../auth/login";
+import { loadOwnProfile, loadPlayers } from "../profile/players";
+import { createGuest, resolveSession } from "./session";
+
+const url = new URL("https://example.com/api/account");
+
+async function remove(
+  cookie = "",
+  body: object = { confirm: "退会する" },
+  { origin = url.origin, admin }: { origin?: string; admin?: string } = {},
+) {
+  const request = new Request(url, {
+    method: "DELETE",
+    headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const { session } = await resolveSession(env.DB, request, Date.now());
+  const recognizedAdmin = admin && (await isAdmin(env.DB, new Set([admin]), session));
+  return DELETE({
+    request,
+    url,
+    locals: { session, admin: recognizedAdmin ? admin : undefined },
+  } as Parameters<typeof DELETE>[0]);
+}
+
+async function login(subject: string) {
+  const result = await completeLogin({
+    db: env.DB,
+    request: new Request(url),
+    session: null,
+    token: undefined,
+    provider: "google",
+    subject,
+    returnTo: "/",
+    now: Date.now(),
+  });
+  expect(result.location).toBe("/");
+  const cookie = result.cookies[0]!.split(";")[0]!;
+  return { cookie, accountId: (await sessionFor(cookie))!.accountId };
+}
+
+async function sessionFor(cookie: string) {
+  const request = new Request(url, { headers: { Cookie: cookie } });
+  return (await resolveSession(env.DB, request, Date.now())).session;
+}
+
+async function fixture(subject: string) {
+  const { accountId: id, cookie } = await login(subject);
+  const { accountId: source } = await createGuest(env.DB, new Request(url), Date.now());
+  const other = subject + "-other";
+  const match = subject + "-match";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(other),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, id),
+    env.DB.prepare(
+      "INSERT INTO profiles VALUES (?, '設定した名前', ?, NULL, 0), (?, '統合元の名前', NULL, NULL, 0)",
+    ).bind(id, subject, source),
+    env.DB.prepare("INSERT INTO ratings VALUES (?, 'reversi', 1500, NULL, 1, 0)").bind(id),
+    env.DB.prepare(`
+      INSERT INTO feedback (id, account_id, kind, body, checked_by, created_at) VALUES
+        (?1 || '-member', ?2, 'bug', 'member feedback', NULL, 0),
+        (?1 || '-source', ?3, 'bug', 'source feedback', NULL, 0),
+        (?1 || '-other', ?4, 'bug', 'other feedback', ?2, 0)
+    `).bind(subject, id, source, other),
+    env.DB.prepare(`
+      INSERT INTO reports (id, reporter_id, target_kind, target_id, target_account_id, snapshot, reason, note, dedup_key, created_at) VALUES
+        (?1 || '-sent', ?2, 'account', ?4, ?4, '{}', 'other', 'member note', ?1, 0),
+        (?1 || '-source', ?3, 'account', ?4, ?4, '{}', 'other', 'source note', ?1, 0),
+        (?1 || '-received', ?4, 'account', ?2, ?2, '{}', 'other', 'other note', ?1, 0)
+    `).bind(subject, id, source, other),
+    env.DB.prepare(`
+      INSERT INTO matches (id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
+      VALUES (?, 'reversi', 1, '{}', 2, 0, 1, '{}')
+    `).bind(match),
+    env.DB.prepare(`
+      INSERT INTO match_players (match_id, seat, kind, account_id, rank) VALUES
+        (?1, 0, 'human', ?2, 1), (?1, 1, 'human', ?3, 2)
+    `).bind(match, source, other),
+    env.DB.prepare("INSERT INTO match_events VALUES (?, '[]')").bind(match),
+    env.DB.prepare(
+      "INSERT INTO rating_changes VALUES (?, ?, 'reversi', 1, 1500, 1510, NULL, NULL, 1)",
+    ).bind(match, id),
+  ]);
+  return { id, source, other, match, cookie };
+}
+
+test("本人と統合元を退会させ、対局と通報の記録を残す", async () => {
+  const subject = "deletion-success";
+  const { id, source, other, cookie, match } = await fixture(subject);
+  const response = await remove(cookie);
+  expect(response.status).toBe(204);
+  expect(response.headers.getSetCookie()).toEqual([
+    "__Host-session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
+    "__Host-guest-merge=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
+  ]);
+
+  const relatedTables = ["sessions", "account_identities", "profiles", "ratings", "feedback"];
+  const deletedRows = await env.DB.batch([
+    env.DB.prepare("SELECT id FROM accounts WHERE id IN (?, ?)").bind(id, source),
+    env.DB.prepare("SELECT * FROM account_merges WHERE target_account_id = ?").bind(id),
+    ...relatedTables.map((table) =>
+      env.DB.prepare(`SELECT * FROM ${table} WHERE account_id IN (?, ?)`).bind(id, source),
+    ),
+  ]);
+  expect(deletedRows.map(({ results }) => results.length)).toEqual(Array(7).fill(0));
+
+  const [reports, matches, players, events, changes, feedback, markers] = await env.DB.batch([
+    env.DB.prepare(`
+      SELECT reporter_id, target_account_id, note FROM reports WHERE dedup_key = ?
+      ORDER BY id
+    `).bind(subject),
+    env.DB.prepare("SELECT id FROM matches WHERE id = ?").bind(match),
+    env.DB.prepare("SELECT account_id FROM match_players WHERE match_id = ? ORDER BY seat").bind(
+      match,
+    ),
+    env.DB.prepare("SELECT events FROM match_events WHERE match_id = ?").bind(match),
+    env.DB.prepare("SELECT account_id, rating_after FROM rating_changes WHERE match_id = ?").bind(
+      match,
+    ),
+    env.DB.prepare("SELECT checked_by FROM feedback WHERE account_id = ?").bind(other),
+    env.DB.prepare("SELECT account_id FROM deleted_accounts WHERE account_id IN (?, ?)").bind(
+      id,
+      source,
+    ),
+  ]);
+  expect(reports!.results).toEqual([
+    { reporter_id: other, target_account_id: id, note: "other note" },
+    { reporter_id: id, target_account_id: other, note: null },
+    { reporter_id: source, target_account_id: other, note: null },
+  ]);
+  expect(matches!.results).toEqual([{ id: match }]);
+  expect(players!.results).toEqual([{ account_id: source }, { account_id: other }]);
+  expect(events!.results).toEqual([{ events: "[]" }]);
+  expect(changes!.results).toEqual([{ account_id: id, rating_after: 1510 }]);
+  expect(feedback!.results).toEqual([{ checked_by: id }]);
+  expect(markers!.results).toEqual(
+    expect.arrayContaining([{ account_id: id }, { account_id: source }]),
+  );
+  expect(await loadPlayers(env.DB, [id, source])).toEqual(
+    new Map(
+      [id, source].map((accountId) => [
+        accountId,
+        { name: "退会したプレイヤー", avatar: autoAvatar(accountId) },
+      ]),
+    ),
+  );
+  expect(await loadOwnProfile(env.DB, source)).toEqual({
+    name: "退会したプレイヤー",
+    avatar: autoAvatar(source),
+    handle: null,
+    nameSet: false,
+  });
+  expect(await findAdminAccount(env.DB, source, Date.now())).toMatchObject({
+    deleted: true,
+    id: source,
+    profile: { name: "退会したプレイヤー" },
+  });
+  expect(await findAdminAccount(env.DB, other, 0)).toMatchObject({
+    sent: [{ name: "退会したプレイヤー" }],
+  });
+  expect(await sessionFor(cookie)).toBeNull();
+  expect((await remove(cookie)).status).toBe(401);
+  expect((await login(subject)).accountId).not.toBe(id);
+});
+
+test("Origin、セッション、確認の文字を確かめ、別人の指定は管理者でも効かない", async () => {
+  const target = await login("deletion-target");
+  const body = { confirm: "退会する", accountId: target.accountId };
+  expect((await remove("", body)).status).toBe(401);
+  const guest = await createGuest(env.DB, new Request(url), Date.now());
+  const administrator = await login("deletion-admin");
+  for (const { accountId, cookie, admin } of [
+    { accountId: guest.accountId, cookie: guest.setCookie.split(";")[0]! },
+    { ...administrator, admin: administrator.accountId },
+  ]) {
+    expect((await remove(cookie, body, { admin, origin: "https://other.example" })).status).toBe(
+      403,
+    );
+    expect((await remove(cookie, { ...body, confirm: "退会する " }, { admin })).status).toBe(400);
+    expect(await sessionFor(cookie)).toEqual({ accountId });
+    expect((await remove(cookie, body, { admin })).status).toBe(204);
+    expect(await sessionFor(cookie)).toBeNull();
+    expect(await sessionFor(target.cookie)).toEqual({ accountId: target.accountId });
+  }
+});
+
+test.each([
+  ["open_room_seats", false],
+  ["open_room_seats", true],
+  ["rated_entries", false],
+  ["rated_entries", true],
+] as const)("%s に席があると退会を断る（統合元: %s）", async (table, merged) => {
+  const { id, source, cookie } = await fixture(`deletion-${table}-${merged}`);
+  const sql =
+    table === "open_room_seats"
+      ? "INSERT INTO open_room_seats VALUES ('room', ?)"
+      : "INSERT INTO rated_entries VALUES (?, 'reversi', 'room', ?)";
+  // レート戦の印は、付けてから猶予の間はルームに聞かずに対局中とみなす（ADR 0043 決定 9）。
+  const statement = env.DB.prepare(sql);
+  await (
+    table === "open_room_seats"
+      ? statement.bind(merged ? source : id)
+      : statement.bind(merged ? source : id, Date.now())
+  ).run();
+  const response = await remove(cookie);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: { code: "in_room" } });
+  await expectIntact(id, source, cookie);
+});
+
+async function createRoom(roomId: string) {
+  const room = env.GAME_ROOM.getByName(roomId);
+  const created = await room.create({ name: "ルーム", roomId, gameId: "reversi", hostId: "host" });
+  expect(created.ok).toBe(true);
+  return room;
+}
+
+test("ルームが消えたか席のないレート戦の印は片付けてから退会し、席があれば断る", async () => {
+  const { id, source, cookie } = await fixture("deletion-stale-entries");
+  await createRoom("deletion-empty-room");
+  const seated = await createRoom("deletion-seated-room");
+  expect((await seated.join({ playerId: source })).ok).toBe(true);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', 'deletion-gone-room', 0)").bind(
+      id,
+    ),
+    env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'shogi', 'deletion-empty-room', 0)").bind(
+      id,
+    ),
+    env.DB.prepare(
+      "INSERT INTO rated_entries VALUES (?, 'gomoku', 'deletion-seated-room', 0)",
+    ).bind(source),
+  ]);
+
+  const blocked = await remove(cookie);
+  expect(blocked.status).toBe(409);
+  await expectIntact(id, source, cookie);
+  const { results } = await env.DB.prepare(
+    "SELECT account_id, room_id FROM rated_entries WHERE account_id IN (?, ?)",
+  )
+    .bind(id, source)
+    .all();
+  expect(results).toEqual([{ account_id: source, room_id: "deletion-seated-room" }]);
+
+  expect((await seated.leave({ playerId: source })).ok).toBe(true);
+  expect((await remove(cookie)).status).toBe(204);
+  expect(
+    await env.DB.prepare("SELECT COUNT(*) AS count FROM rated_entries WHERE account_id IN (?, ?)")
+      .bind(id, source)
+      .first("count"),
+  ).toBe(0);
+});
+
+async function expectIntact(id: string, source: string, cookie: string) {
+  expect(await sessionFor(cookie)).toEqual({ accountId: id });
+  const counts = await env.DB.batch<{ count: number }>([
+    env.DB.prepare("SELECT COUNT(*) AS count FROM accounts WHERE id IN (?, ?)").bind(id, source),
+    ...[
+      "sessions",
+      "account_identities",
+      "profiles",
+      "ratings",
+      "feedback",
+      "deleted_accounts",
+    ].map((table) =>
+      env.DB.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE account_id IN (?, ?)`).bind(
+        id,
+        source,
+      ),
+    ),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM reports WHERE reporter_id IN (?, ?) AND note IS NOT NULL",
+    ).bind(id, source),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM account_merges WHERE target_account_id = ?").bind(
+      id,
+    ),
+  ]);
+  expect(counts.map(({ results }) => results[0]?.count)).toEqual([2, 2, 1, 2, 1, 2, 0, 2, 1]);
+}
+
+test("batch の後半の失敗で、退会の印と途中の変更をまとめて取り消す", async () => {
+  const { id, source, cookie } = await fixture("deletion-rollback");
+  await env.DB.prepare(`
+    CREATE TRIGGER reject_account_deletion BEFORE DELETE ON account_merges
+    BEGIN SELECT RAISE(ABORT, 'test deletion failure'); END
+  `).run();
+  try {
+    await expect(remove(cookie)).rejects.toThrow("test deletion failure");
+    await expectIntact(id, source, cookie);
+  } finally {
+    await env.DB.prepare("DROP TRIGGER reject_account_deletion").run();
+  }
+});
+
+test("内部 ID を持つ列は退会時の扱いを決めた一覧に載っている", async () => {
+  const { results } = await env.DB.prepare(`
+    SELECT tables.name || '.' || columns.name AS field
+    FROM sqlite_master AS tables JOIN pragma_table_info(tables.name) AS columns
+    WHERE tables.type = 'table' AND (
+      columns.name LIKE '%account_id%' OR columns.name IN (
+        'reporter_id', 'admin_id', 'checked_by', 'host_id', 'player_id', 'target_id'
+      )
+      OR (tables.name = 'accounts' AND columns.name = 'id')
+      OR (tables.name = 'open_rooms' AND columns.name = 'seats')
+      OR (tables.name = 'reports' AND columns.name = 'snapshot')
+    )
+    ORDER BY field
+  `).all<{ field: string }>();
+  expect(results.map(({ field }) => field)).toEqual([
+    "account_identities.account_id",
+    "account_merges.source_account_id",
+    "account_merges.target_account_id",
+    "accounts.id",
+    "deleted_accounts.account_id",
+    "feedback.account_id",
+    "feedback.checked_by",
+    "match_players.account_id",
+    "moderation_actions.admin_id",
+    "moderation_actions.target_id",
+    "open_room_seats.account_id",
+    "open_rooms.host_id",
+    "open_rooms.seats",
+    "profiles.account_id",
+    "rated_entries.account_id",
+    "rating_changes.account_id",
+    "ratings.account_id",
+    "reports.reporter_id",
+    "reports.snapshot",
+    "reports.target_account_id",
+    "reports.target_id",
+    "sessions.account_id",
+  ]);
+});

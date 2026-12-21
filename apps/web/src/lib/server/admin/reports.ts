@@ -131,11 +131,13 @@ export async function reportDetails(
   const { results } = await db
     .prepare(`
     SELECT reports.*, COALESCE(merges.target_account_id, reports.reporter_id) AS account_id,
+      deleted.account_id IS NOT NULL AS deleted,
       EXISTS (
         SELECT 1 FROM account_identities
         WHERE account_id = COALESCE(merges.target_account_id, reports.reporter_id)
       ) AS member
     FROM reports LEFT JOIN account_merges AS merges ON merges.source_account_id = reports.reporter_id
+    LEFT JOIN deleted_accounts AS deleted ON deleted.account_id = reports.reporter_id
     WHERE status = ? AND target_kind = ? AND target_id = ? AND reports.created_at >= ?
     ORDER BY reports.created_at DESC, reports.id DESC
   `)
@@ -145,6 +147,7 @@ export async function reportDetails(
         id: string;
         account_id: string;
         member: number;
+        deleted: number;
         reason: ReportReason;
         note: string | null;
       }
@@ -176,6 +179,7 @@ export async function reportDetails(
       id: row.id,
       accountId: row.account_id,
       member: row.member === 1,
+      deleted: row.deleted === 1,
       reason: row.reason,
       note: row.note,
       name: present(row).name,

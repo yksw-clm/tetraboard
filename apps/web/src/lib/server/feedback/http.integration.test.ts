@@ -4,7 +4,10 @@ import { feedbackResponse } from "./http";
 import { FEEDBACK_RETENTION_MS } from "./retention";
 
 beforeEach(async () => {
-  await env.DB.prepare("DELETE FROM feedback").run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM feedback"),
+    env.DB.prepare("INSERT OR IGNORE INTO accounts VALUES (?, 0)").bind(session.accountId),
+  ]);
 });
 
 const now = FEEDBACK_RETENTION_MS + 3_600_000;
@@ -124,6 +127,13 @@ test("接続元で 429 を返し、Retry-After は 60 秒", async () => {
   expect(response.headers.get("Retry-After")).toBe("60");
   expect(await response.json()).toEqual({ error: { code: "feedback_limit" } });
   expect(options.limiter.limit).toHaveBeenCalledExactlyOnceWith({ key: "feedback:192.0.2.1" });
+});
+
+test("取得済みのセッションでも送り主が消えていたら保存しない", async () => {
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(session.accountId).run();
+  const response = await feedbackResponse(post(valid), session, deps());
+  expect(response.status).toBe(401);
+  expect(await env.DB.prepare("SELECT * FROM feedback").first()).toBeNull();
 });
 
 test("同時送信でも 1 時間に 10 件まで受け付け、期限切れは 100 行ずつ消す", async () => {
