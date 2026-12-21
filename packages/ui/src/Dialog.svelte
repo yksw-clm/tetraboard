@@ -93,6 +93,8 @@
   dialog {
     color: var(--c-text);
     background: var(--c-surface);
+    /* 本体はいつも白い地なので、置き場所（緑の帯の中など）の枠の色を受け継がない（ADR 0065 の決定 2）。 */
+    --focus-color: var(--c-accent);
     border: var(--bw) solid var(--c-border);
     box-shadow: var(--shadow-overlay);
     border-radius: var(--r-panel);
