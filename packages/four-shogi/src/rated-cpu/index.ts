@@ -103,9 +103,12 @@ export function chooseRatedCandidate(
   random: () => number,
 ) {
   const config = ratedCandidates[candidate];
-  return config.shape === "deep"
-    ? chooseDeepWithWork(view, seat, config, random).action
-    : chooseWithConfig(view, seat, config, random);
+  if (config.shape !== "deep") return chooseWithConfig(view, seat, config, random);
+  const choice = chooseDeepWithWork(view, seat, config, random);
+  if (!choice.mismatch) return choice.action;
+  // 速い進め方が規則とずれた。合法な候補が残ればそれを、なければ D の読みで指す（ADR 0079 の決定 2）。
+  console.error("レート戦の CPU の速い進め方が規則とずれました", candidate, view.moveNumber);
+  return choice.action ?? chooseWithConfig(view, seat, ratedCandidates.D, random);
 }
 
 export const ratedCpu = {

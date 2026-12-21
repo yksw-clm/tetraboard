@@ -1,10 +1,13 @@
 import { seededRandom } from "@tetraboard/game-core";
 import { assert, expect, test } from "vitest";
+import { chooseDeepWithWork } from "../src/cpu/deep.ts";
 import { actionOf, FastPosition, FastWork } from "../src/cpu/fast/position.ts";
 import { applyAction } from "../src/engine/game.ts";
+import { requiresAttackFiltering } from "../src/engine/attacks.ts";
 import { applyLegalMove, getLegalMoves } from "../src/engine/transition.ts";
 import { sides, type FourShogiState } from "../src/engine/types.ts";
 import { fourShogi } from "../src/index.ts";
+import { ratedCandidates } from "../src/rated-cpu/index.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
 import { drop, fixture, move, succeeded } from "./helpers.ts";
 
@@ -164,4 +167,80 @@ test("合法手なしの脱落と詰みでの持ち駒の破棄が一致する",
   expect(
     succeeded(applyAction(forced, "south", move("I7", "I8"))).state.discardedHands.east,
   ).toMatchObject({ pawn: 1, gold: 1 });
+});
+
+// 深い読みは、進めた速い局面からさらに進める。親から引き継ぐ王の位置・王手・敵の組・残った陣営の
+// 更新漏れは 1 手先の比較では見えないので、速い局面だけで続けて進め、毎手で判定の関数と比べる。
+type Seen = { steps: number; checks: number; eliminations: number; restricted: number };
+
+function walk(start: FourShogiState, seed: number, plies: number, seen: Seen) {
+  const random = seededRandom(seed);
+  let reference: FourShogiState = { ...start, repetitions: {} };
+  let fast = new FastPosition(reference, new FastWork());
+  let steps = 0;
+  while (reference.status === "playing" && steps < plies) {
+    if (requiresAttackFiltering(reference, reference.turn)) seen.restricted++;
+    const expected = getLegalMoves(reference);
+    const actual = fast.legalMoves();
+    expect(actual.map(actionOf)).toEqual(expected.map(({ action }) => action));
+    // 王手と駒取りの手を多めに選び、詰み・脱落・三人攻撃禁止の局面へ進みやすくする。
+    const tactical = actual.flatMap((candidate, index) =>
+      candidate.captured || fast.checksAfter(candidate) ? [index] : [],
+    );
+    const pool = tactical.length && random() < 0.6 ? tactical : actual.map((_, index) => index);
+    const index = pool[Math.floor(random() * pool.length)]!;
+    fast = fast.advance(actual[index]!);
+    const eliminated = reference.eliminations.length;
+    reference = {
+      ...applyLegalMove(reference, reference.turn!, expected[index]!).state,
+      repetitions: {},
+    };
+    if (reference.eliminations.length > eliminated) seen.eliminations++;
+    if (fast.checks) seen.checks++;
+    assert.deepEqual(fast.toState(), reference);
+    const fresh = new FastPosition(reference, new FastWork());
+    expect([fast.kings, fast.checks, fast.enemies, fast.active]).toEqual([
+      fresh.kings,
+      fresh.checks,
+      fresh.enemies,
+      fresh.active,
+    ]);
+    seen.steps++;
+    steps++;
+  }
+  return steps;
+}
+
+test.each([
+  ["singles", true],
+  ["singles", false],
+  ["doubles", true],
+  ["doubles", false],
+] as const)("%s / 三人攻撃禁止 %s で速い局面だけを続けて進めても一致する", (mode, restricted) => {
+  const seen = { steps: 0, checks: 0, eliminations: 0, restricted: 0 };
+  for (let seed = 1; seed <= 6; seed++) walk(initial(mode, restricted), seed, 120, seen);
+  // 王手と脱落を通ったことを確かめる。三人攻撃禁止の絞り込みはシングルスの禁止ありだけで起きる。
+  expect(seen.steps).toBeGreaterThan(150);
+  expect(seen.checks).toBeGreaterThan(10);
+  expect(seen.eliminations).toBeGreaterThan(0);
+  expect(seen.restricted > 0).toBe(mode === "singles" && restricted);
+});
+
+test("深い読みどうしの対局の局面から、速い局面だけを続けて進めても一致する", () => {
+  // 王手と駒取りの多い局面を得るため、仕事を絞った深い読みどうしで指してから進める。
+  const config = { ...ratedCandidates.F, work: 20_000 };
+  const random = seededRandom(71);
+  const context = { random, now: 0 };
+  let state = initial("singles", true);
+  const seen = { steps: 0, checks: 0, eliminations: 0, restricted: 0 };
+  while (state.status === "playing" && state.moveNumber <= 60) {
+    if (state.moveNumber % 20 === 19) walk(state, state.moveNumber, 15, seen);
+    const seat = state.sides!.indexOf(state.turn);
+    const view = fourShogi.view(state, { kind: "seat", seat });
+    const action = chooseDeepWithWork(view, seat, config, random).action!;
+    const decision = fourShogi.decide(state, seat, action, context);
+    if (!decision.ok) throw new Error(decision.reason);
+    state = decision.events.reduce(fourShogi.apply, state);
+  }
+  expect(seen.steps).toBeGreaterThan(20);
 });

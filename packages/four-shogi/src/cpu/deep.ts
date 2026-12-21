@@ -215,12 +215,37 @@ function search(input: FastPosition, config: DeepSearchConfig) {
   return { ranked: (viable.length ? viable : complete).toSorted(sort), completedDepth };
 }
 
+export type DeepChoice = {
+  action: PlayAction | null;
+  work: number;
+  completedDepth: number;
+  /** 速い進め方の候補に、view の合法手にない手があった。規則とのずれなので、呼び出し側が記録する。 */
+  mismatch?: true;
+};
+
+function sameAction(left: PlayAction, right: PlayAction): boolean {
+  if (left.type === "drop" || right.type === "drop")
+    return (
+      left.type === right.type &&
+      left.to.x === right.to.x &&
+      left.to.y === right.to.y &&
+      (left as { piece: string }).piece === (right as { piece: string }).piece
+    );
+  return (
+    left.from.x === right.from.x &&
+    left.from.y === right.from.y &&
+    left.to.x === right.to.x &&
+    left.to.y === right.to.y &&
+    left.promote === right.promote
+  );
+}
+
 export function chooseDeepWithWork(
   view: FourShogiView,
   seat: Seat,
   config: DeepSearchConfig,
   random: () => number,
-): { action: PlayAction | null; work: number; completedDepth: number } {
+): DeepChoice {
   if (
     view.status !== "playing" ||
     view.sides?.[seat] !== view.turn ||
@@ -243,7 +268,7 @@ export function chooseDeepWithWork(
     ...state
   } = view;
   const work = new FastWork(config.work);
-  const { ranked, completedDepth } = search(
+  const { ranked: searched, completedDepth } = search(
     new FastPosition(
       {
         ...state,
@@ -254,8 +279,19 @@ export function chooseDeepWithWork(
     ),
     config,
   );
+  // 速い進め方が規則とずれても、規則が断る手は選ばない（ADR 0079 の決定 2）。
+  const ranked = searched.filter(({ move }) =>
+    legalActions.some((action) => sameAction(action, fromEngine(actionOf(move)))),
+  );
+  const mismatch = ranked.length !== searched.length ? ({ mismatch: true } as const) : {};
   const first = ranked[0];
-  if (!first) return { action: legalActions[0]!, work: work.used, completedDepth };
+  if (!first)
+    return {
+      action: searched.length ? null : legalActions[0]!,
+      work: work.used,
+      completedDepth,
+      ...mismatch,
+    };
   const weighted = ranked
     .filter(({ score }) => score >= first.score - config.margin)
     .map(({ move, score }) => ({
@@ -263,12 +299,17 @@ export function chooseDeepWithWork(
       weight: Math.exp((score - first.score) / config.temperature),
     }));
   if (weighted.length === 1)
-    return { action: fromEngine(actionOf(first.move)), work: work.used, completedDepth };
+    return {
+      action: fromEngine(actionOf(first.move)),
+      work: work.used,
+      completedDepth,
+      ...mismatch,
+    };
   let remaining = random() * weighted.reduce((sum, { weight }) => sum + weight, 0);
   for (const { move, weight } of weighted) {
     remaining -= weight;
     if (remaining <= 0)
-      return { action: fromEngine(actionOf(move)), work: work.used, completedDepth };
+      return { action: fromEngine(actionOf(move)), work: work.used, completedDepth, ...mismatch };
   }
-  return { action: fromEngine(actionOf(first.move)), work: work.used, completedDepth };
+  return { action: fromEngine(actionOf(first.move)), work: work.used, completedDepth, ...mismatch };
 }

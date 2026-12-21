@@ -33,7 +33,10 @@ const tiers = [
   },
 ] as const;
 
-test.each(tiers)(
+// 仕事の上限まで読む重いテストは、公開の段（F）だけに置く。E は公開しないので bench で測る（ADR 0054）。
+const published = tiers.filter(({ tier }) => tier === "F");
+
+test.each(published)(
   "段 $tier の初期局面の着手と仕事が再現する",
   { timeout: 15_000 },
   ({ tier, initial: expected }) => {
@@ -41,13 +44,12 @@ test.each(tiers)(
     const view = fourShogi.view(initial("singles", true), viewer);
     const actual = chooseDeepWithWork(view, 2, config, seededRandom(0));
     expect(actual).toEqual(expected);
-    expect(chooseRatedCandidate(view, 2, tier, seededRandom(0))).toEqual(actual.action);
     expect(view.legalActions).toContainEqual(actual.action);
     expect(actual.work).toBeLessThanOrEqual(config.work);
   },
 );
 
-test.each(tiers)(
+test.each(published)(
   "段 $tier は合法手 304 件の局面でも上限以内で指す",
   { timeout: 15_000 },
   ({ tier, heavy }) => {
@@ -83,8 +85,8 @@ test.each(tiers)("段 $tier は王手の応手まで延長して読む", ({ tier
   expect(extended.work).toBeLessThanOrEqual(config.work);
 });
 
-test.each(tiers)("段 $tier は単独 1 位が確定する手を選ぶ", ({ tier }) => {
-  const state = {
+function winningPosition() {
+  return {
     ...initial("singles", true),
     ...fixture({
       threePlayerAttackProhibited: true,
@@ -98,10 +100,14 @@ test.each(tiers)("段 $tier は単独 1 位が確定する手を選ぶ", ({ tier
         side,
         rank: 4 - index,
         group: index + 1,
-        reason: "resigned",
+        reason: "resigned" as const,
       })),
     }),
   };
+}
+
+test.each(tiers)("段 $tier は単独 1 位が確定する手を選ぶ", ({ tier }) => {
+  const state = winningPosition();
   const random = seededRandom(0);
   const view = fourShogi.view(state, viewer);
   const action = chooseRatedCandidate(view, 2, tier, random);
@@ -117,18 +123,55 @@ test.each(tiers)("段 $tier は単独 1 位が確定する手を選ぶ", ({ tier
 test("公開の段 5 は F の読みで指す", () => {
   const tier = fourShogi.ratedCpu!.tiers.find(({ id }) => id === "four-shogi-rated-5-v1");
   expect(tier).toEqual({ id: "four-shogi-rated-5-v1", rating: 25.24 });
-  const state = {
-    ...initial("singles", true),
-    ...fixture({
-      threePlayerAttackProhibited: true,
-      pieces: [{ side: "west", kind: "rook", at: "C3" }],
-    }),
-  };
+  const state = winningPosition();
   const view = fourShogi.view(state, viewer);
-  const config = ratedCandidates.F;
-  expect(fourShogi.ratedCpu!.choose(view, 2, tier!.id, seededRandom(0))).toEqual(
-    chooseDeepWithWork(view, 2, config, seededRandom(0)).action,
-  );
+  const action = fourShogi.ratedCpu!.choose(view, 2, tier!.id, seededRandom(0));
+  expect(action).toEqual(chooseRatedCandidate(view, 2, "F", seededRandom(0)));
+  expect(action).toEqual(chooseDeepWithWork(view, 2, ratedCandidates.F, seededRandom(0)).action);
+});
+
+test("速い進め方が選んだ手が view の合法手になければ、合法な候補に戻る", () => {
+  const config = { ...ratedCandidates.F, depth: 3, work: 200_000 };
+  const view = fourShogi.view(initial("singles", true), viewer);
+  const normal = chooseDeepWithWork(view, 2, config, seededRandom(0));
+  expect(normal.mismatch).toBeUndefined();
+  // 規則が断る手を探索が選んだ場面を、view の合法手から選ぶ手を除いて作る。
+  const narrowed = {
+    ...view,
+    legalActions: view.legalActions.filter(
+      (action) => JSON.stringify(action) !== JSON.stringify(normal.action),
+    ),
+  };
+  const fallback = chooseDeepWithWork(narrowed, 2, config, seededRandom(0));
+  expect(fallback.mismatch).toBe(true);
+  expect(narrowed.legalActions).toContainEqual(fallback.action);
+});
+
+test("合法な候補が残らなければ、段 D の読みで指して記録する", () => {
+  const state = winningPosition();
+  const view = fourShogi.view(state, viewer);
+  const winning = chooseRatedCandidate(view, 2, "F", seededRandom(0));
+  // 即勝ちの手だけを候補に返す局面で、その手を合法手から除く。
+  const narrowed = {
+    ...view,
+    legalActions: view.legalActions.filter(
+      (action) => JSON.stringify(action) !== JSON.stringify(winning),
+    ),
+  };
+  const errors: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  try {
+    const deep = chooseDeepWithWork(narrowed, 2, ratedCandidates.F, seededRandom(0));
+    expect(deep).toMatchObject({ action: null, mismatch: true });
+    // D は判定の関数の上で読むので、本当の局面では規則どおりの手になる。ここでは view だけを
+    // 狭めているので、D が同じ局面を読んで選ぶ手と一致することだけを確かめる。
+    const action = chooseRatedCandidate(narrowed, 2, "F", seededRandom(0));
+    expect(action).toEqual(chooseRatedCandidate(narrowed, 2, "D", seededRandom(0)));
+  } finally {
+    console.error = original;
+  }
+  expect(errors).toHaveLength(1);
 });
 
 test("段 E と F の評価の重みを固定する", () => {
