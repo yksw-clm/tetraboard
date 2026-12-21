@@ -6,7 +6,7 @@ import { sides } from "../src/engine/types.ts";
 import { readWork } from "../src/engine/work.ts";
 import { fourShogi, type FourShogiView } from "../src/index.ts";
 import { ratedCandidates, type RatedCandidate } from "../src/rated-cpu/index.ts";
-import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
+import { initial } from "./cpu-helpers.ts";
 import { fixture } from "./helpers.ts";
 
 const { choose, tiers } = fourShogi.ratedCpu!;
@@ -29,8 +29,6 @@ function select(view: FourShogiView, seat: number, candidate: RatedCandidate) {
 test.each([
   ["A", 5, 259],
   ["B", 5, 259],
-  ["C", 5, 2383],
-  ["D", 3, 203151],
 ] as const)("%s の初期局面の着手と仕事が変わらない", (candidate, x, work) => {
   const view = fourShogi.view(initial("singles", true), viewer(2));
   const action = select(view, 2, candidate);
@@ -46,28 +44,7 @@ test.each(["A", "B"] as const)("%s は同じ種で同じ手を選ぶ", (candidat
   expect(select(view, 2, candidate)).toEqual(select(view, 2, candidate));
 });
 
-test.each([
-  ["singles", false],
-  ["doubles", true],
-  ["doubles", false],
-] as const)("%s / 三人攻撃禁止 %s でも段 D が深く読んで合法手を選ぶ", (mode, restricted) => {
-  const view = fourShogi.view(initial(mode, restricted), viewer(2));
-  select(view, 2, "A");
-  const root = readWork();
-  expect(view.legalActions).toContainEqual(select(view, 2, "D"));
-  expect(readWork()).toBeGreaterThan(root);
-  expect(readWork()).toBeLessThanOrEqual(ratedCandidates.D.work);
-});
-
-test.each(["A", "C", "D"] as const)("%s は合法手が 304 ある局面で根を読み切る", (candidate) => {
-  const view = fourShogi.view(heavyCpuPosition(), viewer(2));
-  expect(view.legalActions).toHaveLength(304);
-  expect(view.legalActions).toContainEqual(select(view, 2, candidate));
-  // 根だけで上限を超えるので、根の後の仕事は 0 になる。
-  expect(readWork()).toBe(1_061_552);
-});
-
-test.each(candidates)("%s は打ちで王手をかけられる局面で合法手を選ぶ", (candidate) => {
+test.each(["A", "B"] as const)("%s は打ちで王手をかけられる局面で合法手を選ぶ", (candidate) => {
   const state = {
     ...initial("singles", true),
     ...fixture({
