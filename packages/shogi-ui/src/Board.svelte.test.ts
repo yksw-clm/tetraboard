@@ -16,6 +16,25 @@ test("木目と駒を SVG で描き、マスの操作を座標で届ける", asy
   await screen.getByRole("button", { name: "2, 3", exact: true }).click();
   expect(square).toHaveBeenCalledWith({ x: 1, y: 2 });
 });
+
+test("手番が移っても押したマスにフォーカスを残す", async () => {
+  const onSquare = vi.fn<(square: { x: number; y: number }) => void>();
+  const screen = await render(Board, { label: () => "空き", onSquare });
+  const square = screen.getByRole("button", { name: "空き" }).first();
+  await square.click();
+  const pressed = square.element() as HTMLButtonElement;
+  pressed.focus();
+  await screen.rerender({ onSquare: undefined });
+  expect(document.activeElement).toBe(pressed);
+  pressed.click();
+  expect(onSquare).toHaveBeenCalledTimes(1);
+});
+
+test("ラベルも操作もなければマスを描かない", async () => {
+  const screen = await render(Board);
+  await expect.element(screen.getByRole("group", { name: "盤" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
+});
 test("持っている種類だけを、渡された順に詰めて並べる", async () => {
   const slots = [
     { kind: "pawn", name: "歩", count: 0 },

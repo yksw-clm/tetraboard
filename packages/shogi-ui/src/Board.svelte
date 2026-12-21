@@ -1,6 +1,7 @@
 <script lang="ts">
   // oxlint-disable-next-line import/no-unassigned-import -- 将棋の表示で使う CSS。
   import "./shogi.css";
+  import BoardSquares from "@tetraboard/ui/BoardSquares";
   import { wood } from "./assets";
   import Piece from "./Piece.svelte";
   type Square = { x: number; y: number };
@@ -32,15 +33,12 @@
   const padding = 0.22;
   const cellCount = 9;
   const boardSize = cellCount + 2 * padding;
-  const squares = Array.from({ length: 81 }, (_, index) => ({
-    x: index % 9,
-    y: Math.floor(index / 9),
-  }));
 </script>
 
 <div
   class="board shogi-board"
   data-room-board
+  style:--cell-count={cellCount}
   style:--grid-inset={`${(padding / boardSize) * 100}%`}
 >
   <svg viewBox={`0 0 ${boardSize} ${boardSize}`} aria-hidden="true">
@@ -77,17 +75,7 @@
       {/each}
     </g>
   </svg>
-  {#if onSquare}
-    <div class="squares">
-      {#each squares as square (square.y * 9 + square.x)}
-        <button
-          type="button"
-          aria-label={label?.(square) ?? `${square.x + 1}, ${square.y + 1}`}
-          onclick={() => onSquare?.(square)}
-        ></button>
-      {/each}
-    </div>
-  {/if}
+  <BoardSquares size={cellCount} {label} {onSquare} />
 </div>
 
 <style>
@@ -135,20 +123,5 @@
   .forbidden {
     stroke: var(--c-danger);
     stroke-width: 0.055;
-  }
-  .squares {
-    position: absolute;
-    inset: var(--grid-inset);
-    display: grid;
-    grid-template: repeat(9, 1fr) / repeat(9, 1fr);
-  }
-  button {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-  }
-  button:focus-visible {
-    outline-offset: calc(-1 * var(--bw-strong));
   }
 </style>

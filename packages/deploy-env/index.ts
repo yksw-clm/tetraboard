@@ -1,6 +1,6 @@
 export const localD1Id = "00000000-0000-4000-8000-000000000008";
 
-const stagingHost = "next.tetraboard.net";
+export const stagingHost = "next.tetraboard.net";
 
 export function deployConfig(mode: string | undefined) {
   const environment = mode === "staging" ? "staging" : mode === "production" ? "prod" : "local";

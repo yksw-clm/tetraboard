@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { deployConfig, localD1Id } from "../../../packages/deploy-env/index.ts";
+import { deployConfig, localD1Id, stagingHost } from "../../../packages/deploy-env/index.ts";
 import webConfig from "../cloudflare.config.ts";
 
 const legacyNames = [
@@ -66,4 +67,14 @@ test.each([
 test("staging の D1 ID がなければ設定の評価で失敗する", () => {
   vi.stubEnv("D1_DATABASE_ID", undefined);
   expect(() => webConfig({ mode: "staging", isPreview: false })).toThrow(/D1_DATABASE_ID.*staging/);
+});
+
+test("静的ファイルの検索よけは staging のホスト名にだけ当たる", () => {
+  const headers = readFileSync(new URL("../_headers", import.meta.url), "utf8");
+  const rules = headers.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#"));
+  expect(rules).toEqual([
+    `https://${stagingHost}/*`,
+    "  ! X-Robots-Tag",
+    "  X-Robots-Tag: noindex, nofollow",
+  ]);
 });

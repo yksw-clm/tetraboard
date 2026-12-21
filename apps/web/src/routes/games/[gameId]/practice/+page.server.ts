@@ -11,5 +11,9 @@ export const load: PageServerLoad = async ({ params, locals, setHeaders }) => {
   setHeaders({ "Cache-Control": "no-store" });
   const account = await getAccount(env.DB, locals.session);
   // 本人がいなければゲストを作らず、「ゲスト」と出す（ADR 0061）。
-  return { game, playerName: account.state === "none" ? "ゲスト" : account.profile.name };
+  const player =
+    account.state === "none"
+      ? { name: "ゲスト" }
+      : { name: account.profile.name, avatar: account.profile.avatar };
+  return { game, player };
 };

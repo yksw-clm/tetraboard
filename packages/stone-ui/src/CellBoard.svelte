@@ -1,7 +1,7 @@
 <script lang="ts">
   // oxlint-disable-next-line import/no-unassigned-import -- 石の盤で使う色。
   import "./stone.css";
-  import BoardSquares from "./BoardSquares.svelte";
+  import BoardSquares from "@tetraboard/ui/BoardSquares";
   import Stone from "./Stone.svelte";
   import type { BoardStone, Square } from "./types";
 

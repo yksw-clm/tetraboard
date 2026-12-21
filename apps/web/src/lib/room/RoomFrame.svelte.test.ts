@@ -317,7 +317,7 @@ test("練習では本人名と棋譜・ルームのタブを出し、共有・�
       seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }],
     },
     chat: () => true,
-    practice: { playerName: "プレイヤー", rematch: () => {}, lobby: () => {} },
+    practice: { player: { name: "プレイヤー" }, rematch: () => {}, lobby: () => {} },
     record: createRawSnippet(() => ({ render: () => "<p>手の一覧</p>" })),
   });
   await expect.element(screen.getByRole("heading", { name: "CPU と練習" })).toBeVisible();
