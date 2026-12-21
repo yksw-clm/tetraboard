@@ -150,17 +150,9 @@
           <div class="rematch">
             <Button size="large" variant="primary" onclick={rematch}>もう一局</Button>
           </div>
-          <Button size="large" onclick={close}>盤を見る</Button>
-          <Button size="large" variant="primary" onclick={home}>ロビーへ</Button>
-        {:else}
-          <Button size="large" onclick={close}>盤を見る</Button><Button
-            size="large"
-            variant="primary"
-            onclick={home}
-          >
-            トップへ
-          </Button>
         {/if}
+        <Button size="large" onclick={close}>盤を見る</Button>
+        <Button size="large" variant="primary" onclick={home}>ロビーへ</Button>
       </div>
     </SheetActions>
   </section>

@@ -3,7 +3,7 @@
   import { lobbyGames, type LobbyMode, type LobbyGame } from "#lib/lobby/catalog.ts";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import ResultsBar from "./ResultsBar.svelte";
-  import { type MatchResult, type Standing } from "./records";
+  import { rate, type MatchResult, type Standing } from "./records";
 
   let { standings }: { standings: Standing[] } = $props();
   let selected = $state<LobbyGame>();
@@ -56,8 +56,11 @@
   {#if total === 0}
     <p class="empty">まだ対局がありません。</p>
   {:else}
-    <p class="count"><b>{total}</b>局</p>
-    <ResultsBar {buckets} {total} />
+    <p class="count">
+      <span><b>{total}</b>局</span>
+      <span>{buckets[0].result === 1 ? "1位率" : "勝率"} {rate(buckets[0].count, total)}</span>
+    </p>
+    <ResultsBar {buckets} />
   {/if}
   <p class="note">対人戦の記録です。CPU が入った対局は数えません。</p>
 </div>
@@ -107,6 +110,9 @@
     font-size: var(--fs-note);
   }
   .count {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s4);
     margin-bottom: var(--s2);
   }
   .count b {

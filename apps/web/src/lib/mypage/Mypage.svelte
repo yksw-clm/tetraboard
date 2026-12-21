@@ -42,7 +42,7 @@
 {#snippet empty()}
   <div class="empty">
     <p>まだ対局がありません。</p>
-    <a href="/">ロビーへ</a>
+    <Button href="/" variant="primary">ロビーへ</Button>
   </div>
 {/snippet}
 

@@ -91,7 +91,7 @@
           options={game.modes.map((value) => ({ value, label: modes[value] }))}
           bind:value={mode}
         />
-        <p class="hint">{modeHints[mode]} 席はおまかせで決まります。</p>
+        <p class="hint">{modeHints[mode]}席はおまかせで決まります。</p>
       </fieldset>
     {:else if sides}
       <fieldset>
