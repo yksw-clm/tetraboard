@@ -1,7 +1,7 @@
 import { gameVersion } from "@tetraboard/realtime-api";
 import { expect, test } from "vitest";
 import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
-import { gameRules } from "#lib/games/rules.ts";
+import { loadPracticeRules } from "./cpu-rules";
 import {
   actAtSeat,
   nextDeadline,
@@ -16,7 +16,7 @@ import type { PracticeOptions } from "./options";
 import { decodeMatch, encodeMatch } from "./storage";
 
 const lobby = lobbyGame("reversi")!;
-const game = await gameRules(lobby.id)!.load({ cpu: true });
+const game = (await loadPracticeRules(lobby.id))!;
 const context = { now: 1000, random: () => 0.9 };
 const options = { level: 1, side: "first", mode: "singles" } satisfies PracticeOptions;
 const start = (side: PracticeOptions["side"] = "first") =>
@@ -25,8 +25,9 @@ const start = (side: PracticeOptions["side"] = "first") =>
 const action = { type: "place", x: 3, y: 2 };
 
 test.each(lobbyGames)("$name の規則からすべてのモードで練習を始められる", async (entry) => {
-  const rules = await gameRules(entry.id)!.load({ cpu: true });
-  expect(rules.cpu?.levels).toHaveLength(3);
+  const rules = (await loadPracticeRules(entry.id))!;
+  // シートはカタログの段を出すので、ゲームの CPU の段と同じでなければならない（ADR 0061 の決定 6）。
+  expect(rules.cpu?.levels).toEqual(entry.practice.levels);
   for (const mode of entry.modes) {
     const match = startMatch(rules, entry, { ...options, side: "random", mode }, context);
     const snapshot = snapshotOf(match);

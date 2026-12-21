@@ -71,7 +71,7 @@ export function decodeMatch(
       saved.events.length === 0
     )
       return null;
-    const options = parseOptions(saved.options, lobby, game.cpu?.levels ?? []);
+    const options = parseOptions(saved.options, lobby);
     const settings = game.parseSettings(saved.settings);
     if (
       !options ||
@@ -135,7 +135,7 @@ export function readPractice(
     if (request !== null) {
       sessionStorage.removeItem(requestKey(game.id));
       try {
-        const options = parseOptions(JSON.parse(request), lobby, game.cpu?.levels ?? []);
+        const options = parseOptions(JSON.parse(request), lobby);
         return options ? { options } : { notice: invalidSave };
       } catch {
         return { notice: invalidSave };

@@ -9,30 +9,32 @@
   import GameArt from "../lobby/GameArt.svelte";
   import type { LobbyGame, LobbyMode } from "../lobby/catalog";
 
-  import { practiceLevels, practiceSides, readOptions, writeOptions } from "./options";
+  import { practiceLevels, readOptions, writeOptions } from "./options";
   import { requestStart } from "./storage";
 
   let {
     game,
-    cpuLevels,
     keyboard,
     close,
   }: {
     game: LobbyGame;
-    cpuLevels: readonly unknown[];
     keyboard: boolean;
     close: () => void;
   } = $props();
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
   const focusTarget = $derived(keyboard ? ".practice input:checked" : ".practice");
-  const levels = $derived(
-    cpuLevels.map((value, index) => ({ value, label: practiceLevels[index]?.label })),
+  const levels = $derived(practiceLevels(game));
+  const sides = $derived(
+    "sides" in game.practice
+      ? ([
+          ["random", "おまかせ"],
+          ["first", game.practice.sides.first],
+          ["second", game.practice.sides.second],
+        ] as const)
+      : undefined,
   );
-  const sideLabels = $derived(
-    game.id === "shogi" ? ["おまかせ", "先手", "後手"] : ["おまかせ", "黒（先手）", "白（後手）"],
-  );
-  const initial = untrack(() => readOptions(game, cpuLevels));
+  const initial = untrack(() => readOptions(game));
   let level = $state(initial.level);
   let side = $state(initial.side);
   let mode = $state<LobbyMode>(initial.mode);
@@ -69,9 +71,9 @@
     <fieldset>
       <legend>CPU の強さ</legend>
       <div class="options segmented">
-        {#each levels as choice (choice.value)}
+        {#each levels as choice (choice.level)}
           <label>
-            <input type="radio" name="level" value={choice.value} bind:group={level} />
+            <input type="radio" name="level" value={choice.level} bind:group={level} />
             <span>{choice.label}</span>
           </label>
         {/each}
@@ -90,14 +92,14 @@
         </div>
         <p class="hint">{modeHints[mode]} 席はおまかせで決まります。</p>
       </fieldset>
-    {:else}
+    {:else if sides}
       <fieldset>
         <legend>手番</legend>
         <div class="options segmented">
-          {#each practiceSides as choice, index (choice)}
+          {#each sides as [choice, label] (choice)}
             <label>
               <input type="radio" name="side" value={choice} bind:group={side} />
-              <span>{sideLabels[index]}</span>
+              <span>{label}</span>
             </label>
           {/each}
         </div>

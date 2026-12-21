@@ -22,7 +22,6 @@ function gamePage(account: Account, rooms: OpenRoom[] = []) {
       game: lobbyGames[0],
       rooms,
       availableProviders: [],
-      practiceLevels: [1, 2, 3],
     },
   });
 }
@@ -160,7 +159,6 @@ test.each([
       game: lobbyGames.find(({ id }) => id === gameId)!,
       rooms: [],
       availableProviders: [],
-      practiceLevels: [1, 2, 3],
     },
   });
   await expect.element(screen.getByRole("heading", { name, exact: true })).toBeVisible();

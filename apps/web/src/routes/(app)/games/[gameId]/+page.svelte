@@ -59,7 +59,7 @@
         <h1>{game.name}</h1>
       </div>
       <div class="actions">
-        {#if data.practiceLevels.length}
+        {#if game.canAddCpu}
           <Button
             class="practice"
             size="large"
@@ -102,12 +102,7 @@
 </main>
 
 {#if practice}
-  <PracticeSheet
-    {game}
-    cpuLevels={data.practiceLevels}
-    keyboard={practice.keyboard}
-    close={() => (practice = undefined)}
-  />
+  <PracticeSheet {game} keyboard={practice.keyboard} close={() => (practice = undefined)} />
 {/if}
 
 {#if creation}

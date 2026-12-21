@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
@@ -39,7 +39,10 @@
     chat,
     stamp,
     practice,
+    record,
   }: {
+    /** PC の右の列の「棋譜」タブの中身。ないときは準備中と出す。 */
+    record?: Snippet;
     practice?: {
       playerName: string;
       rematch: () => void;
@@ -250,7 +253,14 @@
     {status}
     statusActions={statusActions !== undefined}
   />
-  <RoomAside inert={resultOpen} hideChat={!!practice} {chatPanel} bind:selected={selectedTab} />
+  <RoomAside
+    inert={resultOpen}
+    hideChat={!!practice}
+    hideRoom={!!practice}
+    {chatPanel}
+    {record}
+    bind:selected={selectedTab}
+  />
   {#if toast && !resultOpen}<ChatToast message={toast} open={openChat} />{/if}
   {#if resultOpen && result && snapshot?.outcome}
     <ResultSheet

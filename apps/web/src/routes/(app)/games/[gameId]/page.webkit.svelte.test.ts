@@ -14,7 +14,6 @@ test.each([375, 1024])("練習の下にルーム作成を並べる（幅 %i）",
       game: lobbyGames[0],
       rooms: [],
       availableProviders: [],
-      practiceLevels: [1, 2, 3],
     },
   });
   const practice = screen.getByRole("button", { name: "CPU と練習" });

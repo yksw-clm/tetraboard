@@ -280,6 +280,7 @@ test("練習では本人名と棋譜・ルームのタブを出し、共有・�
     },
     chat: () => true,
     practice: { playerName: "プレイヤー", rematch: () => {}, lobby: () => {} },
+    record: createRawSnippet(() => ({ render: () => "<p>手の一覧</p>" })),
   });
   await expect.element(screen.getByRole("heading", { name: "CPU と練習" })).toBeVisible();
   await expect.element(screen.getByText("プレイヤー", { exact: true })).toBeVisible();
@@ -289,7 +290,8 @@ test("練習では本人名と棋譜・ルームのタブを出し、共有・�
   expect(screen.container.querySelector(".crown")).toBeNull();
   expect(
     [...screen.container.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
-  ).toEqual(["棋譜", "ルーム"]);
+  ).toEqual(["棋譜"]);
+  await expect.element(screen.getByText("手の一覧", { exact: true })).toBeInTheDocument();
   await screen.getByRole("button", { name: "退室", exact: true }).click();
   const dialog = screen.getByRole("dialog", { name: "退室しますか？" });
   await expect.element(dialog).toBeVisible();

@@ -22,7 +22,7 @@ const context = () => ({ now: Date.now(), random: Math.random });
 export function practiceProgress(
   game: PracticeGame,
   lobby: LobbyGame,
-  update: (snapshot: RoomSnapshot) => void,
+  update: (snapshot: RoomSnapshot, events: readonly unknown[]) => void,
   notify: (notice: string) => void,
 ) {
   const cpu = practiceCpu(game);
@@ -79,7 +79,7 @@ export function practiceProgress(
     }
     if (answer && turns.get(answer.seat) !== answer.turn) answer = undefined;
     save();
-    update(snapshot);
+    update(snapshot, match.events);
     schedule();
   }
 
@@ -149,7 +149,7 @@ export function practiceProgress(
         publish(passDeadline(saved.match, ctx), ctx.now);
       } else {
         saveNotice = saved.notice ?? "";
-        newMatch(saved.options ?? readOptions(lobby, game.cpu?.levels ?? []));
+        newMatch(saved.options ?? readOptions(lobby));
       }
     },
     act(action: unknown, version: string) {

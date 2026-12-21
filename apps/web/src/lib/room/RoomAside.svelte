@@ -5,12 +5,14 @@
     chatPanel,
     record,
     hideChat = false,
+    hideRoom = false,
     inert = false,
     selected = $bindable(0),
   }: {
     chatPanel?: Snippet;
     record?: Snippet;
     hideChat?: boolean;
+    hideRoom?: boolean;
     inert?: boolean;
     selected?: number;
   } = $props();
@@ -26,7 +28,7 @@
     tabs={[
       ...(hideChat ? [] : [{ label: "チャット", panel: chatPanel ?? emptyChat }]),
       { label: "棋譜", panel: recordPanel },
-      { label: "ルーム", panel: roomPanel },
+      ...(hideRoom ? [] : [{ label: "ルーム", panel: roomPanel }]),
     ]}
   />
 </aside>

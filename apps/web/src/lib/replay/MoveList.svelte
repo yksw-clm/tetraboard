@@ -8,7 +8,8 @@
   }: {
     moves: readonly MoveLabel[];
     step: number;
-    go: (step: number) => void;
+    /** 手を選んで盤を戻す。ないとき（練習の対局中）は、一覧を読むだけにする。 */
+    go?: (step: number) => void;
   } = $props();
 
   let list = $state<HTMLOListElement>();
@@ -37,19 +38,30 @@
 <ol bind:this={list}>
   {#each moves as { mark, markLabel, text, move, note }, index (index)}
     {@const separator = mark && !move ? " " : ""}
+    {@const label = markLabel
+      ? `${index} ${markLabel} ${text}${note ? ` ${note}` : ""}`
+      : undefined}
     <li>
-      <button
-        type="button"
-        aria-current={index === step ? "step" : undefined}
-        aria-label={markLabel
-          ? `${index} ${markLabel} ${text}${note ? ` ${note}` : ""}`
-          : undefined}
-        onclick={() => go(index)}
-      >
+      {#snippet content()}
         <span class="number">{index}</span>
         <span class="move">{mark}{separator}{text}</span>
         {#if note}<span class="note">{note}</span>{/if}
-      </button>
+      {/snippet}
+      {#if go}
+        <button
+          type="button"
+          class="entry"
+          aria-current={index === step ? "step" : undefined}
+          aria-label={label}
+          onclick={() => go(index)}
+        >
+          {@render content()}
+        </button>
+      {:else}
+        <div class="entry" aria-current={index === step ? "step" : undefined}>
+          {@render content()}
+        </div>
+      {/if}
     </li>
   {/each}
 </ol>
@@ -60,7 +72,7 @@
     padding: 0;
     margin: 0;
   }
-  button {
+  .entry {
     display: grid;
     grid-template-columns: minmax(3ch, max-content) max-content minmax(0, 1fr);
     align-items: center;
@@ -74,9 +86,11 @@
     font: inherit;
     font-size: var(--fs-label);
     text-align: left;
+  }
+  button {
     cursor: pointer;
   }
-  button[aria-current="step"] {
+  .entry[aria-current="step"] {
     background: var(--c-accent-soft);
     color: var(--c-accent-text);
     box-shadow: inset calc(var(--s1) - var(--bw)) 0 0 var(--c-accent);

@@ -1,7 +1,10 @@
 import type { LobbyGame, LobbyMode } from "#lib/lobby/catalog.ts";
 import { cpuOptions } from "#lib/games/shared/presentation.ts";
 
-export const practiceLevels = cpuOptions([1, 2, 3]);
+/** シートに並べる強さ。値と順はカタログ（ゲームの `cpu.levels` と同じ）から、言葉はルームの CPU と同じものを使う。 */
+export function practiceLevels(game: LobbyGame) {
+  return cpuOptions(game.practice.levels);
+}
 export const practiceSides = ["random", "first", "second"] as const;
 export type PracticeOptions = {
   level: unknown;
@@ -9,11 +12,8 @@ export type PracticeOptions = {
   mode: LobbyMode;
 };
 
-export function parseOptions(
-  value: unknown,
-  game: LobbyGame,
-  levels: readonly unknown[],
-): PracticeOptions | null {
+export function parseOptions(value: unknown, game: LobbyGame): PracticeOptions | null {
+  const levels: readonly unknown[] = game.practice.levels;
   if (
     !value ||
     typeof value !== "object" ||
@@ -23,7 +23,8 @@ export function parseOptions(
   )
     return null;
   const { level, side, mode } = value;
-  if (!levels.includes(level) || (side !== "random" && side !== "first" && side !== "second"))
+  if (!levels.includes(level)) return null;
+  if (side !== "random" && !((side === "first" || side === "second") && "sides" in game.practice))
     return null;
   if (mode !== "singles" && !(mode === "doubles" && game.modes.length > 1)) return null;
   return { level, side, mode };
@@ -33,18 +34,14 @@ function key(gameId: string) {
   return `tetraboard:practice-options:${gameId}`;
 }
 
-export function readOptions(game: LobbyGame, levels: readonly unknown[]): PracticeOptions {
+export function readOptions(game: LobbyGame): PracticeOptions {
   try {
-    const options = parseOptions(
-      JSON.parse(localStorage.getItem(key(game.id)) ?? "null"),
-      game,
-      levels,
-    );
+    const options = parseOptions(JSON.parse(localStorage.getItem(key(game.id)) ?? "null"), game);
     if (options) return options;
   } catch {
     // 読めないときは初期値で開く。
   }
-  return { level: levels[0], side: "random", mode: "singles" };
+  return { level: game.practice.levels[0], side: "random", mode: "singles" };
 }
 
 export function writeOptions(gameId: string, options: PracticeOptions) {
