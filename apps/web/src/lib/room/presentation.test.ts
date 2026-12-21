@@ -99,6 +99,7 @@ const statusDefaults = {
   copyError: false,
   ready: true,
   snapshotStatus: "playing",
+  spectator: false,
   allSeated: false,
   waitingReady: "準備完了",
   cpuAvailable: true,
@@ -118,6 +119,9 @@ test.each([
     { snapshotStatus: "waiting", cpuAvailable: false },
     "空き席に友達が入ると、ホストが始められます",
   ],
+  ["未着席", { spectator: true, snapshotStatus: "waiting", allSeated: true }, "準備完了"],
+  ["観戦", { spectator: true, currentName: "太郎" }, "観戦中・太郎さんの番です"],
+  ["観戦の終局", { spectator: true, snapshotStatus: "finished" }, "観戦中・対局終了"],
   ["全員着席", { snapshotStatus: "waiting", allSeated: true }, "準備完了"],
   ["終局", { snapshotStatus: "finished", myTurn: true }, "対局終了"],
   [

@@ -26,7 +26,13 @@
 </script>
 
 <div class="status" class:waiting class:with-actions={!!actions?.length}>
-  <span role="status">{status}</span>
+  <span role="status">
+    {#if waiting}
+      {#each status.split(/(?<=、)/) as phrase}<span class="phrase">{phrase}</span>{/each}
+    {:else}
+      {status}
+    {/if}
+  </span>
   {#if start}
     <Button variant="primary" disabled={!ready || !allSeated} onclick={start}>対局を始める</Button>
   {:else if showResult}
@@ -62,6 +68,9 @@
     flex: 1;
     color: var(--c-accent-text);
     font-weight: var(--fw-strong);
+  }
+  .phrase {
+    display: inline-block;
   }
   .actions {
     display: flex;

@@ -13,7 +13,8 @@ test("自分を手前にして色の順に並べ、CPU の強さを 3 つ用意�
   const colors = ["red", "blue", "white", "black"] as const;
   expect(orderSeats(colors, 0)).toEqual([0, 1, 3, 2]);
   expect(orderSeats(colors, null)).toEqual([3, 2, 0, 1]);
-  expect(orderSeats(null, 2)).toEqual([0, 1, 2, 3]);
+  expect(orderSeats(null, null)).toEqual([0, 1, 2, 3]);
+  expect(orderSeats(null, 2)).toEqual([2, 3, 0, 1]);
   expect(cpuOptions.map(({ level }) => level)).toEqual([1, 2, 3]);
 });
 

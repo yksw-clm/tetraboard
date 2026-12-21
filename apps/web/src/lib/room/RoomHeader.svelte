@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import FitText from "@tetraboard/ui/FitText";
   import Button from "@tetraboard/ui/Button";
   import Menu from "@tetraboard/ui/Menu";
@@ -44,6 +45,8 @@
     copyError?: boolean;
   } = $props();
   const { title, subtitle, chips, icon } = $derived(header);
+  const mobile = new MediaQuery("max-width: 1023px");
+  let wrapped = $state(false);
   let copied = $state(false);
   async function copy() {
     try {
@@ -127,11 +130,18 @@
     <i></i><i></i><i></i><i></i>
   </span>
   <div class="heading">
-    <h1><FitText text={roomName ?? title} minimum={0} /></h1>
+    <h1>
+      <FitText
+        text={roomName ?? title}
+        minimum={mobile.current ? 11 : 0}
+        wrap={mobile.current}
+        bind:wrapped
+      />
+    </h1>
     {#if roomName}<span class="desktop game-title">{title}</span>{/if}
-    <span class="mobile">
-      {mobileSubtitle ?? (waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle)}
-    </span>
+    {#if !wrapped}<span class="mobile">
+        {mobileSubtitle ?? (waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle)}
+      </span>{/if}
   </div>
   {#each chips as chip (chip)}
     <span class="desktop header-chip">{chip}</span>

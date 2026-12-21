@@ -77,6 +77,7 @@ export function statusText({
   copyError,
   ready,
   snapshotStatus,
+  spectator,
   allSeated,
   waitingReady,
   cpuAvailable,
@@ -90,6 +91,7 @@ export function statusText({
   error: string;
   copyError: boolean;
   ready: boolean;
+  spectator: boolean;
   snapshotStatus?: RoomSnapshot["status"];
   allSeated: boolean;
   waitingReady: string;
@@ -104,12 +106,13 @@ export function statusText({
   if (error) return error;
   if (copyError) return "URL をコピーできませんでした。";
   if (!ready) return snapshotStatus ? "つなぎ直しています…" : "";
-  if (snapshotStatus === "finished") return "対局終了";
+  const prefix = spectator ? "観戦中・" : "";
+  if (snapshotStatus === "finished") return `${prefix}対局終了`;
   if (snapshotStatus === "waiting") {
     if (allSeated) return waitingReady;
     return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると、ホストが始められます`;
   }
   if (ownOut) return `${ownOut.message}。ほかの人の対局は続いています`;
   if (myTurn) return detail || "自分の番です";
-  return currentName ? `${currentName}さんの番です` : "";
+  return currentName ? `${prefix}${currentName}さんの番です` : "";
 }

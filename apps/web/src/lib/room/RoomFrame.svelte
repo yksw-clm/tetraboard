@@ -311,6 +311,7 @@
       copyError,
       ready,
       snapshotStatus: snapshot?.status,
+      spectator: !practice && ownSeat === null,
       allSeated,
       waitingReady: view.waiting.ready,
       cpuAvailable: cpuOptions.length > 0,
