@@ -5,9 +5,10 @@ import { enteringKing, start } from "./test-fixtures";
 
 const seatName = (seat: number) => ["後手太郎", "先手花子"][seat];
 
-test("待合せは席 0、対局者は自席、観戦者は先手を手前にする", () => {
+test("未着席の待合せは席 0、対局者は自席、観戦者は先手を手前にする", () => {
   const sides = ["north", "south"] as const;
-  expect(orderSeats(null, 1)).toEqual([0, 1]);
+  expect(orderSeats(null, null)).toEqual([0, 1]);
+  expect(orderSeats(null, 1)).toEqual([1, 0]);
   expect(orderSeats(sides, 0)).toEqual([0, 1]);
   expect(orderSeats(sides, 1)).toEqual([1, 0]);
   expect(orderSeats(sides, null)).toEqual([1, 0]);

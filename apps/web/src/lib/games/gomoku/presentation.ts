@@ -7,6 +7,7 @@ import type { ForbiddenReason } from "@tetraboard/gomoku/forbidden";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
 import {
+  waitingSeats,
   cpuOptions as optionsForLevels,
   forfeitCopy,
   forfeitWinText,
@@ -22,7 +23,8 @@ export const shape = {
 export const cpuOptions = optionsForLevels([1, 2, 3] satisfies CpuLevels);
 
 export function orderSeats(black: number | null, ownSeat: number | null) {
-  const near = black === null ? 0 : (ownSeat ?? black);
+  if (black === null) return waitingSeats(shape.seatCount, ownSeat);
+  const near = ownSeat ?? black;
   return [near, 1 - near];
 }
 

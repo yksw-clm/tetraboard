@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./observe-resize": "./src/observe-resize.ts",
     "./keyboard": "./src/keyboard.ts",
     "./motion": "./src/motion.ts",
     "./BoardSquares": {

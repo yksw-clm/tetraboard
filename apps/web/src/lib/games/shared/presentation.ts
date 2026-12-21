@@ -2,6 +2,11 @@ import type { ForfeitReason, TimeControl } from "@tetraboard/game-core";
 import { modeLabels, type Mode } from "./mode";
 import { timeOptionLabel } from "./time-control";
 
+/** 色や方角が決まる前は自席から番号順に並べる。未着席なら席 0 から。 */
+export function waitingSeats(count: number, ownSeat: number | null) {
+  return Array.from({ length: count }, (_, offset) => ((ownSeat ?? 0) + offset) % count);
+}
+
 const cpuNames = { 1: "やさしい", 2: "ふつう", 3: "つよい" };
 
 export function cpuOptions(levels: readonly (keyof typeof cpuNames)[]) {

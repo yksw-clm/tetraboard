@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { observeResize } from "@tetraboard/ui/observe-resize";
   import type { MoveLabel } from "./moves";
 
   let {
@@ -29,9 +30,7 @@
         item.top - frame.top - scroller.clientTop + (item.height - scroller.clientHeight) / 2;
     }
     center();
-    const observer = new ResizeObserver(center);
-    observer.observe(scroller);
-    return () => observer.disconnect();
+    return observeResize(scroller, center);
   });
 </script>
 

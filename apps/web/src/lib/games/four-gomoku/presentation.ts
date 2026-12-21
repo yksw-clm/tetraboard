@@ -12,7 +12,7 @@ import {
 import { colorNames } from "@tetraboard/stone-ui/colors";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
-import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
+import { waitingSeats, cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
 
 export const shape = {
   title: "四人五目並べ",
@@ -24,9 +24,10 @@ export const shape = {
 export const cpuOptions = optionsForLevels([1, 2, 3] satisfies CpuLevels);
 
 export function orderSeats(colors: readonly Color[] | null, ownSeat: number | null) {
-  const start = colorOrder.indexOf(colors?.[ownSeat ?? -1] ?? "black");
+  if (!colors) return waitingSeats(shape.seatCount, ownSeat);
+  const start = colorOrder.indexOf(colors[ownSeat ?? -1] ?? "black");
   return colorOrder.map((_, offset) =>
-    colors ? colors.indexOf(colorOrder[(start + offset) % colorOrder.length]!) : offset,
+    colors.indexOf(colorOrder[(start + offset) % colorOrder.length]!),
   );
 }
 

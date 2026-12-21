@@ -2,8 +2,9 @@ import { reversi } from "@tetraboard/reversi";
 import { expect, test } from "vitest";
 import { describeStep, describeResult, orderSeats, isAutomaticEvent } from "./presentation";
 
-test("開始前は席 0、観戦時は黒、自分がいれば自分を手前に置く", () => {
-  expect(orderSeats(null, 1)).toEqual([0, 1]);
+test("未着席の開始前は席 0、観戦時は黒、自分がいれば自分を手前に置く", () => {
+  expect(orderSeats(null, null)).toEqual([0, 1]);
+  expect(orderSeats(null, 1)).toEqual([1, 0]);
   expect(orderSeats(1, null)).toEqual([1, 0]);
   expect(orderSeats(1, 0)).toEqual([0, 1]);
   expect(orderSeats(0, 1)).toEqual([1, 0]);
