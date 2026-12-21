@@ -1,7 +1,7 @@
 import { reversi, type ReversiEvent } from "@tetraboard/reversi";
 import { assert, expect, test } from "vitest";
 import { describeStep, isAutomaticEvent } from "../games/reversi/presentation";
-import { initialStep, replayPosition, replaySteps } from "./frames";
+import { eventSteps, initialStep, replayPosition, replaySteps } from "./frames";
 import { replayMoves } from "./moves";
 import type { ReplayRecord } from "./record";
 
@@ -121,4 +121,18 @@ test("開く手は ?step= の値を手の範囲に収め、読めなければ最
   expect(initialStep("99", 10)).toBe(10);
   expect(initialStep("-1", 10)).toBe(10);
   expect(initialStep("abc", 10)).toBe(10);
+});
+
+test("終局していない出来事の列も 1 手ずつに区切れる（練習の手の一覧）", () => {
+  const record = recordWithPass();
+  const playing = { ...record, events: record.events.slice(0, -1) };
+  expect(replaySteps(reversi, isAutomaticEvent, playing)).toBeNull();
+  const steps = eventSteps(reversi, isAutomaticEvent, playing);
+  assert(steps);
+  expect(steps).toHaveLength(19);
+  expect(replayMoves(reversi, describeStep, steps)?.[18]).toMatchObject({
+    mark: "白",
+    text: "G1",
+    note: "黒パス",
+  });
 });

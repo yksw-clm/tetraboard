@@ -43,6 +43,31 @@ function samePlacements(replayed: readonly Placement[], saved: readonly Placemen
 }
 
 /**
+ * 出来事の列を 1 手ずつに区切り、手ごとの状態を作る。終局していない列も区切る（練習の手の一覧、ADR 0061）。
+ * 最初が開始の出来事でない列は null。出来事の形が正しくないか、規則が当てはめられなければ例外を投げる。
+ */
+export function eventSteps<T extends GameTypes>(
+  def: GameDefinition<T>,
+  isAutomaticEvent: (event: TimedEvent) => boolean,
+  { events, settings, seatCount }: Pick<ReplayRecord, "events" | "settings" | "seatCount">,
+): ReplayStep[] | null {
+  if (events.length === 0) return null;
+  const timeline = events.map(timedEvent);
+  if (timeline[0]?.type !== "started") return null;
+  let state = def.initialState(settings, seatCount);
+  const steps: ReplayStep[] = [];
+  let start = 0;
+  for (const [index, event] of timeline.entries()) {
+    state = def.apply(state, events[index]);
+    const next = timeline[index + 1];
+    if (index > 0 && next && isAutomaticEvent(next)) continue;
+    steps.push({ state, serverTime: event.at, events: events.slice(start, index + 1) });
+    start = index + 1;
+  }
+  return steps;
+}
+
+/**
  * 棋譜を 1 手ずつの状態の列にする。画面のスナップショットは、見せる手の分だけ replayPosition で作る。
  * 規則の版が違う、規則が受理しない、終局しない、D1 の結果と食い違う棋譜は再生しない（null）。
  */
@@ -52,21 +77,9 @@ export function replaySteps<T extends GameTypes>(
   record: ReplayRecord,
 ): ReplayStep[] | null {
   if (def.rulesVersion !== record.rulesVersion) return null;
-  const { events, settings, seatCount } = record;
   try {
-    if (events.length === 0) return null;
-    const timeline = events.map(timedEvent);
-    if (timeline[0]?.type !== "started") return null;
-    let state = def.initialState(settings, seatCount);
-    const steps: ReplayStep[] = [];
-    let start = 0;
-    for (const [index, event] of timeline.entries()) {
-      state = def.apply(state, events[index]);
-      const next = timeline[index + 1];
-      if (index > 0 && next && isAutomaticEvent(next)) continue;
-      steps.push({ state, serverTime: event.at, events: events.slice(start, index + 1) });
-      start = index + 1;
-    }
+    const steps = eventSteps(def, isAutomaticEvent, record);
+    if (steps === null) return null;
     const last = steps.at(-1);
     const outcome = last && def.outcome(last.state);
     if (!outcome || !samePlacements(outcome.placements, record.placements)) return null;

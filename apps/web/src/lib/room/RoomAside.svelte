@@ -4,9 +4,18 @@
   let {
     chatPanel,
     record,
+    hideChat = false,
+    hideRoom = false,
     inert = false,
     selected = $bindable(0),
-  }: { chatPanel?: Snippet; record?: Snippet; inert?: boolean; selected?: number } = $props();
+  }: {
+    chatPanel?: Snippet;
+    record?: Snippet;
+    hideChat?: boolean;
+    hideRoom?: boolean;
+    inert?: boolean;
+    selected?: number;
+  } = $props();
 </script>
 
 {#snippet preparing(name: string)}
@@ -17,9 +26,9 @@
     label="ルームの情報"
     bind:selected
     tabs={[
-      { label: "チャット", panel: chatPanel ?? emptyChat },
+      ...(hideChat ? [] : [{ label: "チャット", panel: chatPanel ?? emptyChat }]),
       { label: "棋譜", panel: recordPanel },
-      { label: "ルーム", panel: roomPanel },
+      ...(hideRoom ? [] : [{ label: "ルーム", panel: roomPanel }]),
     ]}
   />
 </aside>

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { gameVersion } from "../src/room/version.ts";
+import { gameVersion } from "@tetraboard/realtime-api";
 
 test("game の JSON が同じなら版は同じになり、内容が変わると版も変わる", () => {
   expect(gameVersion({ moveCount: 1 })).toBe(gameVersion({ moveCount: 1 }));

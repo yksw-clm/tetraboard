@@ -1,5 +1,5 @@
 import type { DecideContext, Seat } from "@tetraboard/game-core";
-import { parseRoomName } from "@tetraboard/realtime-api";
+import { gameVersion, parseRoomName } from "@tetraboard/realtime-api";
 import type {
   CreateRoomInput,
   PlayerId,
@@ -10,7 +10,6 @@ import type {
   SeatOccupant,
 } from "@tetraboard/realtime-api";
 import { findGame, type AnyGame } from "../games.ts";
-import { gameVersion } from "./version.ts";
 
 export interface RoomValues {
   readonly name: string;

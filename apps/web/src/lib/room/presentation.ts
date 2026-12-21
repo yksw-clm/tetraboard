@@ -17,6 +17,7 @@ export function readSeats(
   snapshot: RoomSnapshot,
   ready: boolean,
   players?: ReadonlyMap<string, PlayerProfile>,
+  ownName?: string,
 ): Chair[] {
   return snapshot.seats.map((occupant, seat) => {
     if (!occupant) return { kind: "empty" };
@@ -28,6 +29,7 @@ export function readSeats(
         ? undefined
         : (seat !== snapshot.yourSeat || ready) && !snapshot.disconnectedSeats.includes(seat),
       ...playerProfile(occupant.playerId, players),
+      ...(seat === snapshot.yourSeat && ownName !== undefined ? { name: ownName } : {}),
     };
   });
 }

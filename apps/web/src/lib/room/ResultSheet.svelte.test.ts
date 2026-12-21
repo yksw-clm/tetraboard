@@ -1,6 +1,8 @@
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
+// oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
+import "@tetraboard/ui/tokens.css";
 import ResultSheet from "./ResultSheet.svelte";
 import type { Chair } from "./presentation";
 
@@ -103,4 +105,44 @@ test.each([false, true])("ダブルスでは勝敗をチームの行に表示す
   expect(
     Array.from(content.querySelectorAll("li:not(.team) .result"), (cell) => cell.textContent),
   ).toEqual(["", "", "", "投了"]);
+});
+
+test("練習の結果はもう一局が全幅で、盤とロビーへのボタンがその下にある", async () => {
+  const rematch = vi.fn<() => void>();
+  const close = vi.fn<() => void>();
+  const home = vi.fn<() => void>();
+  const screen = await render(ResultSheet, {
+    keyboard: false,
+    outcome: {
+      detail: null,
+      placements: [
+        { seat: 0, rank: 1 },
+        { seat: 1, rank: 2 },
+      ],
+    },
+    reason: "対局が終わりました",
+    draw: false,
+    notes: new Map(),
+    chairs,
+    ownSeat: 0,
+    close,
+    home,
+    rematch,
+  });
+  const again = screen.getByRole("button", { name: "もう一局" });
+  const board = screen.getByRole("button", { name: "盤を見る" });
+  const lobby = screen.getByRole("button", { name: "ロビーへ" });
+  await expect.element(again).toBeVisible();
+  expect(again.element().getBoundingClientRect().width).toBeGreaterThan(
+    board.element().getBoundingClientRect().width,
+  );
+  expect(again.element().getBoundingClientRect().bottom).toBeLessThan(
+    board.element().getBoundingClientRect().top,
+  );
+  await again.click();
+  await board.click();
+  await lobby.click();
+  expect(rematch).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledOnce();
+  expect(home).toHaveBeenCalledOnce();
 });
