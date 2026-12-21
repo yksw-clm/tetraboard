@@ -1,6 +1,6 @@
 <script lang="ts">
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
-  import GreenBand from "#lib/shell/GreenBand.svelte";
+  import GreenBand from "@tetraboard/ui/GreenBand";
   import Button from "@tetraboard/ui/Button";
   import PracticeSheet from "#lib/practice/PracticeSheet.svelte";
   import { onMount } from "svelte";

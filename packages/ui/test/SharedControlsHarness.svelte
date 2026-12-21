@@ -34,7 +34,7 @@
 <Button variant="band">友達を呼ぶ</Button>
 <Button href="#closed" aria-disabled="true">受付終了</Button>
 
-<Menu origin="top right" panelStyle="top: 100%; right: 0;" label="アカウントの設定">
+<Menu side="below" label="アカウントの設定">
   {#snippet trigger(attributes)}
     <Button {...attributes}>アカウント</Button>
   {/snippet}

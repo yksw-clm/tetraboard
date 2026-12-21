@@ -66,10 +66,12 @@
     </div>
     <div class="actions">
       {#if canJoin}
-        <Button {href}>観戦する</Button>
-        <Button variant="primary" {href} onclick={join} aria-disabled={joining}>参加する</Button>
+        <Button size="compact" {href}>観戦する</Button>
+        <Button size="compact" variant="primary" {href} onclick={join} aria-disabled={joining}>
+          参加する
+        </Button>
       {:else}
-        <Button variant={room.mine ? "primary" : "default"} {href}>
+        <Button size="compact" variant={room.mine ? "primary" : "default"} {href}>
           {room.mine ? "ルームへ戻る" : "観戦する"}
         </Button>
       {/if}
@@ -98,10 +100,6 @@
     grid-template-areas: "art heading" "art settings" "art footer";
   }
   .actions {
-    --button-min-width: var(--lobby-room-action);
-    --button-padding: var(--s3);
-    --button-font: var(--fs-note);
-    --button-weight: var(--fw-strong);
     flex: none;
     margin-inline-start: auto;
     display: grid;

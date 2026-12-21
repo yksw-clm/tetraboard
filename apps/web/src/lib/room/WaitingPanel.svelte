@@ -68,12 +68,7 @@
             この席に座る
           </Button>{/if}
         {#if host && options.length}
-          <Menu
-            origin="bottom right"
-            label="CPU の強さ"
-            panelStyle="right: 0; bottom: 100%; width: var(--cpu-menu);"
-            disabled={!ready}
-          >
+          <Menu side="above" label="CPU の強さ" disabled={!ready}>
             {#snippet trigger(attributes)}
               <Button size="small" disabled={!ready} {...attributes}>CPU を入れる</Button>
             {/snippet}
@@ -119,7 +114,7 @@
     --row-avatar: 30px;
     --seat-label: 30px;
     --wait-row-min: 36px;
-    --cpu-menu: 176px;
+    --menu-width: 176px;
     height: 100%;
     background: var(--c-wait);
     border-radius: var(--r-panel);

@@ -73,6 +73,7 @@
   --control: 40px;
   --control-sm: 32px;
   --control-lg: 48px;
+  --button-compact-width: 88px;
   --fs-small: 12px;
   --fs-label: 13px;
   --fs-note: 14px;
@@ -128,7 +129,6 @@
   --lobby-dialog-art: 72px;
   --lobby-room-art: 48px;
   --lobby-room-avatar: 26px;
-  --lobby-room-action: 88px;
   --lobby-resume-actions: 320px;
   --lobby-dot-radius: 1.2px;
   --lobby-dot-edge: 1.4px;

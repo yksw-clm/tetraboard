@@ -8,14 +8,7 @@
 </script>
 
 <div class="account">
-  <Menu
-    origin="top right"
-    panelStyle="
-    right: var(--app-header-padding);
-    top: calc(100% - var(--s1));
-    width: min(var(--app-menu-width), calc(100vw - 2 * var(--app-header-padding)));
-  "
-  >
+  <Menu side="below" padding="panel">
     {#snippet trigger(attributes)}
       <button class="trigger" type="button" aria-label="アカウント" {...attributes}>
         <AccountAvatar {account} />
@@ -36,6 +29,10 @@
 <style>
   .account {
     margin-inline-start: auto;
+    /* メニューはヘッダー（位置の基準）の右端の余白にそろえ、下端から少し重ねて出す。 */
+    --menu-inset-end: var(--app-header-padding);
+    --menu-offset: calc(-1 * var(--s1));
+    --menu-width: min(var(--app-menu-width), calc(100vw - 2 * var(--app-header-padding)));
   }
   .trigger {
     display: grid;
@@ -50,7 +47,6 @@
   .content {
     display: grid;
     gap: var(--s3);
-    padding: calc(var(--s3) - var(--s2));
     --avatar-size: var(--app-avatar-size);
   }
   hr {

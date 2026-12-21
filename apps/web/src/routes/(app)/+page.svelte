@@ -11,7 +11,7 @@
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
-  import GreenBand from "#lib/shell/GreenBand.svelte";
+  import GreenBand from "@tetraboard/ui/GreenBand";
   import type { PageProps } from "./$types";
 
   let { data }: Pick<PageProps, "data"> = $props();

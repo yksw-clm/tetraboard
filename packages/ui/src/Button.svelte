@@ -5,7 +5,8 @@
   type Props = {
     children?: Snippet;
     variant?: "default" | "primary" | "danger" | "ghost" | "band-primary" | "band";
-    size?: "default" | "small" | "large" | "icon";
+    /** `compact` は、カードの中に並べる幅のそろった小さめの操作（ルームのカードの「観戦する」「参加する」）。 */
+    size?: "default" | "small" | "large" | "icon" | "compact";
   } & (({ href: string } & HTMLAnchorAttributes) | ({ href?: undefined } & HTMLButtonAttributes));
 
   let {
@@ -43,12 +44,11 @@
 <style>
   .button {
     height: var(--control);
-    min-width: var(--button-min-width, auto);
-    padding-inline: var(--button-padding, var(--s4));
+    padding-inline: var(--s4);
     border: var(--bw) solid var(--c-border);
     background: var(--c-surface);
     border-radius: var(--r-button);
-    font-weight: var(--button-weight, var(--fw-ui));
+    font-weight: var(--fw-ui);
     white-space: nowrap;
     cursor: pointer;
     --button-hover: var(--c-surface-hover);
@@ -61,7 +61,6 @@
   a:where(.button) {
     display: inline-grid;
     place-items: center;
-    font-size: var(--button-font, inherit);
     color: var(--c-text);
     text-decoration: none;
   }
@@ -119,6 +118,12 @@
     height: var(--control-sm);
     padding-inline: var(--s3);
     font-size: var(--fs-label);
+  }
+  .compact {
+    min-width: var(--button-compact-width);
+    padding-inline: var(--s3);
+    font-size: var(--fs-note);
+    font-weight: var(--fw-strong);
   }
   .large {
     height: var(--control-lg);

@@ -65,6 +65,10 @@
     "./Menu": {
       "svelte": "./src/Menu.svelte",
       "default": "./src/Menu.svelte"
+    },
+    "./GreenBand": {
+      "svelte": "./src/GreenBand.svelte",
+      "default": "./src/GreenBand.svelte"
     }
   },
   "scripts": {
