@@ -6,6 +6,8 @@ import { render } from "vitest-browser-svelte";
 import "@tetraboard/ui/tokens.css";
 import { providerLabels, type Account } from "#lib/auth.ts";
 import AccountSummary from "./AccountSummary.svelte";
+import AppDrawer from "./AppDrawer.svelte";
+import AppFooter from "./AppFooter.svelte";
 import AppHeader from "./AppHeader.svelte";
 import LoginForm from "./LoginForm.svelte";
 import MergeForm from "./MergeForm.svelte";
@@ -21,6 +23,42 @@ const member = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+const legalDestinations = [
+  ["利用規約", "/terms"],
+  ["プライバシーポリシー", "/privacy"],
+  ["お問い合わせ", "/contact"],
+] as const;
+
+test("フッターに規約とお問い合わせのリンクとコピーライトを表示する", async () => {
+  const screen = await render(AppFooter);
+  const footer = screen.getByRole("contentinfo");
+  const nav = footer.getByRole("navigation", { name: "規約とお問い合わせ" });
+  for (const [name, href] of legalDestinations) {
+    await expect.element(nav.getByRole("link", { name })).toHaveAttribute("href", href);
+  }
+  await expect.element(footer.getByText("© 2026 TetraBoard")).toBeVisible();
+});
+
+test("ドロワーのログアウトより下に規約とお問い合わせを表示し、リンクを押すと閉じる", async () => {
+  const close = vi.fn<() => void>();
+  await render(AppDrawer, { account: member, pathname: "/", close });
+  const drawer = page.getByRole("dialog", { name: "ナビゲーション" });
+  const nav = drawer.getByRole("navigation", { name: "規約とお問い合わせ" });
+  const logout = drawer.getByRole("button", { name: "ログアウト" });
+  await expect.element(logout).toBeVisible();
+  expect(logout.element().compareDocumentPosition(nav.element())).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  for (const [name, href] of legalDestinations) {
+    await expect.element(nav.getByRole("link", { name })).toHaveAttribute("href", href);
+  }
+  await expect.element(drawer.getByText("© 2026 TetraBoard")).toBeVisible();
+  const link = nav.getByRole("link", { name: "お問い合わせ" });
+  link.element().addEventListener("click", (event) => event.preventDefault(), { once: true });
+  await link.click();
+  expect(close).toHaveBeenCalledOnce();
 });
 
 test("本人の欄に本人なし、ゲスト、ログイン中の案内が出る", async () => {

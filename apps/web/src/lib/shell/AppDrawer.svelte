@@ -7,6 +7,7 @@
   import AppNav from "./AppNav.svelte";
   import AccountSummary from "./AccountSummary.svelte";
   import AccountLogout from "./AccountLogout.svelte";
+  import LegalLinks from "./LegalLinks.svelte";
   let {
     account,
     pathname,
@@ -33,11 +34,14 @@
       <AppNav {pathname} select={close} />
     </div>
     {#if account.state === "member"}<div class="logout"><AccountLogout {close} /></div>{/if}
+    <div class="legal"><LegalLinks variant="drawer" select={close} /></div>
   </div>
 </Dialog>
 
 <style>
   .drawer {
+    display: flex;
+    flex-direction: column;
     min-height: 100%;
   }
   .drawer:focus-visible {
@@ -66,5 +70,10 @@
   .logout {
     border-top: var(--bw) solid var(--c-border);
     padding: var(--s3);
+  }
+  .legal {
+    margin-top: auto;
+    border-top: var(--bw) solid var(--c-border);
+    padding: var(--s4);
   }
 </style>
