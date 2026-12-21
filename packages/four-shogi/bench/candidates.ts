@@ -23,6 +23,10 @@ const experiments = {
   G8: { ...brs, width: 4 },
   G9: focused,
   G10: { ...brsWithoutEvalOrdering, brsFocus: true },
+  G11: { ...focused, quiescence: undefined },
+  G12: { ...focused, history: undefined },
+  G13: { ...focused, width: 8 },
+  G14: { ...focused, evalOrdering: 2 },
 } satisfies Record<string, DeepSearchConfig>;
 
 export const benchCandidates = { ...ratedCandidates, ...experiments };
