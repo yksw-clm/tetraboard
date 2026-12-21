@@ -27,15 +27,17 @@ test.each(settingsCases)(
     const rootWork = readWork();
     // シングルス・三人攻撃禁止ありの仕事が変わったら、強さと時間を bench で測り直す（ADR 0013）。
     const fixedWork = mode === "singles" && restricted ? [259, 2_383, 203_151] : null;
-    if (fixedWork) expect(rootWork).toBe(fixedWork[0]);
+    expect(rootWork).toBeGreaterThanOrEqual(fixedWork?.[0] ?? 1);
+    expect(rootWork).toBeLessThanOrEqual(fixedWork?.[0] ?? 150_000);
     for (const [level, limit] of [
       [2, 150_000],
       [3, 400_000],
     ] as const) {
       expect(view.legalActions).toContainEqual(choose(view, 2, level, seededRandom(0)));
-      expect(readWork()).toBeGreaterThan(rootWork);
-      expect(readWork()).toBeLessThanOrEqual(limit);
-      if (fixedWork) expect(readWork()).toBe(fixedWork[level - 1]);
+      const used = readWork();
+      const expected = fixedWork?.[level - 1];
+      expect(used).toBeGreaterThanOrEqual(Math.max(rootWork + 1, expected ?? 0));
+      expect(used).toBeLessThanOrEqual(Math.min(limit, expected ?? limit));
     }
   },
 );

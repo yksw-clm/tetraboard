@@ -134,7 +134,7 @@ test("各レベルは四を止める", () => {
     for (const seed of [1, 3, 8, 19])
       expect(cpu.choose(state, 0, level, seededRandom(seed))).toEqual(place(center));
   // Lv3 は乱数を使わずに四を止めるので、種を替えて探索を繰り返す必要はない。
-  const lv3Random = vi.fn(seededRandom(8));
+  const lv3Random = vi.fn<() => number>(seededRandom(8));
   expect(cpu.choose(state, 0, 3, lv3Random)).toEqual(place(center));
   expect(lv3Random).not.toHaveBeenCalled();
   const random = vi.fn<() => number>(first);
