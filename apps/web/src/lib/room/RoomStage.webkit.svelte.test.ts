@@ -180,6 +180,24 @@ test.each([
       .element()
       .getBoundingClientRect();
     const board = rect(".board");
+    // 自分を左下に置き、盤の向きに合わせて時計回りに並べる（ADR 0074）。
+    for (const [upper, lower, edge] of [
+      ["left", "bottom", "left"],
+      ["top", "right", "right"],
+    ] as const) {
+      const above = rect(`.${upper}-card`);
+      const below = rect(`.${lower}-card`);
+      expect(above[edge]).toBe(board[edge]);
+      expect(below[edge]).toBe(board[edge]);
+      expect(above.bottom).toBeLessThan(board.top);
+      expect(below.top).toBeGreaterThan(board.bottom);
+      for (const stand of screen.container.querySelectorAll(`.${upper}-stand, .${lower}-stand`)) {
+        const box = stand.getBoundingClientRect();
+        expect(box[edge]).toBe(board[edge]);
+        expect(box.top).toBeGreaterThan(above.bottom);
+        expect(box.bottom).toBeLessThan(below.top);
+      }
+    }
     expect(lobby.top).toBeGreaterThanOrEqual(board.top - 0.5);
     expect(lobby.bottom).toBeLessThanOrEqual(board.bottom + 0.5);
     for (const element of screen.container.querySelectorAll(

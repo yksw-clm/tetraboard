@@ -2,12 +2,21 @@ import { assert, expect, test } from "vitest";
 import { fourShogi, type Side } from "@tetraboard/four-shogi";
 import {
   describeStep,
+  orderSeats,
   pieceAngle,
   rotate,
   unrotate,
   sides,
   isAutomaticEvent,
 } from "./presentation";
+
+test("待合せも対局も自分を下にして左・上・右の順に並べ、観戦では南を下にする", () => {
+  const assigned = ["west", "south", "east", "north"] as const;
+  expect(orderSeats(null, 3)).toEqual([3, 0, 1, 2]);
+  expect(orderSeats(assigned, 3)).toEqual([3, 2, 1, 0]);
+  expect(orderSeats(assigned, null)).toEqual([1, 0, 3, 2]);
+});
+
 test("自陣の王が手前に来て、座標と駒の向きが対応する", () => {
   const kings: Record<Side, { x: number; y: number }> = {
     south: { x: 4, y: 8 },

@@ -11,7 +11,7 @@ import type {
   FourShogiOutcomeDetail,
 } from "@tetraboard/four-shogi";
 import type { GameEntry } from "#lib/room/game-view.ts";
-import { cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
+import { cpuOptions as optionsForLevels, forfeitCopy, waitingSeats } from "../shared/presentation";
 
 export const sides: readonly Side[] = ["south", "west", "north", "east"];
 export const shape = {
@@ -35,6 +35,12 @@ export const pieceNames: Record<string, string> = {
   silver: "銀",
   pawn: "歩",
 };
+export function orderSeats(assigned: readonly Side[] | null, ownSeat: number | null) {
+  if (!assigned) return waitingSeats(shape.seatCount, ownSeat);
+  const start = sides.indexOf(assigned[ownSeat ?? -1] ?? "south");
+  return sides.map((_, offset) => assigned.indexOf(sides[(start + offset) % sides.length]!));
+}
+
 export function rotate({ x, y }: Position, viewer: Side): Position {
   switch (viewer) {
     case "south":
