@@ -36,13 +36,19 @@ export function readEase(value: string) {
   };
 }
 
-/** `--dur-*` のトークンを読む。`120ms` か `0.12s` の形に限り、ほかの形は例外にする。空は 0（動かさない）。 */
+/**
+ * `--dur-*` のトークンを読む。`ms` か `s` の時間に限り、ほかの形は例外にする。空は 0（動かさない）。
+ * 本番のビルドは CSS を縮め、`280ms` を `.28s`、`0ms` を `0s` に書き換えるので、CSS の数の書き方
+ * （整数の部分を省いた小数を含む）をすべて読む。
+ */
 export function readDuration(value: string) {
   if (value.trim() === "") return 0;
-  const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(value.trim());
+  const match = /^(\d*\.?\d+)(ms|s)$/.exec(value.trim());
   if (!match) throw new Error(`--dur-* は ms か s の時間にする: ${value}`);
   return Number(match[1]) * (match[2] === "ms" ? 1 : 1000);
 }
+
+const linear = (x: number) => x;
 
 export function overlayMotion(
   node: HTMLElement,
@@ -52,9 +58,18 @@ export function overlayMotion(
   return ({ direction = "in" }: { direction?: "in" | "out" } = {}): TransitionConfig => {
     const style = getComputedStyle(node);
     const read = (name: string) => style.getPropertyValue(name).trim();
-    const milliseconds = readDuration(read(`--dur-${duration}`));
     const exiting = direction === "out";
-    const ease = readEase(read(exiting ? "--ease-exit" : "--ease-enter"));
+    let milliseconds = 0;
+    let ease = linear;
+    try {
+      milliseconds = readDuration(read(`--dur-${duration}`));
+      ease = readEase(read(exiting ? "--ease-exit" : "--ease-enter"));
+    } catch (error) {
+      // トークンが読めなくても開閉は止めない。動きを付けずに開閉し、誤りはコンソールに出す。
+      // ここで投げると Svelte の transition が終わらず、閉じたダイアログが最前面に残る。
+      console.error(error);
+      milliseconds = 0;
+    }
     const scale = Number(read("--enter-scale") || "1");
 
     return {
