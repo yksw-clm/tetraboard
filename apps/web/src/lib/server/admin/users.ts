@@ -45,8 +45,11 @@ export async function findAdminAccount(db: D1Database, query: string, now: numbe
     .bind(id)
     .first<{ created_at: number }>();
   if (!account) {
-    const profile = await loadOwnProfile(db, id);
-    return profile.name === deletedPlayerName ? { deleted: true as const, id, profile } : null;
+    const deleted = await db
+      .prepare("SELECT 1 AS deleted FROM deleted_accounts WHERE account_id = ?")
+      .bind(id)
+      .first<number>("deleted");
+    return deleted ? { deleted: true as const, id, profile: await loadOwnProfile(db, id) } : null;
   }
 
   const accountIds = `SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1`;
