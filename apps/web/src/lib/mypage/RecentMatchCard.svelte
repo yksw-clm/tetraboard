@@ -1,0 +1,103 @@
+<script lang="ts">
+  import Avatar from "@tetraboard/ui/Avatar";
+  import FitText from "@tetraboard/ui/FitText";
+  import { modeLabels } from "#lib/games/shared/mode.ts";
+  import { lobbyGame } from "#lib/lobby/catalog.ts";
+  import { endedDate, resultLabel, type RecentMatch } from "./records";
+
+  let { match, now }: { match: RecentMatch; now: number } = $props();
+  const game = $derived(lobbyGame(match.gameId));
+</script>
+
+<a href={`/matches/${match.publicId}`}>
+  <div class="heading">
+    <div class="game">
+      <strong>{game?.name ?? match.gameId}</strong>
+      {#if game?.seats === 4}<small>{modeLabels[match.mode]}</small>{/if}
+    </div>
+    <span class="result" class:win={match.result === 1 || match.result === "win"}>
+      {resultLabel(match.result)}
+    </span>
+  </div>
+  <div class="details">
+    <ul role="list" aria-label="相手">
+      {#each match.opponents as opponent (opponent.seat)}
+        <li><Avatar kind={opponent.kind} /><FitText text={opponent.name} /></li>
+      {/each}
+    </ul>
+    <time datetime={new Date(match.endedAt).toISOString()}>{endedDate(match.endedAt, now)}</time>
+  </div>
+</a>
+
+<style>
+  a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s2);
+    padding: var(--s3) var(--s4);
+    background: var(--c-surface);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-panel);
+    color: inherit;
+    text-decoration: none;
+  }
+  a:hover {
+    outline: var(--bw) solid var(--c-border);
+  }
+  .heading,
+  .details,
+  .game {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1) var(--s2);
+    align-items: baseline;
+  }
+  .heading,
+  .details {
+    justify-content: space-between;
+  }
+  small,
+  time,
+  ul {
+    color: var(--c-muted);
+    font-size: var(--fs-label);
+  }
+  .result {
+    padding: calc(var(--s1) / 2) var(--s2);
+    border-radius: var(--r-chip);
+    background: var(--c-chip);
+    color: var(--c-chip-text);
+    font-size: var(--fs-note);
+    font-weight: var(--fw-strong);
+  }
+  .win {
+    background: var(--c-note-bg);
+    color: var(--c-gold-text);
+  }
+  ul {
+    flex: 0 1 auto;
+    max-width: 100%;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1) var(--s2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 0;
+    max-width: 100%;
+    --avatar-size: var(--seat-badge-size);
+    --fit-base: var(--fs-label);
+  }
+  li :global(.label) {
+    font-weight: var(--fw-ui);
+  }
+  time {
+    margin-inline-start: auto;
+  }
+</style>

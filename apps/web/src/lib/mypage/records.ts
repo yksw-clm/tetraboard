@@ -1,0 +1,55 @@
+import type { LobbyMode } from "#lib/lobby/catalog.ts";
+
+export const outcomeLabels = { win: "勝ち", draw: "引き分け", loss: "負け" } as const;
+export type Outcome = keyof typeof outcomeLabels;
+export type MatchResult = Outcome | number;
+
+export interface Standing {
+  gameId: string;
+  mode: LobbyMode;
+  result: MatchResult;
+  count: number;
+}
+export interface RecentMatch {
+  publicId: string;
+  gameId: string;
+  mode: LobbyMode;
+  result: MatchResult;
+  endedAt: number;
+  opponents: { seat: number; kind: "human" | "cpu"; name: string }[];
+}
+export interface MatchPage {
+  matches: RecentMatch[];
+  before: string | null;
+}
+
+export function resultLabel(result: MatchResult) {
+  return typeof result === "number" ? `${result}位` : outcomeLabels[result];
+}
+
+export function rate(count: number, total: number) {
+  if (total === 0) return "–";
+  const thousandths = Math.round((count * 1000) / total);
+  return (thousandths / 1000).toFixed(3).replace(/^0/, "");
+}
+
+const japanTime = { timeZone: "Asia/Tokyo" } as const;
+const year = new Intl.DateTimeFormat("ja-JP", { ...japanTime, year: "numeric" });
+const month = new Intl.DateTimeFormat("ja-JP", { ...japanTime, year: "numeric", month: "long" });
+const day = new Intl.DateTimeFormat("ja-JP", {
+  ...japanTime,
+  month: "long",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+export function joinedMonth(createdAt: number) {
+  return `${month.format(createdAt)}から`;
+}
+
+export function endedDate(endedAt: number, now: number) {
+  const prefix = year.format(endedAt) === year.format(now) ? "" : year.format(endedAt);
+  return prefix + day.format(endedAt);
+}
