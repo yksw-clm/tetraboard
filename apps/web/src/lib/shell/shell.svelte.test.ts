@@ -26,7 +26,11 @@ test("本人の欄に本人なし、ゲスト、ログイン中の案内が出�
     .element(screen.getByRole("link", { name: "ログイン" }))
     .toHaveAttribute("href", "/login");
 
+  const mypage = screen.getByRole("link", { name: "マイページ" });
+  await expect.element(mypage).not.toBeInTheDocument();
+
   await screen.rerender({ account: guest });
+  await expect.element(mypage).toHaveAttribute("href", "/account");
   await expect.element(screen.getByText("ゲスト", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("ゲストで遊んでいます")).toBeVisible();
   await expect
@@ -34,6 +38,7 @@ test("本人の欄に本人なし、ゲスト、ログイン中の案内が出�
     .toHaveAttribute("href", "/login");
 
   await screen.rerender({ account: member });
+  await expect.element(mypage).toHaveAttribute("href", "/account");
   await expect.element(screen.getByText("プレイヤー")).toBeVisible();
   await expect.element(screen.getByText("Google でログイン中")).toBeVisible();
   await expect.element(screen.getByRole("link", { name: /ログイン/ })).not.toBeInTheDocument();
@@ -54,6 +59,8 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   const screen = await render(AppHeader, { account: member, pathname: "/" });
   const lobby = screen.getByRole("link", { name: "ロビー" });
   await expect.element(lobby).toHaveAttribute("aria-current", "page");
+  const nav = screen.getByRole("navigation", { name: "メインナビゲーション" });
+  await expect.element(nav.getByRole("link", { name: "マイページ" })).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("button", { name: "ナビゲーションを開く" }))
     .not.toBeInTheDocument();
@@ -61,6 +68,9 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   await expect.element(account).toHaveAttribute("aria-expanded", "false");
   await account.click();
   await expect.element(account).toHaveAttribute("aria-expanded", "true");
+  await expect
+    .element(screen.getByRole("link", { name: "マイページ" }))
+    .toHaveAttribute("href", "/account");
   await expect.element(screen.getByRole("button", { name: "ログアウト" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   expect(document.activeElement).toBe(account.element());
@@ -86,12 +96,18 @@ test.each([
   await expect
     .element(drawer.getByRole("link", { name: "ロビー" }))
     .toHaveAttribute("aria-current", "page");
+  await expect
+    .element(drawer.getByRole("link", { name: "マイページ" }))
+    .toHaveAttribute("href", "/account");
   await expect.element(drawer.getByRole("link", { name: "ログインして記録を残す" })).toBeVisible();
   expect(drawer.element().getBoundingClientRect().right).toBeLessThanOrEqual(width!);
   await drawer.getByRole("button", { name: "閉じる" }).click();
   await expect.element(drawer).not.toBeInTheDocument();
 
   await screen.getByRole("button", { name: "アカウント" }).click();
+  await expect
+    .element(screen.getByRole("link", { name: "マイページ" }))
+    .toHaveAttribute("href", "/account");
   const link = screen.getByRole("link", { name: "ログインして記録を残す" });
   await expect.element(link).toBeVisible();
   expect(link.element().getBoundingClientRect().right).toBeLessThanOrEqual(width!);

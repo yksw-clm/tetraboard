@@ -10,6 +10,8 @@
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
   import { displayName } from "#lib/lobby/room-name.ts";
+  import ChoiceChip from "#lib/shell/ChoiceChip.svelte";
+  import GreenBand from "#lib/shell/GreenBand.svelte";
   import type { PageProps } from "./$types";
 
   let { data }: Pick<PageProps, "data"> = $props();
@@ -46,28 +48,26 @@
 <svelte:head><title>TetraBoard</title></svelte:head>
 
 <main>
-  <div class="hero">
-    <div class="hero-body">
-      {#if data.account.state === "none"}
-        <h1>TetraBoard へようこそ</h1>
-        <p>登録しなくても、すぐに遊べます。人数がそろわなくても CPU が入ります。</p>
-      {:else}
-        <h1 class="greeting">
-          <FitText text={`おかえりなさい、${displayName(data.account.state)}さん`} />
-        </h1>
-        {#if data.previous && previousGame}
-          {@const previous = data.previous}
-          <ContinueCard
-            game={previousGame}
-            {previous}
-            disabled={busy}
-            error={previousError}
-            create={(withCpus) => repeat(previous, withCpus)}
-          />
-        {/if}
+  <GreenBand>
+    {#if data.account.state === "none"}
+      <h1>TetraBoard へようこそ</h1>
+      <p>登録しなくても、すぐに遊べます。人数がそろわなくても CPU が入ります。</p>
+    {:else}
+      <h1 class="greeting">
+        <FitText text={`おかえりなさい、${displayName(data.account.state)}さん`} />
+      </h1>
+      {#if data.previous && previousGame}
+        {@const previous = data.previous}
+        <ContinueCard
+          game={previousGame}
+          {previous}
+          disabled={busy}
+          error={previousError}
+          create={(withCpus) => repeat(previous, withCpus)}
+        />
       {/if}
-    </div>
-  </div>
+    {/if}
+  </GreenBand>
 
   {#if data.rooms.length}
     <section class="rooms" aria-labelledby="lobby-rooms">
@@ -82,9 +82,9 @@
     <h2 id="lobby-games">ゲーム</h2>
     <div class="filters" role="group" aria-label="人数で絞り込む">
       {#each filters as { seats, label } (seats)}
-        <button type="button" aria-pressed={filter === seats} onclick={() => (filter = seats)}>
+        <ChoiceChip pressed={filter === seats} onclick={() => (filter = seats)}>
           {#if filter === seats}<span aria-hidden="true">✓ </span>{/if}{label}
-        </button>
+        </ChoiceChip>
       {/each}
     </div>
     <ul class="grid" role="list">
@@ -98,19 +98,6 @@
 </main>
 
 <style>
-  .hero {
-    background:
-      radial-gradient(
-          circle,
-          var(--c-lobby-dots) var(--lobby-dot-radius),
-          transparent var(--lobby-dot-edge)
-        )
-        0 0 / var(--lobby-dot-spacing) var(--lobby-dot-spacing),
-      linear-gradient(160deg, var(--c-lobby-green), var(--c-lobby-green-dark));
-    color: var(--c-surface);
-    padding: var(--s5) var(--s4) var(--s6);
-  }
-  .hero-body,
   .games,
   .rooms {
     max-width: var(--app-lobby-width);
@@ -154,22 +141,6 @@
     display: flex;
     gap: var(--s2);
     margin-bottom: var(--s4);
-  }
-  .filters button {
-    min-height: var(--control-sm);
-    padding: var(--s1) var(--s4);
-    border: var(--bw-badge) solid var(--c-border);
-    border-radius: var(--r-pill);
-    background: var(--c-surface);
-    font-weight: var(--fw-ui);
-    font-size: var(--fs-note);
-    cursor: pointer;
-  }
-  .filters button[aria-pressed="true"] {
-    border-color: var(--c-accent);
-    background: var(--c-accent-soft);
-    color: var(--c-accent-text);
-    font-weight: var(--fw-strong);
   }
   .grid {
     display: grid;

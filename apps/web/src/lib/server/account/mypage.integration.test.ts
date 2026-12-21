@@ -1,0 +1,131 @@
+import { env } from "cloudflare:workers";
+import { expect, test } from "vitest";
+import type { MatchPage } from "#lib/mypage/records.ts";
+import { GET } from "../../../routes/api/account/matches/+server";
+import type { Session } from "./session";
+import { readMypage } from "./mypage";
+
+type Player = { rank: number; team?: number } & ({ account: string } | { level: number });
+
+function saveMatch(id: string, endedAt: number, players: Player[], game = "four-shogi", rated = 0) {
+  return [
+    env.DB.prepare(`
+      INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count,
+        started_at, ended_at, outcome_detail, rated) VALUES (?, ?, ?, 1, '{}', ?, 0, ?, '{}', ?)
+    `).bind(id, `public-${id}`, game, players.length, endedAt, rated),
+    ...players.map((player, seat) =>
+      env.DB.prepare(`
+      INSERT INTO match_players (match_id, seat, kind, account_id, rank, team, cpu_level, ended_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(
+        id,
+        seat,
+        "account" in player ? "human" : "cpu",
+        "account" in player ? player.account : null,
+        player.rank,
+        player.team ?? null,
+        "level" in player ? JSON.stringify(player.level) : null,
+        endedAt,
+      ),
+    ),
+  ];
+}
+
+const person = (account: string, rank: number, team?: number): Player => ({ account, rank, team });
+const cpu = (rank: number): Player => ({ level: 2, rank });
+
+test("本人と統合元の戦績を対人戦だけからモード別に集計し、CPU の入ったレート戦は数えない", async () => {
+  const own = "stats-self";
+  const source = "stats-merged";
+  const rivals = [person("rival1", 1), person("rival2", 2), person("rival3", 4)];
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 100)").bind(own),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, own),
+    ...saveMatch("stats-tie", 1, [person(source, 2), ...rivals]),
+    ...saveMatch("stats-unrated-cpu", 2, [person(own, 1), cpu(2), cpu(3), cpu(4)]),
+    ...saveMatch("stats-rated-cpu", 3, [person(own, 1), cpu(2), cpu(3), cpu(4)], "four-shogi", 1),
+    ...saveMatch("stats-rated-human", 3, [person(own, 3), ...rivals], "four-shogi", 1),
+    ...saveMatch("stats-team", 4, [
+      person(own, 1, 0),
+      person("rival1", 1, 0),
+      person("rival2", 2, 1),
+      person("rival3", 2, 1),
+    ]),
+    ...saveMatch("stats-draw", 5, [person(own, 1), person("rival1", 1)], "reversi"),
+    ...saveMatch("stats-loss", 6, [person(own, 2), person("rival1", 1)], "reversi"),
+    ...saveMatch("stats-spectating", 7, [person("rival2", 2), person("rival1", 1)], "reversi"),
+  ]);
+
+  const page = await readMypage(env.DB, own);
+  expect(page.createdAt).toBe(100);
+  expect(page.total).toBe(7);
+  expect(page.standings).toHaveLength(5);
+  expect(page.standings).toEqual(
+    expect.arrayContaining([
+      { gameId: "four-shogi", mode: "singles", result: 2, count: 1 },
+      { gameId: "four-shogi", mode: "singles", result: 3, count: 1 },
+      { gameId: "four-shogi", mode: "doubles", result: "win", count: 1 },
+      { gameId: "reversi", mode: "singles", result: "draw", count: 1 },
+      { gameId: "reversi", mode: "singles", result: "loss", count: 1 },
+    ]),
+  );
+  expect(page.recent.matches.map(({ result }) => result)).toEqual([
+    "loss",
+    "draw",
+    "win",
+    3,
+    1,
+    1,
+    2,
+  ]);
+});
+
+function get(session: Session | null, before?: string) {
+  const url = new URL("https://example.com/api/account/matches");
+  if (before !== undefined) url.searchParams.set("before", before);
+  const headers = new Headers();
+  return GET({
+    url,
+    locals: { session },
+    setHeaders: (values) => {
+      for (const [name, value] of Object.entries(values)) headers.set(name, value);
+    },
+  } as Parameters<typeof GET>[0]);
+}
+
+test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の名前と CPU の強さで出す", async () => {
+  const own = "history-own";
+  const other = "history-other-abcd";
+  const source = "history-merged-wxyz";
+  const ids = Array.from({ length: 22 }, (_, index) => `history.${String(index).padStart(2, "0")}`);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(other),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, other),
+    ...ids.flatMap((id, index) =>
+      saveMatch(id, index === 0 ? 49 : 50, [cpu(3), person(own, 1), person(source, 2), cpu(4)]),
+    ),
+    ...saveMatch("history-spectating", 51, [person(other, 1), cpu(2)], "shogi"),
+  ]);
+  await expect(get(null)).rejects.toMatchObject({ status: 401 });
+  await expect(get({ accountId: own }, "invalid")).rejects.toMatchObject({ status: 400 });
+
+  const first = (await (await get({ accountId: own })).json()) as MatchPage;
+  expect(first.matches.map(({ publicId }) => publicId)).toEqual(
+    ids
+      .slice(2)
+      .toReversed()
+      .map((id) => `public-${id}`),
+  );
+  expect(first.matches[0]?.opponents).toEqual([
+    { seat: 0, kind: "cpu", name: "CPU（ふつう）" },
+    { seat: 2, kind: "human", name: "ゲストabcd" },
+    { seat: 3, kind: "cpu", name: "CPU（ふつう）" },
+  ]);
+  expect(first.before).toBe("50.history.02");
+  const second = (await (await get({ accountId: own }, first.before!)).json()) as MatchPage;
+  expect(second.matches.map(({ publicId }) => publicId)).toEqual([
+    "public-history.01",
+    "public-history.00",
+  ]);
+  expect(second.before).toBeNull();
+});
