@@ -218,6 +218,7 @@ export async function ticketResponse(
 }
 
 /**
+ * 見つからないと確かめられたら "not_found"、確かめられなければ null を返す。
  * 読み込み用の形（ADR 0026 の決定 6）。入室券の上限（ROOM_ACCESS_RATE_LIMITER）を使わず、
  * 別の上限（ROOM_SHAPE_RATE_LIMITER）で数える。同じ上限で数えると 1 回の表示で 2 回数え、
  * 接続の上限より先に券の上限で断られる（ADR 0010 の決定 4）。
@@ -226,15 +227,15 @@ export async function roomShape(
   request: Request,
   roomId: string,
   { rooms, shapeLimiter }: RoomDeps & { shapeLimiter: RateLimiter },
-): Promise<Pick<RoomSnapshot, "gameId" | "seatCount" | "seats"> | null> {
-  if (!isRoomId(roomId)) return null;
+): Promise<Pick<RoomSnapshot, "gameId" | "seatCount" | "seats"> | "not_found" | null> {
+  if (!isRoomId(roomId)) return "not_found";
   try {
     const { success } = await shapeLimiter.limit({
       key: `room-shape:${clientAddress(request) ?? "unknown"}`,
     });
     if (!success) return null;
     const snapshot = await rooms.getByName(roomId).snapshot({ playerId: null });
-    if (!snapshot.ok) return null;
+    if (!snapshot.ok) return snapshot.error.code === "room_not_found" ? "not_found" : null;
     const { gameId, seatCount, seats } = snapshot.value;
     return { gameId, seatCount, seats };
   } catch {

@@ -5,7 +5,7 @@
 </script>
 
 <header><AppLogo /></header>
-<ErrorPage status={page.status} />
+<ErrorPage status={page.status} roomNotFound={page.error?.roomNotFound} />
 
 <style>
   header {

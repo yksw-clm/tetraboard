@@ -15,6 +15,7 @@
     seated,
     ready,
     join,
+    invite,
     send,
   }: {
     roomName: string;
@@ -24,21 +25,11 @@
     host: boolean;
     seated: boolean;
     ready: boolean;
+    invite?: () => void;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
   } = $props();
-  let copied = $state(false);
-  let copyError = $state(false);
   const filled = $derived(chairs.filter((chair) => chair.kind !== "empty").length);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(location.href);
-      copied = true;
-      copyError = false;
-    } catch {
-      copyError = true;
-    }
-  }
 </script>
 
 <section class="panel" class:two-seats={chairs.length === 2} aria-label="対局前の席">
@@ -101,10 +92,11 @@
       {:else}<span class="tag">着席</span>{/if}
     </div>
   {/each}
-  <div class="actions">
-    <Button onclick={copy}>{copied ? "URL をコピーしました" : "友達を呼ぶ（URL をコピー）"}</Button>
-  </div>
-  {#if copyError}<p role="alert">URL をコピーできませんでした。</p>{/if}
+  {#if invite}
+    <div class="actions">
+      <Button onclick={invite}>友達を呼ぶ</Button>
+    </div>
+  {/if}
 </section>
 
 <style>

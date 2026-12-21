@@ -96,7 +96,6 @@ test("持ち時間から秒読みに切り替え、0 で止める", () => {
 
 const statusDefaults = {
   error: "",
-  copyError: false,
   ready: true,
   snapshotStatus: "playing",
   spectator: false,
@@ -119,7 +118,11 @@ test.each([
     { snapshotStatus: "waiting", cpuAvailable: false },
     "空き席に友達が入ると、ホストが始められます",
   ],
-  ["未着席", { spectator: true, snapshotStatus: "waiting", allSeated: true }, "準備完了"],
+  [
+    "満室で観戦",
+    { spectator: true, snapshotStatus: "waiting", allSeated: true },
+    "観戦中・準備完了",
+  ],
   ["観戦", { spectator: true, currentName: "太郎" }, "観戦中・太郎さんの番です"],
   ["観戦の終局", { spectator: true, snapshotStatus: "finished" }, "観戦中・対局終了"],
   ["全員着席", { snapshotStatus: "waiting", allSeated: true }, "準備完了"],
@@ -137,12 +140,7 @@ test.each([
     "CPU（ふつう）さんの番です",
   ],
   ["手番なし", {}, ""],
-  ["コピー失敗を優先", { copyError: true, ready: false }, "URL をコピーできませんでした。"],
-  [
-    "エラーをほかの文より優先",
-    { error: "接続できません", copyError: true, ready: false },
-    "接続できません",
-  ],
+  ["エラーをほかの文より優先", { error: "接続できません", ready: false }, "接続できません"],
   [
     "閉じたことを最優先",
     { closed: true, error: "退室できませんでした。", ready: false },

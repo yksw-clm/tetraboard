@@ -28,15 +28,21 @@
   const previousGame = $derived(data.previous && lobbyGame(data.previous.gameId));
 
   async function repeat(previous: PreviousMatch, withCpus: boolean) {
-    if (busy) return;
+    const game = lobbyGame(previous.gameId);
+    if (busy || !game) return;
     busy = true;
     previousError = "";
     try {
-      await createRoom(data.account, {
-        gameId: previous.gameId,
-        settings: previous.settings,
-        ...(withCpus ? { seat: previous.seat, cpus: previous.cpus } : {}),
-      });
+      const cpuCount = withCpus ? previous.cpus.length : 0;
+      await createRoom(
+        data.account,
+        {
+          gameId: previous.gameId,
+          settings: previous.settings,
+          ...(withCpus ? { seat: previous.seat, cpus: previous.cpus } : {}),
+        },
+        cpuCount < game.seats - 1,
+      );
     } catch {
       previousError = "ルームを作れませんでした。";
     } finally {

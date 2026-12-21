@@ -17,6 +17,8 @@
   import RoomStage from "./RoomStage.svelte";
   import RoomStatus from "./RoomStatus.svelte";
   import WaitingPanel from "./WaitingPanel.svelte";
+  import ShareSheet from "@tetraboard/ui/ShareSheet";
+  import { shareNote, shareText } from "./share";
   import ResultSheet from "./ResultSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand } from "./connection";
@@ -40,6 +42,8 @@
     serverTime,
     error,
     closed = false,
+    openShareOnArrival = false,
+    arrivalShared,
     home,
     join,
     send,
@@ -71,6 +75,9 @@
     serverTime: number;
     error: string;
     closed?: boolean;
+    openShareOnArrival?: boolean;
+    /** 作った直後のシートを開いたら呼ぶ。呼ぶ側は印を消し、2 度目を開かない。 */
+    arrivalShared?: () => void;
     home: () => void;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
@@ -287,7 +294,23 @@
     resultKeyboard = openedByKeyboard(event);
     hideResult = false;
   }
-  let copyError = $state(false);
+  let shareOpen = $state(false);
+  let shareUrl = $state("");
+  const canInvite = $derived(!practice && !closed && !!snapshot);
+  function invite() {
+    shareUrl = location.origin + "/rooms/" + roomId;
+    shareOpen = true;
+  }
+  // 作った直後の 1 回だけ、最初のスナップショットが来たら開く（ADR 0075 の決定 2）。
+  let arrivalDone = false;
+  $effect(() => {
+    if (arrivalDone || !openShareOnArrival || !canInvite) return;
+    arrivalDone = true;
+    untrack(() => {
+      invite();
+      arrivalShared?.();
+    });
+  });
 </script>
 
 {#snippet lobby()}
@@ -300,6 +323,7 @@
     seated={ownSeat !== null}
     {ready}
     {join}
+    invite={canInvite ? invite : undefined}
     {send}
   />
 {/snippet}
@@ -309,7 +333,6 @@
     status={statusText({
       closed,
       error,
-      copyError,
       ready,
       snapshotStatus: snapshot?.status,
       spectator: !practice && ownSeat === null,
@@ -352,7 +375,7 @@
   <RoomHeader
     header={view.header}
     roomName={practice ? "CPU と練習" : snapshot?.name}
-    share={!practice}
+    share={canInvite ? invite : undefined}
     {roomId}
     {waiting}
     waitingSubtitle={view.waiting.subtitle}
@@ -362,7 +385,6 @@
     report={snapshot && !practice ? () => (reporting = true) : undefined}
     chat={!practice && chat ? openChat : undefined}
     {unread}
-    bind:copyError
   />
   <RoomStage
     {view}
@@ -407,6 +429,17 @@
     />
   {/if}
 </div>
+
+{#if shareOpen && canInvite && snapshot}
+  <ShareSheet
+    label="友達を呼ぶ"
+    lead="URL を送ると、友達がこのルームに入れます。"
+    url={shareUrl}
+    text={shareText(snapshot.name, view.header.title)}
+    note={shareNote(snapshot.status, allSeated)}
+    close={() => (shareOpen = false)}
+  />
+{/if}
 
 {#if chatOpen}
   <ChatSheet close={() => (chatOpen = false)}>{@render chatPanel()}</ChatSheet>
