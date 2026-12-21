@@ -12,8 +12,13 @@ export function measureAction(choose: (random: () => number) => unknown) {
   return Array.from({ length: 5 }, (_, run) => {
     const random = seededRandom(run + 1);
     const start = performance.now();
-    choose(random);
-    return { ms: performance.now() - start, work: readWork() };
+    const result = choose(random);
+    const ms = performance.now() - start;
+    const work =
+      result && typeof result === "object" && "work" in result
+        ? (result as { work: number }).work
+        : readWork();
+    return { ms, work };
   });
 }
 

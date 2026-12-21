@@ -1,5 +1,6 @@
 import { type RatedCpuTier, type Seat } from "@tetraboard/game-core";
 import { chooseWithConfig, type CpuSearchConfig } from "../cpu/choose.ts";
+import { chooseDeepWithWork, type DeepSearchConfig } from "../cpu/deep.ts";
 import type { FourShogiView } from "../game.ts";
 
 // ソロの Lv1〜3 の設定とは別に持つ。
@@ -48,7 +49,17 @@ export const ratedCandidates = {
     margin: 20,
     temperature: 8,
   },
-} as const satisfies Record<string, CpuSearchConfig>;
+  E: {
+    shape: "iterative-maxn",
+    depth: 6,
+    rootWidth: 8,
+    width: 6,
+    work: 850_000,
+    extensions: 2,
+    margin: 12,
+    temperature: 5,
+  },
+} as const satisfies Record<string, CpuSearchConfig | DeepSearchConfig>;
 
 export type RatedCandidate = keyof typeof ratedCandidates;
 
@@ -67,7 +78,10 @@ export function chooseRatedCandidate(
   candidate: RatedCandidate,
   random: () => number,
 ) {
-  return chooseWithConfig(view, seat, ratedCandidates[candidate], random);
+  const config = ratedCandidates[candidate];
+  return config.shape === "iterative-maxn"
+    ? chooseDeepWithWork(view, seat, config, random).action
+    : chooseWithConfig(view, seat, config, random);
 }
 
 export const ratedCpu = {
