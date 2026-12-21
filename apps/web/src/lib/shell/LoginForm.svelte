@@ -15,7 +15,6 @@
   ]);
 </script>
 
-<svelte:head><title>ログイン | TetraBoard</title></svelte:head>
 <main>
   <h1>ログイン</h1>
   <p class="muted">

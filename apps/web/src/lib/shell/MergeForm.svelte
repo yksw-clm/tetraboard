@@ -20,7 +20,6 @@
   }
 </script>
 
-<svelte:head><title>ゲストの記録の引き継ぎ | TetraBoard</title></svelte:head>
 <main>
   <h1>ゲストの記録を引き継ぎますか</h1>
   <p>このブラウザでゲストとして遊んだ記録（棋譜と戦績）を、ログインしたアカウントに移します。</p>

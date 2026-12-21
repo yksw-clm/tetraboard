@@ -4,7 +4,7 @@
   import GridBoard from "@tetraboard/stone-ui/GridBoard";
   import type { LobbyGame } from "./catalog";
   import type { BoardStone, StoneColor } from "@tetraboard/stone-ui/colors";
-  let { game }: { game: LobbyGame["id"] } = $props();
+  let { game, crop = "lobby" }: { game: LobbyGame["id"]; crop?: "lobby" | "board" } = $props();
 
   const fourShogi = [
     { x: 4, y: 6, kind: "king", angle: 0 },
@@ -133,12 +133,12 @@
     gomoku: { zoom: 1.5, offset: "-18%", tint: "var(--c-lobby-gomoku)" },
     "four-gomoku": { zoom: 1.5, offset: "-18%", tint: "var(--c-lobby-four-gomoku)" },
   };
-  const crop = $derived(crops[game]);
+  const framing = $derived(crops[game]);
 </script>
 
-<div class="art" aria-hidden="true" style:--tint={crop.tint}>
+<div class="art" class:full-board={crop === "board"} aria-hidden="true" style:--tint={framing.tint}>
   <div class="frame">
-    <div class="board-crop" style:--zoom={crop.zoom} style:--offset={crop.offset}>
+    <div class="board-crop" style:--zoom={framing.zoom} style:--offset={framing.offset}>
       {#if game === "four-shogi" || game === "shogi"}
         <Board pieces={game === "four-shogi" ? fourShogi : shogi} />
       {:else if game === "four-reversi" || game === "reversi"}
@@ -169,5 +169,17 @@
     top: 50%;
     width: calc(100% * var(--zoom));
     transform: translate(-50%, calc(-50% + var(--offset)));
+  }
+  .full-board {
+    aspect-ratio: 1;
+    padding: var(--board-art-inset, 0px);
+  }
+  .full-board .frame {
+    border-radius: 0;
+  }
+  .full-board .board-crop {
+    position: static;
+    width: 100%;
+    transform: none;
   }
 </style>

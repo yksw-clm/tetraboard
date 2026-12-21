@@ -20,15 +20,20 @@
     roomId,
     shape = null,
     initialPlayers,
+    notFound = $bindable(false),
   }: {
     roomId: string;
     shape?: Pick<RoomSnapshot, "gameId" | "seatCount"> | null;
     initialPlayers?: ReadonlyMap<string, PlayerProfile>;
+    /**
+     * 接続のあとでルームがないと分かったか。真のときは 404 の画面（ErrorPage）が title を持つので、
+     * ページの側は PageMeta を出さない（title をどちらか 1 つにする。ADR 0076）。
+     */
+    notFound?: boolean;
   } = $props();
   let snapshot = $state<RoomSnapshot>();
   let ready = $state(false);
   let closed = $state(false);
-  let notFound = $state(false);
   let openShareOnArrival = $state(false);
   let error = $state("");
   let messages = $state<ChatMessage[]>([]);
@@ -66,6 +71,7 @@
   });
 
   onMount(() => {
+    notFound = false;
     openShareOnArrival = takeArrivalShare(roomId);
     error = takeArrivalNotice(roomId) ?? "";
     const current = connectRoom(roomId, {
@@ -153,7 +159,6 @@
 {#snippet emptyPanel()}{/snippet}
 
 <svelte:head>
-  {#if !notFound}<title>{placeholder.header.title} | TetraBoard</title>{/if}
   {#each entry?.preload ?? [] as href (href)}
     <link rel="preload" as="image" {href} />
   {/each}

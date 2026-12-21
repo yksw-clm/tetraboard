@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PageMeta from "#lib/shell/PageMeta.svelte";
+  import { lobbyMeta } from "#lib/shell/page-meta.ts";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import Button from "@tetraboard/ui/Button";
@@ -50,7 +52,7 @@
   }
 </script>
 
-<svelte:head><title>{game.name} | TetraBoard</title></svelte:head>
+<PageMeta {...lobbyMeta(game)} />
 
 <main>
   <GreenBand>

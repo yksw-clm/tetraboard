@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import RoomView from "#lib/room/RoomView.svelte";
+import RoomPage from "../../../routes/rooms/[roomId]/+page.svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
@@ -10,6 +11,9 @@ const transport = vi.hoisted(() => ({
   snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
 }));
 vi.mock("$app/navigation", () => ({ goto: vi.fn<() => void>() }));
+vi.mock("$app/state", () => ({
+  page: { params: { roomId: "abc" }, url: new URL("https://tetraboard.net/rooms/abc") },
+}));
 vi.mock("#lib/room/connection.ts", () => ({
   connectRoom: (
     _roomId: string,
@@ -240,10 +244,9 @@ test("PC のヘッダーと対局中の札・状態・終局の文を描く", as
     .toBeVisible();
 });
 
-test("共通の読み込み画面から登録されたゲームの題と画像に切り替える", async () => {
+test("共通の読み込み画面から登録されたゲームの見出しと画像に切り替える", async () => {
   const screen = await render(RoomView, { roomId: "abc" });
   await expect.element(screen.getByRole("heading", { name: "ルーム", exact: true })).toBeVisible();
-  expect(document.title).toBe("ルーム | TetraBoard");
   expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(0);
 
   transport.snapshot?.({ ...waiting, gameId: "unregistered" }, 0);
@@ -255,13 +258,25 @@ test("共通の読み込み画面から登録されたゲームの題と画像�
   await expect
     .element(screen.getByRole("banner").getByRole("heading", { name: waiting.name }))
     .toBeVisible();
-  expect(document.title).toBe("四人将棋 | TetraBoard");
   expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(2);
 });
 
-test("読み込んだ形のゲームの題と画像を局面が届く前に使う", async () => {
-  const screen = await render(RoomView, { roomId: "abc", shape: shogiShape });
+test("ルームのメタデータはサーバーで読んだゲームを使い、ルーム名を含めない", async () => {
+  const screen = await render(RoomPage, {
+    data: { shape: shogiShape, players: new Map() },
+    params: { roomId: "abc" },
+    form: undefined,
+  });
   await expect.element(screen.getByRole("heading", { name: "四人将棋" })).toBeVisible();
-  expect(document.title).toBe("四人将棋 | TetraBoard");
+  expect(document.title).toBe("四人将棋のルーム | TetraBoard");
   expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(2);
+
+  const name = "非公開にしたい名前のルーム";
+  transport.snapshot?.({ ...waiting, name }, 0);
+  await expect.element(screen.getByRole("banner").getByRole("heading", { name })).toBeVisible();
+  expect(document.title).toBe("四人将棋のルーム | TetraBoard");
+  expect(document.head.innerHTML).not.toContain(name);
+  expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
+    "noindex",
+  );
 });
