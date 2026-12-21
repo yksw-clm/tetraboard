@@ -15,6 +15,7 @@
     serverTime,
     lobby,
     status,
+    statusStart = false,
     statusActions = false,
     inert = false,
   }: {
@@ -24,6 +25,7 @@
     serverTime: number;
     lobby?: Snippet;
     status: Snippet;
+    statusStart?: boolean;
     /** 状態の帯にゲームのボタンが並ぶか。スマホでは帯を 2 段にするので高くする。 */
     statusActions?: boolean;
     inert?: boolean;
@@ -71,7 +73,7 @@
 <main
   {inert}
   class={layoutClass}
-  class:waiting
+  class:status-start={statusStart}
   class:two-seats={twoSeats}
   class:no-panel={!panel}
   class:status-actions={statusActions}
@@ -401,7 +403,7 @@
       padding-bottom: calc(var(--status-h) + var(--gap));
       align-content: center;
     }
-    main.waiting:has(:global(.status button)) {
+    main.status-start {
       --status-h: 88px;
     }
     /* 帯にゲームのボタンが並ぶときは、文とボタンを 2 段にするので帯を高くする。盤の式もこの高さで解く。 */
@@ -413,11 +415,11 @@
       margin-inline: auto;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       grid-template-areas:
-        "tc rc"
-        "ts rs"
+        "lc tc"
+        "ls ts"
         "bd bd"
-        "ls bs"
-        "lc bc";
+        "bs rs"
+        "bc rc";
       gap: var(--gap);
     }
     .top-card,
@@ -442,12 +444,14 @@
       grid-area: ts;
     }
     .right-stand {
+      direction: ltr;
       grid-area: rs;
     }
     .board {
       grid-area: bd;
     }
     .left-stand {
+      direction: rtl;
       grid-area: ls;
     }
     .bottom-stand {
@@ -494,9 +498,9 @@
     }
     .no-panel .stage {
       grid-template-areas:
-        "tc rc"
+        "lc tc"
         "bd bd"
-        "lc bc";
+        "bc rc";
     }
     .two-seats .stage {
       grid-template-columns: minmax(0, 1fr);

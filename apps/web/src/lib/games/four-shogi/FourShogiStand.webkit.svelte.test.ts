@@ -102,7 +102,7 @@ const all = ["歩 3枚", "銀 1枚", "金 2枚", "飛車 1枚"];
 const north = ["歩 3枚", "銀 1枚", "飛車 1枚"];
 test.each([
   [1440, 900, { bottom: "left", left: "top", top: "right", right: "top" }],
-  [375, 548, { bottom: "left", left: "left", top: "right", right: "right" }],
+  [375, 548, { bottom: "left", left: "right", top: "right", right: "left" }],
 ] as const)("%ix%i で駒台の駒を決まった順と向きに並べる", async (width, height, edges) => {
   await page.viewport(width, height);
   const screen = await render(RoomView, { roomId: "abc" });

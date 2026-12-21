@@ -127,6 +127,7 @@
     seatCount > 0 && chairs.length === seatCount && chairs.every((chair) => chair.kind !== "empty"),
   );
   const waiting = $derived(snapshot?.status === "waiting");
+  const statusStart = $derived(waiting && !closed && host);
   const finished = $derived(snapshot?.status === "finished");
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
   const ownNote = $derived(ownSeat === null ? undefined : seats.notes[ownSeat]);
@@ -325,7 +326,7 @@
     {allSeated}
     {myTurn}
     actions={statusActions}
-    start={waiting && !closed && host ? () => send({ type: "start" }) : undefined}
+    start={statusStart ? () => send({ type: "start" }) : undefined}
     showResult={finished && hideResult && result ? showResult : undefined}
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
   />
@@ -371,6 +372,7 @@
     lobby={waiting && !closed ? lobby : undefined}
     inert={resultOpen}
     {status}
+    {statusStart}
     statusActions={statusActions !== undefined}
   />
   <RoomAside
