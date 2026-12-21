@@ -34,6 +34,12 @@ export function pageMeta(
   };
 }
 
+export const feedbackMeta = {
+  title: "不具合・ご意見 | TetraBoard",
+  description: "気づいたことをお寄せください。運営が読みます。個別の返信はしていません。",
+  noindex: true,
+};
+
 export function roomMeta(gameId: string | undefined): PageMetaInput {
   const game = gameId ? lobbyGame(gameId) : undefined;
   const room = game ? `${game.name}のルーム` : "ルーム";

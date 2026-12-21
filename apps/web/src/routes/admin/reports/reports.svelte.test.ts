@@ -19,7 +19,13 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     guests: 0,
     createdAt: 0,
   } as const;
-  const data: PageData = { openCount: 1, status: "open", list: [item], selected: null };
+  const data: PageData = {
+    openCount: 1,
+    newFeedbackCount: 0,
+    status: "open",
+    list: [item],
+    selected: null,
+  };
   const screen = await render(Reports, { data, params: {}, form: null });
   await expect
     .element(screen.getByRole("link", { name: /通報された名前/ }))

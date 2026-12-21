@@ -79,6 +79,9 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   const lobby = screen.getByRole("link", { name: "ロビー" });
   await expect.element(lobby).toHaveAttribute("aria-current", "page");
   const nav = screen.getByRole("navigation", { name: "メインナビゲーション" });
+  await expect
+    .element(nav.getByRole("link", { name: "フィードバック" }))
+    .toHaveAttribute("href", "/feedback");
   await expect.element(nav.getByRole("link", { name: "マイページ" })).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("button", { name: "ナビゲーションを開く" }))
@@ -99,10 +102,13 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   expect(document.activeElement).toBe(account.element());
   await expect.element(account).toHaveAttribute("aria-expanded", "false");
   await account.click();
-  await userEvent.click(screen.getByRole("banner").element(), { position: { x: 400, y: 30 } });
+  await userEvent.click(screen.getByRole("banner").element(), { position: { x: 700, y: 30 } });
   await expect.element(account).toHaveAttribute("aria-expanded", "false");
 
-  await screen.rerender({ pathname: "/login" });
+  await screen.rerender({ pathname: "/feedback" });
+  await expect
+    .element(nav.getByRole("link", { name: "フィードバック" }))
+    .toHaveAttribute("aria-current", "page");
   await expect.element(lobby).not.toHaveAttribute("aria-current");
 });
 

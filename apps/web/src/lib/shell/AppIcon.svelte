@@ -1,9 +1,10 @@
 <script lang="ts">
-  let { icon }: { icon: "home" | "menu" | "close" } = $props();
+  let { icon }: { icon: "home" | "menu" | "close" | "feedback" } = $props();
   const paths = {
     home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z",
     menu: "M4 7h16M4 12h16M4 17h16",
     close: "M6 6l12 12M18 6 6 18",
+    feedback: "M4 5h16v11h-9l-5 4v-4H4z",
   };
 </script>
 

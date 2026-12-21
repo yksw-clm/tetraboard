@@ -15,6 +15,7 @@
 <style>
   nav {
     display: grid;
+    grid-auto-flow: var(--app-nav-flow, row);
     gap: var(--s1);
   }
   a {
