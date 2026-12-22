@@ -8,16 +8,39 @@
   import Sheet from "@tetraboard/ui/Sheet";
   import type { Account } from "#lib/auth.ts";
   import { autoAvatar, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
-  import { nameLength } from "#lib/profile/rules.ts";
+  import { handleLimit, type HandleChange } from "#lib/profile/handle-quota.ts";
+  import { nameLength, parseHandle } from "#lib/profile/rules.ts";
+  import HandleField from "./HandleField.svelte";
+  import { handleLimitMessage } from "./handle-limit-message";
 
-  let { account, close }: { account: Exclude<Account, { state: "none" }>; close: () => void } =
-    $props();
+  let {
+    account,
+    close,
+    handleChange = { windowUsed: 0, totalUsed: 0, nextAt: null, pastHandles: [] },
+    now = Date.now(),
+  }: {
+    account: Exclude<Account, { state: "none" }>;
+    close: () => void;
+    handleChange?: HandleChange;
+    now?: number;
+  } = $props();
   let name = $state("");
   let handle = $state("");
   let avatar = $state<(typeof avatarPresets)[number]["id"]>(avatarPresets[0].id);
   let desktop = $state<boolean>();
   let saving = $state(false);
   let error = $state("");
+  const currentHandle = $derived(account.profile.handle);
+  const limit = $derived(handleLimit(handleChange));
+  const parsedHandle = $derived(parseHandle(handle));
+  const newHandle = $derived(
+    !limit &&
+      "handle" in parsedHandle &&
+      parsedHandle.handle !== currentHandle &&
+      !handleChange.pastHandles.includes(parsedHandle.handle ?? "")
+      ? parsedHandle.handle
+      : null,
+  );
   const label = "プロフィールの編集";
   const messages: Record<string, string> = {
     invalid_name: "名前は URL や改行を含まない 1〜10 文字で入力してください。",
@@ -27,7 +50,18 @@
     reserved_handle: "この ID は使えません。",
     handle_taken: "この ID はすでに使われています。",
     handle_requires_login: "ID を設定するにはログインしてください。",
+    profile_limit: "短い間に保存が続きました。1 分ほど待ってからお試しください。",
   };
+
+  function errorMessage(detail?: { code?: string; limit?: string; nextAt?: number }): string {
+    if (detail?.code === "handle_change_limited") {
+      if (detail.limit === "total") return handleLimitMessage({ limit: "total" }, now);
+      if (detail.limit === "window" && typeof detail.nextAt === "number") {
+        return handleLimitMessage({ limit: "window", nextAt: detail.nextAt }, Date.now());
+      }
+    }
+    return messages[detail?.code ?? ""] ?? "プロフィールを保存できませんでした。";
+  }
 
   onMount(() => {
     name = account.profile.nameSet ? account.profile.name : "";
@@ -54,9 +88,9 @@
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as {
-          error?: { code?: string };
+          error?: { code?: string; limit?: string; nextAt?: number };
         } | null;
-        error = messages[body?.error?.code ?? ""] ?? "プロフィールを保存できませんでした。";
+        error = errorMessage(body?.error);
         return;
       }
       close();
@@ -103,26 +137,22 @@
       </span>
     </label>
     {#if account.state === "member"}
-      <label class="field">
-        ID
-        <span class="handle" data-focus-ring>
-          <span aria-hidden="true">@</span><input
-            aria-label="ID"
-            type="text"
-            name="handle"
-            bind:value={handle}
-            autocapitalize="none"
-            spellcheck="false"
-          />
-        </span>
-        <span class="hint">半角の英小文字・数字・_ で 3〜20 文字</span>
-      </label>
+      <HandleField
+        bind:value={handle}
+        current={currentHandle}
+        change={handleChange}
+        {limit}
+        {newHandle}
+        {now}
+      />
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
     <SheetActions>
       <footer>
         <Button disabled={saving} onclick={close}>やめる</Button>
-        <Button type="submit" variant="primary" disabled={saving}>保存する</Button>
+        <Button type="submit" variant="primary" disabled={saving}>
+          {newHandle ? "ID を変えて保存" : "保存する"}
+        </Button>
       </footer>
     </SheetActions>
   </form>
@@ -153,8 +183,7 @@
 <style>
   header,
   footer,
-  .hint,
-  .handle {
+  .hint {
     display: flex;
     align-items: center;
     gap: var(--s2);
@@ -216,8 +245,7 @@
     color: var(--c-surface);
     font-size: var(--fs-compact);
   }
-  .field input,
-  .handle {
+  .field input {
     width: 100%;
     min-width: 0;
     height: var(--control);
@@ -226,17 +254,6 @@
     padding-inline: var(--s2);
     font: inherit;
     background: var(--c-surface);
-  }
-  .handle {
-    gap: var(--s1);
-    color: var(--c-muted);
-  }
-  .handle input {
-    height: auto;
-    padding: 0;
-    border: 0;
-    outline: none;
-    color: var(--c-text);
   }
   .hint {
     font-size: var(--fs-label);

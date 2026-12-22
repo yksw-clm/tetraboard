@@ -1,13 +1,45 @@
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { autoAvatar } from "#lib/profile/avatars.ts";
+import { HANDLE_WINDOW_MS } from "#lib/profile/handle-quota.ts";
+import { load } from "../../../routes/(app)/account/+page.server";
 import { PUT } from "../../../routes/api/account/profile/+server";
+import { getAccount } from "../account/account";
 import { loadOwnProfile, loadPlayers } from "./players";
 
 const avatar = autoAvatar("profile");
 const guest = "profile-guest";
 const member = "profile-member";
 const another = "profile-another";
+const profile = { name: "すずめ", avatar };
+
+async function addMember(id: string) {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(id),
+    env.DB.prepare("INSERT INTO account_identities VALUES ('google', ?, ?, 0)").bind(id, id),
+  ]);
+}
+
+function readHistory(id: string) {
+  return env.DB.prepare(
+    "SELECT handle, claimed_at FROM handle_history WHERE account_id = ? ORDER BY claimed_at DESC, handle",
+  )
+    .bind(id)
+    .all<{ handle: string; claimed_at: number }>();
+}
+
+async function loadAccountPage(id: string | null) {
+  const event = { locals: { session: id ? { accountId: id } : null } } as Parameters<
+    typeof load
+  >[0];
+  return load({
+    ...event,
+    parent: async () => ({
+      account: await getAccount(env.DB, event.locals.session),
+      availableProviders: [],
+    }),
+  });
+}
 
 async function put(
   accountId: string | null,
@@ -60,7 +92,12 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
   const saved = await put(guest, input);
   expect(saved.headers.get("Cache-Control")).toBe("no-store");
   expect(await saved.json()).toEqual({
-    profile: { name: "すずめ", avatar, handle: null, nameSet: true },
+    profile: {
+      name: "すずめ",
+      avatar: { kind: "preset", id: avatar },
+      handle: null,
+      nameSet: true,
+    },
   });
   expect(await (await put(member, { ...input, handle: " @Example " })).json()).toMatchObject({
     profile: { handle: "example" },
@@ -133,6 +170,125 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
       ],
     ]),
   );
+});
+
+test("直近 30 日で新しい @ID を 2 回まで数え、マイページに利用状況を返す", async () => {
+  const id = "profile-window";
+  const guestId = "profile-window-guest";
+  await addMember(id);
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(guestId).run();
+  expect((await put(id, { ...profile, handle: "window_first" })).status).toBe(200);
+  const firstAt = Date.now() - 60_000;
+  await env.DB.prepare("UPDATE handle_history SET claimed_at = ? WHERE handle = 'window_first'")
+    .bind(firstAt)
+    .run();
+  expect((await put(id, { ...profile, handle: "window_second" })).status).toBe(200);
+
+  const denied = await put(id, { ...profile, handle: "window_third" });
+  expect(denied.status).toBe(409);
+  const nextAt = firstAt + HANDLE_WINDOW_MS;
+  expect(await denied.json()).toEqual({
+    error: { code: "handle_change_limited", limit: "window", nextAt },
+  });
+  expect((await loadAccountPage(id)).handleChange).toEqual({
+    windowUsed: 2,
+    totalUsed: 2,
+    nextAt,
+    pastHandles: ["window_first"],
+  });
+  expect(await loadAccountPage(guestId)).not.toHaveProperty("handleChange");
+  expect(await loadAccountPage(null)).not.toHaveProperty("handleChange");
+
+  await env.DB.prepare("UPDATE handle_history SET claimed_at = ? WHERE handle = 'window_first'")
+    .bind(Date.now() - HANDLE_WINDOW_MS)
+    .run();
+  const concurrent = await Promise.all(
+    ["window_third", "window_fourth"].map((handle) => put(id, { ...profile, handle })),
+  );
+  expect(concurrent.map(({ status }) => status).toSorted()).toEqual([200, 409]);
+  expect((await readHistory(id)).results).toHaveLength(3);
+});
+
+test("移行した @ID を全部の回数に数え、再使用・削除・名前の保存は数えない", async () => {
+  const id = "profile-total";
+  await addMember(id);
+  // 旧版の登録の時刻が 30 日より前なら、30 日の数に入らない。
+  await env.DB.prepare("INSERT INTO handle_history VALUES ('legacy_handle', ?, ?)")
+    .bind(id, Date.now() - HANDLE_WINDOW_MS - 60_000)
+    .run();
+  await env.DB.prepare(
+    "INSERT INTO profiles (account_id, handle, updated_at) VALUES (?, 'legacy_handle', 0)",
+  )
+    .bind(id)
+    .run();
+  expect((await loadAccountPage(id)).handleChange).toEqual({
+    windowUsed: 0,
+    totalUsed: 1,
+    nextAt: null,
+    pastHandles: [],
+  });
+  await env.DB.prepare(`
+    WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM ids WHERE n < 8)
+    INSERT INTO handle_history SELECT 'total_old_' || n, ?, n FROM ids
+  `)
+    .bind(id)
+    .run();
+  expect((await put(id, { ...profile, handle: "total_tenth" })).status).toBe(200);
+  const before = (await readHistory(id)).results;
+  expect(before).toHaveLength(10);
+
+  const denied = await put(id, { ...profile, handle: "total_eleventh" });
+  expect(denied.status).toBe(409);
+  expect(await denied.json()).toEqual({ error: { code: "handle_change_limited", limit: "total" } });
+  expect((await put(id, { ...profile, handle: "legacy_handle" })).status).toBe(200);
+  expect((await put(id, { ...profile, handle: "legacy_handle", name: "つばめ" })).status).toBe(200);
+  expect((await put(id, { ...profile, handle: "" })).status).toBe(200);
+  expect((await readHistory(id)).results).toEqual(before);
+  expect((await loadAccountPage(id)).handleChange).toEqual({
+    windowUsed: 1,
+    totalUsed: 10,
+    nextAt: null,
+    pastHandles: [
+      "total_tenth",
+      "legacy_handle",
+      ...Array.from({ length: 8 }, (_, i) => `total_old_${8 - i}`),
+    ],
+  });
+});
+
+test("切り替えの前 30 日以内に旧版で登録した人の @ID は 30 日の 1 回に数え、もう 1 回変えられる", async () => {
+  const id = "profile-recent-legacy";
+  await addMember(id);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO handle_history VALUES ('recent_legacy', ?, ?)").bind(
+      id,
+      Date.now() - 60_000,
+    ),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, handle, updated_at) VALUES (?, 'recent_legacy', 0)",
+    ).bind(id),
+  ]);
+  expect((await loadAccountPage(id)).handleChange).toMatchObject({ windowUsed: 1, totalUsed: 1 });
+  expect((await put(id, { ...profile, handle: "recent_second" })).status).toBe(200);
+  const denied = await put(id, { ...profile, handle: "recent_third" });
+  expect(denied.status).toBe(409);
+  expect(await denied.json()).toMatchObject({ error: { limit: "window" } });
+});
+
+test("プロフィール保存は本人ごとに 60 秒で 20 回まで数える", async () => {
+  const id = "profile-rate-limit";
+  const other = "profile-rate-other";
+  await addMember(id);
+  await addMember(other);
+  for (let i = 0; i < 19; i++) {
+    await env.PROFILE_RATE_LIMITER.limit({ key: `profile:${id}` });
+  }
+  expect((await put(id, profile)).status).toBe(400);
+  const denied = await put(id, {});
+  expect(denied.status).toBe(429);
+  expect(denied.headers.get("Retry-After")).toBe("60");
+  expect(await denied.json()).toEqual({ error: { code: "profile_limit" } });
+  expect((await put(other, { ...profile, handle: null })).status).toBe(200);
 });
 
 test("今の決まりを通らない保存済みの名前は表示で未設定として扱う", async () => {
@@ -248,4 +404,81 @@ test("有効な画像だけをプリセットに優先して出す", async () =>
   await env.DB.prepare("UPDATE avatar_images SET state = 'retired' WHERE id = ?").bind(id).run();
   const preset = { kind: "preset", id: avatar };
   expect(await readAvatars()).toEqual([preset, preset]);
+});
+
+async function errorCode(response: Response) {
+  return ((await response.json()) as { error: { code: string } }).error.code;
+}
+
+test("上げた画像を選び、外し、ほかの人の画像は選べない", async () => {
+  const owner = "profile-image-owner";
+  const other = "profile-image-other";
+  const visitor = "profile-image-guest";
+  await addMember(owner);
+  await addMember(other);
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(visitor).run();
+  const first = "00000000-0000-4000-8000-000000000001";
+  const second = "00000000-0000-4000-8000-000000000002";
+  const foreign = "00000000-0000-4000-8000-000000000003";
+  await env.DB.prepare(`
+    INSERT INTO avatar_images (id, account_id, format, state, created_at)
+    VALUES (?1, ?4, 'png', 'pending', ?6), (?2, ?4, 'webp', 'pending', ?6), (?3, ?5, 'png', 'pending', ?6)
+  `)
+    .bind(first, second, foreign, owner, other, Date.now())
+    .run();
+  // 退役した行は片付けで消えることがあるので、退役していない行だけを見る。
+  const states = async () =>
+    (
+      await env.DB.prepare(
+        "SELECT id, state FROM avatar_images WHERE account_id = ? AND state <> 'retired' ORDER BY id",
+      )
+        .bind(owner)
+        .all()
+    ).results;
+  const body = { ...profile, handle: null };
+
+  const chosen = await put(owner, { ...body, image: first.toUpperCase() });
+  expect(chosen.status).toBe(200);
+  expect(await chosen.json()).toEqual({
+    profile: { name: "すずめ", avatar: { kind: "image", id: first }, handle: null, nameSet: true },
+  });
+  expect(await states()).toEqual([
+    { id: first, state: "active" },
+    { id: second, state: "pending" },
+  ]);
+
+  // 画像を省いた保存は、今の画像を残す。
+  const kept = await put(owner, { ...body, name: "つばめ" });
+  expect(((await kept.json()) as { profile: { avatar: unknown } }).profile.avatar).toEqual({
+    kind: "image",
+    id: first,
+  });
+
+  const switched = await put(owner, { ...body, image: second });
+  expect(switched.status).toBe(200);
+  expect(await states()).toEqual([{ id: second, state: "active" }]);
+
+  // 退役した画像は選び直せない。
+  const retired = await put(owner, { ...body, image: first });
+  expect(retired.status).toBe(400);
+  expect(await errorCode(retired)).toBe("invalid_avatar");
+  const foreignResponse = await put(owner, { ...body, image: foreign });
+  expect(foreignResponse.status).toBe(400);
+  expect(await errorCode(foreignResponse)).toBe("invalid_avatar");
+  const malformed = await put(owner, { ...body, image: "avatars/x" });
+  expect(await errorCode(malformed)).toBe("invalid_avatar");
+  const guestResponse = await put(visitor, { ...profile, image: foreign });
+  expect(guestResponse.status).toBe(403);
+  expect(await errorCode(guestResponse)).toBe("image_requires_login");
+
+  const removed = await put(owner, { ...body, image: null });
+  expect(((await removed.json()) as { profile: { avatar: unknown } }).profile.avatar).toEqual({
+    kind: "preset",
+    id: avatar,
+  });
+  expect(await states()).toEqual([]);
+  const saved = await env.DB.prepare("SELECT avatar_image FROM profiles WHERE account_id = ?")
+    .bind(owner)
+    .first();
+  expect(saved).toEqual({ avatar_image: null });
 });

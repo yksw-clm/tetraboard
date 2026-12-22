@@ -53,10 +53,9 @@ test.each([
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
-  expect(Object.values(config.rateLimit)).toEqual([
-    ...Array.from({ length: 11 }, (_, i) => String((staging ? 2001 : 1001) + i)),
-    staging ? "2013" : "1013",
-  ]);
+  expect(Object.values(config.rateLimit)).toEqual(
+    Array.from({ length: 13 }, (_, i) => String((staging ? 2001 : 1001) + i)),
+  );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);
   expect(worker.previewUrls).toBe(exposed);

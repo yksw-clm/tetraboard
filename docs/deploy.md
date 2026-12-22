@@ -32,7 +32,7 @@
 
 ## 画像のバケット
 
-画面の Worker を上げる前に、Cloudflare の R2 に `tetraboard-staging-images` を作ります。本番では切り替え前に `tetraboard-prod-images` を作ります。どちらも公開の設定はしません。バケットがないと画面の Worker の版を上げられません。 [ADR 0099](adr/0099-avatar-images.md)
+画面の Worker を上げる前に、Cloudflare の R2 に `tetraboard-staging-images` を作ります。本番では切り替え前に `tetraboard-prod-images` を作ります。どちらも公開の設定はしません。バケットがないと画面の Worker の版を上げられません。 [ADR 0101](adr/0101-avatar-images.md)
 
 ## ログインの設定
 
