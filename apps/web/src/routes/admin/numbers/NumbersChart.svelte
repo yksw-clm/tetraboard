@@ -5,6 +5,8 @@
     readonly color: string;
     /** 色だけで見分けないよう、2 本目の線は破線にする。 */
     readonly dashed?: boolean;
+    /** 週の途中から数え始めた出来事の数なら true。その週の点を、今週と同じく白抜きにする。 */
+    readonly fromEvents?: boolean;
   }
 </script>
 
@@ -129,7 +131,7 @@
         </text>
       {/if}
     {/each}
-    {#each series as { name, values, color, dashed } (name)}
+    {#each series as { name, values, color, dashed, fromEvents } (name)}
       {@const runs = lineRuns(values, partialLast)}
       {#each runs.full as run (run[0])}
         <polyline
@@ -157,7 +159,9 @@
             cx={x(index)}
             cy={y(value)}
             r="3.5"
-            fill={weeks[index]?.partial ? "var(--c-surface)" : color}
+            fill={weeks[index]?.partial || (fromEvents && weeks[index]?.eventsFromMidweek)
+              ? "var(--c-surface)"
+              : color}
             stroke={color}
             stroke-width="1.5"
           />

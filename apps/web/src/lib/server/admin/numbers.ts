@@ -1,5 +1,6 @@
 // 管理画面の「数字」のページの読み取り。定義は docs/measurement.md、決定は ADR 0116 にある。
 import { logError } from "@tetraboard/error-log";
+import { doubleColumns } from "@tetraboard/usage-events";
 import {
   SHOWN_WEEKS,
   WEEK_MS,
@@ -113,17 +114,24 @@ interface EventRow extends Record<string, unknown> {
   day: number | string;
   event: string;
   count: number | string;
+  first_today: number | string;
 }
 
 interface EventWeeks {
   /** 数え始める前の週は null。 */
+  visits: (number | null)[];
   logins: (number | null)[];
+  /** 数え始めた週の番号と、その週の途中から数え始めたか。何もなければ null。 */
+  started: { week: number; midweek: boolean } | null;
 }
+
+/** 出来事の読み取りを待つ上限。過ぎたら、対局の記録の数だけを出す。 */
+export const USAGE_READ_TIMEOUT_MS = 3000;
 
 /**
  * 出来事（Analytics Engine）を、日本時間の日ごとに出来事の種類で数える。
  * Analytics SQL API は間引きの重みを COUNT と SUM に自分で掛け、_sample_interval の列も持たないので、
- * 件数は COUNT(*) で数える（ADR 0116）。
+ * 件数は COUNT(*)、訪問は「その日の最初」（double7）の SUM で数える（ADR 0116）。
  */
 export async function readEventWeeks(
   source: UsageSource,
@@ -133,7 +141,7 @@ export async function readEventWeeks(
   if (!/^[a-z0-9_]+$/.test(source.dataset)) throw new Error("invalid dataset name");
   const { data } = await source.sql.query<EventRow>({
     query: `SELECT toUnixTimestamp(toStartOfInterval(timestamp, INTERVAL '1' DAY, 'Asia/Tokyo')) AS day,
-  blob1 AS event, COUNT(*) AS count
+  blob1 AS event, COUNT(*) AS count, SUM(double${doubleColumns.firstToday}) AS first_today
 FROM events.analyticsEngine.${source.dataset}
 WHERE timestamp >= $from AND timestamp < $to
 GROUP BY day, event`,
@@ -143,33 +151,51 @@ GROUP BY day, event`,
     },
   });
   const size = SHOWN_WEEKS + 1;
-  const any = Array<boolean>(size).fill(false);
+  const visits = Array<number>(size).fill(0);
   const logins = Array<number>(size).fill(0);
+  let firstDay: number | null = null;
   for (const row of data) {
-    const week = Math.floor((Number(row.day) * 1000 - window.from) / WEEK_MS);
+    const day = Number(row.day) * 1000;
+    const week = Math.floor((day - window.from) / WEEK_MS);
     if (week < 0 || week >= size) continue;
-    any[week] = true;
-    // TODO(TB-93): 訪問の出来事が入ったら、ここで訪問も数える。
+    if (firstDay === null || day < firstDay) firstDay = day;
+    // double7 は visit だけが使う列なので、出来事の種類で絞る（ADR 0107 の決定 2）。
+    if (row.event === "visit") visits[week] = (visits[week] ?? 0) + Number(row.first_today);
     if (row.event === "login") logins[week] = (logins[week] ?? 0) + Number(row.count);
   }
-  // 何かの出来事がある最初の週を、数え始めた週とする。
-  const started = any.indexOf(true);
-  return {
-    logins: logins.map((count, week) => (started !== -1 && week >= started ? count : null)),
-  };
+  // 何かの出来事がある最初の日を含む週を、数え始めた週とする。
+  const started =
+    firstDay === null
+      ? null
+      : {
+          week: Math.floor((firstDay - window.from) / WEEK_MS),
+          midweek: firstDay > weekStart(firstDay),
+        };
+  const fromStart = (count: number, week: number) =>
+    started && week >= started.week ? count : null;
+  return { visits: visits.map(fromStart), logins: logins.map(fromStart), started };
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout")), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 export async function readNumbers(
   db: D1Database,
   usage: UsageSource | null,
   now: number,
+  timeoutMs = USAGE_READ_TIMEOUT_MS,
 ): Promise<NumbersPage> {
   const window = numbersWindow(now);
   const [matches, events] = await Promise.all([
     readMatchWeeks(db, window),
     usage
-      ? readEventWeeks(usage, window).catch((error: unknown) => {
-          // 出来事が読めなくても、対局の記録の数は出す。
+      ? withTimeout(readEventWeeks(usage, window), timeoutMs).catch((error: unknown) => {
+          // 出来事が読めなくても、遅くても、対局の記録の数は出す。
           logError("usage_read_failed", { entry: "admin_numbers" }, error);
           return null;
         })
@@ -182,7 +208,8 @@ export async function readNumbers(
     weeks.push({
       start: window.from + week * WEEK_MS,
       partial: week === SHOWN_WEEKS,
-      visits: null,
+      eventsFromMidweek: events?.started?.week === week && events.started.midweek,
+      visits: events?.visits[week] ?? null,
       players: matches.players[week] ?? 0,
       cpuOnly: matches.cpuOnly[week] ?? 0,
       humans: matches.humans[week] ?? 0,

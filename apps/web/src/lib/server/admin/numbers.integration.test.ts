@@ -60,15 +60,19 @@ function fakeSql(rows: () => Promise<Record<string, unknown>[]>) {
   return { query } satisfies AnalyticsSql;
 }
 
+const DAY = 86_400_000;
 const day = (at: number) => Math.floor(at / 1000);
 
 test("対局の記録から週ごとに数え、出来事は数え始めた週から出す", async () => {
   await seed();
   const sql = fakeSql(async () => [
-    { day: day(current - 2 * WEEK_MS), event: "room_created", count: 5 },
-    { day: day(current - 2 * WEEK_MS + 86_400_000), event: "login", count: 3 },
-    { day: day(current), event: "login", count: 1 },
-    { day: day(current + 86_400_000), event: "login", count: 1 },
+    { day: day(current - 2 * WEEK_MS), event: "room_created", count: 5, first_today: 0 },
+    { day: day(current - 2 * WEEK_MS + DAY), event: "login", count: 3, first_today: 0 },
+    // 訪問は、読み込みの数ではなく「その日の最初」（double7）の合計で数える。
+    { day: day(current - 2 * WEEK_MS + DAY), event: "visit", count: 4, first_today: 3 },
+    { day: day(current), event: "login", count: 1, first_today: 0 },
+    { day: day(current), event: "visit", count: 5, first_today: 2 },
+    { day: day(current + DAY), event: "login", count: 1, first_today: 0 },
   ]);
   const { weeks, usage } = await readNumbers(db, { sql, dataset: "tetraboard_test_events" }, now);
 
@@ -92,10 +96,13 @@ test("対局の記録から週ごとに数え、出来事は数え始めた週�
     0.5,
   ]);
   expect(weeks.map(({ logins }) => logins)).toEqual([null, null, null, null, null, 3, 0, 2]);
-  expect(weeks.every(({ visits }) => visits === null)).toBe(true);
+  expect(weeks.map(({ visits }) => visits)).toEqual([null, null, null, null, null, 3, 0, 2]);
+  // 月曜から数え始めたので、途中からの週はない。
+  expect(weeks.some(({ eventsFromMidweek }) => eventsFromMidweek)).toBe(false);
 
   const [request] = sql.query.mock.calls[0] ?? [];
   expect(request?.query).toContain("FROM events.analyticsEngine.tetraboard_test_events");
+  expect(request?.query).toContain("SUM(double7) AS first_today");
   expect(request?.params).toEqual({
     from: new Date(current - 8 * WEEK_MS).toISOString(),
     to: new Date(current + WEEK_MS).toISOString(),
@@ -110,9 +117,29 @@ test("出来事を読めなくても、対局の記録の数は出す", async ()
   expect(failed.usage).toBe("error");
   expect(failed.weeks.every(({ logins }) => logins === null)).toBe(true);
 
+  // 返事が来ないときは、上限の時間で打ち切る。
+  const slow = fakeSql(() => new Promise(() => {}));
+  const late = await readNumbers(db, { sql: slow, dataset: "tetraboard_test_events" }, now, 10);
+  expect(late.usage).toBe("error");
+  expect(late.weeks.every(({ visits }) => visits === null)).toBe(true);
+
   const off = await readNumbers(db, null, now);
   expect(off.usage).toBe("off");
   expect(off.weeks.map(({ players }) => players)).toEqual(
     failed.weeks.map(({ players }) => players),
   );
+});
+
+test("週の途中から数え始めた週には、そのことを印す", async () => {
+  // 先週の水曜（日本時間）に最初の出来事がある。
+  const sql = fakeSql(async () => [
+    { day: day(current - WEEK_MS + 2 * DAY), event: "login", count: 1, first_today: 0 },
+  ]);
+  const { weeks } = await readNumbers(db, { sql, dataset: "tetraboard_test_events" }, now);
+  expect(weeks.map(({ logins }) => logins)).toEqual([null, null, null, null, null, null, 1, 0]);
+  expect(weeks.map(({ eventsFromMidweek }) => eventsFromMidweek)).toEqual([
+    ...Array(6).fill(false),
+    true,
+    false,
+  ]);
 });

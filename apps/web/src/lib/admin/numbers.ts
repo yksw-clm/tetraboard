@@ -9,6 +9,8 @@ export interface NumbersWeek {
   readonly start: number;
   /** 今週（途中まで）なら true。 */
   readonly partial: boolean;
+  /** 訪問とログインを、この週の途中から数え始めたなら true。 */
+  readonly eventsFromMidweek: boolean;
   /** 出来事から数えるので、数え始める前の週と、読めないときは null。 */
   readonly visits: number | null;
   readonly players: number;

@@ -47,7 +47,12 @@
       title: "訪問（おおよそ）",
       source: fromEvents,
       series: [
-        { name: "訪問", values: weeks.map((week) => week.visits), color: "var(--c-chart-1)" },
+        {
+          name: "訪問",
+          values: weeks.map((week) => week.visits),
+          color: "var(--c-chart-1)",
+          fromEvents: true,
+        },
       ],
     },
     {
@@ -78,7 +83,12 @@
       title: "ログイン",
       source: fromEvents,
       series: [
-        { name: "ログイン", values: weeks.map((week) => week.logins), color: "var(--c-chart-1)" },
+        {
+          name: "ログイン",
+          values: weeks.map((week) => week.logins),
+          color: "var(--c-chart-1)",
+          fromEvents: true,
+        },
       ],
     },
     {
@@ -123,7 +133,9 @@
       <NumbersChart id={`chart-${index}`} {weeks} {...chart} />
     {/each}
   </div>
-  <p class="admin-muted">白い点は途中の今週です。線のない週は、数え始める前です。</p>
+  <p class="admin-muted">
+    白い点は、途中までの週（今週と、週の途中から数え始めた週）です。線のない週は、数え始める前です。
+  </p>
 {:else}
   <section class="admin-panel" aria-label="週ごとの数字">
     <div class="scroll">
@@ -145,11 +157,19 @@
               <th scope="row">
                 {weekLabel(week.start)}〜{#if week.partial}<span class="sub">途中</span>{/if}
               </th>
-              <td>{formatCount(week.visits)}</td>
+              <td>
+                {formatCount(week.visits)}{#if week.eventsFromMidweek}<span class="sub">
+                    途中から
+                  </span>{/if}
+              </td>
               <td>{formatCount(week.players)}</td>
               <td>{formatCount(week.cpuOnly)}</td>
               <td>{formatCount(week.humans)}</td>
-              <td>{formatCount(week.logins)}</td>
+              <td>
+                {formatCount(week.logins)}{#if week.eventsFromMidweek}<span class="sub">
+                    途中から
+                  </span>{/if}
+              </td>
               <td>{formatRate(week.retention)}</td>
             </tr>
           {/each}
