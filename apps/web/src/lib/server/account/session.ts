@@ -1,3 +1,5 @@
+import type { Suspension, SuspensionReason } from "#lib/suspension/options.ts";
+import { activeSuspension } from "./suspension";
 import { readCookie, setCookie } from "./cookie";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -6,6 +8,7 @@ export const LOGIN_SESSION_MAX_AGE_MS = 30 * DAY_MS;
 
 export interface Session {
   accountId: string;
+  suspension: Suspension | null;
 }
 
 interface SessionResult {
@@ -46,15 +49,26 @@ export async function resolveSession(
 
   const hash = await hashSessionToken(token);
   const lookup = db
-    .prepare("SELECT account_id, expires_at, max_age_ms FROM sessions WHERE token_hash = ?")
-    .bind(hash);
-  type SessionRow = { account_id: string; expires_at: number; max_age_ms: number };
+    .prepare(`SELECT s.account_id, s.expires_at, s.max_age_ms, suspension.reason, suspension.ends_at
+      FROM sessions s LEFT JOIN account_suspensions suspension
+        ON suspension.account_id = s.account_id AND ${activeSuspension("suspension.ends_at", "?")}
+      WHERE s.token_hash = ?`)
+    .bind(now, hash);
+  type SessionRow = {
+    account_id: string;
+    expires_at: number;
+    max_age_ms: number;
+    reason: SuspensionReason | null;
+    ends_at: number | null;
+  };
+  const suspension = (row: SessionRow): Suspension | null =>
+    row.reason ? { reason: row.reason, endsAt: row.ends_at } : null;
   const row = await lookup.first<SessionRow>();
   // 有効なのは expires_at が今より後の行だけ。この境目は auth/login.ts、auth/merge.ts と、
   // 期限切れの行を消す apps/realtime/src/session-cleanup.ts（expires_at <= 今）でもそろえる（ADR 0063）。
   if (row === null || row.expires_at <= now) return invalid;
 
-  const session = { accountId: row.account_id };
+  const session: Session = { accountId: row.account_id, suspension: suspension(row) };
   const expiresAt = now + row.max_age_ms;
   const renewalThreshold = expiresAt - DAY_MS;
   if (row.expires_at >= renewalThreshold) return { session };
@@ -71,6 +85,7 @@ export async function resolveSession(
     if (current === null || current.expires_at <= now || current.account_id !== session.accountId) {
       return invalid;
     }
+    session.suspension = suspension(current);
   }
   return { session, setCookie: setCookie(request, "session", token, row.max_age_ms / 1000) };
 }

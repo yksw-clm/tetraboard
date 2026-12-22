@@ -6,6 +6,7 @@
     gameName,
     reportsHref,
     statusLabels,
+    suspensionActionDetail,
     targetLabels,
     userTabs,
     usersHref,
@@ -83,7 +84,10 @@
         {/each}
       {:else if content.tab === "actions"}
         {#each content.rows as action (action.id)}
-          {@const detail = actionDetail(action.detail)}
+          {@const detail =
+            action.action === "suspend"
+              ? suspensionActionDetail(action.detail)
+              : actionDetail(action.detail)}
           <li>
             <div class="meta">
               <strong>{actionLabels[action.action]}</strong>

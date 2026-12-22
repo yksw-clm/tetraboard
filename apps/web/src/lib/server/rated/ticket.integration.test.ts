@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { isRatedOpen } from "@tetraboard/rating/public";
 import type { MatchQueueRpc } from "@tetraboard/realtime-api";
 import { expect, test, vi } from "vitest";
+import type { Session } from "../account/session";
 import { ratedTicketResponse } from "./ticket";
 
 vi.mock("@tetraboard/rating/public", async (importOriginal) => {
@@ -24,7 +25,7 @@ function setup(status: "playing" | "finished" | "none" = "none") {
     queues: { getByName },
     limiter: { limit },
   };
-  const post = (gameId = "shogi", session: { accountId: string } | null = { accountId }) =>
+  const post = (gameId = "shogi", session: Session | null = { accountId, suspension: null }) =>
     ratedTicketResponse(
       new Request(`https://example.com/api/rated/${gameId}/ticket`, {
         method: "POST",

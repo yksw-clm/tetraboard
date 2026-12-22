@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from "$app/state";
+  import SuspendPanel from "#lib/admin/SuspendPanel.svelte";
   import { userSearchHref } from "#lib/admin/presentation.ts";
   import UserInfo from "./UserInfo.svelte";
   import UserRecords from "./UserRecords.svelte";
@@ -6,7 +8,13 @@
   // oxlint-disable-next-line import/no-unassigned-import -- 管理画面の共通の枠。
   import "../../admin.css";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
+  function suspensionAction(action: "suspend" | "unsuspend") {
+    const query = new URLSearchParams(page.url.search);
+    query.delete("/suspend");
+    query.delete("/unsuspend");
+    return `?/${action}&${query}`;
+  }
 </script>
 
 <svelte:head><title>ユーザー | TetraBoard 管理</title></svelte:head>
@@ -16,6 +24,22 @@
   {#if data.merged}<p class="admin-muted merged">
       統合元 <code>{data.merged}</code> から移りました
     </p>{/if}
+  {#if form?.message}<p role="alert">{form.message}</p>{/if}
+  {#key data.user.id}
+    <SuspendPanel
+      id={data.user.id}
+      name={data.user.profile.name}
+      handle={data.user.profile.handle}
+      suspension={data.suspension}
+      blocked={data.user.deleted
+        ? "退会した人は止められません。"
+        : data.user.recordOnly
+          ? "旧版の記録だけの人は止められません。"
+          : (data.suspension?.blocked ?? null)}
+      seats={data.seats}
+      action={suspensionAction}
+    />
+  {/key}
   <div class="admin-grid">
     <UserInfo user={data.user} />
     <UserRecords user={data.user} from={data.from} merged={data.merged} />

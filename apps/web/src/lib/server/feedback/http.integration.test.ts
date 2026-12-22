@@ -11,7 +11,7 @@ beforeEach(async () => {
 });
 
 const now = FEEDBACK_RETENTION_MS + 3_600_000;
-const session = { accountId: "feedback-sender" };
+const session = { accountId: "feedback-sender", suspension: null };
 const valid = { kind: "bug", body: "  最初\r\n次  " };
 
 function post(body: unknown, userAgent?: string) {

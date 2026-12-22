@@ -20,6 +20,7 @@ export const searchUser: AdminUserSummary = {
   oldHandle: null,
   matchCount: 0,
   receivedCount: 0,
+  suspended: false,
 };
 
 export const detailUser: AdminUser = {

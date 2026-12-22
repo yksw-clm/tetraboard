@@ -55,6 +55,10 @@ test("管理者でなければ、/admin 以下のすべての load、form action
       "/admin/images/avatars/[id]/+server.ts GET",
       "/admin/users/+page.server.ts load",
       "/admin/users/[id]/+page.server.ts load",
+      "/admin/reports/+page.server.ts ?/suspend",
+      "/admin/reports/+page.server.ts ?/unsuspend",
+      "/admin/users/[id]/+page.server.ts ?/suspend",
+      "/admin/users/[id]/+page.server.ts ?/unsuspend",
       "/admin/numbers/+page.server.ts load",
     ]),
   );

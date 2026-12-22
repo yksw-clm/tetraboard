@@ -9,7 +9,7 @@ beforeEach(async () => {
 });
 
 const now = Date.now();
-const locals = { admin: "test-admin", session: { accountId: "test-admin" } };
+const locals = { admin: "test-admin", session: { accountId: "test-admin", suspension: null } };
 
 function row(id: string, sender: string, kind: string, status: string, createdAt: number) {
   return env.DB.prepare(`INSERT INTO feedback (id, account_id, kind, body, status, created_at)

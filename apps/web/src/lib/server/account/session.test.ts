@@ -23,7 +23,11 @@ test("ゲストを作ったときだけ、ID なしで数える", async () => {
   const limiter = { limit: async () => ({ success: true }) };
   const response = await guestResponse(request(), null, { db, now, limiter, usage });
   const { account } = await response.json<{ account: { id: string } }>();
-  await guestResponse(request(), { accountId: account.id }, { db, now, limiter, usage });
+  await guestResponse(
+    request(),
+    { accountId: account.id, suspension: null },
+    { db, now, limiter, usage },
+  );
   expect(points).toEqual([
     {
       indexes: ["guest_created"],
@@ -43,7 +47,10 @@ test("ゲスト作成の応答の Cookie で同じアカウントを確認でき
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   const [setCookie] = response.headers.getSetCookie();
   expect(await resolveSession(db, request(cookiePair(setCookie!)), now)).toEqual({
-    session: { accountId: (await response.json<{ account: { id: string } }>()).account.id },
+    session: {
+      accountId: (await response.json<{ account: { id: string } }>()).account.id,
+      suspension: null,
+    },
   });
 });
 
@@ -82,7 +89,7 @@ test("残り日数が 179 日を切ったときだけ期限を延ばす", async 
   const expiry = db
     .prepare("SELECT expires_at FROM sessions WHERE account_id = ?")
     .bind(guest.accountId);
-  const session = { accountId: guest.accountId };
+  const session = { accountId: guest.accountId, suspension: null };
 
   for (const elapsed of [day - 1, day]) {
     expect(await resolveSession(db, withCookie, now + elapsed)).toEqual({ session });
@@ -107,7 +114,7 @@ test.each([
     `${pair}; HttpOnly; SameSite=Lax; Path=/; Max-Age=15552000${secure}`,
   );
   expect(await resolveSession(db, request(pair, url), now)).toEqual({
-    session: { accountId: guest.accountId },
+    session: { accountId: guest.accountId, suspension: null },
   });
   expect(await resolveSession(db, request(`${name}=invalid`, url), now)).toEqual({
     session: null,
@@ -128,7 +135,7 @@ test.each(["a522d55c-f30e-44de-99ab-b329fbded075", "0123456789abcdefghijABCDEFGH
         .bind(await hashSessionToken(legacyToken), accountId, now, now + SESSION_LIFETIME_MS),
     ]);
     expect(await resolveSession(db, request(`__Host-session=${legacyToken}`), now)).toEqual({
-      session: { accountId },
+      session: { accountId, suspension: null },
     });
   },
 );
@@ -145,7 +152,7 @@ test("本人がいれば上限を数えず今のアカウントを返す", async
   const before = await count.first("count");
   const response = await guestResponse(
     request(),
-    { accountId: guest.accountId },
+    { accountId: guest.accountId, suspension: null },
     {
       db,
       now,

@@ -13,7 +13,7 @@ import { isRoomId, newRoomId } from "./room-id";
 
 const roomId = "0000000001";
 const ids = [roomId, "0000000002", "0000000003"];
-const session = { accountId: "account" };
+const session = { accountId: "account", suspension: null };
 const snapshot: RoomSnapshot = {
   name: "ルーム",
   gameId: "reversi",

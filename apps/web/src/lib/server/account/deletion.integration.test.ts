@@ -109,6 +109,9 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
       "INSERT INTO premium_subscriptions VALUES ('sub_deletion', ?, 'active', 'month', 0, 1000, 0, 0)",
     ).bind(id),
   ]);
+  await env.DB.prepare("INSERT INTO account_suspensions VALUES (?, 'spam', 0, 1, 'admin')")
+    .bind(id)
+    .run();
   const response = await remove(cookie);
   expect(response.status).toBe(204);
   expect(response.headers.getSetCookie()).toEqual([
@@ -125,6 +128,7 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     "account_favorite_games",
     "premium_customers",
     "premium_subscriptions",
+    "account_suspensions",
   ];
   const deletedRows = await env.DB.batch([
     env.DB.prepare("SELECT id FROM accounts WHERE id IN (?, ?)").bind(id, source),
@@ -143,7 +147,9 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
       .bind("00000000-0000-4000-8000-0000000000aa")
       .first("account_id"),
   ).toBe(source);
-  expect(deletedRows.map(({ results }) => results.length)).toEqual(Array(10).fill(0));
+  expect(deletedRows.map(({ results }) => results.length)).toEqual(
+    Array(relatedTables.length + 2).fill(0),
+  );
 
   const [reports, matches, players, events, changes, feedback, markers] = await env.DB.batch([
     env.DB.prepare(`
@@ -223,10 +229,13 @@ test("Origin、セッション、確認の文字を確かめ、別人の指定�
       403,
     );
     expect((await remove(cookie, { ...body, confirm: "退会する " }, { admin })).status).toBe(400);
-    expect(await sessionFor(cookie)).toEqual({ accountId });
+    expect(await sessionFor(cookie)).toEqual({ accountId, suspension: null });
     expect((await remove(cookie, body, { admin })).status).toBe(204);
     expect(await sessionFor(cookie)).toBeNull();
-    expect(await sessionFor(target.cookie)).toEqual({ accountId: target.accountId });
+    expect(await sessionFor(target.cookie)).toEqual({
+      accountId: target.accountId,
+      suspension: null,
+    });
   }
 });
 
@@ -313,7 +322,7 @@ test("ルームが消えたか席のないレート戦の印は片付けてか�
 });
 
 async function expectIntact(id: string, source: string, cookie: string) {
-  expect(await sessionFor(cookie)).toEqual({ accountId: id });
+  expect(await sessionFor(cookie)).toEqual({ accountId: id, suspension: null });
   const counts = await env.DB.batch<{ count: number }>([
     env.DB.prepare("SELECT COUNT(*) AS count FROM accounts WHERE id IN (?, ?)").bind(id, source),
     ...[
@@ -394,6 +403,8 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "account_identities.account_id",
     "account_merges.source_account_id",
     "account_merges.target_account_id",
+    "account_suspensions.account_id", // アカウントの削除で連鎖して消す。
+    "account_suspensions.admin_id", // 操作した管理者の ID は期限まで残す。
     "accounts.id",
     "avatar_images.account_id",
     "deleted_accounts.account_id",

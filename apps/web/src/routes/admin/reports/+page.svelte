@@ -1,6 +1,7 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
   import Button from "@tetraboard/ui/Button";
+  import SuspendDialog from "#lib/admin/SuspendDialog.svelte";
   import Dialog from "@tetraboard/ui/Dialog";
   import {
     actionLabels,
@@ -10,6 +11,7 @@
     reportsHref,
     resetName,
     statusLabels,
+    suspensionActionDetail,
     targetLabels,
     usersHref,
   } from "#lib/admin/presentation.ts";
@@ -25,6 +27,7 @@
   let { data, form }: PageProps = $props();
   let busy = $state(false);
   let confirming = $state<"reset" | "resetPlayer" | "resetAvatar">();
+  let suspensionPrompt = $state<{ target: string; mode: "suspend" | "change" | "unsuspend" }>();
   const roomStatuses = { waiting: "待機中", playing: "対局中", finished: "終局後" };
 
   function actionUrl(action: string, target: string) {
@@ -168,6 +171,25 @@
         {/each}
       </ul>
 
+      {#if data.suspension && suspensionPrompt?.target === target}
+        <SuspendDialog
+          id={data.suspension.id}
+          name={data.suspension.name}
+          handle={data.suspension.handle}
+          seats={data.suspension.seats}
+          mode={suspensionPrompt.mode}
+          initialReason={suspensionPrompt.mode === "change"
+            ? data.suspension.state.active?.reason
+            : undefined}
+          report={target}
+          reportCount={data.status === "open" ? item.reports.length : undefined}
+          action={actionUrl(
+            suspensionPrompt.mode === "unsuspend" ? "unsuspend" : "suspend",
+            target,
+          )}
+          close={() => (suspensionPrompt = undefined)}
+        />
+      {/if}
       {#if data.status === "open"}
         {#key target}
           <form
@@ -196,6 +218,26 @@
             <div class="buttons">
               <Button type="submit" variant="primary">対応済みにする</Button>
               <Button type="submit" formaction={actionUrl("dismiss", target)}>却下</Button>
+              {#if data.suspension}
+                {#if data.suspension.state.active}
+                  <Button onclick={() => (suspensionPrompt = { target, mode: "unsuspend" })}>
+                    解除する…
+                  </Button>
+                  <Button
+                    variant="danger"
+                    onclick={() => (suspensionPrompt = { target, mode: "change" })}
+                  >
+                    期間を変える…
+                  </Button>
+                {:else}
+                  <Button
+                    variant="danger"
+                    onclick={() => (suspensionPrompt = { target, mode: "suspend" })}
+                  >
+                    利用を止める…
+                  </Button>
+                {/if}
+              {/if}
               {#if item.kind === "room_name"}
                 <Button variant="danger" onclick={() => (confirming = "reset")}>
                   ルーム名を戻す
@@ -255,6 +297,11 @@
           {/if}
         {/key}
       {:else}
+        {#if data.suspension?.state.active}
+          <Button onclick={() => (suspensionPrompt = { target, mode: "unsuspend" })}>
+            解除する…
+          </Button>
+        {/if}
         <h3 class="admin-subheading">対応の記録</h3>
         {#if item.actions.length === 0}<p class="admin-muted">対応の記録はありません。</p>{/if}
         <ul class="admin-list">
@@ -265,7 +312,9 @@
                 {adminTime(action.created_at, true)}
               </time>
               <div><a href={usersHref(action.admin_id)}>{action.admin_id}</a></div>
-              {#if action.action === "reset_display_name" && action.detail}
+              {#if action.action === "suspend" && action.detail}
+                <div>{suspensionActionDetail(action.detail)}</div>
+              {:else if action.action === "reset_display_name" && action.detail}
                 <div>元の名前 {JSON.parse(action.detail).from ?? "未設定"}</div>
               {:else if action.action === "reset_avatar_image" && action.detail}
                 <div>元の画像 ID 末尾 {JSON.parse(action.detail).image?.slice(-8) ?? "未設定"}</div>

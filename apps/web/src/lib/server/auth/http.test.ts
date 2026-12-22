@@ -313,7 +313,7 @@ test("ゲストは同じ ID のまま昇格し、ログインの資格が 30 日
   expect((await resolveSession(db, request("/", oldCookie), now)).session).toBeNull();
   const day = 86_400_000;
   const renewed = await resolveSession(db, request("/", fresh), now + day + 1);
-  expect(renewed.session).toEqual({ accountId: before.accountId });
+  expect(renewed.session).toEqual({ accountId: before.accountId, suspension: null });
   expect(renewed.setCookie).toContain("Max-Age=2592000;");
   const row = await db
     .prepare("SELECT expires_at, max_age_ms FROM sessions WHERE account_id = ?")
@@ -556,7 +556,7 @@ test.each(["同じ本人 ID が別のアカウントに登録", "同じゲスト
     const result = await completeLogin({
       db: racingDb,
       request: sourceRequest,
-      session: { accountId: source.accountId },
+      session: { accountId: source.accountId, suspension: null },
       token: readCookie(sourceRequest, "session"),
       provider: "google",
       subject,
