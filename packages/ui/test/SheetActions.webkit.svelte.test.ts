@@ -15,3 +15,18 @@ test("背の高いシートを開くと、先頭の余白と下端のボタン�
   expect(actions.getBoundingClientRect().bottom).toBe(dialog.getBoundingClientRect().bottom);
   expect(actions.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
 });
+
+test("シートを下までスクロールすると、区切り線の上下に 12px ずつ余白がある", async () => {
+  await page.viewport(375, 548);
+  const screen = await render(SheetActionsHarness);
+  const dialog = screen.getByRole("dialog").element();
+  const button = screen.getByRole("button", { name: "閉じる" }).element();
+  const actions = button.parentElement!;
+  dialog.scrollTop = dialog.scrollHeight;
+
+  const previousBottom = actions.previousElementSibling!.getBoundingClientRect().bottom;
+  const dividerTop = actions.getBoundingClientRect().top;
+  const dividerBottom = dividerTop + Number.parseFloat(getComputedStyle(actions).borderTopWidth);
+  expect(dividerTop - previousBottom).toBe(12);
+  expect(button.getBoundingClientRect().top - dividerBottom).toBe(12);
+});
