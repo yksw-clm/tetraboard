@@ -73,7 +73,7 @@
           : "offline"
       : undefined}
   />
-  {#if playerLinks && (chair?.kind === "self" || chair?.kind === "other") && chair.accountId && !chair.deleted}
+  {#if playerLinks && chair?.kind === "other" && chair.accountId && !chair.deleted}
     <PlayerMenu
       accountId={chair.accountId}
       name={chair.name}

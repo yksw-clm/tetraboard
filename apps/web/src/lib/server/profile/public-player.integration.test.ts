@@ -14,6 +14,12 @@ const resolve = (segment: string, raw = segment) =>
 
 test("現在と過去の @ID、内部 ID と統合元を解決する", async () => {
   await env.DB.batch([
+    // 0014 より前からあるプロフィールを再現する。
+    env.DB.prepare("DROP TRIGGER profiles_check_handle_insert"),
+    env.DB.prepare("DROP TRIGGER profiles_record_handle_insert"),
+    env.DB.prepare("DROP TRIGGER profiles_check_handle_update"),
+    env.DB.prepare("DROP TRIGGER profiles_record_handle_update"),
+    env.DB.prepare("DROP TABLE handle_history"),
     env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(member, guest),
     env.DB.prepare("INSERT INTO account_identities VALUES ('google', 'public-member', ?, 0)").bind(
       member,
@@ -26,10 +32,7 @@ test("現在と過去の @ID、内部 ID と統合元を解決する", async () 
   ]);
 
   const migration = inject("migrations").find(({ name }) => name === "0014_handle_history.sql")!;
-  await env.DB.batch([
-    env.DB.prepare("DROP TABLE handle_history"),
-    ...migration.queries.map((query) => env.DB.prepare(query)),
-  ]);
+  await env.DB.batch(migration.queries.map((query) => env.DB.prepare(query)));
   expect(
     await env.DB.prepare("SELECT * FROM handle_history WHERE handle = 'clover_4'").first(),
   ).toEqual({

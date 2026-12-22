@@ -25,7 +25,7 @@ const player = {
   connected: true,
 };
 const chairs: Chair[] = [
-  { ...player, kind: "self" },
+  { ...player, kind: "other" },
   { ...player, kind: "other", name: "退会したプレイヤー", deleted: true },
   { kind: "cpu", level: 2 },
   { kind: "empty" },
@@ -48,3 +48,19 @@ test.each(["new-tab", "same-tab"] as const)(
     expect(link.element().getAttribute("rel")).toBe(playerLinks === "new-tab" ? "noopener" : null);
   },
 );
+
+test("自分の札にはボタンがなく、押してもメニューは開かない", async () => {
+  const status = createRawSnippet(() => ({ render: () => "<span></span>" }));
+  const screen = await render(RoomStage, {
+    view,
+    chairs: [{ ...player, kind: "self" }, ...chairs.slice(1)],
+    serverTime: 0,
+    status,
+    playerLinks: "new-tab",
+  });
+  const own = screen.getByText("四つ葉", { exact: true });
+  await expect.element(own).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "四つ葉" })).not.toBeInTheDocument();
+  await own.click();
+  await expect.element(screen.getByRole("group", { name: "プレイヤー" })).not.toBeInTheDocument();
+});

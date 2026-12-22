@@ -187,6 +187,8 @@ test.each(["same-tab", "new-tab"] as const)(
       home: vi.fn<() => void>(),
     });
     await expect.element(screen.getByRole("button", { name: "ゲスト1" })).not.toBeInTheDocument();
+    await screen.getByText("ゲスト1", { exact: true }).click();
+    await expect.element(screen.getByRole("group", { name: "プレイヤー" })).not.toBeInTheDocument();
     await screen.getByRole("button", { name: "ゲスト2" }).click();
     const link = screen.getByRole("link", { name: "プレイヤーページを見る" });
     await expect.element(link).toHaveAttribute("href", "/users/player02");
