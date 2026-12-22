@@ -64,6 +64,7 @@
         "@tetraboard/four-shogi": "workspace:*",
         "@tetraboard/game-core": "workspace:*",
         "@tetraboard/gomoku": "workspace:*",
+        "@tetraboard/rating": "workspace:*",
         "@tetraboard/rating-store": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
         "@tetraboard/shogi-ui": "workspace:*",

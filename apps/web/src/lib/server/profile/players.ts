@@ -44,11 +44,11 @@ export function ownProfile(id: string, member: boolean, row?: ProfileRow): OwnPr
 
 type LoadedRow = ProfileRow & { source_id: string; id: string; member: number };
 
-/** `ids` は、列 `source_id` に読みたい内部 ID を返す SELECT。 */
-function profileRows(db: D1Database, ids: string) {
+/** `ids` は、列 `source_id` に読みたい内部 ID を返す SELECT。ほかの列も結果に含める。 */
+export function profileRows(db: D1Database, ids: string, orderBy = "") {
   return db.prepare(`
     WITH ids AS (${ids})
-    SELECT ids.source_id, COALESCE(m.target_account_id, ids.source_id) AS id,
+    SELECT ids.*, COALESCE(m.target_account_id, ids.source_id) AS id,
       COALESCE(p.display_name, legacy.display_name) AS display_name,
       image.id AS avatar_image, p.avatar_preset, p.handle,
       legacy.account_id IS NOT NULL AS record_only,
@@ -61,6 +61,7 @@ function profileRows(db: D1Database, ids: string) {
     LEFT JOIN legacy_record_accounts legacy ON legacy.account_id = COALESCE(m.target_account_id, ids.source_id)
     LEFT JOIN deleted_accounts d ON d.account_id = ids.source_id
     LEFT JOIN deleted_accounts target_deleted ON target_deleted.account_id = m.target_account_id
+    ${orderBy}
   `);
 }
 

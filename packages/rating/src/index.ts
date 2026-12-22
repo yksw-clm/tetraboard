@@ -1,14 +1,13 @@
 import { rate } from "openskill";
-import { publicSkillRating, skillPolicy } from "./public.ts";
+import { isPlacement, publicSkillRating, skillPolicy } from "./public.ts";
 
-export { publicEloRating, publicSkillRating, skillPolicy } from "./public.ts";
-
-export const placementGames = 5;
-
-/** この局の前に数えた局数が 5 未満なら認定中。5 局目も認定中。 */
-export function isPlacement(games: number): boolean {
-  return games < placementGames;
-}
+export {
+  isPlacement,
+  placementGames,
+  publicEloRating,
+  publicSkillRating,
+  skillPolicy,
+} from "./public.ts";
 
 export const eloPolicy = {
   initialRating: 1500,

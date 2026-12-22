@@ -65,6 +65,10 @@ describe("ロビーのゲームの一覧", () => {
     }
   });
 
+  it("レートの方式は、ゲームの規則の定義と同じ", () => {
+    for (const { id, rating } of lobbyGames) expect(rating).toBe(rules.get(id)?.rating);
+  });
+
   it("五目並べは禁手を有効にし、四人将棋は三人攻撃禁止を有効にする", () => {
     expect(lobbySettings(lobbyGame("gomoku")!, "singles", timeControl)).toMatchObject({
       forbiddenRules: true,
