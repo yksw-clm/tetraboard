@@ -33,3 +33,5 @@
 - キャッシュがない実行で `browser` と `webkit` が通り、ジョブの最後に `.deb` が保存されることを確かめる。
 - 同じキーで再実行し、一覧の更新がなく、保存したパッケージの導入と Playwright の確認で準備が終わることを確かめる。
 - 確認に失敗したときは、警告が出て通常の導入に戻ることを確かめる。各段の時間をログで比べる。
+
+[初回の実行](https://github.com/yksw-clm/tetraboard/actions/runs/50998884000/attempts/1) では、準備の待機は `browser` で 18 秒、`webkit` で 28 秒だった。[再実行](https://github.com/yksw-clm/tetraboard/actions/runs/50998884000/attempts/2) では、どちらも保存したパッケージが使われ、一覧の更新は走らなかった。待機はそれぞれ 13 秒、17 秒だった。
