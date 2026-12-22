@@ -6,6 +6,7 @@ import type { PageData } from "./$types";
 
 const data: PageData = {
   account: { state: "none" },
+  suspension: null,
   availableProviders: [],
   applicant: "member",
   suspended: false,
@@ -39,7 +40,7 @@ test("月と年の確認を切り替え、ゲストと利用停止中の案内�
   await screen.rerender({ data: { ...data, applicant: "guest" } });
   await expect
     .element(screen.getByRole("link", { name: "ログインして申し込む" }))
-    .toHaveAttribute("href", "/login");
+    .toHaveAttribute("href", "/login?returnTo=%2Fpremium");
   await expect.element(screen.getByText(/ゲストのままでは申し込めません/)).toBeVisible();
 
   await screen.rerender({ data: { ...data, suspended: true } });
