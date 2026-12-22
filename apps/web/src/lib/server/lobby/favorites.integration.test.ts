@@ -12,9 +12,9 @@ vi.mock("#lib/games/index.ts", () => ({
   gameIds: () => lobbyGames.map(({ id }) => id),
 }));
 
+const open = vi.hoisted(() => ["shogi", "four-shogi", "reversi"]);
 vi.mock("@tetraboard/rating/public", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
-  const open = ["shogi", "four-shogi", "reversi"];
   return { ...actual, ratedOpenGames: open, isRatedOpen: (id: string) => open.includes(id) };
 });
 
@@ -153,6 +153,32 @@ test("ロビーは登録者のレートをお気に入りと同じ往復で読�
     expect(await loadLobby(null)).toMatchObject({ ratings: [] });
     expect(trips()).toBe(9);
   } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("開いたゲームがなければ、ロビーは本人のレートの文を batch に入れない", async () => {
+  const member = "lobby-rating-closed";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(member),
+    env.DB.prepare("INSERT INTO account_identities VALUES ('google', ?, ?, 0)").bind(
+      member,
+      member,
+    ),
+    env.DB.prepare("INSERT INTO ratings VALUES (?, 'shogi', 1600, NULL, 6, 0)").bind(member),
+  ]);
+  const batch = vi.spyOn(Object.getPrototypeOf(env.DB) as D1Database, "batch");
+  const statements = () => batch.mock.calls.flatMap(([list]) => list).length;
+  const saved = open.splice(0);
+  try {
+    expect(await loadLobby(member)).toMatchObject({ ratings: [] });
+    const closed = statements();
+    open.push(...saved);
+    expect(await loadLobby(member)).toMatchObject({ ratings: [{ gameId: "shogi" }] });
+    // 開いたときだけ、本人のレートの 1 文が増える。
+    expect(statements() - closed).toBe(closed + 1);
+  } finally {
+    open.splice(0, open.length, ...saved);
     vi.restoreAllMocks();
   }
 });

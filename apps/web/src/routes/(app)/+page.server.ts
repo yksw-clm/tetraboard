@@ -5,6 +5,7 @@ import { favoritesStatement, readFavorites } from "#lib/server/lobby/favorites.t
 import { readOpenRooms } from "#lib/server/lobby/open-rooms.ts";
 import { readPreviousMatch } from "#lib/server/lobby/previous-match.ts";
 import { parseSavedSettings } from "#lib/server/lobby/rules.ts";
+import { ratedGames } from "#lib/rating/open-games.ts";
 import { ownRatingsStatement, readOwnRatings } from "#lib/server/rating/reads.ts";
 import type { PageServerLoad } from "./$types";
 
@@ -22,7 +23,10 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
       ? []
       : env.DB.batch([
           favoritesStatement(env.DB, accountId),
-          ownRatingsStatement(env.DB, accountId, { membersOnly: true }),
+          // レート戦を開いたゲームがなければ、本人のレートは読まない（ADR 0122 の決定 4）。
+          ...(ratedGames().length > 0
+            ? [ownRatingsStatement(env.DB, accountId, { membersOnly: true })]
+            : []),
         ]),
   ]);
   return {

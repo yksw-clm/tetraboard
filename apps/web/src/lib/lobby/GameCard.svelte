@@ -12,12 +12,15 @@
     favorite,
     onfavorite,
     rating,
+    ratedList = false,
   }: {
     game: LobbyGame;
     href?: string;
     favorite: boolean;
     onfavorite: (event: MouseEvent) => void;
     rating?: Pick<RatingPoint, "rating" | "games">;
+    /** 一覧のどれかのカードにレートがある。狭い画面で、どのカードも同じだけ詰める。 */
+    ratedList?: boolean;
   } = $props();
   const placement = $derived(rating !== undefined && isPlacement(rating.games));
 </script>
@@ -30,6 +33,7 @@
   </div>
   <span
     class="name"
+    class:rated-list={ratedList}
     class:with-rating={rating !== undefined}
     class:wide-rating={!placement && (rating?.rating ?? 0) >= 10000}
   >
@@ -42,7 +46,7 @@
       <span class="rating-label">{placement ? "認定中" : "レート"} {text}</span>
     {/if}
   </span>
-  {#if !href}<span class="note">もうすぐ遊べます</span>{/if}
+  {#if !href}<span class="note" class:rated-list={ratedList}>もうすぐ遊べます</span>{/if}
 {/snippet}
 
 <div class="wrap">
@@ -212,10 +216,10 @@
   .star:active .star-disc {
     transform: scale(var(--press-scale));
   }
-  /* 狭い画面では、名前の左を人数の札にそろえて詰め、右にレートの場所を空ける。どのカードも左をそろえる。 */
+  /* 狭い画面で一覧にレートがあるときは、どのカードも名前の左を人数の札にそろえて詰め、右にレートの場所を空ける。 */
   @media (max-width: 420px) {
-    .name,
-    .note {
+    .name.rated-list,
+    .note.rated-list {
       padding-inline: var(--s2);
     }
     .name.with-rating {

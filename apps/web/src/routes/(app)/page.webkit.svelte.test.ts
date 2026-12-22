@@ -34,6 +34,9 @@ test("★をタップして並びが変わっても焦点の枠が出ず、カ�
         ratings: [],
       },
     });
+    // レートのあるカードがなければ、狭い画面でも名前の左は今のとおり。
+    const title = screen.getByText("四人五目並べ", { exact: true }).element().closest(".name")!;
+    expect(getComputedStyle(title).paddingLeft).toBe("12px");
     const name = "四人五目並べをお気に入りにする";
     const button = screen.getByRole("button", { name, exact: true });
     const before = button.element().getBoundingClientRect();
