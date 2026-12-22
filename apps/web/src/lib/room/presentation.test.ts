@@ -20,7 +20,7 @@ test("取りやめていないレート戦の開始待ちだけ秒読みを出�
   const rated = { startDeadline: 6000, aborted: false, seats: [], result: null };
   const waiting = { status: "waiting" as const, rated, startsAt: 5000 };
   expect(ratedIntroCountdown(waiting, 1100)).toBe(4);
-  expect(ratedIntroCountdown(waiting, 5001)).toBe(0);
+  expect(ratedIntroCountdown(waiting, 5001)).toBeNull();
   expect(ratedIntroCountdown({ ...waiting, rated: null }, 1100)).toBeNull();
   expect(ratedIntroCountdown({ ...waiting, startsAt: null }, 1100)).toBeNull();
   expect(ratedIntroCountdown({ ...waiting, status: "playing" }, 1100)).toBeNull();

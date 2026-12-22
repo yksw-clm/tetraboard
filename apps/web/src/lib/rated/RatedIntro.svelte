@@ -55,7 +55,8 @@
   .backdrop {
     position: fixed;
     z-index: 5;
-    inset: 0;
+    /* 見出しの退出の操作は、紹介の間も押せるように覆わない。 */
+    inset: var(--top-height, 0) 0 0;
     display: grid;
     place-items: safe center;
     overflow-y: auto;

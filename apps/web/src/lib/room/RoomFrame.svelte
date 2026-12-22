@@ -150,7 +150,10 @@
     seatCount > 0 && chairs.length === seatCount && chairs.every((chair) => chair.kind !== "empty"),
   );
   const waiting = $derived(snapshot?.status === "waiting");
-  const introSeconds = $derived(closed ? null : ratedIntroCountdown(snapshot, serverTime));
+  // 切れた・止まった・閉じたときは紹介を出さず、つなぎ直しや退出の操作を隠さない。
+  const introSeconds = $derived(
+    closed || stopped || !ready ? null : ratedIntroCountdown(snapshot, serverTime),
+  );
   const statusReady = $derived(waiting && !closed && ownSeat !== null);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
@@ -446,7 +449,6 @@
 
 <div class="room" class:result-open={resultOpen}>
   <RoomHeader
-    inert={introSeconds !== null}
     header={view.header}
     roomName={practice ? "CPU と練習" : snapshot?.name}
     share={canInvite ? invite : undefined}

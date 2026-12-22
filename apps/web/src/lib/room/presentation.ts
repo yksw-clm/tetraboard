@@ -46,7 +46,9 @@ export function ratedIntroCountdown(
     snapshot.startsAt === null
   )
     return null;
-  return countdownSeconds(snapshot.startsAt, serverTime);
+  // 始まりの時刻を過ぎたら、始まったスナップショットを待たずに紹介を閉じる。
+  const seconds = countdownSeconds(snapshot.startsAt, serverTime);
+  return seconds > 0 ? seconds : null;
 }
 
 function countdownSeconds(startsAt: number, serverTime: number) {

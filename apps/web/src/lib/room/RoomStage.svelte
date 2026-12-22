@@ -164,10 +164,10 @@
           : "offline"
       : undefined}
   />
-  {#if playerLinks && roomId !== undefined && chair?.kind === "cpu"}
+  {#if playerLinks && roomId !== undefined && snapshot?.rated && chair?.kind === "cpu"}
     <PlayerMenu
       name="CPU"
-      cpu={snapshot?.rated ? "レート戦の CPU" : (cpuLabel(cpuOptions, chair.level) ?? "CPU")}
+      cpu="レート戦の CPU"
       {rating}
       disabled={inert}
       newTab={false}

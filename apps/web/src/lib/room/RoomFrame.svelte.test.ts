@@ -277,6 +277,17 @@ test("レート戦の秒読みで対局者を紹介し、開始後は CPU の札
   expect(screen.container.querySelector(".lobby")).toBeNull();
   await screen.rerender({ serverTime: 1100 });
   await expect.element(intro.getByRole("timer")).toHaveTextContent("3 秒後に始まります");
+  expect(screen.container.querySelector("header")?.inert).toBe(false);
+  // 切れた・止まった・始まりの時刻を過ぎたときは、紹介も操作の止めも残さない。
+  await screen.rerender({ ready: false });
+  await expect.element(intro).not.toBeInTheDocument();
+  expect(screen.container.querySelector("[inert]")).toBeNull();
+  await screen.rerender({ ready: true, stopped: { reason: "replaced", reopen: () => {} } });
+  await expect.element(intro).not.toBeInTheDocument();
+  expect(screen.container.querySelector("[inert]")).toBeNull();
+  await screen.rerender({ stopped: undefined, serverTime: 4000 });
+  await expect.element(intro).not.toBeInTheDocument();
+  expect(screen.container.querySelector("[inert]")).toBeNull();
   await screen.rerender({ snapshot: { ...rated, status: "playing", startsAt: null } });
   await expect.element(intro).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "CPU", exact: true }).click();
