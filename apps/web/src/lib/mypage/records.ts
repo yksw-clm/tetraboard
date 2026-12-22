@@ -32,6 +32,27 @@ export interface MatchPage {
   before: string | null;
 }
 
+export interface RatingPoint {
+  gameId: string;
+  rating: number;
+  games: number;
+}
+
+export interface TournamentWins {
+  gameId: string;
+  wins: number;
+}
+
+export interface MypageData {
+  createdAt: number | null;
+  total: number;
+  standings: Standing[];
+  recent: MatchPage;
+  ratings: RatingPoint[];
+  trends: RatingPoint[];
+  tournamentWins: TournamentWins[];
+}
+
 export function resultLabel(result: MatchResult) {
   return typeof result === "number" ? `${result}位` : outcomeLabels[result];
 }

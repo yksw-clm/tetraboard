@@ -5,10 +5,24 @@ import { cpuOptions as gomoku } from "#lib/games/gomoku/presentation.ts";
 import { cpuOptions as reversi } from "#lib/games/reversi/presentation.ts";
 import { cpuOptions as shogi } from "#lib/games/shogi/presentation.ts";
 import type { LobbyMode } from "#lib/lobby/catalog.ts";
-import type { MatchPage, MatchResult, RecentMatch, Standing } from "#lib/mypage/records.ts";
+import type {
+  MatchPage,
+  MatchResult,
+  MypageData,
+  RecentMatch,
+  Standing,
+} from "#lib/mypage/records.ts";
 import { matchesPlayersStatement, readPlayers } from "#lib/server/profile/players.ts";
 import { playerProfile } from "#lib/profile/players.ts";
 import { matchName, type CpuOption } from "#lib/room/presentation.ts";
+import {
+  ownRatingsStatement,
+  ratingTrendStatement,
+  readOwnRatings,
+  readRatingTrend,
+  readTournamentWins,
+  tournamentWinsStatement,
+} from "#lib/server/rating/reads.ts";
 
 const cpuOptions = new Map<string, readonly CpuOption[]>([
   ["four-gomoku", fourGomoku],
@@ -206,18 +220,24 @@ export async function readRecentMatches(
   };
 }
 
-export const emptyMypage = {
-  createdAt: null as number | null,
+export const emptyMypage: MypageData = {
+  createdAt: null,
   total: 0,
-  standings: [] as Standing[],
-  recent: { matches: [], before: null } as MatchPage,
+  standings: [],
+  recent: { matches: [], before: null },
+  ratings: [],
+  trends: [],
+  tournamentWins: [],
 };
 
-export async function readMypage(db: D1Database, accountId: string) {
-  const [[account, stats], recent] = await Promise.all([
+export async function readMypage(db: D1Database, accountId: string): Promise<MypageData> {
+  const [[account, stats, ratings, trends, tournamentWins], recent] = await Promise.all([
     db.batch([
       db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(accountId),
       statsQuery(db, accountId),
+      ownRatingsStatement(db, accountId),
+      ratingTrendStatement(db, accountId),
+      tournamentWinsStatement(db, accountId),
     ]),
     readRecentMatches(db, accountId),
   ]);
@@ -228,5 +248,8 @@ export async function readMypage(db: D1Database, accountId: string) {
     total: standings.reduce((sum, row) => sum + row.total, 0),
     standings: standings.flatMap(({ total: _total, ...row }) => (row.count > 0 ? [row] : [])),
     recent,
+    ratings: readOwnRatings(ratings!.results),
+    trends: readRatingTrend(trends!.results),
+    tournamentWins: readTournamentWins(tournamentWins!.results),
   };
 }
