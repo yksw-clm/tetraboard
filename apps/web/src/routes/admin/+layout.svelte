@@ -29,6 +29,9 @@
     <a href="/admin/images" aria-current={page.route.id === "/admin/images" ? "page" : undefined}>
       画像
     </a>
+    <a href="/admin/numbers" aria-current={page.route.id === "/admin/numbers" ? "page" : undefined}>
+      数字
+    </a>
     {#if data.testErrorEnabled}
       <a
         href="/admin/test-error"

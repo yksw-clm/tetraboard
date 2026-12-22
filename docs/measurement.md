@@ -84,6 +84,14 @@
 
 D1 の対局は、終局して保存したものだけがあります。始まったまま保存されなかった対局は、見張り 7（[監視](monitoring.md)）が知らせます。
 
+## 管理画面
+
+管理画面の「数字」（`/admin/numbers`）は、今週を含む 8 週の、訪問・遊んだ人・対局・ログイン・続けて来た割合を、表とグラフで出します（[ADR 0116](adr/0116-admin-numbers.md)）。
+
+- 訪問とログインは、ステージングと本番の Worker が Analytics SQL の binding で読みます。ローカルでは読まず「—」になります。
+- 何かの出来事がある最初の週を数え始めた週とし、それより前の週は「—」にします。
+- Analytics SQL は間引きの重みを `COUNT` と `SUM` に自分で掛けるので、下の Analytics Engine の SQL API の例とは違い、`_sample_interval` を掛けません。
+
 ## 問い合わせの例
 
 Analytics Engine は間引きがあるので、件数は `SUM(_sample_interval)` で数えます。

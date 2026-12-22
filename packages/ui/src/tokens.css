@@ -31,6 +31,9 @@
   --c-note-text: #8a5a00;
   --c-chip: #eceeea;
   --c-chip-text: #4a4f48;
+  /* グラフの線の色（ADR 0116）。2 本目は 1 本目と色覚の型によらず見分けられる色にし、破線と文字も添える。 */
+  --c-chart-1: var(--c-accent);
+  --c-chart-2: #6d28d9;
   --eliminated-opacity: 0.55;
   --fs-compact: 11px;
   --c-row: #f3f6f2;
