@@ -1026,6 +1026,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const { room, write } = change;
       const { storage } = this.ctx;
       if (write.kind === "create") migrate(storage);
+      let firstMatch = false;
       storage.transactionSync(() => {
         switch (write.kind) {
           case "create":
@@ -1067,6 +1068,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
               );
             }
             if (write.kind === "start") {
+              firstMatch =
+                storage.kv.get(createdKey) === true && storage.kv.get(startedKey) !== true;
               storage.kv.put(startedKey, true);
               insertMatchPlayers(storage.sql, room.matchPlayers);
               storage.sql.exec("UPDATE seats SET ready_at = NULL");
@@ -1108,7 +1111,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       this.#room = room;
       if (write.kind === "create") this.#recordUsage(roomCreated(room));
       if (write.kind === "seat") this.#recordUsage(roomSeated(previous, room, write.occupant));
-      if (write.kind === "start") this.#recordUsage(matchStarted(room));
+      if (write.kind === "start") this.#recordUsage(matchStarted(room, firstMatch));
       const connectionsChanged = this.#syncConnections(now);
       if (write.kind === "leave") this.#markVacatedIfEmpty(now);
       this.#updateCpuTurns(now, room.values.cpuMoveDelayMs);

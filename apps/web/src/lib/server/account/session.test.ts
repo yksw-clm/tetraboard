@@ -28,7 +28,7 @@ test("ゲストを作ったときだけ、ID なしで数える", async () => {
     {
       indexes: ["guest_created"],
       blobs: ["guest_created", "", "", ""],
-      doubles: [0, 0, 0, 0, 0, 0],
+      doubles: [0, 0, 0, 0, 0, 0, 0, 0],
     },
   ]);
 });

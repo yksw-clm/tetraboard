@@ -28,12 +28,14 @@ export function roomSeated(
   return { name: "room_seated", gameId: room.values.gameId, seatCount: room.values.seatCount };
 }
 
-export function matchStarted(room: LoadedRoom): UsageEvent {
+/** firstMatch は、計測を入れたあとに作ったルームで最初の対局か（作ったときの印があり、始めた印がない）。 */
+export function matchStarted(room: LoadedRoom, firstMatch: boolean): UsageEvent {
   return {
     name: "match_started",
     gameId: room.values.gameId,
     seatCount: room.values.seatCount,
     ...counts(room.matchPlayers),
+    firstMatch,
   };
 }
 

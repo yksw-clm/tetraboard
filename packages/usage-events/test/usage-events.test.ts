@@ -18,7 +18,7 @@ test("終局は決まった列に置き、ほかの列は空文字か 0 にす�
   ).toEqual({
     indexes: ["match_ended"],
     blobs: ["match_ended", "reversi", "", ""],
-    doubles: [1, 1, 61_000, 0, 1, 2],
+    doubles: [1, 1, 61_000, 0, 1, 2, 0, 0],
   });
 });
 
@@ -26,7 +26,7 @@ test("ログインは手段と結果を書き、数の列は 0 にする", () =>
   expect(usageDataPoint({ name: "login", provider: "google", result: "guest" })).toEqual({
     indexes: ["login"],
     blobs: ["login", "", "google", "guest"],
-    doubles: [0, 0, 0, 0, 0, 0],
+    doubles: [0, 0, 0, 0, 0, 0, 0, 0],
   });
 });
 
@@ -37,7 +37,7 @@ test("数でない値や負の値は 0 にする", () => {
     seatCount: Number.NaN,
     durationMs: -5,
   });
-  expect(point.doubles).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(point.doubles).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
 });
 
 test("データセットがなければ何もしない", () => {
@@ -64,7 +64,7 @@ test("書き込めたら 1 件だけ書く", () => {
     {
       indexes: ["guest_created"],
       blobs: ["guest_created", "", "", ""],
-      doubles: [0, 0, 0, 0, 0, 0],
+      doubles: [0, 0, 0, 0, 0, 0, 0, 0],
     },
   ]);
 });

@@ -17,6 +17,8 @@ export type UsageEvent =
       readonly seatCount: number;
       readonly humans: number;
       readonly cpus: number;
+      /** 計測を入れたあとに作ったルームの、最初の対局なら true。 */
+      readonly firstMatch: boolean;
     }
   | {
       readonly name: "match_ended";
@@ -66,6 +68,8 @@ export const doubleColumns = {
   left: 4,
   dropped: 5,
   seatCount: 6,
+  // 7 は visit の「その日の最初」に取ってある（ADR 0107 の決定 2）。
+  firstMatch: 8,
 } as const;
 
 type BlobValues = Partial<Record<keyof typeof blobColumns, string>>;
@@ -79,7 +83,12 @@ function values(event: UsageEvent): { blobs: BlobValues; doubles: DoubleValues }
     case "match_started":
       return {
         blobs: { game: event.gameId },
-        doubles: { seatCount: event.seatCount, humans: event.humans, cpus: event.cpus },
+        doubles: {
+          seatCount: event.seatCount,
+          humans: event.humans,
+          cpus: event.cpus,
+          firstMatch: Number(event.firstMatch),
+        },
       };
     case "match_ended":
       return {

@@ -66,14 +66,33 @@ test("作成・着席・開始・終局を、ID を入れずに書く", async ()
   expect(find(spy, "match_started")).toEqual({
     indexes: ["match_started"],
     blobs: ["match_started", reversi.id, "", ""],
-    doubles: [2, 0, 0, 0, 0, 2],
+    doubles: [2, 0, 0, 0, 0, 2, 0, 1],
   });
   const ended = find(spy, "match_ended");
   expect(ended.doubles.slice(0, 2)).toEqual([2, 0]);
-  expect(ended.doubles.slice(3)).toEqual([0, 0, 2]);
+  expect(ended.doubles.slice(3)).toEqual([0, 0, 2, 0, 0]);
   expect(ended.doubles[2]).toBeGreaterThanOrEqual(0);
   // ID を書かない。
   expect(JSON.stringify(spy.mock.calls)).not.toMatch(/host|guest|usage-flow/);
+});
+
+test("計測の前に作ったルームの対局は、最初の対局として数えない", async () => {
+  const room: Room = exports.GameRoom.getByName("usage-before");
+  unwrap(
+    await room.create({
+      name: "ルーム",
+      roomId: "usage-before",
+      gameId: reversi.id,
+      hostId: "host",
+    }),
+  );
+  // 作ったときの印がない（計測を入れる前に作った）ルームにする。
+  await runInDurableObject(room, (_, { storage }) => storage.kv.delete("usage:created"));
+  const spy = await watch(room);
+  unwrap(await room.join({ playerId: "host" }));
+  unwrap(await room.join({ playerId: "guest" }));
+  await startReadyMatch(room, "host");
+  expect(find(spy, "match_started").doubles[7]).toBe(0);
 });
 
 test("始まらずに片付けたルームを 1 度だけ数える", async () => {
