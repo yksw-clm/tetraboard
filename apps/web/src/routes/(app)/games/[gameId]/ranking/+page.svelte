@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { placementGames } from "@tetraboard/rating";
+  import { placementGames } from "@tetraboard/rating/public";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import RankingRow from "#lib/rating/RankingRow.svelte";

@@ -11,7 +11,7 @@ import {
   legacyUrls,
 } from "./legacy-urls.ts";
 
-vi.mock("@tetraboard/rating", () => {
+vi.mock("@tetraboard/rating/public", () => {
   const ratedOpenGames = ["shogi"];
   return { ratedOpenGames, isRatedOpen: (id: string) => ratedOpenGames.includes(id) };
 });

@@ -2,8 +2,8 @@ import { env } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { load } from "../../../routes/(app)/games/[gameId]/ranking/+page.server.ts";
 
-vi.mock("@tetraboard/rating", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@tetraboard/rating")>();
+vi.mock("@tetraboard/rating/public", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
   const open = ["shogi", "four-shogi", "unknown"];
   return { ...actual, ratedOpenGames: open, isRatedOpen: (id: string) => open.includes(id) };
 });

@@ -1,4 +1,4 @@
-import { isRatedOpen } from "@tetraboard/rating";
+import { ratingSystem } from "#lib/rating/open-games.ts";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { avatarIdPattern, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
@@ -85,7 +85,7 @@ export function legacyRedirect(url: URL): Response | null {
   // ほかの旧 URL と同じく hooks で転送し、セッションや公開ルームを読む前に答える。
   if (url.searchParams.get("lobbyTab") === "rankings") {
     const gameId = gameLobbyPath.exec(path)?.[1];
-    if (gameId && isRatedOpen(gameId)) return redirectResponse(`${path}/ranking`);
+    if (gameId && ratingSystem(gameId)) return redirectResponse(`${path}/ranking`);
   }
   if (row?.action !== 301) return null;
   const destination =
