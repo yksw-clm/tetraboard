@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { errorRecord } from "../src/index.ts";
+import { errorRecord, sanitizedError } from "../src/index.ts";
 
 test("決まった項目のうち単純な値だけを記録する", () => {
   expect(
@@ -49,5 +49,36 @@ test.each([
   expect(errorRecord("unexpected_error", undefined, value)).toEqual({
     event: "unexpected_error",
     error: { name },
+  });
+});
+
+test("投げ直す Error には SyntaxError の元の文やスタックを含めない", () => {
+  const original = new SyntaxError("元の構文エラーの文");
+  original.stack = "SyntaxError: 元の構文エラーの文\n    at original (fixture.ts:1:1)";
+  const error = sanitizedError(original);
+  expect(error).toBeInstanceOf(Error);
+  expect(error.name).toBe("SyntaxError");
+  expect(error.message).not.toBe("");
+  expect(error.message).not.toContain(original.message);
+  expect(error.stack).not.toContain(original.stack.split("\n")[0]);
+  expect(error.stack).not.toContain("fixture.ts:1:1");
+});
+
+test("投げ直す Error の文は 300 字までで、許可したフラグだけを写す", () => {
+  const original = Object.assign(new Error("a".repeat(300) + "末尾", { cause: new Error() }), {
+    retryable: true,
+    overloaded: false,
+    remote: true,
+    query: "discard",
+    body: "discard",
+  });
+  const error = sanitizedError(original);
+  expect(error.message).toBe("a".repeat(300));
+  expect(error.stack).not.toContain("末尾");
+  expect(error).toMatchObject({ retryable: true, overloaded: false, remote: true });
+  for (const key of ["query", "body", "cause"]) expect(error).not.toHaveProperty(key);
+  expect(sanitizedError({ name: "discard", message: "discard" })).toMatchObject({
+    name: "Error",
+    message: "An error occurred",
   });
 });

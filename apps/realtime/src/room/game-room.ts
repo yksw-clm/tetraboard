@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { logError } from "@tetraboard/error-log";
+import { guard, logError, sanitizedError } from "@tetraboard/error-log";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
 import {
   gameVersion,
@@ -155,166 +155,189 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
-    if (!hasRoomSchema(ctx.storage)) {
-      this.#room = null;
-      return;
-    }
-    migrate(ctx.storage);
-    this.#room = loadRoom(ctx.storage.sql);
-    const room = this.#room;
-    if (room !== null && room.matchPlayers.length > 0 && room.game.outcome(room.state) !== null) {
-      finishMatch(ctx.storage.sql, Date.now());
-    }
-    const now = Date.now();
-    // 移行前から残っている接続にも、受け付け時刻の代わりになる印を持たせる。
-    for (const ws of ctx.getWebSockets()) {
-      const attachment = ws.deserializeAttachment() as RoomAttachment;
-      if (attachment.acceptedAt === undefined) {
-        ws.serializeAttachment({ ...attachment, acceptedAt: now } satisfies RoomAttachment);
+    try {
+      ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+      if (!hasRoomSchema(ctx.storage)) {
+        this.#room = null;
+        return;
       }
+      migrate(ctx.storage);
+      this.#room = loadRoom(ctx.storage.sql);
+      const room = this.#room;
+      if (room !== null && room.matchPlayers.length > 0 && room.game.outcome(room.state) !== null) {
+        finishMatch(ctx.storage.sql, Date.now());
+      }
+      const now = Date.now();
+      // 移行前から残っている接続にも、受け付け時刻の代わりになる印を持たせる。
+      for (const ws of ctx.getWebSockets()) {
+        const attachment = ws.deserializeAttachment() as RoomAttachment;
+        if (attachment.acceptedAt === undefined) {
+          ws.serializeAttachment({ ...attachment, acceptedAt: now } satisfies RoomAttachment);
+        }
+      }
+      this.#updateCpuTurns(now, 0);
+      if (this.#syncConnections(now)) this.#broadcast();
+      this.#syncPresence(now);
+      this.#scheduleAlarmInBackground();
+    } catch (error) {
+      logError("uncaught_error", { entry: "GameRoom.constructor" }, error);
+      throw sanitizedError(error);
     }
-    this.#updateCpuTurns(now, 0);
-    if (this.#syncConnections(now)) this.#broadcast();
-    this.#syncPresence(now);
-    void this.#scheduleAlarm();
   }
 
-  async create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>> {
-    const name = this.ctx.id.name;
-    if (input.roomId.length === 0 || (name !== undefined && name !== input.roomId)) {
-      throw new Error("create に渡されたルームの ID が正しくありません");
-    }
-    return this.#save(createRoom(this.#room, input), decideContext().now);
+  create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.create", () => {
+      const name = this.ctx.id.name;
+      if (input.roomId.length === 0 || (name !== undefined && name !== input.roomId)) {
+        throw new Error("create に渡されたルームの ID が正しくありません");
+      }
+      return this.#save(createRoom(this.#room, input), decideContext().now);
+    });
   }
 
-  async join(input: {
+  join(input: {
     readonly playerId: PlayerId;
     readonly seat?: Seat;
   }): Promise<RoomResult<RoomSnapshot>> {
-    // 退会の前に開いた接続や、退会の前に発行した券からは席に着かせない（ADR 0080 決定 5）。
-    // 席に着いている人は退会できないので、確かめるのは着くときだけでよい。
-    const deleted = await this.env.DB.prepare(
-      "SELECT 1 AS deleted FROM deleted_accounts WHERE account_id = ?",
-    )
-      .bind(input.playerId)
-      .first<number>("deleted");
-    if (deleted) return { ok: false, error: { code: "account_deleted" } };
-    const now = Date.now();
-    return this.#save(joinRoom(this.#room, input, now), now);
+    return guard("GameRoom.join", async () => {
+      // 退会の前に開いた接続や、退会の前に発行した券からは席に着かせない（ADR 0080 決定 5）。
+      // 席に着いている人は退会できないので、確かめるのは着くときだけでよい。
+      const deleted = await this.env.DB.prepare(
+        "SELECT 1 AS deleted FROM deleted_accounts WHERE account_id = ?",
+      )
+        .bind(input.playerId)
+        .first<number>("deleted");
+      if (deleted) return { ok: false, error: { code: "account_deleted" } };
+      const now = Date.now();
+      return this.#save(joinRoom(this.#room, input, now), now);
+    });
   }
 
-  async leave({
-    playerId,
-  }: Parameters<GameRoomRpc["leave"]>[0]): Promise<RoomResult<RoomSnapshot>> {
-    const ctx = decideContext();
-    return this.#save(leaveRoom(this.#room, playerId, ctx), ctx.now);
+  leave(input: Parameters<GameRoomRpc["leave"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.leave", () => {
+      const { playerId } = input;
+      const ctx = decideContext();
+      return this.#save(leaveRoom(this.#room, playerId, ctx), ctx.now);
+    });
   }
 
-  async addCpu(input: Parameters<GameRoomRpc["addCpu"]>[0]): Promise<RoomResult<RoomSnapshot>> {
-    const now = Date.now();
-    return this.#save(addCpuToRoom(this.#room, input, now), now);
+  addCpu(input: Parameters<GameRoomRpc["addCpu"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.addCpu", () => {
+      const now = Date.now();
+      return this.#save(addCpuToRoom(this.#room, input, now), now);
+    });
   }
 
-  async removeCpu(
-    input: Parameters<GameRoomRpc["removeCpu"]>[0],
-  ): Promise<RoomResult<RoomSnapshot>> {
-    const now = Date.now();
-    return this.#save(removeCpuFromRoom(this.#room, input, now), now);
+  removeCpu(input: Parameters<GameRoomRpc["removeCpu"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.removeCpu", () => {
+      const now = Date.now();
+      return this.#save(removeCpuFromRoom(this.#room, input, now), now);
+    });
   }
 
-  async ready(input: Parameters<GameRoomRpc["ready"]>[0]): Promise<RoomResult<RoomSnapshot>> {
-    const now = Date.now();
-    return this.#save(setReady(this.#room, input, now), now);
+  ready(input: Parameters<GameRoomRpc["ready"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.ready", () => {
+      const now = Date.now();
+      return this.#save(setReady(this.#room, input, now), now);
+    });
   }
 
-  async removePlayer(
+  removePlayer(
     input: Parameters<GameRoomRpc["removePlayer"]>[0],
   ): Promise<RoomResult<RoomSnapshot>> {
-    const now = Date.now();
-    return this.#save(removePlayerFromRoom(this.#room, input, now), now);
+    return guard("GameRoom.removePlayer", () => {
+      const now = Date.now();
+      return this.#save(removePlayerFromRoom(this.#room, input, now), now);
+    });
   }
 
-  async act({
-    playerId,
-    action,
-    version,
-  }: {
+  act(input: {
     readonly playerId: PlayerId;
     readonly action: unknown;
     readonly version?: string;
   }): Promise<RoomResult<RoomSnapshot>> {
-    const ctx = decideContext();
-    return this.#save(actInRoom(this.#room, playerId, action, ctx, version), ctx.now);
-  }
-
-  async resign({ playerId }: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
-    const ctx = decideContext();
-    return this.#save(resignFromRoom(this.#room, playerId, ctx), ctx.now);
-  }
-
-  async rename({ name }: Parameters<GameRoomRpc["rename"]>[0]): Promise<RoomResult<RoomSnapshot>> {
-    return this.#save(renameRoom(this.#room, name), Date.now());
-  }
-
-  async chatMessage({
-    messageId,
-  }: {
-    readonly messageId: string;
-  }): Promise<RoomResult<ChatMessage>> {
-    if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
-    const message = readChatMessage(this.ctx.storage.sql, messageId);
-    return message === null
-      ? { ok: false, error: { code: "chat_message_not_found" } }
-      : { ok: true, value: message };
-  }
-
-  async snapshot({
-    playerId,
-  }: {
-    readonly playerId: PlayerId | null;
-  }): Promise<RoomResult<RoomSnapshot>> {
-    return readSnapshot(this.#room, playerId);
-  }
-
-  async record(): Promise<RoomResult<RoomRecord>> {
-    return readRecord(this.#room);
-  }
-
-  async alarm(): Promise<void> {
-    this.#alarmStartedAt = Date.now();
-    try {
-      if (this.#room === null) {
-        await this.#scheduleAlarm();
-        return;
-      }
-
-      this.#closeStaleConnections(Date.now());
-      this.#processDeadline();
-      this.#processDisconnects();
-      await this.#playCpuTurn();
-      this.#processDisconnects();
+    return guard("GameRoom.act", () => {
+      const { playerId, action, version } = input;
       const ctx = decideContext();
-      if (this.#room.startsAt !== null && this.#room.startsAt <= ctx.now) {
-        const decision = startRoom(this.#room, ctx, crypto.randomUUID());
-        if (decision !== null) {
-          this.#save(decision, ctx.now, false);
-        } else {
-          const room = updateCountdown(this.#room, ctx.now);
-          this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", room.startsAt);
-          this.#room = room;
-          this.#broadcast();
+      return this.#save(actInRoom(this.#room, playerId, action, ctx, version), ctx.now);
+    });
+  }
+
+  resign(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.resign", () => {
+      const { playerId } = input;
+      const ctx = decideContext();
+      return this.#save(resignFromRoom(this.#room, playerId, ctx), ctx.now);
+    });
+  }
+
+  rename(input: Parameters<GameRoomRpc["rename"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.rename", () => {
+      const { name } = input;
+      return this.#save(renameRoom(this.#room, name), Date.now());
+    });
+  }
+
+  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<ChatMessage>> {
+    return guard("GameRoom.chatMessage", () => {
+      const { messageId } = input;
+      if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
+      const message = readChatMessage(this.ctx.storage.sql, messageId);
+      return message === null
+        ? { ok: false, error: { code: "chat_message_not_found" } }
+        : { ok: true, value: message };
+    });
+  }
+
+  snapshot(input: { readonly playerId: PlayerId | null }): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.snapshot", () => {
+      const { playerId } = input;
+      return readSnapshot(this.#room, playerId);
+    });
+  }
+
+  record(): Promise<RoomResult<RoomRecord>> {
+    return guard("GameRoom.record", () => {
+      return readRecord(this.#room);
+    });
+  }
+
+  alarm(): Promise<void> {
+    return guard("GameRoom.alarm", async () => {
+      this.#alarmStartedAt = Date.now();
+      try {
+        if (this.#room === null) {
+          await this.#scheduleAlarm();
+          return;
         }
+
+        this.#closeStaleConnections(Date.now());
+        this.#processDeadline();
+        this.#processDisconnects();
+        await this.#playCpuTurn();
+        this.#processDisconnects();
+        const ctx = decideContext();
+        if (this.#room.startsAt !== null && this.#room.startsAt <= ctx.now) {
+          const decision = startRoom(this.#room, ctx, crypto.randomUUID());
+          if (decision !== null) {
+            this.#save(decision, ctx.now, false);
+          } else {
+            const room = updateCountdown(this.#room, ctx.now);
+            this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", room.startsAt);
+            this.#room = room;
+            this.#broadcast();
+          }
+        }
+        await this.#archiveDueMatch();
+        const now = Date.now();
+        const presenceAt = this.#presenceCheckAt(readIndex(this.ctx.storage.sql).index_listed);
+        if (presenceAt !== null && presenceAt <= now) this.#syncPresence(now);
+        if (await this.#writeDueIndex()) return;
+        await this.#scheduleAlarm();
+      } finally {
+        this.#alarmStartedAt = null;
       }
-      await this.#archiveDueMatch();
-      const now = Date.now();
-      const presenceAt = this.#presenceCheckAt(readIndex(this.ctx.storage.sql).index_listed);
-      if (presenceAt !== null && presenceAt <= now) this.#syncPresence(now);
-      if (await this.#writeDueIndex()) return;
-      await this.#scheduleAlarm();
-    } finally {
-      this.#alarmStartedAt = null;
-    }
+    });
   }
 
   #presenceCheckAt(listed: number): number | null {
@@ -656,7 +679,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     this.#syncConnections(now);
     this.#markVacatedIfEmpty(now);
     this.#updateCpuTurns(now, this.#room.values.cpuMoveDelayMs);
-    void this.#scheduleAlarm();
+    this.#scheduleAlarmInBackground();
     this.#broadcast();
   }
 
@@ -672,6 +695,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       .one();
     if (vacated_at !== null && this.#connectedHumans(room).size === 0) return vacated_at;
     return updated_at + ROOM_RETENTION_MS;
+  }
+
+  #scheduleAlarmInBackground(): void {
+    void this.#scheduleAlarm().catch((error: unknown) => {
+      logError("background_failed", { entry: "GameRoom.scheduleAlarm" }, error);
+    });
   }
 
   #scheduleAlarm(): Promise<void> {
@@ -709,58 +738,71 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     return storage.setAlarm(startedAt !== null && at <= startedAt ? startedAt + 1 : at);
   }
 
-  async issueTicket({
-    playerId,
-  }: {
+  issueTicket(input: {
     readonly playerId: PlayerId | null;
   }): Promise<RoomResult<{ readonly ticket: string }>> {
-    if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
-    return { ok: true, value: { ticket: issueRoomTicket(this.ctx.storage.kv, playerId) } };
-  }
-
-  fetch(request: Request): Response {
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-      return new Response(null, { status: 426 });
-    }
-    if (this.#room === null) return new Response(null, { status: 401 });
-    const token = new URL(request.url).searchParams.get("ticket");
-    const ticket = token ? consumeRoomTicket(this.ctx.storage.kv, token) : null;
-    if (ticket === null) return new Response(null, { status: 401 });
-
-    const { playerId } = ticket;
-    const now = Date.now();
-    const { 0: client, 1: server } = new WebSocketPair();
-    this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ playerId, acceptedAt: now } satisfies RoomAttachment);
-    const changed = this.#syncConnections(now);
-    const result = readSnapshot(this.#room, playerId);
-    if (!result.ok) return new Response(null, { status: 404 });
-    if (changed) this.#broadcast();
-    else sendRoomMessage(server, { type: "snapshot", serverNow: now, snapshot: result.value });
-    sendRoomMessage(server, {
-      type: "chat",
-      replace: true,
-      messages: readChatMessages(this.ctx.storage.sql),
+    return guard("GameRoom.issueTicket", () => {
+      const { playerId } = input;
+      if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
+      return { ok: true, value: { ticket: issueRoomTicket(this.ctx.storage.kv, playerId) } };
     });
-    // 退室していない席の人間が戻れば、片付けの予定を取り消す（ADR 0039 決定 5）。
-    const seated = result.value.yourSeat !== null;
-    if (seated) {
-      this.ctx.storage.sql.exec("UPDATE room SET vacated_at = NULL WHERE vacated_at IS NOT NULL");
-    }
-    if (this.#syncPresence(now) || seated || changed) void this.#scheduleAlarm();
-    return new Response(null, { status: 101, webSocket: client });
   }
 
-  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    const { requestId, input } = parseClientMessage(message);
-    const result: RoomResult<null> =
-      input === undefined
-        ? { ok: false, error: { code: "invalid_message" } }
-        : await this.#handleMessage(ws.deserializeAttachment() as RoomAttachment, input);
-    sendRoomMessage(ws, { type: "result", requestId, result });
+  fetch(request: Request): Promise<Response> {
+    return guard("GameRoom.fetch", () => {
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return new Response(null, { status: 426 });
+      }
+      if (this.#room === null) return new Response(null, { status: 401 });
+      const token = new URL(request.url).searchParams.get("ticket");
+      const ticket = token ? consumeRoomTicket(this.ctx.storage.kv, token) : null;
+      if (ticket === null) return new Response(null, { status: 401 });
+
+      const { playerId } = ticket;
+      const now = Date.now();
+      const { 0: client, 1: server } = new WebSocketPair();
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ playerId, acceptedAt: now } satisfies RoomAttachment);
+      const changed = this.#syncConnections(now);
+      const result = readSnapshot(this.#room, playerId);
+      if (!result.ok) return new Response(null, { status: 404 });
+      if (changed) this.#broadcast();
+      else sendRoomMessage(server, { type: "snapshot", serverNow: now, snapshot: result.value });
+      sendRoomMessage(server, {
+        type: "chat",
+        replace: true,
+        messages: readChatMessages(this.ctx.storage.sql),
+      });
+      // 退室していない席の人間が戻れば、片付けの予定を取り消す（ADR 0039 決定 5）。
+      const seated = result.value.yourSeat !== null;
+      if (seated) {
+        this.ctx.storage.sql.exec("UPDATE room SET vacated_at = NULL WHERE vacated_at IS NOT NULL");
+      }
+      if (this.#syncPresence(now) || seated || changed) this.#scheduleAlarmInBackground();
+      return new Response(null, { status: 101, webSocket: client });
+    });
   }
 
-  webSocketClose(ws: WebSocket): void {
+  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    return guard("GameRoom.webSocketMessage", async () => {
+      const { requestId, input } = parseClientMessage(message);
+      const result: RoomResult<null> =
+        input === undefined
+          ? { ok: false, error: { code: "invalid_message" } }
+          : await this.#handleMessage(ws.deserializeAttachment() as RoomAttachment, input);
+      sendRoomMessage(ws, { type: "result", requestId, result });
+    });
+  }
+
+  webSocketClose(ws: WebSocket): Promise<void> {
+    return guard("GameRoom.webSocketClose", () => this.#closeSocket(ws));
+  }
+
+  webSocketError(ws: WebSocket): Promise<void> {
+    return guard("GameRoom.webSocketError", () => this.#closeSocket(ws));
+  }
+
+  #closeSocket(ws: WebSocket): void {
     this.#closedSockets.add(ws);
     const now = Date.now();
     const changed = this.#syncConnections(now);
@@ -768,11 +810,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const room = this.#room;
     const { playerId } = ws.deserializeAttachment() as RoomAttachment;
     const seated = room !== null && activeSeatOf(room, playerId) !== null;
-    if (this.#syncPresence(now) || changed || seated) void this.#scheduleAlarm();
-  }
-
-  webSocketError(ws: WebSocket): void {
-    this.webSocketClose(ws);
+    if (this.#syncPresence(now) || changed || seated) this.#scheduleAlarmInBackground();
   }
 
   async #handleMessage(
@@ -930,7 +968,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const connectionsChanged = this.#syncConnections(now);
       if (write.kind === "leave") this.#markVacatedIfEmpty(now);
       this.#updateCpuTurns(now, room.values.cpuMoveDelayMs);
-      if (scheduleAlarm) void this.#scheduleAlarm();
+      if (scheduleAlarm) this.#scheduleAlarmInBackground();
       this.#broadcast();
       if (connectionsChanged) {
         const occupant = snapshot.yourSeat === null ? null : room.seats[snapshot.yourSeat];

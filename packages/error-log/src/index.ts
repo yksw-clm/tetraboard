@@ -4,7 +4,9 @@ export type ErrorEvent =
   | "match_archive_failed"
   | "open_room_index_failed"
   | "deadline_left_over"
-  | "cpu_move_save_failed";
+  | "cpu_move_save_failed"
+  | "uncaught_error"
+  | "background_failed";
 
 const fieldNames = [
   "route",
@@ -19,11 +21,18 @@ const fieldNames = [
   "attempts",
   "deadline",
   "code",
+  "entry",
 ] as const;
 
 export type ErrorFields = Partial<
-  Record<(typeof fieldNames)[number], string | number | boolean | null>
->;
+  Record<Exclude<(typeof fieldNames)[number], "entry">, string | number | boolean | null>
+> & { entry?: string };
+
+function errorMessage(error: Error): string | undefined {
+  if (!(error instanceof SyntaxError) && typeof error.message === "string") {
+    return error.message.slice(0, 300);
+  }
+}
 
 export function errorRecord(event: ErrorEvent, fields?: ErrorFields, error?: unknown) {
   const allowed: ErrorFields = {};
@@ -33,7 +42,10 @@ export function errorRecord(event: ErrorEvent, fields?: ErrorFields, error?: unk
       const value = fields[key];
       if (typeof value === "string") {
         allowed[key] = value.slice(0, 200);
-      } else if (typeof value === "number" || typeof value === "boolean" || value === null) {
+      } else if (
+        key !== "entry" &&
+        (typeof value === "number" || typeof value === "boolean" || value === null)
+      ) {
         allowed[key] = value;
       }
     }
@@ -53,11 +65,12 @@ export function errorRecord(event: ErrorEvent, fields?: ErrorFields, error?: unk
     .filter((line) => /^\s+at /.test(line))
     .slice(0, 20)
     .join("\n");
+  const message = errorMessage(error);
   return {
     ...record,
     error: {
       name: error.name,
-      ...(error instanceof SyntaxError ? {} : { message: error.message.slice(0, 300) }),
+      ...(message === undefined ? {} : { message }),
       ...(stack ? { stack } : {}),
     },
   };
@@ -65,4 +78,26 @@ export function errorRecord(event: ErrorEvent, fields?: ErrorFields, error?: unk
 
 export function logError(event: ErrorEvent, fields?: ErrorFields, error?: unknown): void {
   console.error(errorRecord(event, fields, error));
+}
+
+export function sanitizedError(error: unknown): Error {
+  const original = error instanceof Error ? error : undefined;
+  const sanitized = new Error((original && errorMessage(original)) || "An error occurred");
+  if (original) {
+    sanitized.name = original.name;
+    for (const key of ["retryable", "overloaded", "remote"] as const) {
+      const value = (original as Error & Partial<Record<typeof key, unknown>>)[key];
+      if (typeof value === "boolean") Object.assign(sanitized, { [key]: value });
+    }
+  }
+  return sanitized;
+}
+
+export async function guard<T>(entry: string, run: () => T | Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    logError("uncaught_error", { entry }, error);
+    throw sanitizedError(error);
+  }
 }
