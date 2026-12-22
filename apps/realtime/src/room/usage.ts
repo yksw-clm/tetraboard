@@ -44,6 +44,7 @@ export function matchStarted(room: LoadedRoom, firstMatch: boolean): UsageEvent 
     seatCount: room.values.seatCount,
     ...counts(room.matchPlayers),
     firstMatch,
+    rated: room.rated !== null,
   };
 }
 
@@ -61,6 +62,7 @@ export function matchEnded(room: LoadedRoom, startedAt: number, endedAt: number)
     seatCount: room.values.seatCount,
     ...counts(room.matchPlayers),
     durationMs: endedAt - startedAt,
+    rated: room.rated !== null,
     left: humanSeats.filter((seat) => room.leftSeats.has(seat) && !room.droppedSeats.has(seat))
       .length,
     dropped: humanSeats.filter((seat) => room.droppedSeats.has(seat)).length,

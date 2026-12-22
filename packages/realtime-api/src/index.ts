@@ -77,7 +77,8 @@ export interface RoomSnapshot {
   readonly gameId: string;
   /** ルームの設定。規則の parseSettings を通した値で、作ったあと変わらない。中身はゲームごとに違う。 */
   readonly settings: unknown;
-  readonly hostId: PlayerId;
+  readonly hostId: PlayerId | null;
+  readonly rated: RatedRoomInfo | null;
   readonly seatCount: number;
   /** 席の番号ごとの参加者。空いている席は null。 */
   readonly seats: readonly (SeatOccupant | null)[];
@@ -114,6 +115,8 @@ export interface RoomRecord {
 
 /** ルームが操作を断る理由。 */
 export type RoomErrorCode =
+  | "rated_room"
+  | "invalid_rated_room"
   | "room_not_found"
   | "room_exists"
   | "unknown_game"
@@ -161,6 +164,37 @@ export type RoomResult<T> =
   | { readonly ok: false; readonly error: RoomError };
 
 /** ルームを作るときの指定。 */
+export interface RatedRoomInfo {
+  readonly startDeadline: number | null;
+  readonly seats: readonly ({ readonly rating: number; readonly games: number | null } | null)[];
+  readonly result:
+    | null
+    | { readonly excluded: true }
+    | {
+        readonly excluded: false;
+        readonly changes: readonly ({ readonly rating: number; readonly games: number } | null)[];
+      };
+}
+
+export type RatedSeatInput =
+  | {
+      readonly kind: "human";
+      readonly playerId: PlayerId;
+      readonly rating: number;
+      readonly sigma: number | null;
+      readonly games: number;
+    }
+  | { readonly kind: "cpu"; readonly tierId: string };
+
+export interface CreateRatedRoomInput {
+  readonly roomId: string;
+  readonly gameId: string;
+  readonly settings: unknown;
+  readonly seats: readonly RatedSeatInput[];
+}
+
+export type RoomEntryStatus = "playing" | "finished" | "none" | "room_not_found";
+
 export interface CreateRoomInput {
   readonly name: string;
   /** 画面の Worker が getByName に渡したのと同じルームの ID。 */
@@ -179,6 +213,8 @@ export interface CreateRoomInput {
 export interface GameRoomRpc {
   /** ルームを作る。ホストは席に着かない。 */
   create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>>;
+  createRated(input: CreateRatedRoomInput): Promise<RoomResult<RoomSnapshot>>;
+  ratedEntryStatus(input: { readonly accountId: PlayerId }): Promise<RoomEntryStatus>;
   /** 指定の席か、番号が最小の空き席に着く。 */
   join(input: {
     readonly playerId: PlayerId;
@@ -253,6 +289,7 @@ export type ClientMessage =
 
 /** ルームからブラウザに送る状態または操作の結果。 */
 export type ServerMessage =
+  | { readonly type: "rated_aborted" }
   | { readonly type: "snapshot"; readonly serverNow: number; readonly snapshot: RoomSnapshot }
   | { readonly type: "chat"; readonly replace: boolean; readonly messages: readonly ChatMessage[] }
   | {

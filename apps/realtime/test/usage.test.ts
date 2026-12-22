@@ -4,6 +4,7 @@ import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { reversi } from "@tetraboard/reversi";
 import type { UsageDataPoint } from "@tetraboard/usage-events";
 import { assert, expect, test, vi } from "vitest";
+import { connect, humans, pendingPlayer, snapshot as roomSnapshot } from "./rated-room-fixture.ts";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 
 type Room = DurableObjectStub & GameRoomRpc;
@@ -66,11 +67,11 @@ test("作成・着席・開始・終局を、ID を入れずに書く", async ()
   expect(find(spy, "match_started")).toEqual({
     indexes: ["match_started"],
     blobs: ["match_started", reversi.id, "", ""],
-    doubles: [2, 0, 0, 0, 0, 2, 0, 1],
+    doubles: [2, 0, 0, 0, 0, 2, 0, 1, 0],
   });
   const ended = find(spy, "match_ended");
   expect(ended.doubles.slice(0, 2)).toEqual([2, 0]);
-  expect(ended.doubles.slice(3)).toEqual([0, 0, 2, 0, 0]);
+  expect(ended.doubles.slice(3)).toEqual([0, 0, 2, 0, 0, 0]);
   expect(ended.doubles[2]).toBeGreaterThanOrEqual(0);
   // ID を書かない。
   expect(JSON.stringify(spy.mock.calls)).not.toMatch(/host|guest|usage-flow/);
@@ -139,5 +140,36 @@ test("計測の書き込みに失敗しても、ルームの操作は成功す�
     );
   } finally {
     log.mockRestore();
+  }
+});
+
+test("レート戦は開始と終局だけを double9 = 1 で記録する", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const roomId = "usage-rated";
+    const room: Room = exports.GameRoom.getByName(roomId);
+    const spy = await watch(room);
+    unwrap(
+      await room.createRated({
+        roomId,
+        gameId: reversi.id,
+        settings: reversi.defaultSettings,
+        seats: humans(2),
+      }),
+    );
+    await connect(room, "p0");
+    await connect(room, "p1");
+    const { startsAt } = await roomSnapshot(room);
+    assert(startsAt !== null);
+    vi.setSystemTime(startsAt);
+    await runAlarmLikeProduction(room);
+    const playerId = pendingPlayer(await roomSnapshot(room));
+    unwrap(await room.resign({ playerId }));
+    await runAlarmLikeProduction(room);
+    expect(names(spy)).toEqual(["match_started", "match_ended"]);
+    expect(find(spy, "match_started").doubles.slice(7)).toEqual([0, 1]);
+    expect(find(spy, "match_ended").doubles[8]).toBe(1);
+  } finally {
+    vi.useRealTimers();
   }
 });

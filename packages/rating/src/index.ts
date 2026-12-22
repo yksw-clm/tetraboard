@@ -1,4 +1,7 @@
 import { rate } from "openskill";
+import { publicSkillRating, skillPolicy } from "./public.ts";
+
+export { publicEloRating, publicSkillRating, skillPolicy } from "./public.ts";
 
 export const placementGames = 5;
 
@@ -11,17 +14,6 @@ export const eloPolicy = {
   initialRating: 1500,
   scale: 400,
   k: { human: { placement: 64, rated: 32 }, cpu: { placement: 48, rated: 16 } },
-} as const;
-
-export const skillPolicy = {
-  mu: 25,
-  sigma: 25 / 3,
-  beta: 25 / 6,
-  tau: 25 / 300,
-  cpuSigma: 1,
-  publicBase: 1500,
-  publicScale: 50,
-  maxChange: { fewerHumans: 24, fourHumans: 32 },
 } as const;
 
 export type EloEntrant =
@@ -155,14 +147,4 @@ export function rateSkill(
     }
     return { mu, sigma: result.sigma, games: entrant.games + 1 };
   });
-}
-
-/** 表示用に Elo レートを整数に丸める。 */
-export function publicEloRating(rating: number): number {
-  return Math.round(rating);
-}
-
-/** 表示用に μ を公開レートに換算し、整数に丸める。 */
-export function publicSkillRating(mu: number): number {
-  return Math.round(skillPolicy.publicBase + skillPolicy.publicScale * (mu - skillPolicy.mu));
 }

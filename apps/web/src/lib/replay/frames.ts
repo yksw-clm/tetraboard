@@ -105,6 +105,7 @@ export function replayPosition<T extends GameTypes>(
       gameId: record.gameId,
       settings: record.settings,
       hostId: "",
+      rated: null,
       seatCount: record.seatCount,
       seats: record.players,
       status: outcome ? "finished" : "playing",

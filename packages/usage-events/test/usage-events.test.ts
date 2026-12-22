@@ -14,11 +14,12 @@ test("終局は決まった列に置き、ほかの列は空文字か 0 にす�
       durationMs: 61_000.4,
       left: 0,
       dropped: 1,
+      rated: false,
     }),
   ).toEqual({
     indexes: ["match_ended"],
     blobs: ["match_ended", "reversi", "", ""],
-    doubles: [1, 1, 61_000, 0, 1, 2, 0, 0],
+    doubles: [1, 1, 61_000, 0, 1, 2, 0, 0, 0],
   });
 });
 
@@ -26,7 +27,7 @@ test("ログインは手段と結果を書き、数の列は 0 にする", () =>
   expect(usageDataPoint({ name: "login", provider: "google", result: "guest" })).toEqual({
     indexes: ["login"],
     blobs: ["login", "", "google", "guest"],
-    doubles: [0, 0, 0, 0, 0, 0, 0, 0],
+    doubles: [0, 0, 0, 0, 0, 0, 0, 0, 0],
   });
 });
 
@@ -37,7 +38,7 @@ test("数でない値や負の値は 0 にする", () => {
     seatCount: Number.NaN,
     durationMs: -5,
   });
-  expect(point.doubles).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(point.doubles).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
 });
 
 test("データセットがなければ何もしない", () => {
@@ -64,7 +65,7 @@ test("書き込めたら 1 件だけ書く", () => {
     {
       indexes: ["guest_created"],
       blobs: ["guest_created", "", "", ""],
-      doubles: [0, 0, 0, 0, 0, 0, 0, 0],
+      doubles: [0, 0, 0, 0, 0, 0, 0, 0, 0],
     },
   ]);
 });
@@ -81,7 +82,7 @@ test("訪問は画面の種類と端末とその日の初めてかを書く", ()
   ).toEqual({
     indexes: ["visit"],
     blobs: ["visit", "shogi", "practice", "smartphone"],
-    doubles: [0, 0, 0, 0, 0, 0, 1, 0],
+    doubles: [0, 0, 0, 0, 0, 0, 1, 0, 0],
   });
 });
 
@@ -98,7 +99,7 @@ test("練習対局は人間 1 人と CPU の数、強さ、終わり方を書く
   ).toEqual({
     indexes: ["practice_ended"],
     blobs: ["practice_ended", "four-reversi", "2", "abandoned"],
-    doubles: [1, 3, 1500, 0, 0, 4, 0, 0],
+    doubles: [1, 3, 1500, 0, 0, 4, 0, 0, 0],
   });
 });
 

@@ -1,3 +1,4 @@
+import { reversi } from "@tetraboard/reversi";
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { autoAvatar } from "#lib/profile/avatars.ts";
@@ -255,17 +256,32 @@ async function createRoom(roomId: string) {
 test("ルームが消えたか席のないレート戦の印は片付けてから退会し、席があれば断る", async () => {
   const { id, source, cookie } = await fixture("deletion-stale-entries");
   await createRoom("deletion-empty-room");
-  const seated = await createRoom("deletion-seated-room");
-  expect((await seated.join({ playerId: source })).ok).toBe(true);
+  const seated = env.GAME_ROOM.getByName("deletion-seated-room");
+  expect(
+    (
+      await seated.createRated({
+        roomId: "deletion-seated-room",
+        gameId: "reversi",
+        settings: reversi.defaultSettings,
+        seats: [source, "opponent"].map((playerId) => ({
+          kind: "human",
+          playerId,
+          rating: 1500,
+          sigma: null,
+          games: 0,
+        })),
+      })
+    ).ok,
+  ).toBe(true);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', 'deletion-gone-room', 0)").bind(
+    env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'gomoku', 'deletion-gone-room', 0)").bind(
       id,
     ),
     env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'shogi', 'deletion-empty-room', 0)").bind(
       id,
     ),
     env.DB.prepare(
-      "INSERT INTO rated_entries VALUES (?, 'gomoku', 'deletion-seated-room', 0)",
+      "INSERT INTO rated_entries VALUES (?, 'reversi', 'deletion-seated-room', 0)",
     ).bind(source),
   ]);
 

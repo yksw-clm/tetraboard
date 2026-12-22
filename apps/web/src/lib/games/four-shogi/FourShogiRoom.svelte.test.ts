@@ -31,6 +31,7 @@ const waiting: RoomSnapshot = {
   gameId: "four-shogi",
   settings: null,
   hostId: "player0000",
+  rated: null,
   seatCount: 4,
   seats: [
     { kind: "human", playerId: "player0000" },
