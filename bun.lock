@@ -12,6 +12,20 @@
         "prettier-plugin-svelte": "^4.2.0",
       },
     },
+    "apps/gate": {
+      "name": "@tetraboard/gate",
+      "dependencies": {
+        "@tetraboard/client-address": "workspace:*",
+      },
+      "devDependencies": {
+        "@cloudflare/vite-plugin": "^2.0.3",
+        "@cloudflare/vitest-plugin": "^1.11.3",
+        "cf": "^1.1.0",
+        "typescript": "^6.0.3",
+        "vite": "^8.3.8",
+        "vitest": "^5.1.2",
+      },
+    },
     "apps/realtime": {
       "name": "@tetraboard/realtime",
       "dependencies": {
@@ -857,6 +871,8 @@
     "@tetraboard/four-shogi": ["@tetraboard/four-shogi@workspace:packages/four-shogi"],
 
     "@tetraboard/game-core": ["@tetraboard/game-core@workspace:packages/game-core"],
+
+    "@tetraboard/gate": ["@tetraboard/gate@workspace:apps/gate"],
 
     "@tetraboard/gomoku": ["@tetraboard/gomoku@workspace:packages/gomoku"],
 
