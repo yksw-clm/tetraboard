@@ -78,6 +78,9 @@
   const chart = $derived(
     stats.rating && (stats.total > 0 || stats.rating.points.length > 0) ? stats.rating : null,
   );
+  const seatsOnRight = $derived(
+    four && stats.mode === "singles" && (chart?.points.length ?? 0) >= 2,
+  );
 </script>
 
 {#snippet reasonList(items: Ending[])}
@@ -96,6 +99,67 @@
   {:else}
     <p class="muted">まだありません。</p>
   {/if}
+{/snippet}
+
+{#snippet seatStats()}
+  <StatsPanel
+    title={four ? "席ごと" : "先手と後手"}
+    note={ranked ? "平均順位が小さいほど上位です。" : undefined}
+  >
+    <ul class="rows" role="list">
+      {#each stats.turns as { order, results } (order)}
+        {@const mark = marks?.[order - 1]}
+        {@const total = sum(results)}
+        {@const weighted = results.reduce((n, { result, count }) => n + Number(result) * count, 0)}
+        <li>
+          <div class="row-head">
+            {#if mark}
+              <span class="seat-mark" aria-hidden="true">
+                {#if mark.kind === "direction"}
+                  <DirectionBadge direction={mark.name} />
+                {:else}
+                  <StoneBadge color={mark.color} />
+                {/if}
+              </span>
+              <strong class:visually-hidden={mark.kind === "direction"}>{mark.name}</strong>
+              <small class="turn-order">{order}番手</small>
+            {:else}
+              <strong>{four ? `${order}番手` : names[order - 1]}</strong>
+            {/if}
+            <span>{total}局</span>
+            <span class="row-rate">
+              {#if ranked}平均 <b>{total ? (weighted / total).toFixed(2) : "–"}</b>位
+              {:else}勝率 <b>
+                  {total < 5 ? "–" : headlineRate(game?.seats ?? 2, stats.mode, results).value}
+                </b>{/if}
+            </span>
+          </div>
+          <ResultsBar buckets={results} legend={false} />
+          {#if !ranked}
+            <span class="row-counts">
+              {record(countOf(results, "win"), countOf(results, "loss"), countOf(results, "draw"))}
+            </span>
+          {:else}
+            <span class="visually-hidden">
+              {results.map(({ result, count }) => `${result}位 ${count}局`).join("、")}
+            </span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+    {#if ranked}
+      <ul class="legend" role="list">
+        {#each rankColors as color, index (color)}
+          <li>
+            <span class="legend-dot" style:background={`var(${color})`}></span>{index + 1}位
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if unknownTurns > 0}
+      <p class="turn-note">手番が分からない {unknownTurns} 局は数えていません。</p>
+    {/if}
+  </StatsPanel>
 {/snippet}
 
 {#if stats.total === 0}
@@ -129,76 +193,15 @@
         <RatingChart rating={chart} period={stats.period} {now} />
       </StatsPanel>
     {/if}
-    {#if stats.total > 0}
-      <StatsPanel
-        title={four ? "席ごと" : "先手と後手"}
-        note={ranked ? "平均順位が小さいほど上位です。" : undefined}
-      >
-        <ul class="rows" role="list">
-          {#each stats.turns as { order, results } (order)}
-            {@const mark = marks?.[order - 1]}
-            {@const total = sum(results)}
-            {@const weighted = results.reduce(
-              (n, { result, count }) => n + Number(result) * count,
-              0,
-            )}
-            <li>
-              <div class="row-head">
-                {#if mark}
-                  <span class="seat-mark" aria-hidden="true">
-                    {#if mark.kind === "direction"}
-                      <DirectionBadge direction={mark.name} />
-                    {:else}
-                      <StoneBadge color={mark.color} />
-                    {/if}
-                  </span>
-                  <strong>{mark.name}</strong>
-                  <small class="turn-order">{order}番手</small>
-                {:else}
-                  <strong>{four ? `${order}番手` : names[order - 1]}</strong>
-                {/if}
-                <span>{total}局</span>
-                <span class="row-rate">
-                  {#if ranked}平均 <b>{total ? (weighted / total).toFixed(2) : "–"}</b>位
-                  {:else}勝率 <b>
-                      {total < 5 ? "–" : headlineRate(game?.seats ?? 2, stats.mode, results).value}
-                    </b>{/if}
-                </span>
-              </div>
-              <ResultsBar buckets={results} legend={false} />
-              {#if !ranked}
-                <span class="row-counts">
-                  {record(
-                    countOf(results, "win"),
-                    countOf(results, "loss"),
-                    countOf(results, "draw"),
-                  )}
-                </span>
-              {:else}
-                <span class="rank-counts">
-                  {results.map(({ result, count }) => `${result}位 ${count}局`).join("、")}
-                </span>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-        {#if ranked}
-          <ul class="legend" role="list">
-            {#each rankColors as color, index (color)}
-              <li>
-                <span class="legend-dot" style:background={`var(${color})`}></span>{index + 1}位
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        {#if unknownTurns > 0}
-          <p class="turn-note">手番が分からない {unknownTurns} 局は数えていません。</p>
-        {/if}
-      </StatsPanel>
+    {#if stats.total > 0 && !seatsOnRight}
+      {@render seatStats()}
     {/if}
   </div>
   {#if stats.total > 0}
     <div class="column">
+      {#if seatsOnRight}
+        {@render seatStats()}
+      {/if}
       {#if stats.endings.kind === "two"}
         {@const note = [...stats.endings.win, ...stats.endings.loss].some(
           ({ kind }) => kind === "unknown",
@@ -408,7 +411,7 @@
     color: var(--c-muted);
     font-size: var(--fs-small);
   }
-  .rank-counts {
+  .visually-hidden {
     position: absolute;
     width: 1px;
     height: 1px;
