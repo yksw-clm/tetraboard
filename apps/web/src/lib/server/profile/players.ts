@@ -1,6 +1,6 @@
 import { autoAvatar, isAvatarPresetId } from "#lib/profile/avatars.ts";
 import type { OwnProfile, PlayerProfile } from "#lib/profile/players.ts";
-import { defaultName, deletedPlayerName } from "#lib/profile/rules.ts";
+import { defaultName, deletedPlayerName, parseDisplayName } from "#lib/profile/rules.ts";
 
 export type ProfileRow = {
   display_name: string | null;
@@ -13,11 +13,12 @@ export function ownProfile(id: string, member: boolean, row?: ProfileRow): OwnPr
   if (row?.deleted) {
     return { name: deletedPlayerName, avatar: autoAvatar(id), handle: null, nameSet: false };
   }
+  const name = parseDisplayName(row?.display_name);
   return {
-    name: row?.display_name ?? defaultName(id, member),
+    name: name ?? defaultName(id, member),
     avatar: isAvatarPresetId(row?.avatar_preset) ? row.avatar_preset : autoAvatar(id),
     handle: member ? (row?.handle ?? null) : null,
-    nameSet: row?.display_name != null,
+    nameSet: name !== null,
   };
 }
 

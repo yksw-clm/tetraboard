@@ -166,9 +166,11 @@ test("未設定の名前の種類を区別し、51 人目から省き、通報�
   expect((await searchAdminUsers(db, "プレイヤーbeef", now)).users).toMatchObject([
     { id, receivedCount: 1 },
   ]);
-  expect((await searchAdminUsers(db, "ゲストｂｅｅｆ", now)).users).toMatchObject([
-    { id: guest, receivedCount: 0 },
-  ]);
+  for (const query of ["ゲストｂｅｅｆ", "ゲ\uFE0Fストｂｅｅｆ"]) {
+    expect((await searchAdminUsers(db, query, now)).users).toMatchObject([
+      { id: guest, receivedCount: 0 },
+    ]);
+  }
   const page = await searchAdminUsers(db, "一覧", now);
   expect(page.limited).toBe(true);
   expect(page.users.map((user) => user.id)).toEqual(

@@ -1,4 +1,4 @@
-import type { GameRoomRpc } from "@tetraboard/realtime-api";
+import { textSkeleton, type GameRoomRpc } from "@tetraboard/realtime-api";
 import { isDefaultNameShape } from "#lib/profile/rules.ts";
 import { loadPlayers, ownProfile, type ProfileRow } from "#lib/server/profile/players.ts";
 import { REPORT_RETENTION_MS } from "../report/retention";
@@ -28,7 +28,7 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
   if (!input) return { users: [], limited: false };
   const exact = isInternalId(query);
   const handle = /^[a-z0-9_]+$/i.test(input) ? escapeLike(input.toLowerCase()) + "%" : null;
-  const fallback = isDefaultNameShape(input) ? input.normalize("NFKC") : null;
+  const fallback = isDefaultNameShape(input) ? textSkeleton(input) : null;
   const live = exact
     ? "a.id = COALESCE((SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1)"
     : String.raw`(p.display_name LIKE ?1 ESCAPE '\' OR p.handle LIKE ?2 ESCAPE '\'

@@ -2,6 +2,7 @@
   import { observeResize } from "@tetraboard/ui/observe-resize";
   import {
     CHAT_TEXT_MAX,
+    graphemeLength,
     parseChatText,
     type ChatMessage,
     type ChatStampId,
@@ -40,7 +41,6 @@
     stamp?: (id: ChatStampId) => boolean;
     report: (message: ChatMessage) => void;
   } = $props();
-  const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
   const clock = new Intl.DateTimeFormat("ja", {
     hour: "2-digit",
     minute: "2-digit",
@@ -50,7 +50,7 @@
   let validation = $state("");
   let log = $state<HTMLOListElement>();
   let followLog = true;
-  const length = $derived(Array.from(segmenter.segment(draft.trim())).length);
+  const length = $derived(graphemeLength(draft));
 
   function scrollToLatest() {
     if (log && followLog) log.scrollTop = log.scrollHeight;
