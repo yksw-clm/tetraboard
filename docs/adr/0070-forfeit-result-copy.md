@@ -1,6 +1,7 @@
 # 0070 2 人用の結果の文を脱落の理由ごとに変える
 
 - 状態: 採用
+- 一部を [0118](0118-two-player-forfeit-record.md) で変更: 結果の文は `end` ではなく記録（`outcome.detail.eliminations`）の理由から作る
 - 日付: 2026-12-21
 
 ## 状況

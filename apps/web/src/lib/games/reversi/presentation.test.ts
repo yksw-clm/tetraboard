@@ -14,16 +14,13 @@ test.each([
   ["board_full", "盤が埋まりました。石の多いほうの勝ちです。"],
   ["all_passed", "2 人とも置けなくなりました。石の多いほうの勝ちです。"],
 ])("石の数で決まる結果と同数の引き分けを表示する (%s)", (reason, message) => {
-  const result = describeResult(
-    {
-      placements: [
-        { seat: 0, rank: 1 },
-        { seat: 1, rank: 1 },
-      ],
-      detail: { reason, stones: [30, 30] },
-    },
-    null,
-  );
+  const result = describeResult({
+    placements: [
+      { seat: 0, rank: 1 },
+      { seat: 1, rank: 1 },
+    ],
+    detail: { reason, stones: [30, 30], eliminations: [] },
+  });
   expect(result.reason(() => undefined)).toBe(message);
   expect(result.stats).toEqual(
     new Map([
@@ -35,16 +32,17 @@ test.each([
 });
 
 test("脱落で決まる結果は勝者名と脱落理由を表示する", () => {
-  const result = describeResult(
-    {
-      placements: [
-        { seat: 0, rank: 2 },
-        { seat: 1, rank: 1 },
-      ],
-      detail: { reason: "last_player", stones: [30, 5] },
+  const result = describeResult({
+    placements: [
+      { seat: 0, rank: 2 },
+      { seat: 1, rank: 1 },
+    ],
+    detail: {
+      reason: "last_player",
+      stones: [30, 5],
+      eliminations: [{ seat: 0, reason: "disconnected" }],
     },
-    { reason: "last_player", loser: 0, forfeit: "disconnected" },
-  );
+  });
   expect(result.reason((seat) => (seat === 1 ? "花子" : undefined))).toBe(
     "相手の切断で、花子さんの勝ちです。",
   );
@@ -52,20 +50,18 @@ test("脱落で決まる結果は勝者名と脱落理由を表示する", () =>
   expect(result.draw).toBe(false);
 });
 
-test("脱落で決まり end がないときは従来の文を表示する", () => {
-  const result = describeResult(
-    {
-      placements: [
-        { seat: 0, rank: 2 },
-        { seat: 1, rank: 1 },
-      ],
-      detail: { reason: "last_player", stones: [4, 5] },
-    },
-    null,
-  );
+test("脱落の理由が記録されていない結果は従来の文を表示する", () => {
+  const result = describeResult({
+    placements: [
+      { seat: 0, rank: 2 },
+      { seat: 1, rank: 1 },
+    ],
+    detail: { reason: "last_player", stones: [4, 5] },
+  });
   expect(result.reason((seat) => (seat === 1 ? "花子" : undefined))).toBe(
     "相手が抜けたため、花子さんの勝ちです。",
   );
+  expect(result.notes).toEqual(new Map());
 });
 
 test("規則が自動で追加する出来事を判定する", () => {

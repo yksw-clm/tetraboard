@@ -1,4 +1,4 @@
-import { accountTables, tableColumns, tableRows } from "./account-tables.ts";
+import { primaryKey, tableColumns, tableRows } from "./account-tables.ts";
 import { checkStageOrder, finishCleanup, readBaseline } from "./baseline.ts";
 import { checkCleanup, checkWriteTarget } from "./guards.ts";
 import { manifest } from "./jsonl.ts";
@@ -7,43 +7,38 @@ import type { D1 } from "./d1.ts";
 import { publishFile, stagePath } from "./paths.ts";
 import { applyStatements, literal, statements } from "./sql.ts";
 
-const guards = [
-  "NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = accounts.id)",
-  "NOT EXISTS (SELECT 1 FROM sessions WHERE account_id = accounts.id)",
-  "NOT EXISTS (SELECT 1 FROM account_merges WHERE target_account_id = accounts.id)",
-  "NOT EXISTS (SELECT 1 FROM profiles WHERE account_id = accounts.id)",
-  "NOT EXISTS (SELECT 1 FROM handle_history WHERE account_id = accounts.id)",
-].join(" AND ");
+import { accountsStage, stageTableNames, tableStageDefinition } from "./stages.ts";
+import type { TableStage } from "./stages.ts";
 
-const handleGuard =
-  "NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.handle = handle_history.handle)";
-
-export function cleanup(work: string, force: boolean, connect?: () => D1): boolean {
-  const source = stagePath(work, "convert");
+export function cleanup(
+  work: string,
+  force: boolean,
+  connect?: () => D1,
+  stage: TableStage = accountsStage,
+): boolean {
+  const definition = tableStageDefinition(stage);
+  const tables = stageTableNames(definition);
+  const source = stagePath(work, definition.source);
   const { synthetic } = manifest(source);
   checkCleanup(synthetic);
   const d1 = connect?.();
   if (d1) {
     checkWriteTarget(synthetic, d1.remoteName);
-    checkStageOrder(work, d1);
+    checkStageOrder(work, d1, stage);
   }
-  const before = d1 && readBaseline(work, d1);
+  const before = d1 && readBaseline(work, d1, stage, tables);
   if (d1 && !before) violation("cleanup", 1, "投入前の件数の控えが必要");
   const batches: string[] = [];
-  for (const schema of accountTables.toReversed()) {
-    const columns = tableColumns(schema);
-    const tuples = tableRows(source, schema).map((input) => ({
+  for (const schema of definition.tables.toReversed()) {
+    const keysOnly = schema.events === true;
+    const columns = keysOnly ? primaryKey(schema) : tableColumns(schema);
+    const tuples = tableRows(source, schema, keysOnly).map((input) => ({
       ...input,
       sql: "(" + input.values.map((value) => literal(value, input)).join(", ") + ")",
     }));
-    const guard =
-      schema.table === "accounts"
-        ? " AND " + guards
-        : schema.table === "handle_history"
-          ? " AND " + handleGuard
-          : "";
-    // NULL の列も比べるため、profiles は行の比較に IN ではなく IS を使う。
-    const nullable = "nullableStrings" in schema;
+    const guard = schema.cleanupGuard ? " AND " + schema.cleanupGuard : "";
+    // NULL の列も比べる表は行の比較に IN ではなく IS を使う。
+    const nullable = schema.nullableStrings || schema.nullableIntegers || schema.nullableNumbers;
     const matching = columns.map((column) => schema.table + "." + column).join(", ");
     const values = columns.map((_, index) => "expected.column" + (index + 1)).join(", ");
     batches.push(
@@ -52,21 +47,19 @@ export function cleanup(work: string, force: boolean, connect?: () => D1): boole
           ? `DELETE FROM ${schema.table} WHERE EXISTS (SELECT 1 FROM (VALUES `
           : `DELETE FROM ${schema.table} WHERE (${columns.join(", ")}) IN (VALUES `,
         ", ",
-        nullable
-          ? `) AS expected WHERE (${matching}) IS (${values}))${schema.table === "profiles" ? " AND avatar_image IS NULL" : ""};`
-          : `)${guard};`,
+        nullable ? `) AS expected WHERE (${matching}) IS (${values}))${guard};` : `)${guard};`,
         tuples,
       ),
     );
   }
   const name = "cleanup.sql";
-  publishFile(work, "load", name, batches.join(""), force);
+  publishFile(work, definition.output, name, batches.join(""), force);
   if (d1 && before) {
     applyStatements(
       d1,
       batches.map((sql, index) => ({ name, sql, line: index + 1 })),
     );
-    return finishCleanup(work, d1, before);
+    return finishCleanup(work, d1, before, stage, tables);
   }
   return true;
 }

@@ -134,7 +134,7 @@ describe("自動パス", () => {
         { seat: 0, rank: 1 },
         { seat: 1, rank: 2 },
       ],
-      detail: { reason: "all_passed", stones: [3, 0] },
+      detail: { reason: "all_passed", stones: [3, 0], eliminations: [] },
     });
   });
 });
@@ -158,7 +158,7 @@ describe("終局", () => {
         { seat: 0, rank: 1 },
         { seat: 1, rank: 1 },
       ],
-      detail: { reason: "board_full", stones: [32, 32] },
+      detail: { reason: "board_full", stones: [32, 32], eliminations: [] },
     });
   });
 
@@ -183,7 +183,11 @@ describe("抜ける（投了、退室、時間切れ、切断）", () => {
         { seat: 0, rank: 2 },
         { seat: 1, rank: 1 },
       ]);
-      expect(reversi.outcome(finished)?.detail.reason).toBe("last_player");
+      expect(reversi.outcome(finished)?.detail).toEqual({
+        reason: "last_player",
+        stones: [2, 2],
+        eliminations: [{ seat: 0, reason }],
+      });
       expect(reversi.nextDeadline(finished)).toBeNull();
     },
   );

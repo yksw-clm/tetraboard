@@ -121,7 +121,10 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
      4. `load-avatars --apply --database <ID> --database-name tetraboard-prod --remote --yes`
      5. `verify-avatars --bucket tetraboard-prod-images --database <ID> --database-name tetraboard-prod --remote`
      6. `reconcile-images --bucket tetraboard-prod-images --database <ID> --database-name tetraboard-prod --remote`。結果を作業記録で見て、修正が要るときは[突き合わせの手順](d1-backup.md#プロフィール画像を-r2-と突き合わせる)に従う。
-   - 対局の段では `bun run legacy-migration convert-matches --work <dir A> --bots <file>` で変換する。大会の重なりについてオーナーが選んだ内容は `--tournament-choices <file>` で渡す。入力の書き方は [対局とレート](legacy-migration.md#対局とレート) を参照する。投入と検算の手順、所要時間は TB-94 のリハーサルで埋める。
+   - 対局の段では `bun run legacy-migration convert-matches --work <dir A> --bots <file>` で変換する。大会の重なりについてオーナーが選んだ内容は `--tournament-choices <file>` で渡す。入力の書き方は [対局とレート](legacy-migration.md#対局とレート) を参照する。続けて、同じ `--work <dir A>` を付けて次を流す。レートの食い違いには、リハーサルで受け入れると決めてリポジトリの外に置いた対局 ID の一覧を、両方のコマンドに `--accept-rating-mismatch <file>` で渡す。一覧にない食い違いが出たら止まる。
+     1. `load --stage matches --apply --database <ID> --database-name tetraboard-prod --remote --yes --require-empty`
+     2. `verify --stage matches --database <ID> --database-name tetraboard-prod --remote`
+   - 対局の段の当日の見込みは、リハーサルで測った変換・投入・検算の時間と、本番分の対局の件数・棋譜のバイト数・分割後の SQL の文数から見積もる。リポジトリの外の作業記録に控え、3 回目に当日と同じ接続方法で測って見直す。
 8. 【作業者】付け替えの直前に、手順 6 と同じように `<dir C>` へ書き出し、`<dir A>` と比べる。「[許す違い](#比べ合わせで許す違い)」のほかの違う行を控えてオーナーに渡す。付け替えは遅らせない。
    - 【オーナー】検算が通ったら、[合言葉のフォーム](gatekeeper.md#オーナーが付け替え前に新版を確かめる)で新版に入る。「[切り替えのあとに確かめること](#切り替えのあとに確かめること)」のログインと表示を、付け替え前に確認する。Google・Discord・X の各手段で `GET /api/session` の `account.id` を旧版と照合する。新しいアカウントができたら消し、照合の結果を付け替えの判断に使う。確認後は `/_gate/owner/leave` を開いて確認を終え、門番の Cookie を消す。
 9. 【オーナー】検算がすべて通ったら付け替える（5 分）。realtime の `tetraboard.net/ws/*` の route がまだなければ当てる。Workers Routes で `tetraboard.net/*` の Worker を門番から `tetraboard-prod-web` に変える。付け替えた時刻を S として控える。画面の Worker の「戻す判断の期間の終わり」に S + 2 時間 30 分を入れる（ADR 0086 の決定 5。戻すと決める期限 S + 2 時間より 30 分あとにする）。
@@ -171,16 +174,18 @@ A・B では新版の D1 を空に戻す。D1 を作り直したら、新しい�
 
 ## 予行演習の記録
 
-本番の切り替え作業は当日にまとめて行う。2026-12-22 のステージングでの予行演習は、[アカウントのリハーサル](legacy-migration.md#ステージングでのアカウントのリハーサル)の手順を使った。入力は `synth` で作ったデータだけとし、旧版の D1 は読まなかった。
+本番の切り替え作業は当日にまとめて行う。2026-12-22 のステージングでの予行演習は、[アカウントのリハーサル](legacy-migration.md#ステージングでの作り物のリハーサル)の手順を使った。入力は `synth` で作ったデータだけとし、旧版の D1 は読まなかった。
 
 | 大きさ                       | synth    | convert  | load        | verify     | cleanup     |
 | ---------------------------- | -------- | -------- | ----------- | ---------- | ----------- |
 | 作り物のアカウント 1,000 件  | 1 秒未満 | 1 秒未満 | 44 秒       | 21 秒      | 25 秒       |
 | 作り物のアカウント 30,000 件 | 1 秒未満 | 1 秒未満 | 21 分 22 秒 | 9 分 45 秒 | 10 分 29 秒 |
 
-時間は手元の端末から `--remote` でステージングの D1 に流したときのもの。投入は 1 文ずつの SQL ファイルを順に流し、1 ファイルに約 3 秒かかった（30,000 件で 420 ファイル）。投入、検算、後片付けの時間は、件数にほぼ比例する。本番の件数での見込みは、この比で計算してリポジトリの外の記録に書き、3 回目のリハーサルで確かめる。
+時間は手元の端末から `--remote` でステージングの D1 に流したときのもの。この予行演習の投入は 1 文ずつの SQL ファイルを順に流し、1 ファイルに約 3 秒かかった（30,000 件で 420 ファイル）。投入、検算、後片付けの時間は、件数にほぼ比例する。本番の件数での見込みは、この比で計算してリポジトリの外の記録に書き、3 回目のリハーサルで確かめる。
 
 - 今の `cf` には `cf d1 time-travel info` がない。投入前のブックマークは `cf d1 time-travel get-bookmark <D1 の ID>` で控える。
 - 作り物のセッションの期限は `synth` が使う固定の書き出し時刻（2026 年 1 月）から決まる。予行演習の時点では期限が切れている。投入から検算までにステージングの realtime の定期処理（毎時 23 分）をまたぐと、期限切れのセッションが消え、検算の `sessions` が失敗する。この時刻をまたがないように始める。本番では書き出しの時刻で期限内のセッションだけを移すため、作り物の時刻による期限切れは起きない。
 - 1,000 件で、投入前の控えができ、SQL の一部が流れたところで投入を止めた。`load --force --apply` で流し直すと 43 秒で終わり、検算が通った。
 - 後片付けのあと、変換の出力のアカウント、セッション、統合の記録と、`synthetic-` で始まる本人 ID が、ステージングの D1 に残っていないことを SELECT で確かめた。
+
+対局を含む次の予行演習は、[ステージングでの作り物のリハーサル](legacy-migration.md#ステージングでの作り物のリハーサル)に沿って `synth`、`convert`、`synth-avatars`、`convert-avatars`、`convert-matches` を流す。ステージングの D1 は `--database <ID> --database-name tetraboard-staging-apac --remote` で指定する（ADR 0111）。アカウント、画像、対局の順に投入して検算し、対局、画像、アカウントの順に後片付けする。実データの最初のリハーサルは[手元の空のローカル D1](legacy-migration.md#リハーサル)で行い、対局の除外と下位の理由、レートの食い違い、例外と大きすぎる棋譜、大会の重なりを確かめる。レートの食い違いは手元の変換レポートと明細を見て受け入れる対局を決め、旧版の対局 ID と食い違いの種類を 1 行に 1 局書いた一覧をリポジトリの外に置く。対局の段の投入と検算で同じ一覧を `--accept-rating-mismatch <file>` に渡す。

@@ -30,6 +30,7 @@ test.each(fixedGames)(
       reason: "five",
       stones: [blackLength, blackLength - 1],
       lines,
+      eliminations: [],
     });
   },
 );

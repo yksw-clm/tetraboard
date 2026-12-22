@@ -1,4 +1,4 @@
-import type { ForfeitReason, TimeControl } from "@tetraboard/game-core";
+import type { ForfeitReason, Seat, TimeControl } from "@tetraboard/game-core";
 import { modeLabels, type Mode } from "./mode";
 import { timeOptionLabel } from "./time-control";
 
@@ -19,6 +19,12 @@ export const forfeitCopy = {
   timeout: { label: "時間切れ", message: "時間切れになりました", winCause: "相手の時間切れで" },
   disconnected: { label: "切断", message: "接続が切れました", winCause: "相手の切断で" },
 } satisfies Record<ForfeitReason, { label: string; message: string; winCause: string }>;
+
+export function forfeitNotes(
+  eliminations: readonly { readonly seat: Seat; readonly reason: ForfeitReason }[] = [],
+) {
+  return new Map(eliminations.map(({ seat, reason }) => [seat, forfeitCopy[reason].label]));
+}
 
 export function winText(cause: string, name: string) {
   return `${cause}、${name}さんの勝ちです。`;

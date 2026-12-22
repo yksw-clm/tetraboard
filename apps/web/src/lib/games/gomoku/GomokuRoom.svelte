@@ -53,9 +53,7 @@
       defaultSettings.timeControl,
   );
   const labels = $derived(timeControlLabels(null, timeControl));
-  const result = $derived(
-    snapshot.outcome ? describeResult(snapshot.outcome, game?.end ?? null) : undefined,
-  );
+  const result = $derived(snapshot.outcome ? describeResult(snapshot.outcome) : undefined);
   const baseDetail = $derived(
     playable
       ? forbidden.size > 0

@@ -1,43 +1,112 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { accountTables, tableColumns, tableRows } from "./account-tables.ts";
+import { tableColumns, tableRows } from "./account-tables.ts";
 import { checkStageOrder } from "./baseline.ts";
 import { checkWriteTarget } from "./guards.ts";
-import { manifest } from "./jsonl.ts";
+import { json, manifest, stringField } from "./jsonl.ts";
+import type { TableRows } from "./compare-rows.ts";
 import { preflight } from "./preflight.ts";
 import type { D1 } from "./d1.ts";
-import { publishStage, stagePath } from "./paths.ts";
-import { applyStatements, literal, statements } from "./sql.ts";
+import { publishFile, publishStage, stagePath } from "./paths.ts";
+import {
+  applyStatements,
+  literal,
+  matchEventStatements,
+  statementLimit,
+  statements,
+} from "./sql.ts";
+
+import { violation } from "./errors.ts";
+import { accountsStage, tableStageDefinition } from "./stages.ts";
+import type { ConversionOptions, TableStage } from "./stages.ts";
+
+import { conversionItems } from "./verify/match-report.ts";
+
+function eventStatements(rows: TableRows): string[] {
+  const prefix = "INSERT INTO match_events (match_id, events) VALUES ";
+  const suffix = " ON CONFLICT (match_id) DO UPDATE SET events = excluded.events;";
+  const encoder = new TextEncoder();
+  const overhead = encoder.encode(prefix + suffix + "\n").length;
+  const output: string[] = [];
+  let small: (TableRows[number] & { sql: string })[] = [];
+  for (const input of rows) {
+    const id = stringField(input, "match_id");
+    const events = stringField(input, "events");
+    const sql = `(${literal(id, input)}, ${literal(events, input)})`;
+    if (overhead + encoder.encode(sql).length <= statementLimit) {
+      small.push({ ...input, sql });
+      continue;
+    }
+    output.push(...statements(prefix, ", ", suffix, small));
+    small = [];
+    output.push(...matchEventStatements(id, events, input));
+  }
+  output.push(...statements(prefix, ", ", suffix, small));
+  return output;
+}
 
 export async function load(
   work: string,
   force: boolean,
   connect?: () => D1,
   requireEmpty = false,
+  stage: TableStage = accountsStage,
+  options: ConversionOptions = {},
 ): Promise<ReturnType<typeof preflight>> {
-  const source = stagePath(work, "convert");
+  const definition = tableStageDefinition(stage);
+  if (options.acceptRatingMismatch !== undefined && !definition.conversionChecks)
+    violation("--accept-rating-mismatch", 1, "対局の段で使う");
+  const source = stagePath(work, definition.source);
   const { synthetic } = manifest(source);
   const d1 = connect?.();
   if (d1) {
     checkWriteTarget(synthetic, d1.remoteName);
-    checkStageOrder(work, d1);
+    checkStageOrder(work, d1, stage);
   }
-  const rows = new Map(accountTables.map((schema) => [schema.table, tableRows(source, schema)]));
+  const rows = new Map(
+    definition.tables.map((schema) => [schema.table, tableRows(source, schema)]),
+  );
+  const checks =
+    definition.conversionChecks?.(
+      work,
+      new Map([...rows].map(([table, values]) => [table, values.length])),
+      options.acceptRatingMismatch,
+    ) ?? {};
+  const blocked = Object.values(checks).some(({ different }) => different !== 0);
+  if (definition.conversionChecks && (blocked || !d1))
+    publishFile(
+      work,
+      "reports",
+      `preflight${definition.reportSuffix}.json`,
+      json({ conversion: checks }),
+      true,
+    );
+  if (blocked) {
+    violation(
+      definition.source + ".json",
+      1,
+      `投入を止める（${conversionItems(checks).join("、")}）。reports/preflight${definition.reportSuffix}.json を見る`,
+    );
+  }
+  options.printItems?.(conversionItems(checks));
   const files: { name: string; sql: string }[] = [];
-  await publishStage(work, "load", force, (directory) => {
-    for (const schema of accountTables) {
+  await publishStage(work, definition.output, force, (directory) => {
+    for (const schema of definition.tables) {
       const { table } = schema;
       const columns = tableColumns(schema).join(", ");
-      const tuples = (rows.get(table) ?? []).map((input) => ({
-        ...input,
-        sql: "(" + input.values.map((value) => literal(value, input)).join(", ") + ")",
-      }));
-      for (const sql of statements(
-        `INSERT INTO ${table} (${columns}) VALUES `,
-        ", ",
-        " ON CONFLICT DO NOTHING;",
-        tuples,
-      )) {
+      const expected = rows.get(table) ?? [];
+      const sqls = schema.events
+        ? eventStatements(expected)
+        : statements(
+            `INSERT INTO ${table} (${columns}) VALUES `,
+            ", ",
+            " ON CONFLICT DO NOTHING;",
+            expected.map((input) => ({
+              ...input,
+              sql: "(" + input.values.map((value) => literal(value, input)).join(", ") + ")",
+            })),
+          );
+      for (const sql of sqls) {
         const name = String(files.length + 1).padStart(4, "0") + `-${table}.sql`;
         writeFileSync(join(directory, name), sql, { mode: 0o600 });
         files.push({ name, sql });
@@ -45,7 +114,7 @@ export async function load(
     }
   });
   if (d1) {
-    const result = preflight(work, d1, rows, requireEmpty);
+    const result = preflight(work, d1, rows, requireEmpty, stage, checks);
     if (result !== "ok") return result;
     applyStatements(d1, files);
   }
