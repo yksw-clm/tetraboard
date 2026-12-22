@@ -96,9 +96,9 @@
 対局ごとに、上から順に当てはめる。
 
 1. `unknown_shape` は JSON、必要な欄、棋譜の形式・版、チャンクのつながり、出来事の形を読めない対局。
-2. `unsupported_game` は変換を登録していないゲームの対局。五目並べ、四人五目並べ、将棋、四人将棋がこの理由で残る。この理由が残っている間は投入しない。対局の段の検算で 0 件を確かめる。
+2. `unsupported_game` は変換を登録していないゲームの対局。将棋と四人将棋がこの理由で残る。この理由が残っている間は投入しない。対局の段の検算で 0 件を確かめる。
 3. `cpu_game` は人間が 2 人以上おらず、人間が 1 人以上のレート戦にも当たらない対局。BOT は人間に数えない。同じ人の席は 1 人と数え、統合元は数えるときだけ統合先に読み替える。将棋とリバーシのレート戦は `rating.kind` が `human` か `cpu`。四人リバーシのレート戦は `fourReversiRating` があり、設定と結果がシングルスで、持ち時間が 0 秒・秒読み 30 秒か、持ち時間が 3 分・秒読みなしの局。
-4. `replay_mismatch` は新版の規則で手順が通らないか、自動パス、最後の盤、順位の照合が合わない対局。
+4. `replay_mismatch` は新版の規則で手順が通らないか、自動でできた出来事、最後の盤、順位の照合が合わない対局。
 
 `convert-matches/` には `matches.jsonl`、`match_players.jsonl`、`match_events.jsonl`、`legacy_record_accounts.jsonl`、記録だけの `accounts.jsonl`、`deleted_accounts.jsonl`、`manifest.json` を書く。棋譜は 1 局 1 行にし、D1 に入れるときに分ける。レポートにはゲームごとの移した数と理由ごとの除いた数、記録だけのアカウント数、退会した席数、同一アカウント ID に付いた移行局数の最大と道具の版を書く。
 
@@ -117,11 +117,11 @@
 | `unknown_shape`   | `event`                     | 旧版の出来事の形                                                                                               |
 | `replay_mismatch` | `initial_board`             | 初期の盤と手番の一致                                                                                           |
 | `replay_mismatch` | `rejected`                  | `decide` と `forfeit` の受理                                                                                   |
-| `replay_mismatch` | `auto_events`               | 着手などのあとに自動でできた出来事の数と色の一致                                                               |
+| `replay_mismatch` | `auto_events`               | 着手などのあとに自動でできた出来事（自動パスの数と色、五目並べの `blocked` の有無）の一致                      |
 | `replay_mismatch` | `auto_events_after_forfeit` | 四人リバーシの脱落（`eliminate`）直後の自動パスの数と色の一致                                                  |
 | `replay_mismatch` | `not_finished`              | 全部の出来事を通したあとの終局                                                                                 |
 | `replay_mismatch` | `final_board`               | 最後の盤の一致                                                                                                 |
-| `replay_mismatch` | `result`                    | 終局の理由、石の数、席ごとの順位の一致                                                                         |
+| `replay_mismatch` | `result`                    | 終局の理由、石の数や連、席ごとの順位と理由の一致                                                               |
 | `replay_mismatch` | `replay`                    | 作り直した状態と新版の `replay` で再生した状態の一致                                                           |
 
 移す局の人間の席に旧版のアカウントが付くときは、先に変換した `accounts.jsonl` の `id` か `account_merges.jsonl` の `source_account_id` にあることを確かめる。BOT の一覧にあるアカウントは CPU の席にし、照合から外す。人間の席のアカウントが見つからなければ変換を止める。アカウントの欠落、参加者 ID・公開 ID の重なり、順位の欠落で止まったときは、手元の `reports/convert-matches-stopped.json` を見る。このファイルには最後に止めた局の旧版の対局 ID（`id`）、作った `public_id`、理由の名前（`reason`）だけを書く。
@@ -200,7 +200,7 @@
 | ------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | リバーシ     | 着手（色と位置、自動パスした色）、脱落（色と理由）                                     | その色の席の着手と `forfeit`。自動パスは規則が作るので比べる           |
 | 四人リバーシ | 着手（色と位置、自動パスした色）、脱落（色と理由）                                     | その色の席の着手。自動パスは規則が作るので比べるだけ。脱落は `forfeit` |
-| 五目並べ     | 着手（[0024](adr/0024-gomoku-port.md) の旧版の形）                                     | その色の席の着手。`blocked` は規則が作る                               |
+| 五目並べ     | 着手、脱落（[0024](adr/0024-gomoku-port.md)）                                          | その色の席の着手と `forfeit`。`blocked` は規則が作る                   |
 | 四人五目並べ | 着手、脱落（[0025](adr/0025-four-gomoku-port.md)）                                     | 席の着手、`forfeit`                                                    |
 | 将棋         | `action`、`drawProposal`、`declaration`、`eliminate`（[0023](adr/0023-shogi-port.md)） | 指し手、引分の提案、宣言、`forfeit`。`end` は規則が作る                |
 | 四人将棋     | 指し手、引分の提案、脱落                                                               | 指し手、引分の提案、`forfeit`                                          |
@@ -209,6 +209,10 @@
 - 四人将棋で、旧版が保存した `game.result.reason` が `no_humans` の局は、最後に `legacyEnded`（`no_humans`）を足す。残っている陣営が全員 1 位になる。
 
 四人リバーシは参加者の `seat` の順に色を並べて `started.colors` にし、設定の `mode` と時計を新版の形に直す。自動パスは着手・脱落ごとに新版が返した順と旧版の `passedColors` を比べる。脱落後にパスを数え直す違い（[ADR 0021](adr/0021-four-reversi-port.md) の決定 4）で合わない局は `replay_mismatch` の `auto_events_after_forfeit` で数える。脱落直後のパスだけが違い、最後の盤・理由・順位が合う局を移すかは、リハーサルの数を見てオーナーと決める。シングルスの結果は `standings` の色ごとの順位と石の数、ダブルスは勝ったチーム、色ごとの石の数とチームの合計を照合する。
+
+五目並べは黒の席を `started.black` に入れ、設定の禁手の有無と時計を新版の形に直す。終局の理由、勝った色、石の数、勝ちを決めた連を照合する。旧版の終局理由が `no_legal_moves` の局は、最後の着手に続いて新版の `decide` が `blocked` を返す。返したかどうかが旧版の終局理由と合わない局は `replay_mismatch` の `auto_events` で数える。
+
+四人五目並べは参加者の色を席順に並べて `started.colors` にし、設定のモードと時計を新版の形に直す。色ごとの最後の着手は再生で作る。`omittedLastMoves` は途中局面に `lastMoves` がなかった手順の番号で、棋譜の作り直しには使わない。番号が 0 から始まる出来事の範囲に収まる整数の配列として読めないときは、`unknown_shape` の `initial` で数える。終局の理由と、シングルスでは `standings` の色ごとの順位と理由、ダブルスでは勝ったチームを照合する。五目並べと四人五目並べはすべて非レート戦として扱う。
 
 ### 照合の例外
 
