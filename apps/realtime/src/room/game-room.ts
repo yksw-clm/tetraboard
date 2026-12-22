@@ -43,7 +43,7 @@ import {
   type LoadedRoom,
   type RoomDecision,
 } from "./room.ts";
-import { checkHeartbeats, connectedHumans } from "./presence.ts";
+import { checkHeartbeats, connectedHumans, HEARTBEAT_TIMEOUT_MS } from "./presence.ts";
 import { writeUsage, type UsageEvent } from "@tetraboard/usage-events";
 import {
   createdKey,
@@ -71,6 +71,13 @@ import {
 } from "./store.ts";
 import { parseClientMessage, sendRoomMessage, type RoomAttachment } from "./socket.ts";
 import { consumeRoomTicket, issueRoomTicket } from "./ticket.ts";
+import {
+  admitConnection,
+  connectionSource,
+  REPLACED_CLOSE,
+  ROOM_FULL_CLOSE,
+  type LiveConnection,
+} from "./connection-limit.ts";
 
 const ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;
 const PRESENCE_CHECK_MS = 5 * 60 * 1000;
@@ -471,6 +478,27 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     return true;
   }
 
+  #liveConnections(room: LoadedRoom, now: number): LiveConnection<WebSocket>[] {
+    const live: LiveConnection<WebSocket>[] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) continue;
+      const { playerId, acceptedAt, source } = ws.deserializeAttachment() as RoomAttachment;
+      const lastSeen = Math.max(
+        acceptedAt,
+        this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0,
+      );
+      live.push({
+        socket: ws,
+        playerId,
+        acceptedAt,
+        ...(source === undefined ? {} : { source }),
+        stale: lastSeen + HEARTBEAT_TIMEOUT_MS <= now,
+        seated: playerId !== null && activeSeatOf(room, playerId) !== null,
+      });
+    }
+    return live;
+  }
+
   #heartbeats(room: LoadedRoom, now: number) {
     return checkHeartbeats(
       room,
@@ -850,10 +878,13 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   fetch(request: Request): Promise<Response> {
-    return guard("GameRoom.fetch", () => {
+    return guard("GameRoom.fetch", async () => {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return new Response(null, { status: 426 });
       }
+      if (this.#room === null) return new Response(null, { status: 401 });
+      const source = await connectionSource(this.ctx.storage.kv, request);
+      // ここから先は待たずに進める。数えて、受けて、古い接続を閉じるまでを 1 つの処理にする。
       if (this.#room === null) return new Response(null, { status: 401 });
       const token = new URL(request.url).searchParams.get("ticket");
       const ticket = token ? consumeRoomTicket(this.ctx.storage.kv, token) : null;
@@ -861,9 +892,33 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
       const { playerId } = ticket;
       const now = Date.now();
+      const admission = admitConnection(this.#liveConnections(this.#room, now), {
+        playerId,
+        source,
+        seated: playerId !== null && activeSeatOf(this.#room, playerId) !== null,
+      });
       const { 0: client, 1: server } = new WebSocketPair();
+      if (!admission.ok) {
+        server.accept();
+        server.close(ROOM_FULL_CLOSE.code, ROOM_FULL_CLOSE.reason);
+        return new Response(null, { status: 101, webSocket: client });
+      }
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ playerId, acceptedAt: now } satisfies RoomAttachment);
+      server.serializeAttachment({
+        playerId,
+        acceptedAt: now,
+        ...(playerId === null ? { source } : {}),
+      } satisfies RoomAttachment);
+      // 新しい接続を受けたあとで古い接続を閉じるので、席の人の生きた接続は 0 本にならない。
+      for (const ws of admission.replaced) {
+        this.#closedSockets.add(ws);
+        ws.close(REPLACED_CLOSE.code, REPLACED_CLOSE.reason);
+      }
+      // 心拍の途絶えた観戦者の接続は、場所が要るときにだけ閉じる。席の人の分は見回りが閉じる。
+      for (const ws of admission.stale) {
+        this.#closedSockets.add(ws);
+        ws.close(4000, "heartbeat_timeout");
+      }
       const changed = this.#syncConnections(now);
       const result = readSnapshot(this.#room, playerId);
       if (!result.ok) return new Response(null, { status: 404 });

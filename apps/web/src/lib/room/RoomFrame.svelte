@@ -23,11 +23,12 @@
   import { shareNote, shareText } from "./share";
   import ResultSheet from "./ResultSheet.svelte";
   import type { GameView } from "./game-view";
-  import type { RoomCommand } from "./connection";
+  import type { RoomCommand, StopReason } from "./connection";
   import {
     readSeats,
     matchName,
     statusText,
+    STOPPED_TEXT,
     remainingTime,
     type PracticePlayer,
   } from "./presentation";
@@ -45,6 +46,7 @@
     serverTime,
     error,
     closed = false,
+    stopped,
     openShareOnArrival = false,
     arrivalShared,
     resultClosed,
@@ -80,6 +82,8 @@
     serverTime: number;
     error: string;
     closed?: boolean;
+    /** 接続の数の上限で止まったとき（ADR 0117）。帯に理由とつなぎ直すボタンを出す。 */
+    stopped?: { readonly reason: StopReason; readonly reopen: () => void };
     openShareOnArrival?: boolean;
     /** 作った直後のシートを開いたら呼ぶ。呼ぶ側は印を消し、2 度目を開かない。 */
     arrivalShared?: () => void;
@@ -347,6 +351,7 @@
   <RoomStatus
     status={statusText({
       closed,
+      stopped: stopped?.reason,
       error,
       ready,
       snapshotStatus: snapshot?.status,
@@ -373,6 +378,9 @@
     rematch={finished && hideResult ? practice?.rematch : undefined}
     showResult={finished && hideResult && result ? showResult : undefined}
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
+    reopen={stopped && !closed
+      ? { label: STOPPED_TEXT[stopped.reason].action, onclick: stopped.reopen }
+      : undefined}
   />
 {/snippet}
 

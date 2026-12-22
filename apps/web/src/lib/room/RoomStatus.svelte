@@ -13,6 +13,7 @@
     resign,
     myTurn,
     actions,
+    reopen,
   }: {
     status: string;
     waiting: boolean;
@@ -24,18 +25,22 @@
     resign?: () => void;
     myTurn: boolean;
     actions?: GameView["play"]["actions"];
+    /** 接続の数の上限で止まったときのつなぎ直すボタン。ほかのボタンより先に出す。 */
+    reopen?: { readonly label: string; readonly onclick: () => void };
   } = $props();
 </script>
 
-<div class="status" class:waiting class:with-actions={!!actions?.length || !!rematch}>
+<div class="status" class:waiting class:with-actions={!reopen && (!!actions?.length || !!rematch)}>
   <span role="status">
-    {#if waiting}
+    {#if waiting || reopen}
       {#each status.split(/(?<=、)/) as phrase}<span class="phrase">{phrase}</span>{/each}
     {:else}
       {status}
     {/if}
   </span>
-  {#if toggleReady}
+  {#if reopen}
+    <Button variant="primary" onclick={reopen.onclick}>{reopen.label}</Button>
+  {:else if toggleReady}
     <Button variant={ownReady ? undefined : "primary"} disabled={!ready} onclick={toggleReady}>
       {ownReady ? "準備を取り消す" : "準備完了"}
     </Button>

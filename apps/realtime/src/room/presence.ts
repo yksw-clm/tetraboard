@@ -28,7 +28,7 @@ function humanSockets(room: LoadedRoom, sockets: Iterable<WebSocket>, closed: We
   return humans;
 }
 
-const HEARTBEAT_TIMEOUT_MS = 45_000;
+export const HEARTBEAT_TIMEOUT_MS = 45_000;
 
 /** 席の人間の古い接続と、まだ生きている接続の次の見回り時刻を返す。 */
 export function checkHeartbeats(
