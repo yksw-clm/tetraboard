@@ -119,3 +119,57 @@ test("旧版の再生と結果では時計や CPU の強さを出さず、記録
   await expect.element(result.getByText("Lv3")).not.toBeInTheDocument();
   await expect.element(result.getByRole("button", { name: "夕凪" })).not.toBeInTheDocument();
 });
+
+test.each([
+  [1280, 800],
+  [1024, 768],
+  [390, 664],
+  [375, 548],
+])(
+  "%i×%i で長い終局の文を手の一覧の幅で折り返し、短い手の行の高さは変えない",
+  async (width, height) => {
+    await page.viewport(width, height);
+    const { view, snapshot } = replayLayout(4);
+    const moves = [
+      { mark: "", text: "開始", move: false },
+      { mark: "南", text: "5六歩", move: true },
+      { mark: "西", text: "退室", move: false, note: "時間切れ" },
+      { mark: "", text: "連続王手の千日手で、王手を続けた側の負けです。", move: false },
+      { mark: "", text: "人間のプレイヤーがいなくなったため終局しました。", move: false },
+    ];
+    const screen = await render(ReplayFrame, {
+      publicId: "0123456789",
+      endedAt: 0,
+      view,
+      position: {
+        serverTime: 0,
+        snapshot: { ...snapshot, status: "finished", outcome: { placements: [], detail: null } },
+      },
+      moves,
+      step: moves.length - 1,
+      last: moves.length - 1,
+      go: () => {},
+    });
+    if (width < 1024) {
+      await screen.getByRole("button", { name: /^手の一覧/ }).click();
+    }
+    await expect
+      .element(screen.getByRole("button", { name: /人間のプレイヤーがいなくなった/ }))
+      .toBeVisible();
+    const entries = [...screen.container.querySelectorAll<HTMLElement>(".entry")].filter(
+      (entry) => entry.getClientRects().length,
+    );
+    expect(entries).toHaveLength(moves.length);
+    const heights = entries.map((entry) => entry.getBoundingClientRect().height);
+    for (const entry of entries) {
+      const box = entry.getBoundingClientRect();
+      expect(entry.scrollWidth).toBeLessThanOrEqual(entry.clientWidth);
+      for (const part of entry.children) {
+        expect(part.getBoundingClientRect().right).toBeLessThanOrEqual(box.right);
+      }
+    }
+    expect(heights[1]).toBe(heights[0]);
+    expect(heights[2]).toBe(heights[0]);
+    expect(heights[4]).toBeGreaterThanOrEqual(heights[0]!);
+  },
+);
