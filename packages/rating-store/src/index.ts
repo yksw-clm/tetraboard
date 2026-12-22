@@ -185,9 +185,10 @@ export function ratedEntryStatements<S extends Statement<S>>(
   return accountIds.map((accountId) =>
     db
       .prepare(
-        "INSERT INTO rated_entries (account_id, game_id, room_id, created_at) VALUES (?, ?, ?, ?)",
+        `INSERT INTO rated_entries (account_id, game_id, room_id, created_at)
+         SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?)`,
       )
-      .bind(accountId, gameId, roomId, now),
+      .bind(accountId, gameId, roomId, now, accountId),
   );
 }
 
