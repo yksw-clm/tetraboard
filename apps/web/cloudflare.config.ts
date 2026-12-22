@@ -59,6 +59,10 @@ export default defineConfig(({ mode }) => {
           simple: { limit: 5, period: 60 },
         }),
         GAME_ROOM: bindings.durableObject(config.gameRoom),
+        PROFILE_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.profile,
+          simple: { limit: 20, period: 60 },
+        }),
       },
     },
   };

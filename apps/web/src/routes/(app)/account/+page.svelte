@@ -9,5 +9,10 @@
 <PageMeta title="マイページ | TetraBoard" noindex />
 
 {#key data.mypage}
-  <Mypage account={data.account} mypage={data.mypage} now={data.now} />
+  <Mypage
+    account={data.account}
+    mypage={data.mypage}
+    now={data.now}
+    handleChange={data.handleChange}
+  />
 {/key}

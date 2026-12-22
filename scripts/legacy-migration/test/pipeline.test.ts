@@ -2,11 +2,12 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { readBaseline } from "../src/baseline.ts";
-import { accountTables } from "../src/account-tables.ts";
+import { accountTables, tableColumns } from "../src/account-tables.ts";
 import { checkIdentities } from "../src/check-identities.ts";
 import { cleanup } from "../src/cleanup.ts";
 import { convertAccounts } from "../src/convert/accounts.ts";
 import { connectCf, connectSqlite } from "../src/d1.ts";
+import { manifest as readManifest, readRows, writeRows } from "../src/jsonl.ts";
 import { load } from "../src/load.ts";
 import { repository, workPath } from "../src/paths.ts";
 import { synth } from "../src/synth.ts";
@@ -92,6 +93,8 @@ test("後片付けは投入した行を消し、既存のログインと追加�
   expect(verifyAccounts(work, false, d1)).toBe(true);
   expect(cleanup(work, false, () => d1)).toBe(true);
   expect(db.prepare("SELECT * FROM legacy_profile_ids").all()).toEqual([]);
+  expect(db.prepare("SELECT * FROM profiles").all()).toEqual([]);
+  expect(db.prepare("SELECT * FROM handle_history").all()).toEqual([]);
   expect(readBaseline(work, d1)).toBeUndefined();
   expect(verifyAccounts(work, true, d1)).toBe(false);
   const report = JSON.parse(readFileSync(join(work, "reports/verify.json"), "utf8")) as Record<
@@ -119,11 +122,77 @@ test("後片付けは投入した行を消し、既存のログインと追加�
     account_merges: 0,
     sessions: 1,
     legacy_profile_ids: 0,
+    profiles: 0,
+    handle_history: 0,
   });
   expect(db.prepare("SELECT token_hash FROM sessions").all()).toEqual([
     { token_hash: "synthetic-extra-session" },
   ]);
   expect(db.prepare("SELECT id FROM accounts").all()).toHaveLength(2);
+});
+
+test("プロフィールのトリガーは @ID の履歴を増やさず、検算で履歴の時刻を比べる", async () => {
+  const { work } = await fixture();
+  const directory = join(work, "convert");
+  const db = database();
+  const d1 = connectSqlite(db);
+  expect(await load(work, false, () => d1)).toBe("ok");
+  const history = readRows(directory, "handle_history.jsonl").map(({ row }) => row);
+  expect(history.length).toBeGreaterThan(0);
+  expect(db.prepare("SELECT * FROM handle_history ORDER BY handle").all()).toEqual(history);
+  expect(verifyAccounts(work, false, d1)).toBe(true);
+  db.exec(
+    "UPDATE handle_history SET claimed_at = (SELECT updated_at FROM profiles WHERE profiles.handle = handle_history.handle)",
+  );
+  expect(verifyAccounts(work, true, d1)).toBe(false);
+  expect(JSON.parse(readFileSync(join(work, "reports", "verify.json"), "utf8"))).toMatchObject({
+    handle_claimed_at: { matched: 0, different: history.length },
+  });
+  const { exportedAt } = readManifest(directory);
+  db.prepare("UPDATE handle_history SET claimed_at = ?").run(exportedAt);
+  writeRows(
+    directory,
+    "handle_history.jsonl",
+    history.map((row) => ({ ...row, claimed_at: exportedAt })),
+  );
+  expect(verifyAccounts(work, true, d1)).toBe(false);
+  expect(JSON.parse(readFileSync(join(work, "reports", "verify.json"), "utf8"))).toMatchObject({
+    handle_history: { matched: history.length, different: 0 },
+    handle_claimed_at: { matched: 0, different: history.length },
+  });
+});
+
+test("ほかの人の @ID が履歴にあれば SQL の投入前に止まる", async () => {
+  const { work } = await fixture();
+  const db = database();
+  const d1 = connectSqlite(db);
+  const handle = String(readRows(join(work, "convert"), "handle_history.jsonl")[0]?.row.handle);
+  db.prepare("INSERT INTO handle_history VALUES (?, 'synthetic-other', 1)").run(handle);
+  const execute = vi.spyOn(d1, "execute");
+  expect(await load(work, false, () => d1)).toBe("collision");
+  expect(execute).not.toHaveBeenCalled();
+  expect(JSON.parse(readFileSync(join(work, "reports", "preflight.json"), "utf8"))).toMatchObject({
+    handle_history: { handle: 1 },
+  });
+});
+
+test("後片付けで、名前が変わったプロフィールとその @ID の履歴を残す", async () => {
+  const { work } = await fixture();
+  const db = database();
+  const d1 = connectSqlite(db);
+  expect(await load(work, false, () => d1)).toBe("ok");
+  db.exec(
+    "UPDATE profiles SET display_name = '変えた名前' WHERE handle = (SELECT MIN(handle) FROM profiles)",
+  );
+  expect(cleanup(work, false, () => d1)).toBe(false);
+  const remaining = db
+    .prepare(
+      "SELECT display_name FROM profiles JOIN accounts ON accounts.id = profiles.account_id JOIN handle_history USING (handle)",
+    )
+    .all();
+  expect(remaining).toEqual([{ display_name: "変えた名前" }]);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM profiles").get()).toEqual({ n: 1 });
+  expect(db.prepare("SELECT COUNT(*) AS n FROM handle_history").get()).toEqual({ n: 1 });
 });
 
 test("公開プロフィール ID の衝突と参照先の欠落を見つけ、違う値の行を残す", async () => {
@@ -217,8 +286,9 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
     account_identities: ["AND"],
     legacy_profile_ids: ["OR"],
   };
-  for (const { table, strings, integers, key } of accountTables) {
-    const columns = [...strings, ...integers].join(", ");
+  for (const schema of accountTables) {
+    const { table, key } = schema;
+    const columns = tableColumns(schema).join(", ");
     const tableInserts = inserts.filter((sql) => sql.startsWith(`INSERT INTO ${table} `));
     const tableDeletes = deletes.filter((sql) => sql.startsWith(`DELETE FROM ${table} `));
     expect(Math.max(...tableInserts.map(tupleCount))).toBe(100);
@@ -228,8 +298,14 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
       expect(logicalOperators(sql)).toEqual([]);
     }
     for (const sql of tableDeletes) {
-      expect(sql).toContain(`DELETE FROM ${table} WHERE (${columns}) IN (VALUES (`);
-      expect(logicalOperators(sql)).toEqual(table === "accounts" ? ["AND", "AND", "AND"] : []);
+      expect(sql).toContain(
+        table === "profiles"
+          ? "DELETE FROM profiles WHERE EXISTS (SELECT 1 FROM (VALUES ("
+          : `DELETE FROM ${table} WHERE (${columns}) IN (VALUES (`,
+      );
+      expect(logicalOperators(sql)).toHaveLength(
+        table === "accounts" ? 5 : table === "handle_history" ? 1 : 0,
+      );
       expect(new TextEncoder().encode(sql + "\n").length).toBeLessThanOrEqual(90_000);
     }
     const tableSelects = selects.filter(([sql]) => sql.includes(`FROM ${table} t WHERE `));

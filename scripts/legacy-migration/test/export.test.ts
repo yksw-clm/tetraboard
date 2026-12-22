@@ -18,6 +18,11 @@ function success(results: unknown[]) {
 function fakeD1(size: number, options: { missing?: string; pending?: boolean } = {}) {
   const pages: { sql: string; params: string[] }[] = [];
   const rows = Array.from({ length: size }, (_, i) => ({
+    name: "合成名",
+    username: null,
+    avatarPresetId: null,
+    updatedAt: 1_700_000_000_000,
+    avatarKey: "synthetic-image",
     id: String(i).padStart(4, "0"),
     createdAt: i % 2 ? 1_700_000_000_000 : "1700000000000",
     publicProfileId: i === 0 ? "abcdef00-0000-4000-8000-000000000001" : null,
@@ -66,9 +71,12 @@ test.each([500, 501])("主キーでページを送る (%i 行)", async (size) =>
   await exportAccounts(work, false, "2026-12-20T00:00:00Z", fetcher, env);
   const files = snapshot(join(work, "export"));
   expect(pages).toEqual([
-    { sql: `SELECT id, createdAt, publicProfileId FROM "user" ORDER BY id LIMIT 500`, params: [] },
     {
-      sql: `SELECT id, createdAt, publicProfileId FROM "user" WHERE id > ? ORDER BY id LIMIT 500`,
+      sql: `SELECT id, createdAt, publicProfileId, name, username, avatarPresetId, updatedAt FROM "user" ORDER BY id LIMIT 500`,
+      params: [],
+    },
+    {
+      sql: `SELECT id, createdAt, publicProfileId, name, username, avatarPresetId, updatedAt FROM "user" WHERE id > ? ORDER BY id LIMIT 500`,
       params: ["0499"],
     },
   ]);
@@ -77,6 +85,7 @@ test.each([500, 501])("主キーでページを送る (%i 行)", async (size) =>
   expect(files["user.jsonl"]).toContain('"createdAt":1700000000000');
   expect(files["user.jsonl"]).toContain('"publicProfileId":"abcdef00-0000-4000-8000-000000000001"');
   expect(files["user.jsonl"]).toContain('"publicProfileId":null');
+  expect(files["user.jsonl"]).not.toContain("avatarKey");
   expect(files["account.jsonl"]).toBe(
     '{"userId":"0000","providerId":"google","accountId":"synthetic-subject","createdAt":1700000000000}\n',
   );
@@ -91,6 +100,7 @@ test.each([500, 501])("主キーでページを送る (%i 行)", async (size) =>
 test.each([
   [{ missing: "account.id" }, "account:1: 列 id が必要"],
   [{ missing: "user.publicProfileId" }, "user:1: 列 publicProfileId が必要"],
+  [{ missing: "user.updatedAt" }, "user:1: 列 updatedAt が必要"],
   [{ pending: true }, "deleted_accounts:1: 退会の途中の行がないこと"],
 ] as const)("書き出しの前の確認で止まる (%o)", async (options, message) => {
   const work = workspace();
