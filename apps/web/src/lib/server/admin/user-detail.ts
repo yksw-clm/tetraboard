@@ -1,6 +1,11 @@
 import type { actionLabels, ReportStatus, UserTab } from "#lib/admin/presentation.ts";
 import { parseMatchCursor, readRecentMatches } from "#lib/server/account/mypage.ts";
-import { loadPlayers, ownProfile, type ProfileRow } from "#lib/server/profile/players.ts";
+import {
+  hiddenDisplayName,
+  loadPlayers,
+  ownProfile,
+  type ProfileRow,
+} from "#lib/server/profile/players.ts";
 import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
 import { ACTION_RETENTION_MS, REPORT_RETENTION_MS } from "../report/retention";
 
@@ -94,6 +99,7 @@ export async function findAdminUser(
     id,
     deleted,
     profile: ownProfile(id, Boolean(liveDetails?.providers.length), account),
+    storedName: revealStoredName(hiddenDisplayName(account)),
     at: deleted ? account.deleted_at : account.created_at,
     liveDetails,
     counts: {
@@ -218,3 +224,20 @@ async function readLiveDetails(db: D1Database, id: string) {
 }
 
 export type AdminUser = Extract<Awaited<ReturnType<typeof findAdminUser>>, { kind: "user" }>;
+
+const storedNameMax = 100;
+
+/** 表示で隠した名前を、見えない文字を `<U+XXXX>` にして、管理画面に出せる長さに切る。 */
+export function revealStoredName(name: string | null): string | null {
+  if (name === null) return null;
+  const characters = Array.from(name);
+  const shown = characters
+    .slice(0, storedNameMax)
+    .map((character) =>
+      /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(character)
+        ? `<U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`
+        : character,
+    )
+    .join("");
+  return characters.length > storedNameMax ? shown + "…" : shown;
+}

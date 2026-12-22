@@ -3,19 +3,21 @@ import { isAvatarPresetId } from "#lib/profile/avatars.ts";
 import { isReservedDisplayName, parseDisplayName, parseHandle } from "#lib/profile/rules.ts";
 import { getAccount } from "#lib/server/account/account.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
+import { readBody } from "#lib/server/read-body.ts";
 import type { RequestHandler } from "./$types";
 
+const headers = { "Cache-Control": "no-store" };
+
 function failure(code: string, status = 400) {
-  return Response.json({ error: { code } }, { status });
+  return Response.json({ error: { code } }, { status, headers });
 }
 
 export const PUT: RequestHandler = async ({ locals, request, url }) => {
   if (!allowsOrigin(request, url)) return failure("forbidden", 403);
   const account = await getAccount(env.DB, locals.session);
   if (account.state === "none") return failure("unauthorized", 401);
-  const body: unknown = await request.json().catch(() => null);
-  if (body === null || typeof body !== "object") return failure("invalid_name");
-  const input = body as Record<string, unknown>;
+  const input = await readBody(request, false);
+  if (input === null) return failure("invalid_name");
   if (typeof input.name === "string" && isReservedDisplayName(input.name)) {
     return failure("reserved_name");
   }
@@ -53,5 +55,5 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
     ]);
     if (!saved?.meta.changes) return failure("handle_taken", 409);
   }
-  return Response.json({ profile: { name, avatar, handle, nameSet: true } });
+  return Response.json({ profile: { name, avatar, handle, nameSet: true } }, { headers });
 };
