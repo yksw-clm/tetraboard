@@ -311,3 +311,14 @@ test("着手時刻で時計を渡し、期限ちょうどに手番の席を時�
   expect(gomoku.nextDeadline(end)).toBeNull();
   expect(gomoku.onDeadline(end, ctx(141))).toEqual([]);
 });
+
+test("開始時に席ごとの手番を記録する", () => {
+  const before = gomoku.initialState(gomoku.defaultSettings, 2);
+  expect(gomoku.turnOrder?.(before)).toBeNull();
+  const setup = gomoku.setup(before, { now: 10, random: () => 0.75 });
+  const state = setup.reduce(gomoku.apply, before);
+  const [seat] = gomoku.pendingSeats(state);
+  const order = gomoku.turnOrder?.(state);
+  expect(order?.[seat!]).toBe(1);
+  expect(order?.toSorted()).toEqual([1, 2]);
+});

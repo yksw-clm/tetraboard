@@ -227,6 +227,7 @@ export const reversi = defineGame<
   setup: (_state, ctx) => [{ type: "started", at: ctx.now, black: ctx.random() < 0.5 ? 0 : 1 }],
   apply,
 
+  turnOrder: (state) => (state.black === null ? null : state.black === 0 ? [1, 2] : [2, 1]),
   pendingSeats: (state) => (state.turn === null ? [] : [state.turn]),
   decide: (state, seat, action, ctx) => {
     if (state.end !== null) return { ok: false, reason: "game_finished" };

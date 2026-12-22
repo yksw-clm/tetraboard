@@ -456,3 +456,18 @@ test("操作は整数の座標を受け取り、盤の範囲は着手時に検�
     expect(game.parseAction(input)).toBeNull();
   }
 });
+
+test("開始時に席ごとの手番を記録する", () => {
+  const before = game.initialState(game.defaultSettings, 4);
+  expect(game.turnOrder?.(before)).toBeNull();
+  const setup = game.setup(before, { now: 10, random: () => 0 });
+  const state = setup.reduce(game.apply, before);
+  const [seat] = game.pendingSeats(state);
+  const order = game.turnOrder?.(state);
+  expect(order?.[seat!]).toBe(1);
+  expect(order?.toSorted()).toEqual([1, 2, 3, 4]);
+  const [move] = game.view(state, spectator).legalMoves;
+  const moved = applyAll(state, moveEvents(state, move!.x, move!.y, 11));
+  expect(order?.[game.pendingSeats(moved)[0]!]).toBe(2);
+  expect(game.turnOrder?.(moved)).toEqual(order);
+});

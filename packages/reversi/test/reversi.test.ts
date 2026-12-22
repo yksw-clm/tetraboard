@@ -294,3 +294,14 @@ describe("外から来た値の確認", () => {
     expect(reversi.parseSettings({})).toBeNull();
   });
 });
+
+test("開始時に席ごとの手番を記録する", () => {
+  const before = reversi.initialState(reversi.defaultSettings, 2);
+  expect(reversi.turnOrder?.(before)).toBeNull();
+  const setup = reversi.setup(before, { now: 10, random: () => 0.75 });
+  const state = setup.reduce(reversi.apply, before);
+  const [seat] = reversi.pendingSeats(state);
+  const order = reversi.turnOrder?.(state);
+  expect(order?.[seat!]).toBe(1);
+  expect(order?.toSorted()).toEqual([1, 2]);
+});

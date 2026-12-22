@@ -86,7 +86,7 @@ const tableStages = {
         strings: ["match_id", "kind"],
         nullableStrings: ["account_id", "cpu_level"],
         integers: ["seat", "rank", "ended_at"],
-        nullableIntegers: ["team"],
+        nullableIntegers: ["team", "turn_order"],
         checks: [
           [
             "human_account_exists",
