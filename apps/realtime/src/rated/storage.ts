@@ -1,4 +1,5 @@
 import type { CreateRatedRoomInput, RatedTicketInput } from "@tetraboard/realtime-api";
+import { isQueueTicket } from "./open.ts";
 import type { Candidate } from "./pairing.ts";
 
 const migrations = [
@@ -33,12 +34,13 @@ export type Player = Candidate & {
   room_id: string | null;
   cancelled: number;
   matched_at: number | null;
+  retry_at: number | null;
 };
 
 export type Progress =
   | { step: "entries"; gameId: string; settings: unknown; accountIds: string[] }
   | { step: "create"; input: CreateRatedRoomInput; attempts: number }
-  | { step: "release"; discard: boolean; deleted: string[] };
+  | { step: "release"; discard: boolean; deleted: string[]; keepEntries?: boolean };
 
 export function saveProgress(sql: SqlStorage, roomId: string, progress: Progress) {
   sql.exec("INSERT OR REPLACE INTO groups_pending VALUES (?, ?)", roomId, JSON.stringify(progress));
@@ -57,7 +59,7 @@ export function issue(sql: SqlStorage, input: RatedTicketInput) {
 }
 
 export function consume(sql: SqlStorage, token: string) {
-  if (!/^\d{13}[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  if (!isQueueTicket(token)) return null;
   const [row] = sql
     .exec<{ issued_at: number; data: string }>(
       "DELETE FROM tickets WHERE token = ? RETURNING issued_at, data",

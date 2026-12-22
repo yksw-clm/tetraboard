@@ -4,6 +4,14 @@ import worker from "../src/index.ts";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
 import { handleRequest } from "../src/ws-route.ts";
 
+vi.hoisted(() => vi.resetModules());
+vi.mock("@tetraboard/rating/public", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tetraboard/rating/public")>()),
+  isRatedOpen: (id: string) => id === "reversi",
+}));
+
+const validTicket = "9".repeat(13) + "a".repeat(43);
+
 function requestFor(path: string, ip?: string, method = "GET"): Request {
   const headers = new Headers();
   if (ip !== undefined) headers.set("CF-Connecting-IP", ip);
@@ -184,9 +192,22 @@ test.each(["{", '{"paused":"true"}', "{}"])(
 test("レート戦は上限を確かめてから 1 つの待ち行列に渡す", async () => {
   const deps = fakeDeps(true);
   const queues = fakeDeps(true);
-  const request = requestFor("/ws/rated/reversi?ticket=x");
+  const request = requestFor(`/ws/rated/reversi?ticket=${validTicket}`);
   expect(await handleRequest(request, { ...deps, queues: queues.rooms })).toBe(queues.response);
   expect(deps.limiter.limit).toHaveBeenCalledOnce();
   expect(queues.rooms.getByName).toHaveBeenCalledExactlyOnceWith("rated");
   expect(queues.fetch).toHaveBeenCalledExactlyOnceWith(request);
+});
+
+test.each([
+  [`/ws/rated/shogi?ticket=${validTicket}`, 404],
+  [`/ws/rated/unknown?ticket=${validTicket}`, 404],
+  ["/ws/rated/reversi?ticket=x", 401],
+  ["/ws/rated/reversi", 401],
+])("レート戦の %s は待ち行列を呼ぶ前に断る", async (path, status) => {
+  const deps = fakeDeps(true);
+  const queues = fakeDeps(true);
+  const response = await handleRequest(requestFor(path), { ...deps, queues: queues.rooms });
+  expect(response.status).toBe(status);
+  expect(queues.rooms.getByName).not.toHaveBeenCalled();
 });

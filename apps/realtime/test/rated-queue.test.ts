@@ -8,6 +8,7 @@ import {
   type GameRoomRpc,
 } from "@tetraboard/realtime-api";
 import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { ratedEntryGraceMs, resolveRatedEntries } from "@tetraboard/rating-store";
 import { saveProgress, type Player } from "../src/rated/storage.ts";
 import { GameRoom } from "../src/room/game-room.ts";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
@@ -292,7 +293,7 @@ test("組んだあとに停止されたら、cancel の行だけを消して印�
   expect(await entries()).toEqual([]);
 });
 
-test.each([2, 3])("createRated が %i 回失敗しても同じ入力で 3 回まで呼ぶ", async (failures) => {
+async function failCreate(failures: number) {
   const { id } = await reserve();
   const create = vi.spyOn(GameRoom.prototype, "createRated");
   for (let i = 0; i < failures; i++) create.mockRejectedValueOnce(new Error("届かない"));
@@ -300,12 +301,73 @@ test.each([2, 3])("createRated が %i 回失敗しても同じ入力で 3 回ま
   await tick();
   expect(create).toHaveBeenCalledTimes(3);
   for (const call of create.mock.calls) expect(call).toEqual(create.mock.calls[0]);
-  const state = failures === 3 ? "waiting" : "matched";
-  expect(await rows()).toMatchObject([{ state }, { state }]);
-  expect(await entries()).toHaveLength(failures === 3 ? 0 : 2);
-  expect(await room(id).ratedEntryStatus({ accountId: prefix + "a" })).toBe(
-    failures === 3 ? "room_not_found" : "playing",
+  return id;
+}
+
+test("createRated が 2 回失敗しても、同じ入力の 3 回目で組む", async () => {
+  const id = await failCreate(2);
+  expect(await rows()).toMatchObject([{ state: "matched" }, { state: "matched" }]);
+  expect(await entries()).toHaveLength(2);
+  expect(await room(id).ratedEntryStatus({ accountId: prefix + "a" })).toBe("playing");
+});
+
+test("createRated の結果が 3 回とも分からなければ、印を残して猶予のあとに組み直す", async () => {
+  const id = await failCreate(3);
+  expect(await rows()).toMatchObject([
+    { state: "waiting", retry_at: Date.now() + ratedEntryGraceMs },
+    { state: "waiting", retry_at: Date.now() + ratedEntryGraceMs },
+  ]);
+  expect(await entries()).toHaveLength(2);
+  expect(await room(id).ratedEntryStatus({ accountId: prefix + "a" })).toBe("room_not_found");
+  // 印の片付けがルームに尋ねて消す（ADR 0043 決定 9）。
+  vi.setSystemTime(Date.now() + ratedEntryGraceMs);
+  for (const account of ["a", "b"]) {
+    await resolveRatedEntries(env.DB, prefix + account, {
+      now: Date.now(),
+      askRoom: (roomId, accountId) => room(roomId).ratedEntryStatus({ accountId }),
+    });
+  }
+  expect(await entries()).toEqual([]);
+});
+
+test("ルームを作れたあと matched にする前に起き直しても、同じルームで知らせる", async () => {
+  const { id, accountIds } = await reserve();
+  await env.DB.batch(
+    accountIds.map((account) =>
+      env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', ?, ?)").bind(
+        account,
+        id,
+        Date.now(),
+      ),
+    ),
   );
+  const input = {
+    roomId: id,
+    gameId: "reversi",
+    settings: ratedQueueSettings.reversi.settings,
+    seats: accountIds.map((playerId) => ({
+      kind: "human" as const,
+      playerId,
+      rating: 1500,
+      sigma: null,
+      games: 0,
+    })),
+  };
+  const created = await room(id).createRated(input);
+  assert(created.ok);
+  await runInDurableObject(queue, (_, { storage }) => {
+    saveProgress(storage.sql, id, { step: "create", input, attempts: 1 });
+  });
+  await evictDurableObject(queue);
+  const create = vi.spyOn(GameRoom.prototype, "createRated");
+  await tick();
+  expect(create).toHaveBeenCalledExactlyOnceWith(input);
+  expect(await rows()).toMatchObject([
+    { state: "matched", room_id: id },
+    { state: "matched", room_id: id },
+  ]);
+  expect((await snapshot(room(id))).rated?.aborted).toBe(false);
+  expect(await entries()).toHaveLength(2);
 });
 
 test.each(["playing", "finished"])(

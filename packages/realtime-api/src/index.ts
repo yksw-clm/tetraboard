@@ -309,6 +309,8 @@ export const ratedQueueClose = {
   cancelled: 4005,
   rated_in_progress: 4006,
   account_deleted: 4007,
+  // ルームが組を断った（ADR 0125 決定 6）。
+  create_failed: 1011,
 } as const;
 
 export type RatedQueueMessage =

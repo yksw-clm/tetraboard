@@ -1,4 +1,5 @@
 import { clientAddress } from "@tetraboard/client-address";
+import { isQueueOpen, isQueueTicket } from "./rated/open.ts";
 import { START_SWITCH_NAME, START_SWITCH_PAUSE_MS, type StartSwitch } from "./start-switch.ts";
 
 type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -87,7 +88,12 @@ export async function handleRequest(
   const { success } = await limiter.limit({ key: rateLimitKey(request) });
   if (!success) return rateLimited();
 
-  if (request.method === "GET" && queues && /^\/ws\/rated\/[^/]+$/.test(path)) {
+  const rated = /^\/ws\/rated\/([^/]+)$/.exec(path)?.[1];
+  if (rated !== undefined) {
+    // 開いているゲームで、券の形が正しいときだけ待ち行列へ渡す（ADR 0125 決定 3）。
+    if (request.method !== "GET" || !queues || !isQueueOpen(rated)) return notFound();
+    const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
+    if (!isQueueTicket(ticket)) return new Response(null, { status: 401 });
     return queues.getByName("rated").fetch(request);
   }
   const segment = /^\/ws\/rooms\/([^/]+)$/.exec(path)?.[1];

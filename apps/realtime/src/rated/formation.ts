@@ -61,6 +61,21 @@ async function snapshots(
   return { roomId, gameId, settings, seats };
 }
 
+const createTimeoutMs = 5000;
+
+/** 1 回の呼び出しを 5 秒で見切る。呼び直しは同じ入力で行える（ADR 0125 決定 6）。 */
+async function createWithin(room: GameRoomRpc, input: CreateRatedRoomInput) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("createRated timeout")), createTimeoutMs);
+    });
+    return await Promise.race([room.createRated(input), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function blockingEntry(db: D1Database, gameId: string, accountId: string) {
   const entries = await resolveRatedEntries(db, accountId, {
     now: Date.now(),
@@ -72,7 +87,7 @@ export async function blockingEntry(db: D1Database, gameId: string, accountId: s
 type Outcome =
   | { kind: "matched" }
   | { kind: "blocked"; blocked: Map<string, LiveRatedEntry> }
-  | { kind: "release"; discard: boolean; deleted: string[] };
+  | { kind: "release"; discard: boolean; deleted: string[]; keepEntries: boolean };
 
 // ADR 0125 決定 6。止まっても次の Alarm で同じ入力から続きを行えるようにする。
 export async function formRoom(
@@ -120,12 +135,14 @@ export async function formRoom(
   if (progress.step === "create") {
     const { input } = progress;
     let discard = false;
+    let known = false;
     while (progress.attempts < 3) {
       progress.attempts++;
       saveProgress(sql, roomId, progress);
       try {
         const room: GameRoomRpc = exports.GameRoom.getByName(roomId);
-        const result = await room.createRated(input);
+        const result = await createWithin(room, input);
+        known = true;
         if (result.ok) {
           if (!result.value.rated?.aborted) return { kind: "matched" };
         } else if (result.error.code !== "match_start_paused") {
@@ -142,9 +159,11 @@ export async function formRoom(
           logError("background_failed", { entry: "MatchQueue.createRated", roomId }, error);
       }
     }
-    progress = { step: "release", discard, deleted: [] };
+    // 結果が分からないまま終わったら、印はルームに尋ねてから消す片付けに任せる（ADR 0125 決定 6）。
+    progress = { step: "release", discard, deleted: [], keepEntries: !known };
     saveProgress(sql, roomId, progress);
   }
-  await releaseRoomEntriesStatement(db, roomId).run();
-  return { kind: "release", discard: progress.discard, deleted: progress.deleted };
+  const keepEntries = progress.keepEntries === true;
+  if (!keepEntries) await releaseRoomEntriesStatement(db, roomId).run();
+  return { kind: "release", discard: progress.discard, deleted: progress.deleted, keepEntries };
 }

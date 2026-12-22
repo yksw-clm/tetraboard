@@ -1,6 +1,6 @@
 import { DurableObject, exports } from "cloudflare:workers";
 import { guard, logError } from "@tetraboard/error-log";
-import { isRatedOpen, ratedQueueSettings } from "@tetraboard/rating/public";
+import { ratedQueueSettings } from "@tetraboard/rating/public";
 import {
   ratedQueueClose,
   type RatedTicketInput,
@@ -8,25 +8,16 @@ import {
   type MatchQueueRpc,
 } from "@tetraboard/realtime-api";
 import { newShortId } from "@tetraboard/short-id";
-import { findGame } from "../games.ts";
+import { ratedEntryGraceMs } from "@tetraboard/rating-store";
 import { HEARTBEAT_TIMEOUT_MS } from "../room/presence.ts";
 import { blockingEntry, formRoom, matchStartPaused, shuffle } from "./formation.ts";
+import { isQueueOpen } from "./open.ts";
 import { pairPlayers } from "./pairing.ts";
 import { consume, issue, migrate, saveProgress, type Player, type Progress } from "./storage.ts";
 
 const graceMs = 45_000;
 const matchedMs = 90_000;
 const recentMs = 120_000;
-
-function open(gameId: string): gameId is keyof typeof ratedQueueSettings {
-  const game = findGame(gameId);
-  return (
-    game !== null &&
-    game.rating !== "none" &&
-    Object.hasOwn(ratedQueueSettings, gameId) &&
-    isRatedOpen(gameId)
-  );
-}
 
 function send(ws: WebSocket, message: RatedQueueMessage) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
@@ -62,7 +53,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
 
   issueTicket(input: RatedTicketInput): ReturnType<MatchQueueRpc["issueTicket"]> {
     return guard("MatchQueue.issueTicket", () =>
-      open(input.gameId)
+      isQueueOpen(input.gameId)
         ? { ok: true, value: { ticket: issue(this.#sql, input) } }
         : { ok: false, error: { code: "rated_closed" } },
     );
@@ -75,7 +66,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
   async #accept(request: Request) {
     const url = new URL(request.url);
     const gameId = /^\/ws\/rated\/([^/]+)$/.exec(url.pathname)?.[1];
-    if (!gameId || !open(gameId)) return new Response(null, { status: 404 });
+    if (!gameId || !isQueueOpen(gameId)) return new Response(null, { status: 404 });
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response(null, { status: 426 });
     const ticket = consume(this.#sql, url.searchParams.get("ticket") ?? "");
@@ -263,7 +254,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
       )
       .toArray();
     for (const [gameId, rows] of Map.groupBy(waiting, (p) => p.game_id)) {
-      if (!open(gameId)) continue;
+      if (!isQueueOpen(gameId)) continue;
       const { seats, settings } = ratedQueueSettings[gameId];
       const plan = pairPlayers(rows, seats, now);
       next = Math.min(next, plan.widenAt ?? Infinity, plan.fillAt ?? Infinity);
@@ -328,11 +319,18 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
         } else if (outcome.kind === "release" && outcome.deleted.includes(id)) {
           if (ws) notices.push(() => close(ws, "account_deleted"));
         } else if (outcome.kind === "release" && outcome.discard) {
-          if (ws) notices.push(() => ws.close(1011, "create_failed"));
+          if (ws) notices.push(() => close(ws, "create_failed"));
         } else if (!row.cancelled) {
           // ルームを作れなかった組だけ少し待ってから組み直す。
           const retry = outcome.kind === "release" && !outcome.deleted.length;
-          this.#return(row, now, retry ? now + 2000 : null);
+          // 印を残したときは、印の猶予が過ぎてルームに尋ねられるようになってから組み直す。
+          const retryAt =
+            outcome.kind === "release" && outcome.keepEntries
+              ? now + ratedEntryGraceMs
+              : retry
+                ? now + 2000
+                : null;
+          this.#return(row, now, retryAt);
           continue;
         }
         this.#sockets.delete(id);

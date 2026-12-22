@@ -68,8 +68,7 @@ const fiveMinutes = { timeControl: { mainMs: 300_000, byoyomiMs: 0 } } as const;
 const pair = { seats: 2, fillAfterMs: 15_000 } as const;
 const four = { seats: 4, fillAfterMs: 20_000 } as const;
 
-/** ADR 0125 決定 2。設定を変えるときは版も上げる。 */
-export const ratedQueueVersion = 1;
+/** ADR 0125 決定 2。組んだときの設定は組の記録とルームに残るので、版は持たない。 */
 export const ratedQueueSettings = {
   shogi: { ...pair, settings: { timeControl: { mainMs: 600_000, byoyomiMs: 0 } } },
   reversi: { ...pair, settings: fiveMinutes },
