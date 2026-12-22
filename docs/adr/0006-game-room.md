@@ -6,6 +6,7 @@
 - 一部を [0014](0014-room-cpu-seats.md) で変更: 席と対局の参加者を人間か CPU の形にする（`seats`、`match_players` の表、`RoomSnapshot.seats`、`RoomRecord.players`）、RPC に `addCpu`、`removeCpu` を足す、`create` に `cpuMoveDelayMs` を足す、`start` は人間 0 人では断る
 - 一部を [0031](0031-room-snapshot-settings.md) で変更: `RoomSnapshot` にルームの設定（`settings`）を足す
 - 一部を [0039](0039-room-leave.md) で変更: RPC に `leave` を足す。ホストは退室で最も早く席に着いた人間へ移る。`RoomSnapshot` に `leftSeats` を足し、退室した人の `yourSeat` を `null` にする。ストレージの `seats` に `left_at`、`room` に `vacated_at` と `host_left` を足す
+- 一部を [0082](0082-ready-start-and-rematch.md) で変更: ホストの `start` をなくし、席の全員の準備完了（`ready`）と 3 秒の秒読みで始める。終局を保存したら、対局ごとの表を空にして同じルームの待機に戻す。`RoomSnapshot` に `readySeats` と `startsAt` を足す
 - 日付: 2026-12-16
 
 ## 状況
