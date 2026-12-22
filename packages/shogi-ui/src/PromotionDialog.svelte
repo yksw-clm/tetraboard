@@ -4,7 +4,7 @@
   let { choose, close }: { choose: (promote: boolean) => void; close: () => void } = $props();
 </script>
 
-<Dialog label="成りますか？" {close}>
+<Dialog dismissOnBackdrop={false} label="成りますか？" {close}>
   <h2>成りますか？</h2>
   <div>
     <Button onclick={() => choose(false)}>成らない</Button><Button

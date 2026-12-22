@@ -66,7 +66,7 @@
   }
 </script>
 
-<Overlay label="CPU と練習" {focusTarget} {close}>
+<Overlay {busy} label="CPU と練習" {focusTarget} {close}>
   <form class="practice" tabindex="-1" onsubmit={submit}>
     <div class="heading">
       <div class="art"><GameArt game={game.id} /></div>
@@ -107,7 +107,7 @@
     {#if failed}<p role="alert" class="hint">練習対局を開けませんでした。</p>{/if}
     <SheetActions>
       <Button type="submit" variant="primary" size="large" disabled={busy}>対局を始める</Button>
-      <Button variant="ghost" onclick={close}>閉じる</Button>
+      <Button variant="ghost" onclick={close} disabled={busy}>閉じる</Button>
     </SheetActions>
   </form>
 </Overlay>

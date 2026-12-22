@@ -196,7 +196,7 @@
     background: var(--c-surface);
     color: var(--c-text);
     font: inherit;
-    font-size: var(--fs-body);
+    font-size: max(var(--input-font-size-min, 0px), var(--fs-body));
   }
   .count {
     text-align: end;
