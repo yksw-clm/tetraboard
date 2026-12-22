@@ -25,14 +25,18 @@ type Events = {
 const PING_INTERVAL_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 45_000;
 const RESUME_TIMEOUT_MS = 3_000;
+const RATE_LIMIT_RECONNECT_MS = 10_000;
 
 const errorMessages: Record<string, string> = {
   seat_taken: "その席は埋まっています。",
   already_seated: "すでに席に着いています。",
   account_deleted: "退会したアカウントでは席に着けません。",
+  rate_limited: "操作が多すぎます。少し待ってから操作してください。",
 };
 const chatErrors: Record<string, string> = {
   chat_rate_limited: "少し待ってから送ってください。",
+  rate_limited: "少し待ってから送ってください。",
+  message_too_large: "長すぎて送れません。",
   invalid_chat: "100 字までの、URL を含まない文を送れます。",
   not_seated: "席に着いている人だけが送れます。",
 };
@@ -121,9 +125,9 @@ export function connectRoom(roomId: string, events: Events) {
     events.connected(false);
   }
 
-  function retry() {
+  function retry(wait = delay) {
     disconnect();
-    timer = setTimeout(open, delay);
+    timer = setTimeout(open, wait);
     delay = Math.min(delay * 2, 10000);
   }
 
@@ -184,7 +188,7 @@ export function connectRoom(roomId: string, events: Events) {
           close();
           events.closed();
         } else {
-          retry();
+          retry(event.reason === "rate_limited" ? RATE_LIMIT_RECONNECT_MS : delay);
         }
       });
       socket.addEventListener("message", (event) => {
@@ -205,8 +209,9 @@ export function connectRoom(roomId: string, events: Events) {
           const chat = message.requestId !== null && pendingChat.delete(message.requestId);
           if (message.result.ok) return;
           const { code } = message.result.error;
-          if (chat) events.chatError(chatErrors[code] ?? "送れませんでした。");
-          else if (code === "room_not_found") {
+          if (chat || (message.requestId === null && code === "message_too_large")) {
+            events.chatError(chatErrors[code] ?? "送れませんでした。");
+          } else if (code === "room_not_found") {
             close();
             events.notFound();
           } else if (code === "stale") events.stale();

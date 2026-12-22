@@ -8,23 +8,32 @@ interface Ticket {
   readonly expiresAt: number;
 }
 
+function padTimestamp(timestamp: number): string {
+  return String(timestamp).padStart(13, "0");
+}
+
 export function issueRoomTicket(kv: SyncKvStorage, playerId: PlayerId | null): string {
   const now = Date.now();
-  for (const [key, ticket] of kv.list<Ticket>({ prefix: ticketPrefix })) {
+  const expiresAt = now + ticketLifetime;
+  for (const [key, ticket] of kv.list<Ticket>({
+    prefix: ticketPrefix,
+    end: ticketPrefix + padTimestamp(now + 1),
+  })) {
     if (ticket.expiresAt <= now) kv.delete(key);
   }
 
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const token = btoa(String.fromCharCode(...bytes))
+  const random = btoa(String.fromCharCode(...bytes))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
-  kv.put<Ticket>(ticketPrefix + token, { playerId, expiresAt: now + ticketLifetime });
+  const token = padTimestamp(expiresAt) + random;
+  kv.put<Ticket>(ticketPrefix + token, { playerId, expiresAt });
   return token;
 }
 
 export function consumeRoomTicket(kv: SyncKvStorage, token: string): Ticket | null {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  if (token.length !== 56 || !/^\d{13}[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const key = ticketPrefix + token;
   const ticket = kv.get<Ticket>(key);
   if (ticket === undefined) return null;
