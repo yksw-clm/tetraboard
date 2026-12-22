@@ -3,7 +3,7 @@
   import Button from "@tetraboard/ui/Button";
   import FitText from "@tetraboard/ui/FitText";
   import Menu from "@tetraboard/ui/Menu";
-  import { avatarUrl, type AvatarPresetId } from "#lib/profile/avatars.ts";
+  import { avatarUrl, type AvatarRef } from "#lib/profile/avatars.ts";
 
   let {
     accountId,
@@ -15,7 +15,7 @@
   }: {
     accountId: string;
     name: string;
-    avatar: AvatarPresetId;
+    avatar: AvatarRef;
     handle?: string | null;
     side: "above" | "below";
     newTab: boolean;

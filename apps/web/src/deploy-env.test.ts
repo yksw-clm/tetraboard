@@ -38,6 +38,12 @@ test.each([
   expect(config.gateName).toBe(`tetraboard-${environment}-gate`);
   expect(config.database.name).toBe(dbName);
   expect(worker.env.DB.name).toBe(dbName);
+  expect(config.imageBucket).toBe(`tetraboard-${environment}-images`);
+  expect(worker.env.IMAGE_BUCKET.name).toBe(config.imageBucket);
+  expect(worker.env.IMAGE_UPLOAD_RATE_LIMITER).toMatchObject({
+    namespace: staging ? "2013" : "1013",
+    simple: { limit: 10, period: 60 },
+  });
   for (const name of [worker.name, config.realtimeName, worker.env.DB.name]) {
     expect(legacyNames).not.toContain(name);
     expect(name).not.toMatch(/^tetraboard-ai-/);
@@ -48,7 +54,7 @@ test.each([
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
   expect(Object.values(config.rateLimit)).toEqual(
-    Array.from({ length: 12 }, (_, i) => String((staging ? 2001 : 1001) + i)),
+    Array.from({ length: 13 }, (_, i) => String((staging ? 2001 : 1001) + i)),
   );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);
@@ -90,6 +96,7 @@ test("画面の Worker の接続元の上限", async () => {
     PLAYERS_RATE_LIMITER: perMinute(60),
     FEEDBACK_RATE_LIMITER: perMinute(5),
     PROFILE_RATE_LIMITER: perMinute(20),
+    IMAGE_UPLOAD_RATE_LIMITER: perMinute(10),
   });
 });
 

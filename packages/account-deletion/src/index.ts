@@ -1,5 +1,5 @@
 export const accountIds = `
-  SELECT ?1 UNION ALL
+  SELECT ?1 AS account_id UNION ALL
   SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
 `;
 
@@ -14,7 +14,7 @@ export const hasSession = `
 
 const notDeleted = "NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?1)";
 
-export function deletionSql(replay = false): string[] {
+export function deletionSql({ replay = false, avatarImages = true } = {}): string[] {
   // 退会ではセッションも照合し、同じミリ秒の再送で前の印を使わない。
   // やり直しでは印を最後に入れ、印がある人には何もしない。
   const deleting = replay
@@ -34,6 +34,12 @@ export function deletionSql(replay = false): string[] {
       WHERE target_account_id = ?1 AND ${deleting}
         ${replay ? "AND source_account_id NOT IN (SELECT account_id FROM deleted_accounts)" : ""}
     `,
+    ...(avatarImages
+      ? [
+          `UPDATE avatar_images SET state = 'retired', retired_at = ?2
+        WHERE account_id IN (${accountIds}) AND state <> 'retired' AND ${deleting}`,
+        ]
+      : []),
     `DELETE FROM feedback WHERE account_id IN (${accountIds}) AND ${deleting}`,
     `UPDATE reports SET note = NULL WHERE reporter_id IN (${accountIds}) AND ${deleting}`,
     `

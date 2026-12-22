@@ -16,6 +16,9 @@ test("退会を本人と統合元にやり直し、再実行で変更しない",
   restored.exec(`
     INSERT INTO accounts VALUES ('member', 1), ('merged', 1), ('other', 1);
     INSERT INTO account_merges VALUES ('merged', 'member', 2);
+    INSERT INTO avatar_images VALUES
+      ('member-image', 'member', 'png', 'active', 3, NULL),
+      ('merged-image', 'merged', 'png', 'pending', 4, NULL);
     INSERT INTO open_room_seats VALUES ('room', 'member');
     INSERT INTO feedback (id, account_id, kind, body, created_at)
       VALUES ('feedback', 'member', 'bug', 'body', 1);
@@ -30,6 +33,10 @@ test("退会を本人と統合元にやり直し、再実行で変更しない",
   expect(replayDeletions(source, target, true, show)).toBe(0);
   expect(restored.prepare("SELECT id FROM accounts").all()).toEqual([{ id: "other" }]);
   expect(restored.prepare("SELECT * FROM account_merges").all()).toEqual([]);
+  expect(restored.prepare("SELECT state, retired_at FROM avatar_images").all()).toEqual([
+    { state: "retired", retired_at: 20 },
+    { state: "retired", retired_at: 20 },
+  ]);
   expect(restored.prepare("SELECT * FROM feedback").all()).toEqual([]);
   expect(restored.prepare("SELECT note FROM reports").all()).toEqual([{ note: null }]);
   expect(replayDeletions(source, target, true, show)).toBe(0);
@@ -37,6 +44,19 @@ test("退会を本人と統合元にやり直し、再実行で変更しない",
   expect(restored.prepare("SELECT * FROM deleted_accounts ORDER BY account_id").all()).toEqual(
     source.prepare("SELECT * FROM deleted_accounts ORDER BY account_id").all(),
   );
+});
+
+test("画像の表を足す前の書き出しでも退会をやり直す", () => {
+  const source = database();
+  const restored = database();
+  source.exec("DROP TABLE avatar_images");
+  source.exec("INSERT INTO deleted_accounts VALUES ('member', 20)");
+  restored.exec("DROP TABLE avatar_images");
+  restored.exec("INSERT INTO accounts VALUES ('member', 1)");
+  expect(replayDeletions(source, connectSqlite(restored), true, () => {})).toBe(0);
+  expect(restored.prepare("SELECT * FROM deleted_accounts").all()).toEqual([
+    { account_id: "member", deleted_at: 20 },
+  ]);
 });
 
 function room(db: DatabaseSync, id: string, at: number, seat: string) {

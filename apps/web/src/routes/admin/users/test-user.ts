@@ -3,7 +3,12 @@ import type { AdminUser } from "#lib/server/admin/user-detail.ts";
 import type { AdminUserSummary } from "#lib/server/admin/users.ts";
 
 const id = "abc12345-6789-4321-8765-00000000beef";
-const profile = { name: "ゲストbeef", avatar: autoAvatar(id), handle: null, nameSet: false };
+const profile = {
+  name: "ゲストbeef",
+  avatar: { kind: "preset" as const, id: autoAvatar(id) },
+  handle: null,
+  nameSet: false,
+};
 
 export const searchUser: AdminUserSummary = {
   id,

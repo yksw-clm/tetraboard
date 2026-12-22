@@ -1,9 +1,9 @@
-import { autoAvatar, type AvatarPresetId } from "./avatars";
+import { autoAvatar, type AvatarRef } from "./avatars";
 import { defaultName } from "./rules";
 
 export type PlayerProfile = {
   name: string;
-  avatar: AvatarPresetId;
+  avatar: AvatarRef;
   handle: string | null;
   deleted: boolean;
   recordOnly?: true;
@@ -21,7 +21,7 @@ export function playerProfile(
   return (
     players?.get(id) ?? {
       name: defaultName(id, false),
-      avatar: autoAvatar(id),
+      avatar: { kind: "preset", id: autoAvatar(id) },
       handle: null,
       deleted: false,
     }

@@ -47,8 +47,9 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
   const { results } = await db
     .prepare(`
     WITH old_handles AS (${oldHandles}), found AS (
-      SELECT a.id, a.created_at AS at, 0 AS deleted,
-        COALESCE(p.display_name, legacy.display_name) AS display_name, p.handle, p.avatar_preset,
+      SELECT a.id AS id, a.created_at AS at, 0 AS deleted,
+        COALESCE(p.display_name, legacy.display_name) AS display_name,
+        p.handle, image.id AS avatar_image, p.avatar_preset,
         legacy.account_id IS NOT NULL AS record_only,
         old.handle AS old_handle,
         ${
@@ -59,10 +60,11 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
         } AS shape_only,
         EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
       FROM accounts a LEFT JOIN profiles p ON p.account_id = a.id
+      LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
       LEFT JOIN legacy_record_accounts legacy ON legacy.account_id = a.id
       LEFT JOIN old_handles old ON old.account_id = a.id WHERE ${live}
       UNION ALL
-      SELECT d.account_id, d.deleted_at, 1, NULL, NULL, NULL, 0, old.handle, 0, 0
+      SELECT d.account_id, d.deleted_at, 1, NULL, NULL, NULL, NULL, 0, old.handle, 0, 0
       FROM deleted_accounts d LEFT JOIN old_handles old ON old.account_id = d.account_id
       WHERE ${deleted}
       ORDER BY deleted, at DESC, id LIMIT ${userSearchLimit + 1}

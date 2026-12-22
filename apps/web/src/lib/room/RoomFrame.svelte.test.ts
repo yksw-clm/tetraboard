@@ -341,7 +341,7 @@ test("引いたプロフィールを席の札とチャットに出す", async ()
   await page.viewport(1280, 800);
   const profile = {
     name: "みかん",
-    avatar: "a7e7ab0a-0001-4000-8000-000000000001",
+    avatar: { kind: "preset", id: "a7e7ab0a-0001-4000-8000-000000000001" },
     handle: null,
     deleted: false,
   } as const;

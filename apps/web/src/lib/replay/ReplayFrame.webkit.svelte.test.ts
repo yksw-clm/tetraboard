@@ -75,7 +75,7 @@ test("旧版の再生と結果では時計や CPU の強さを出さず、記録
         "0",
         {
           name: "夕凪",
-          avatar: autoAvatar("0"),
+          avatar: { kind: "preset" as const, id: autoAvatar("0") },
           handle: null,
           deleted: false,
           recordOnly: true as const,

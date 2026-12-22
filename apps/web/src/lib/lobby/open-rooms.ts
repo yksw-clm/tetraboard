@@ -1,4 +1,4 @@
-import type { AvatarPresetId } from "#lib/profile/avatars.ts";
+import type { AvatarRef } from "#lib/profile/avatars.ts";
 import type { TimeControl } from "@tetraboard/game-core";
 import type { LobbyMode } from "./catalog";
 
@@ -11,7 +11,7 @@ export interface OpenRoom {
   status: "waiting" | "playing";
   openSeats: number;
   mine: boolean;
-  seats: { kind: "human" | "cpu" | "empty"; host: boolean; avatar?: AvatarPresetId }[];
+  seats: { kind: "human" | "cpu" | "empty"; host: boolean; avatar?: AvatarRef }[];
   mode?: LobbyMode;
   timeControl?: TimeControl;
 }

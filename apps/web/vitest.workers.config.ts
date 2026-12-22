@@ -11,6 +11,7 @@ export default defineProject({
     cloudflareTest({
       config: true,
       miniflare: {
+        bindings: { AVATAR_UPLOADS: "open" },
         d1Databases: { DB: localD1Id },
         // テストだけの service binding。realtime の Worker の /ws/* を呼ぶ。
         serviceBindings: { REALTIME: realtimeName },

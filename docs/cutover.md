@@ -35,7 +35,7 @@
 
 ### 本番の資源
 
-1. 【オーナー】D1 `tetraboard-prod` を作り、ID を控える。切り替え時に R2 を使う機能があれば、`tetraboard-prod-<用途>` も作る。
+1. 【オーナー】D1 `tetraboard-prod` を作り、ID を控える。非公開の R2 バケット `tetraboard-prod-images` も作る。
 2. 【オーナー】Environment `production` を作り、ブランチを `main` に絞る。Required reviewers にオーナーを指定する。
 3. 【オーナー】本番の API トークンは本番のアカウントの Workers Scripts と D1 の編集だけを許す。旧版の D1 を読むトークンは旧版のアカウントの D1 の読み取りだけを許す。Environment の Secrets に本番の `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`、Variables に `D1_DATABASE_ID` を置く。値はリポジトリにも PR にも書かない。
 
@@ -43,7 +43,7 @@
 
 1. 【オーナー】手元の環境変数 `D1_DATABASE_ID` に本番の D1 の ID を設定する。リポジトリのルートから `apps/web/node_modules/.bin/cf d1 migrations apply "$D1_DATABASE_ID" --dir apps/web/migrations` を流す。
 2. 【オーナー】`apps/realtime` で `bun run cf deploy --mode production --dry-run` を流す。Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --mode production` で realtime を上げ、`GameRoom` と `StartSwitch` を作る。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で `START_SWITCH_KEY` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
-3. 【オーナー】`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で、ログインの秘密と `ADMIN_ACCOUNT_IDS` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
+3. 【オーナー】R2 バケット `tetraboard-prod-images` があることを確かめる。`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で、ログインの秘密と `ADMIN_ACCOUNT_IDS` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
 4. 【オーナー】dry run の表示に出ない設定は、[ステージングの初回の準備](deploy.md#初回の準備オーナー)と同じように Build Output を開いて確かめる。ダッシュボードで `tetraboard.net` の DNS と Workers Routes が変わっていないことも確かめる。
 5. 【オーナー】ログの設定と見張り。手順 2・3 の `cf deploy` で `observability` が当たる（CI の `versions create` では当たらない）。Build Output の `worker.config.json` の `observability` で、自動の記録が切れていることを確かめる。【作業者】見張りはここでは付け替えない。ステージングに残してリハーサルも見張り、[当日の手順](#手順)の 1 の前に付け替える。
 

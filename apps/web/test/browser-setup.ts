@@ -1,5 +1,4 @@
-import { autoAvatar } from "#lib/profile/avatars.ts";
-import { defaultName } from "#lib/profile/rules.ts";
+import { playerProfile } from "#lib/profile/players.ts";
 
 // 画面の部品のテストでは D1 がないので、ルームの画面が名前を引く API（ADR 0062）に、
 // 未設定のゲストの名前とアイコンを返す。fetch を差し替えるテストは、この上から差し替える。
@@ -12,14 +11,7 @@ globalThis.fetch = (input, init) => {
   if (url.pathname === "/api/players") {
     const ids = url.searchParams.get("ids")?.split(",").filter(Boolean) ?? [];
     return Promise.resolve(
-      Response.json(
-        Object.fromEntries(
-          ids.map((id) => [
-            id,
-            { name: defaultName(id, false), avatar: autoAvatar(id), handle: null, deleted: false },
-          ]),
-        ),
-      ),
+      Response.json(Object.fromEntries(ids.map((id) => [id, playerProfile(id)]))),
     );
   }
   return realFetch(input, init);

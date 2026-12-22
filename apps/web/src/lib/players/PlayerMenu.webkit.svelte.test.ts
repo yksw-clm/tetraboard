@@ -11,7 +11,7 @@ test("375px の画面の左側にある札から開いたメニューがはみ�
   const screen = await render(PlayerMenu, {
     accountId: "player01",
     name: "四つ葉",
-    avatar: autoAvatar("player01"),
+    avatar: { kind: "preset", id: autoAvatar("player01") },
     side: "below",
     newTab: true,
   });
@@ -40,7 +40,7 @@ test("1280px の画面で、結果のダイアログのように切り取る枠�
   const screen = await render(PlayerMenu, {
     accountId: "player02",
     name: "まったり指す人",
-    avatar: autoAvatar("player02"),
+    avatar: { kind: "preset", id: autoAvatar("player02") },
     side: "above",
     newTab: true,
   });

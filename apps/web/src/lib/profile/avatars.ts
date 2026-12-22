@@ -17,7 +17,11 @@ export const avatarPresets = [
 
 export type AvatarPresetId = (typeof avatarPresets)[number]["id"];
 
-export function avatarUrl(id: AvatarPresetId): string {
+export type AvatarRef = { kind: "preset"; id: AvatarPresetId } | { kind: "image"; id: string };
+
+export function avatarUrl(ref: AvatarRef): string {
+  if (ref.kind === "image") return `/api/images/avatars/${ref.id}`;
+  const { id } = ref;
   return `/avatars/v1/${avatarPresets.find((preset) => preset.id === id)!.file}`;
 }
 

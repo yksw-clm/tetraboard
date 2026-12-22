@@ -25,6 +25,7 @@ export const DELETE: RequestHandler = async ({ locals, request, url }) => {
     locals.session.accountId,
     hash,
     Date.now(),
+    env.IMAGE_BUCKET,
   );
   if (result === "unauthorized") return failure(result, 401);
   if (result === "in_room") return failure(result, 409);

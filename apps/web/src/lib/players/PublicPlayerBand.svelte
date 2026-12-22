@@ -3,7 +3,7 @@
   import FitText from "@tetraboard/ui/FitText";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
-  import { avatarUrl, type AvatarPresetId } from "#lib/profile/avatars.ts";
+  import { avatarUrl, type AvatarRef } from "#lib/profile/avatars.ts";
   import { joinedMonth } from "#lib/mypage/records.ts";
 
   let {
@@ -13,7 +13,7 @@
     own,
     canonicalUrl,
   }: {
-    player: { name: string; avatar: AvatarPresetId; handle: string | null; guest: boolean };
+    player: { name: string; avatar: AvatarRef; handle: string | null; guest: boolean };
     createdAt: number | null;
     total: number;
     own: boolean;

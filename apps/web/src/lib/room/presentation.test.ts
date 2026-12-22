@@ -51,7 +51,10 @@ test.each([true, false])(
     const playerId = "practice-player";
     const otherId = "other-player";
     const automatic = autoAvatar(playerId);
-    const chosen = avatarPresets.find(({ id }) => id !== automatic)!.id;
+    const chosen = {
+      kind: "preset",
+      id: avatarPresets.find(({ id }) => id !== automatic)!.id,
+    } as const;
     const snapshot: RoomSnapshot = {
       name: "練習",
       gameId: "shogi",
@@ -78,9 +81,12 @@ test.each([true, false])(
     expect(own).toMatchObject({
       kind: "self",
       name: player.name,
-      avatar: withAvatar ? chosen : automatic,
+      avatar: withAvatar ? chosen : { kind: "preset", id: automatic },
     });
-    expect(other).toMatchObject({ kind: "other", avatar: autoAvatar(otherId) });
+    expect(other).toMatchObject({
+      kind: "other",
+      avatar: { kind: "preset", id: autoAvatar(otherId) },
+    });
   },
 );
 test("持ち時間から秒読みに切り替え、0 で止める", () => {

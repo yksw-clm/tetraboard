@@ -7,10 +7,11 @@ export async function getAccount(db: D1Database, session: Session | null): Promi
   const id = session.accountId;
   const { results } = await db
     .prepare(`
-    SELECT i.provider, p.display_name, p.avatar_preset, p.handle
+    SELECT i.provider, p.display_name, image.id AS avatar_image, p.avatar_preset, p.handle
     FROM accounts a
     LEFT JOIN account_identities i ON i.account_id = a.id
     LEFT JOIN profiles p ON p.account_id = a.id
+      LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
     WHERE a.id = ? ORDER BY i.provider
   `)
     .bind(id)

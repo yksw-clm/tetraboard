@@ -1,5 +1,6 @@
-import { env } from "cloudflare:workers";
-import { isAvatarPresetId } from "#lib/profile/avatars.ts";
+import { env, waitUntil } from "cloudflare:workers";
+import { logError } from "@tetraboard/error-log";
+import { type AvatarRef, isAvatarPresetId } from "#lib/profile/avatars.ts";
 import {
   HANDLE_TOTAL_LIMIT,
   HANDLE_WINDOW_LIMIT,
@@ -10,11 +11,19 @@ import {
 import { isReservedDisplayName, parseDisplayName, parseHandle } from "#lib/profile/rules.ts";
 import { getAccount } from "#lib/server/account/account.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
+import { sweepAvatarImages } from "#lib/server/images/sweep.ts";
 import { readHandleClaims } from "#lib/server/profile/handle-quota.ts";
 import { readBody } from "#lib/server/read-body.ts";
 import type { RequestHandler } from "./$types";
 
 const headers = { "Cache-Control": "no-store" };
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// 省けば今の画像を残し、null なら外し、ID ならその画像を選ぶ。
+function parseImage(value: unknown): string | null | undefined | false {
+  if (value === undefined || value === null) return value;
+  return typeof value === "string" && uuid.test(value) ? value.toLowerCase() : false;
+}
 
 function failure(code: string, status = 400) {
   return Response.json({ error: { code } }, { status, headers });
@@ -40,8 +49,21 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   if (name === null) return failure("invalid_name");
   const avatar = input.avatar;
   if (!isAvatarPresetId(avatar)) return failure("invalid_avatar");
+  const image = parseImage(input.image);
+  if (image === false) return failure("invalid_avatar");
   if (account.state === "guest" && Object.hasOwn(input, "handle")) {
     return failure("handle_requires_login", 403);
+  }
+  if (account.state === "guest" && typeof image === "string") {
+    return failure("image_requires_login", 403);
+  }
+  if (typeof image === "string") {
+    const owned = await env.DB.prepare(`
+      SELECT 1 FROM avatar_images WHERE id = ? AND account_id = ? AND state IN ('pending', 'active')
+    `)
+      .bind(image, account.id)
+      .first();
+    if (!owned) return failure("invalid_avatar");
   }
   const parsed = parseHandle(account.state === "member" ? input.handle : null);
   if ("error" in parsed) {
@@ -49,17 +71,38 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   }
   const { handle } = parsed;
   const now = Date.now();
+  const keepImage = image === undefined;
+  // 画像は保存と同じ文で持ち主と状態を確かめ、確かめたあとで退役した画像を選ばない。
   const save = env.DB.prepare(`
-    INSERT INTO profiles (account_id, display_name, avatar_preset, handle, updated_at)
-    SELECT ?1, ?2, ?3, ?4, ?5
-    WHERE ?4 IS NULL OR EXISTS (
+    INSERT INTO profiles (account_id, display_name, avatar_preset, handle, updated_at, avatar_image)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6
+    WHERE (?4 IS NULL OR EXISTS (
       SELECT 1 FROM handle_history WHERE handle = ?4 AND account_id = ?1
-    )
+    )) AND (?6 IS NULL OR EXISTS (
+      SELECT 1 FROM avatar_images WHERE id = ?6 AND account_id = ?1 AND state IN ('pending', 'active')
+    ))
     ON CONFLICT(account_id) DO UPDATE SET display_name = excluded.display_name,
-      avatar_preset = excluded.avatar_preset, handle = excluded.handle, updated_at = excluded.updated_at
-  `).bind(account.id, name, avatar, handle, now);
+      avatar_preset = excluded.avatar_preset, handle = excluded.handle, updated_at = excluded.updated_at,
+      avatar_image = CASE WHEN ?7 THEN profiles.avatar_image ELSE excluded.avatar_image END
+  `).bind(account.id, name, avatar, handle, now, image ?? null, keepImage ? 1 : 0);
+  // 保存の結果から決める。保存が通らなかったときは今の選択のままなので、何も変わらない。
+  const images = keepImage
+    ? []
+    : [
+        env.DB.prepare(`
+          UPDATE avatar_images SET state = 'active'
+          WHERE id = (SELECT avatar_image FROM profiles WHERE account_id = ?1)
+            AND account_id = ?1 AND state = 'pending'
+        `).bind(account.id),
+        env.DB.prepare(`
+          UPDATE avatar_images SET state = 'retired', retired_at = ?2
+          WHERE account_id = ?1 AND state = 'active'
+            AND id <> COALESCE((SELECT avatar_image FROM profiles WHERE account_id = ?1), '')
+        `).bind(account.id, now),
+      ];
   if (handle === null) {
-    await save.run();
+    const [saved] = await env.DB.batch([save, ...images]);
+    if (!saved?.meta.changes) return failure("profile_conflict", 409);
   } else {
     const [, saved] = await env.DB.batch([
       env.DB.prepare(`
@@ -79,6 +122,7 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
         HANDLE_WINDOW_LIMIT,
       ),
       save,
+      ...images,
     ]);
     if (!saved?.meta.changes) {
       const claims = await readHandleClaims(env.DB, account.id, handle);
@@ -94,5 +138,15 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
       );
     }
   }
-  return Response.json({ profile: { name, avatar, handle, nameSet: true } }, { headers });
+  if (!keepImage) {
+    waitUntil(
+      sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now).catch(() => {
+        logError("background_failed", { entry: "avatar_sweep" });
+      }),
+    );
+  }
+  const current = account.profile.avatar.kind === "image" ? account.profile.avatar.id : null;
+  const chosen = keepImage ? current : image;
+  const ref: AvatarRef = chosen ? { kind: "image", id: chosen } : { kind: "preset", id: avatar };
+  return Response.json({ profile: { name, avatar: ref, handle, nameSet: true } }, { headers });
 };

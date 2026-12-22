@@ -92,7 +92,12 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
   const saved = await put(guest, input);
   expect(saved.headers.get("Cache-Control")).toBe("no-store");
   expect(await saved.json()).toEqual({
-    profile: { name: "すずめ", avatar, handle: null, nameSet: true },
+    profile: {
+      name: "すずめ",
+      avatar: { kind: "preset", id: avatar },
+      handle: null,
+      nameSet: true,
+    },
   });
   expect(await (await put(member, { ...input, handle: " @Example " })).json()).toMatchObject({
     profile: { handle: "example" },
@@ -140,14 +145,13 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
       target,
     ),
     env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, target),
-    env.DB.prepare("INSERT INTO profiles VALUES (?, '統合元の名前', NULL, ?, 0)").bind(
-      source,
-      avatar,
-    ),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, handle, avatar_preset, updated_at) VALUES (?, '統合元の名前', NULL, ?, 0)",
+    ).bind(source, avatar),
   ]);
   const fallback = {
     name: "プレイヤー5678",
-    avatar: autoAvatar(target),
+    avatar: { kind: "preset", id: autoAvatar(target) },
     handle: null,
     deleted: false,
   };
@@ -155,7 +159,15 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
     new Map([
       [source, fallback],
       [target, fallback],
-      [unknown, { name: "ゲストabcd", avatar: autoAvatar(unknown), handle: null, deleted: false }],
+      [
+        unknown,
+        {
+          name: "ゲストabcd",
+          avatar: { kind: "preset", id: autoAvatar(unknown) },
+          handle: null,
+          deleted: false,
+        },
+      ],
     ]),
   );
 });
@@ -284,12 +296,14 @@ test("今の決まりを通らない保存済みの名前は表示で未設定�
   const savedName = "すず\u200Bめ";
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(id),
-    env.DB.prepare("INSERT INTO profiles VALUES (?, ?, NULL, ?, 0)").bind(id, savedName, avatar),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, handle, avatar_preset, updated_at) VALUES (?, ?, NULL, ?, 0)",
+    ).bind(id, savedName, avatar),
   ]);
 
   expect(await loadOwnProfile(env.DB, id)).toEqual({
     name: "ゲスト1234",
-    avatar,
+    avatar: { kind: "preset", id: avatar },
     handle: null,
     nameSet: false,
   });
@@ -352,7 +366,7 @@ test("記録だけのアカウントは旧版の名前と自動のアイコン�
   const players = await loadPlayers(env.DB, [valid, invalid]);
   expect(players.get(valid)).toEqual({
     name: "四つ葉",
-    avatar: autoAvatar(valid),
+    avatar: { kind: "preset", id: autoAvatar(valid) },
     handle: null,
     deleted: false,
     recordOnly: true,
@@ -363,4 +377,108 @@ test("記録だけのアカウントは旧版の名前と自動のアイコン�
     name: "ゲスト1234",
     nameSet: false,
   });
+});
+
+test("有効な画像だけをプリセットに優先して出す", async () => {
+  const owner = "profile-image";
+  const id = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(owner),
+    env.DB.prepare(`INSERT INTO avatar_images VALUES (?, ?, 'png', 'active', 0, NULL)`).bind(
+      id,
+      owner,
+    ),
+    env.DB.prepare(`
+      INSERT INTO profiles (account_id, avatar_image, avatar_preset, updated_at)
+      VALUES (?, ?, ?, 0)
+    `).bind(owner, id, avatar),
+  ]);
+  async function readAvatars() {
+    return [
+      (await loadPlayers(env.DB, [owner])).get(owner)?.avatar,
+      (await loadOwnProfile(env.DB, owner)).avatar,
+    ];
+  }
+  const uploaded = { kind: "image", id };
+  expect(await readAvatars()).toEqual([uploaded, uploaded]);
+  await env.DB.prepare("UPDATE avatar_images SET state = 'retired' WHERE id = ?").bind(id).run();
+  const preset = { kind: "preset", id: avatar };
+  expect(await readAvatars()).toEqual([preset, preset]);
+});
+
+async function errorCode(response: Response) {
+  return ((await response.json()) as { error: { code: string } }).error.code;
+}
+
+test("上げた画像を選び、外し、ほかの人の画像は選べない", async () => {
+  const owner = "profile-image-owner";
+  const other = "profile-image-other";
+  const visitor = "profile-image-guest";
+  await addMember(owner);
+  await addMember(other);
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(visitor).run();
+  const first = "00000000-0000-4000-8000-000000000001";
+  const second = "00000000-0000-4000-8000-000000000002";
+  const foreign = "00000000-0000-4000-8000-000000000003";
+  await env.DB.prepare(`
+    INSERT INTO avatar_images (id, account_id, format, state, created_at)
+    VALUES (?1, ?4, 'png', 'pending', ?6), (?2, ?4, 'webp', 'pending', ?6), (?3, ?5, 'png', 'pending', ?6)
+  `)
+    .bind(first, second, foreign, owner, other, Date.now())
+    .run();
+  // 退役した行は片付けで消えることがあるので、退役していない行だけを見る。
+  const states = async () =>
+    (
+      await env.DB.prepare(
+        "SELECT id, state FROM avatar_images WHERE account_id = ? AND state <> 'retired' ORDER BY id",
+      )
+        .bind(owner)
+        .all()
+    ).results;
+  const body = { ...profile, handle: null };
+
+  const chosen = await put(owner, { ...body, image: first.toUpperCase() });
+  expect(chosen.status).toBe(200);
+  expect(await chosen.json()).toEqual({
+    profile: { name: "すずめ", avatar: { kind: "image", id: first }, handle: null, nameSet: true },
+  });
+  expect(await states()).toEqual([
+    { id: first, state: "active" },
+    { id: second, state: "pending" },
+  ]);
+
+  // 画像を省いた保存は、今の画像を残す。
+  const kept = await put(owner, { ...body, name: "つばめ" });
+  expect(((await kept.json()) as { profile: { avatar: unknown } }).profile.avatar).toEqual({
+    kind: "image",
+    id: first,
+  });
+
+  const switched = await put(owner, { ...body, image: second });
+  expect(switched.status).toBe(200);
+  expect(await states()).toEqual([{ id: second, state: "active" }]);
+
+  // 退役した画像は選び直せない。
+  const retired = await put(owner, { ...body, image: first });
+  expect(retired.status).toBe(400);
+  expect(await errorCode(retired)).toBe("invalid_avatar");
+  const foreignResponse = await put(owner, { ...body, image: foreign });
+  expect(foreignResponse.status).toBe(400);
+  expect(await errorCode(foreignResponse)).toBe("invalid_avatar");
+  const malformed = await put(owner, { ...body, image: "avatars/x" });
+  expect(await errorCode(malformed)).toBe("invalid_avatar");
+  const guestResponse = await put(visitor, { ...profile, image: foreign });
+  expect(guestResponse.status).toBe(403);
+  expect(await errorCode(guestResponse)).toBe("image_requires_login");
+
+  const removed = await put(owner, { ...body, image: null });
+  expect(((await removed.json()) as { profile: { avatar: unknown } }).profile.avatar).toEqual({
+    kind: "preset",
+    id: avatar,
+  });
+  expect(await states()).toEqual([]);
+  const saved = await env.DB.prepare("SELECT avatar_image FROM profiles WHERE account_id = ?")
+    .bind(owner)
+    .first();
+  expect(saved).toEqual({ avatar_image: null });
 });
