@@ -8,7 +8,7 @@ import { compareShogiResult } from "../src/convert/shogi.ts";
 import { matchEventStatements, matchRowLimit } from "../src/sql.ts";
 import { legacyShogi } from "../src/synth-shogi.ts";
 import { join } from "node:path";
-import { lstatSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import {
   fourReversi,
@@ -47,6 +47,182 @@ async function prepare() {
   await convertAccounts(work, bots, false);
   return { work, bots, source: join(work, "export"), output: join(work, "convert-matches") };
 }
+
+test("履歴の内部 ID を残し、今のレートは統合先に付ける", async () => {
+  const { work, bots, source, output } = await prepare();
+  const [merge] = rows(join(work, "convert"), "account_merges");
+  const guest = merge?.source_account_id;
+  const owner = merge?.target_account_id;
+  const bot = readFileSync(bots, "utf8").trim();
+  const excludedMatch = rows(source, "matches").find(({ id }) => id === matchId(2))!;
+  const base = rows(source, "elo_rating_changes").find(({ game }) => game === "reversi")!;
+  writeRows(source, "elo_rating_changes.jsonl", [
+    ...rows(source, "elo_rating_changes"),
+    { ...base, account_id: guest, match_id: matchId(2), rated_games: 3, rating_after: 1575 },
+    { ...base, account_id: guest, match_id: "missing", rated_games: 3 },
+    { ...base, account_id: "retired", match_id: "missing" },
+  ]);
+  await convertMatches(work, bots, false);
+  expect(rows(output, "matches").some(({ id }) => id === matchId(2))).toBe(false);
+  const changes = rows(output, "rating_changes");
+  expect(changes.filter(({ account_id }) => account_id === guest)).toEqual([
+    {
+      account_id: guest,
+      game_id: "reversi",
+      match_id: matchId(2),
+      games: 3,
+      rating_before: 1500,
+      rating_after: 1575,
+      sigma_before: null,
+      sigma_after: null,
+      created_at: excludedMatch.ended_at_ms,
+    },
+  ]);
+  const exportedAt = readObject(source, "manifest.json").exportedAt;
+  expect(changes.find(({ account_id }) => account_id === "retired")?.created_at).toBe(exportedAt);
+  expect(changes.some(({ account_id }) => account_id === bot)).toBe(false);
+  const current = rows(output, "ratings");
+  expect(
+    current.find(({ account_id, game_id }) => account_id === owner && game_id === "reversi"),
+  ).toEqual({
+    account_id: owner,
+    game_id: "reversi",
+    rating: 1575,
+    sigma: null,
+    games: 3,
+    updated_at: excludedMatch.ended_at_ms,
+  });
+  expect(current.some(({ account_id }) => [guest, bot, "retired"].includes(account_id))).toBe(
+    false,
+  );
+  const [skill] = rows(source, "skill_rating_changes");
+  expect(changes).toContainEqual(
+    expect.objectContaining({
+      game_id: skill?.game,
+      account_id: skill?.account_id,
+      rating_before: skill?.mu_before,
+      rating_after: skill?.mu_after,
+      sigma_before: skill?.sigma_before,
+      sigma_after: skill?.sigma_after,
+    }),
+  );
+  expect(readObject(output, "manifest.json")).toMatchObject({
+    tables: { rating_changes: changes.length, ratings: current.length },
+  });
+  expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
+    ratings: {
+      ratings: current.length,
+      byGame: { reversi: { duplicateGames: 1, gaps: 1, missingMatch: 2, bot: 1 } },
+    },
+  });
+});
+
+test.each([undefined, "keep-target", "skip"] as const)(
+  "大会の結果を選択に従って移す（%s）",
+  async (choice) => {
+    const { work, bots, source, output } = await prepare();
+    const [merge] = rows(join(work, "convert"), "account_merges");
+    const guest = merge?.source_account_id;
+    const owner = merge?.target_account_id;
+    const bot = readFileSync(bots, "utf8").trim();
+    const stamp = readObject(source, "manifest.json").exportedAt;
+    const key = "00000000-0000-4000-8000-000000000001";
+    const other = "00000000-0000-4000-8000-000000000002";
+    const tournament = {
+      key,
+      name: "作り物の大会",
+      game: "four-shogi",
+      starts_at_ms: null,
+      ends_at_ms: stamp,
+      finalized_at_ms: stamp,
+    };
+    writeRows(source, "tournaments.jsonl", [
+      tournament,
+      { ...tournament, key: other, game: "four-gomoku" },
+      { ...tournament, key: "draft", finalized_at_ms: null },
+      { ...tournament, key: "unsupported", game: "shogi" },
+    ]);
+    const entries = [
+      [key, guest, 0],
+      [key, owner, 0],
+      [key, bot, 0],
+      [key, "retired", 0],
+      [other, guest, 0],
+      [other, owner, 1],
+      ["draft", owner, 0],
+      ["unsupported", owner, 0],
+      [other, null, 0],
+      [other, owner, 0],
+      [other, owner, 0],
+    ].map(([tournament_key, account_id, deleted], i) => ({
+      id: "entry-" + i,
+      tournament_key,
+      account_id,
+      deleted,
+    }));
+    writeRows(source, "tournament_entries.jsonl", entries);
+    writeRows(
+      source,
+      "tournament_scores.jsonl",
+      entries.map(({ id, tournament_key }, i) => ({
+        entry_id: id,
+        tournament_key,
+        games: i === 9 ? 0 : 3,
+        final_rank: i === 10 ? null : i + 1,
+        points_units: 36,
+      })),
+    );
+    const path = join(work, "choices.txt");
+    if (choice) writeFileSync(path, `# 大会の選択\n\n${key} ${choice}\n${other} keep-target\n`);
+    await convertMatches(work, bots, false, choice && path);
+    const skip = choice === "skip";
+    const results = rows(output, "legacy_tournament_results");
+    const tournaments = rows(output, "legacy_tournaments");
+    const result = { account_id: owner, rank: 5, points_units: 36, games: 3 };
+    expect(results).toEqual([
+      ...(skip ? [] : [{ ...result, tournament_id: key, rank: 2 }]),
+      { ...result, tournament_id: other },
+    ]);
+    expect(tournaments.map(({ id }) => id)).toEqual(skip ? [other] : [key, other]);
+    expect(tournaments.at(-1)).toEqual({
+      id: other,
+      name: tournament.name,
+      game_id: "four-gomoku",
+      starts_at: null,
+      ends_at: stamp,
+      finalized_at: stamp,
+    });
+    expect(readObject(output, "manifest.json")).toMatchObject({
+      tables: { legacy_tournaments: tournaments.length, legacy_tournament_results: results.length },
+    });
+    expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
+      tournaments: {
+        tournaments: tournaments.length,
+        results: results.length,
+        skippedTournaments: Number(skip),
+        choicesWithoutOverlap: Number(choice !== undefined),
+        overlaps: { [key]: 1 },
+        excluded: {
+          merged_duplicate: Number(!skip),
+          skipped_tournament: skip ? 2 : 0,
+          bot: 1,
+          unknown_account: 1,
+          not_eligible: 4,
+          unfinalized_tournament: 1,
+          unsupported_game: 1,
+        },
+      },
+    });
+    for (const [content, error] of [
+      [`${key} keep-target extra`, "keep-target または"],
+      ["unknown skip", "書き出しにある大会のキー"],
+      [`${key} skip\n${key} keep-target`, "選択は 1 行"],
+    ] as const) {
+      writeFileSync(path, content);
+      await expect(convertMatches(work, bots, true, path)).rejects.toThrow(error);
+    }
+  },
+);
 
 test("分類、棋譜、席とアカウントを変換し、同じファイルを作り直す", async () => {
   const { work, bots, source, output } = await prepare();
@@ -226,7 +402,11 @@ test("形、未対応、CPU 戦、再生の順に分類する", async () => {
 });
 
 test("統合先と重なる記録だけのアカウントの ID を断る", async () => {
-  const { work, bots, source } = await prepare();
+  const { work, bots, source, output } = await prepare();
+  await convertMatches(work, bots, false);
+  const saved = snapshot(output);
+  const reports = join(work, "reports");
+  const savedReport = readObject(reports, "convert-matches.json");
   const [merge] = rows(join(work, "convert"), "account_merges");
   const inputs = rows(source, "matches");
   const row = inputs[5]!;
@@ -235,7 +415,9 @@ test("統合先と重なる記録だけのアカウントの ID を断る", asyn
   const original = row.record_json;
   row.record_json = JSON.stringify(record);
   writeRows(source, "matches.jsonl", inputs);
-  await expect(convertMatches(work, bots, false)).rejects.toThrow("参加者 ID が重ならないこと");
+  await expect(convertMatches(work, bots, true)).rejects.toThrow("参加者 ID が重ならないこと");
+  expect(snapshot(output)).toEqual(saved);
+  expect(readObject(reports, "convert-matches.json")).toEqual(savedReport);
   expect(readObject(join(work, "reports"), "convert-matches-stopped.json")).toEqual({
     id: matchId(5),
     public_id: expect.any(String),
@@ -243,10 +425,23 @@ test("統合先と重なる記録だけのアカウントの ID を断る", asyn
   });
   row.record_json = original;
   writeRows(source, "matches.jsonl", inputs);
-  await convertMatches(work, bots, false);
+  await convertMatches(work, bots, true);
   expect(
     lstatSync(join(work, "reports", "convert-matches-stopped.json"), { throwIfNoEntry: false }),
   ).toBeUndefined();
+});
+
+test("対局のレポートを用意できなければ前の出力を残す", async () => {
+  const { work, bots, source, output } = await prepare();
+  await convertMatches(work, bots, false);
+  const saved = snapshot(output);
+  const reports = join(work, "reports");
+  const savedReport = readObject(reports, "convert-matches.json");
+  writeRows(source, "matches.jsonl", []);
+  mkdirSync(join(reports, "convert-matches-too-large.jsonl"));
+  await expect(convertMatches(work, bots, true)).rejects.toThrow("ファイルに書けること");
+  expect(snapshot(output)).toEqual(saved);
+  expect(readObject(reports, "convert-matches.json")).toEqual(savedReport);
 });
 
 test.each(["設定がダブルス", "結果がダブルス", "持ち時間がレート戦の対象外"])(
@@ -965,6 +1160,25 @@ test("将棋の規則版、出来事、大きすぎる棋譜と四人将棋の�
       "four-shogi": { unknown_shape: 1, details: { unknown_shape: { rated_settings: 1 } } },
     },
   });
+  const reports = join(work, "reports");
+  const file = "convert-matches-too-large";
+  expect(rows(reports, file)).toEqual([
+    {
+      id: "synthetic-invalid-large",
+      public_id: expect.stringMatching(/^.{10}$/u),
+      game: "shogi",
+      matchBytes: expect.any(Number),
+      eventBytes: expect.any(Number),
+    },
+  ]);
+  expect(rows(reports, file)[0]?.eventBytes).toBeGreaterThan(matchRowLimit);
+  writeRows(
+    source,
+    "matches.jsonl",
+    input.filter(({ id }) => id !== "synthetic-invalid-large"),
+  );
+  await convertMatches(work, bots, true);
+  expect(lstatSync(join(reports, file + ".jsonl"), { throwIfNoEntry: false })).toBeUndefined();
 });
 
 test.each([300_000, matchRowLimit - 100])("棋譜 %i バイトを分けて SQLite に入れる", (bytes) => {

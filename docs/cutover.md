@@ -110,7 +110,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
      2. `load --apply --database <ID> --database-name tetraboard-prod --remote --yes --require-empty`
      3. `verify --database <ID> --database-name tetraboard-prod --remote`
    - 投入先は 3 回目のリハーサルの後に作り直した空の D1 とする。リハーサルのログイン確認にはステージングを使う。本番で投入前に試した行があれば消すか D1 を作り直す。
-   - 戦績・棋譜・レートの段には TB-94 で作る道具を使う。詳しい手順と所要時間は TB-94 のリハーサルで埋める。
+   - 対局の段では `bun run legacy-migration convert-matches --work <dir A> --bots <file>` で変換する。大会の重なりについてオーナーが選んだ内容は `--tournament-choices <file>` で渡す。入力の書き方は [対局とレート](legacy-migration.md#対局とレート) を参照する。投入と検算の手順、所要時間は TB-94 のリハーサルで埋める。
 8. 【作業者】付け替えの直前に、手順 6 と同じように `<dir C>` へ書き出し、`<dir A>` と比べる。「[許す違い](#比べ合わせで許す違い)」のほかの違う行を控えてオーナーに渡す。付け替えは遅らせない。
    - 【オーナー】検算が通ったら、[合言葉のフォーム](gatekeeper.md#オーナーが付け替え前に新版を確かめる)で新版に入る。「[切り替えのあとに確かめること](#切り替えのあとに確かめること)」のログインと表示を、付け替え前に確認する。Google・Discord・X の各手段で `GET /api/session` の `account.id` を旧版と照合する。新しいアカウントができたら消し、照合の結果を付け替えの判断に使う。確認後は `/_gate/owner/leave` を開いて確認を終え、門番の Cookie を消す。
 9. 【オーナー】検算がすべて通ったら付け替える（5 分）。realtime の `tetraboard.net/ws/*` の route がまだなければ当てる。Workers Routes で `tetraboard.net/*` の Worker を門番から `tetraboard-prod-web` に変える。付け替えた時刻を S として控える。画面の Worker の「戻す判断の期間の終わり」に S + 2 時間 30 分を入れる（ADR 0086 の決定 5。戻すと決める期限 S + 2 時間より 30 分あとにする）。
