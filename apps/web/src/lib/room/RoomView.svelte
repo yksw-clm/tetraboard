@@ -123,6 +123,13 @@
         stopped = reason;
       },
       suspended: () => suspensionNotice?.rejected(),
+      ratedAborted: () => {
+        if (snapshot && snapshot.yourSeat !== null) {
+          void goto(`/games/${snapshot.gameId}?rated=1&again=1`, { replace: true }).catch(() => {
+            error = "ゲームのページへ移れませんでした。";
+          });
+        }
+      },
       stale: () => {
         error = "";
         selectionEpoch++;

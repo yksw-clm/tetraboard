@@ -29,6 +29,7 @@ type Events = {
   notFound: () => void;
   stale: () => void;
   suspended?: () => void;
+  ratedAborted?: () => void;
   chat: (messages: readonly ChatMessage[], replace: boolean) => void;
   chatError: (message: string) => void;
 };
@@ -224,6 +225,8 @@ export function connectRoom(roomId: string, events: Events) {
           events.snapshot(snapshot, message.serverNow - Date.now());
           ready = true;
           events.connected(true);
+        } else if (message.type === "rated_aborted") {
+          events.ratedAborted?.();
         } else if (message.type === "chat") {
           events.chat(message.messages, message.replace);
         } else if (message.type === "result") {

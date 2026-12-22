@@ -10,6 +10,7 @@ import {
 import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { ratedEntryGraceMs, resolveRatedEntries } from "@tetraboard/rating-store";
 import { saveProgress, type Player } from "../src/rated/storage.ts";
+import { MatchQueue } from "../src/rated/match-queue.ts";
 import { GameRoom } from "../src/room/game-room.ts";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
 import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
@@ -302,6 +303,35 @@ test("組んでいる間の別ゲームへの接続を断り、cancel した人�
   expect((await snapshot(room(id))).rated?.aborted).toBe(true);
   await runAlarmLikeProduction(room(id));
   expect(await entries()).toEqual([]);
+});
+
+test("成立のあとに届いた cancel で退室し、相手を元の順に戻す", async () => {
+  queue = exports.MatchQueue.getByName("rated");
+  const { id } = await reserve();
+  const [, opponent] = await rows();
+  assert(opponent);
+  await runInDurableObject(queue, async (instance: MatchQueue, ctx) => {
+    const socket = ctx
+      .getWebSockets()
+      .find((ws) => ws.deserializeAttachment().accountId === prefix + "a");
+    assert(socket);
+    await instance.alarm();
+    expect(socket.readyState).not.toBe(WebSocket.OPEN);
+    // 成立を知らせて閉じた接続から、先に送られていた cancel が届く。
+    await instance.webSocketMessage(socket, "cancel");
+  });
+  const game = room(id);
+  await connect(game, prefix + "b");
+  await tick();
+  expect((await snapshot(game)).rated?.aborted).toBe(true);
+  await runAlarmLikeProduction(game);
+  expect(await entries()).toEqual([]);
+  expect(await rows()).toMatchObject([
+    { account_id: prefix + "b", seq: opponent.seq, state: "waiting", disconnected_at: Date.now() },
+  ]);
+  const { ws, closed } = await join("b");
+  ws.send("cancel");
+  await closed;
 });
 
 test("組んだあとに停止されたら、cancel の行だけを消して印を片付ける", async () => {
