@@ -106,8 +106,15 @@ async function match() {
   const roomId = first.room_id;
   expect(second?.room_id).toBe(roomId);
   await Promise.all([a.closed, b.closed]);
-  for (const socket of [a, b])
-    expect(socket.messages).toEqual([{ type: "waiting" }, { type: "matched", roomId }]);
+  expect(a.messages).toEqual([
+    { type: "waiting", others: 0, paused: false },
+    { type: "waiting", others: 1, paused: false },
+    { type: "matched", roomId },
+  ]);
+  expect(b.messages).toEqual([
+    { type: "waiting", others: 1, paused: false },
+    { type: "matched", roomId },
+  ]);
   expect(await entries()).toEqual(
     ["a", "b"].map((id) => ({ account_id: prefix + id, room_id: roomId })),
   );
@@ -215,17 +222,31 @@ test("退会した人だけを外し、書いた印を消す", async () => {
   expect(await entries()).toEqual([]);
 });
 
+test("参加と cancel を待っている人に知らせる", async () => {
+  const a = await join("a");
+  const b = await join("b");
+  await expect.poll(() => a.messages.at(-1)).toEqual({ type: "waiting", others: 1, paused: false });
+  b.ws.send("cancel");
+  expect(await b.closed).toMatchObject({ reason: "cancelled" });
+  await expect.poll(() => a.messages.at(-1)).toEqual({ type: "waiting", others: 0, paused: false });
+});
+
 test("スイッチで止めている間は 30 秒待つ", async () => {
   await startSwitch().pause(Date.now() + 60_000);
-  await join("a");
-  await join("b");
+  const a = await join("a");
+  const b = await join("b");
   await tick();
   expect(await readAlarm(queue)).toBe(Date.now() + 30_000);
   expect(await entries()).toEqual([]);
+  for (const { messages } of [a, b]) {
+    await expect.poll(() => messages.at(-1)).toEqual({ type: "waiting", others: 1, paused: true });
+  }
   await startSwitch().resume();
   vi.setSystemTime(Date.now() + 30_000);
   await tick();
   expect(await rows()).toMatchObject([{ state: "matched" }, { state: "matched" }]);
+  await Promise.all([a.closed, b.closed]);
+  for (const { messages } of [a, b]) expect(messages.at(-1)).toMatchObject({ type: "matched" });
 });
 
 // 組を決めた直後の状態を作る。印を書き始める前に割り込む操作もここで試す。

@@ -103,7 +103,7 @@ test("前回がレート戦ならゲームのページへ移る操作だけを�
   await expect.element(screen.getByText("前回はレート戦・12/20")).toBeVisible();
   await expect
     .element(screen.getByRole("link", { name: "もう一度マッチング" }))
-    .toHaveAttribute("href", "/games/four-shogi");
+    .toHaveAttribute("href", "/games/four-shogi?rated=1");
   await expect.element(screen.getByRole("button", { name: "もう一局" })).not.toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: "友達を呼ぶ" })).not.toBeInTheDocument();
 });

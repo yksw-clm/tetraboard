@@ -45,7 +45,7 @@
         size="large"
         variant="band-primary"
         aria-disabled={disabled}
-        href={`/games/${previous.gameId}`}
+        href={`/games/${previous.gameId}?rated=1`}
       >
         もう一度マッチング
       </Button>
