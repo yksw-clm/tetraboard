@@ -54,7 +54,7 @@
 
 ### 守りの確認
 
-1. 【オーナー】`tetraboard.net` ゾーンの **SSL/TLS → Edge Certificates** で、HSTS の有効・無効、max-age、サブドメインを含むか、preload を確かめる。サブドメインを含む場合は、`next.tetraboard.net` と `dev.tetraboard.net` も HTTPS だけで動くことを確かめる。結果はリポジトリの外に控え、設定の変更は別に決める。
+1. 【オーナー】`tetraboard.net` ゾーンの **SSL/TLS → Edge Certificates** で、HSTS が無効であることを確かめる。HSTS は新版の画面の Worker が付けるので、ゾーンでは付けない（[ADR 0094](adr/0094-security-headers.md) の決定 3）。有効なら無効にする。旧版はゾーンの HSTS に頼っていないので、切り替えの前のいつ切ってもよい。有効だった場合は、max-age とサブドメインを含むかをリポジトリの外に控える（ブラウザはその間覚えている）。サブドメインを含んでいた場合は、`next.tetraboard.net` と `dev.tetraboard.net` も HTTPS だけで動くことを確かめる。
 2. 【オーナー】**My Profile → API Tokens** またはアカウントの API トークンの画面で、Environment `staging` と `production` の `CLOUDFLARE_API_TOKEN` の権限を確かめる。Workers Scripts と D1 の編集だけで、ゾーン、DNS、ほかのアカウントへの権限がないことを確かめる。期限と、IP の制限があればそれもリポジトリの外に控える。旧版の D1 のトークンは旧版のアカウントの D1 の読み取りだけであることを確かめる。
 
 ## 当日の手順
@@ -124,7 +124,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】移したアカウントの表示名、@ID、アイコン、マイページの戦績とレート、公開プレイヤーページが出る。
 - [ ] 【作業者】新しいゲストでルームを作り、CPU と 1 局指して棋譜を開く。`/ws/*` を通ることを確かめる。2 つのブラウザで人間同士の対局も 1 局行う。
 - [ ] 【作業者】CPU の補充を含むレート戦を 1 局指し、レートが変わる。
-- [ ] 【作業者】旧版の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` が新版の棋譜へ 301 で転送される。`/players/<公開参照 UUID>` と `/users/@<ID>` が開く。`www.tetraboard.net` と `http://tetraboard.net` が `https://tetraboard.net` へ転送される。
+- [ ] 【作業者】旧版の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` が新版の棋譜へ 301 で転送される。`/players/<公開参照 UUID>` と `/users/@<ID>` が開く。`www.tetraboard.net` が `https://tetraboard.net` へ転送される。`http://tetraboard.net` は同じパスとクエリのまま 308 で転送され、転送先に `Strict-Transport-Security: max-age=86400` が 1 つだけ付く（ゾーンの HSTS が切れている）。
 - [ ] 【作業者】`legacy_profile_ids` の検算が通っている（[検算](legacy-migration.md#検算)）。@ID のある人、ない人、統合したゲストの `/players/<公開参照 UUID>` を 1 件ずつ開き、今のプレイヤーページへ 1 回で転送される。
 - [ ] 【作業者】旧版の `/how-to-play` が `/` へ 301、`/tournaments` が 410 の画面になる。
 - [ ] 【作業者】トップに `X-Robots-Tag` がなく、`robots.txt` に `Sitemap: https://tetraboard.net/sitemap.xml` の行が出る。`/sitemap.xml` が開く。
@@ -132,6 +132,8 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】本番の見張り A・B・4・6・7 が有効で、しきい値を緩めた SQL で本番の件数を数えていることを確かめた（[本番への付け替え](monitoring.md#本番への付け替え)の 4）。切り替えのあとに鳴り続けていない。
 - [ ] 【オーナー】realtime の定期処理（毎時 23 分）が 1 回成功したことを Workers のログで確かめる。
 - [ ] 【オーナー】`/admin` を開ける。
+- [ ] 【作業者】Chromium と Safari の開発者ツールの console を開いたまま、トップ、ロビー、ルーム、練習、ログイン、設定、プレイヤーページ、`/admin` を開き、CSP の違反が出ないことを確かめる。ゾーンで Web Analytics の自動の埋め込みや Zaraz を有効にすると CSP で止まる（計測は TB-93 で決め、使うなら CSP に足す）。
+- [ ] 【作業者】切り替えから 2 週間後、戻し方 C で直した問題が HTTPS に関わらないことを確かめ、別の PR で HSTS を `max-age=31536000` に延ばす（ADR 0094 の決定 3）。
 - [ ] 【作業者】ステージングの `next.tetraboard.net` が動く。
 
 ## 戻し方

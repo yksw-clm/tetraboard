@@ -42,6 +42,7 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 | `bun run check:static`                        | 整形・lint・型・ビルドをブラウザなしで確かめる                                             |
 | `bun run --filter @tetraboard/web game-art`   | ロビーと OGP の盤の絵の局面を、各ゲームの規則と CPU で作り直す                             |
 | `bun run --filter @tetraboard/web ogp:images` | 起動中の開発サーバーを WebKit で撮り、OGP の画像を作り直す                                 |
+| `bun scripts/check-csp.ts`                    | 主な画面の CSP の違反を 2 つのブラウザで確かめる（ADR 0094）                               |
 | `bun run format`                              | 整形する                                                                                   |
 | `bun run lint`                                | lint を実行する                                                                            |
 | `bun run typecheck`                           | 型を確かめる                                                                               |

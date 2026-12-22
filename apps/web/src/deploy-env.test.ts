@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { deployConfig, localD1Id, stagingHost } from "../../../packages/deploy-env/index.ts";
 import webConfig from "../cloudflare.config.ts";
+import { securityHeaders, strictTransportSecurity } from "./lib/server/security-headers.ts";
 
 const legacyNames = [
   "tetraboard-web",
@@ -41,7 +42,7 @@ test.each([
     expect(name).not.toMatch(/^tetraboard-ai-/);
   }
   expect(worker.env.GAME_ROOM.worker).toBe(config.realtimeName);
-  expect(worker.env.DEPLOY_ENV?.value).toBe(staging ? "staging" : undefined);
+  expect(worker.env.DEPLOY_ENV?.value).toBe(environment === "local" ? undefined : mode);
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
@@ -74,12 +75,18 @@ test("staging の D1 ID がなければ設定の評価で失敗する", () => {
   expect(() => webConfig({ mode: "staging", isPreview: false })).toThrow(/D1_DATABASE_ID.*staging/);
 });
 
-test("静的ファイルの検索よけは staging のホスト名にだけ当たる", () => {
+test("静的ファイルの規則は画面の Worker と同じ値を返す", () => {
   const headers = readFileSync(new URL("../_headers", import.meta.url), "utf8");
   const rules = headers.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#"));
   expect(rules).toEqual([
+    "/*",
+    `  X-Content-Type-Options: ${securityHeaders["X-Content-Type-Options"]}`,
+    `  Referrer-Policy: ${securityHeaders["Referrer-Policy"]}`,
     `https://${stagingHost}/*`,
     "  ! X-Robots-Tag",
     "  X-Robots-Tag: noindex, nofollow",
+    `  Strict-Transport-Security: ${strictTransportSecurity}`,
+    "https://tetraboard.net/*",
+    `  Strict-Transport-Security: ${strictTransportSecurity}`,
   ]);
 });

@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { createServer } from "vite";
 import { defineBrowserCommand, playwright } from "@vitest/browser-playwright";
 import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
@@ -19,6 +20,24 @@ export default defineConfig({
           filename.split(/[/\\]/).includes("node_modules") ? undefined : true,
       },
       adapter: adapter(),
+      csp: {
+        mode: "auto",
+        directives: {
+          "default-src": ["self"],
+          "script-src": ["self"],
+          "style-src": ["self", "unsafe-inline"],
+          "img-src": ["self", "data:"],
+          "font-src": ["self"],
+          "media-src": ["self"],
+          "worker-src": ["self"],
+          "manifest-src": ["self"],
+          "connect-src": ["self"],
+          "object-src": ["none"],
+          "base-uri": ["self"],
+          "frame-src": ["none"],
+          "frame-ancestors": ["none"],
+        },
+      },
     }),
   ],
   // ブラウザと同じ origin から realtime の WebSocket につなぐ（ADR 0007）。
@@ -36,6 +55,46 @@ export default defineConfig({
             enabled: true,
             provider: playwright({ contextOptions: { ...browserContextOptions, hasTouch: true } }),
             commands: {
+              checkPageCsp: defineBrowserCommand(async ({ context }) => {
+                // Vitest が import をテスト用に書き換えるので、画面は別の Vite で開く。
+                const server = await createServer({
+                  cacheDir: "node_modules/.vite-csp",
+                  server: { host: "127.0.0.1", port: 0 },
+                });
+                try {
+                  await server.listen();
+                  const page = await context.newPage();
+                  try {
+                    const errors: string[] = [];
+                    page.on("console", (message) => {
+                      if (message.type() === "error") errors.push(message.text());
+                    });
+                    page.on("pageerror", (error) => errors.push(error.message));
+                    await page.addInitScript(() => {
+                      document.addEventListener("securitypolicyviolation", (event) => {
+                        console.error(`CSP: ${event.effectiveDirective}`);
+                      });
+                    });
+                    const origin = server.resolvedUrls!.local[0];
+                    const response = await page.goto(`${origin}games/gomoku/practice`, {
+                      timeout: 20000,
+                    });
+                    await page.getByRole("group", { name: "盤", exact: true }).waitFor({
+                      state: "attached",
+                      timeout: 20000,
+                    });
+                    return {
+                      status: response?.status(),
+                      policy: await response?.headerValue("content-security-policy"),
+                      errors,
+                    };
+                  } finally {
+                    await page.close();
+                  }
+                } finally {
+                  await server.close();
+                }
+              }),
               tapButton: defineBrowserCommand(({ iframe }, name: string) =>
                 iframe.getByRole("button", { name, exact: true }).tap(),
               ),
