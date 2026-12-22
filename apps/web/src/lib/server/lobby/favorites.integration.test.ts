@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
 import { load } from "../../../routes/(app)/+page.server";
@@ -53,28 +53,46 @@ test("同じ★を続けて付けても一行だけ保存し、続けて外し�
   }
 });
 
+/**
+ * 本物の binding は壁時計の分にそろえた窓で数えるため、埋める途中で分をまたぐと数が戻る（TB-95）。
+ * キーごとに `limit` 回まで通す limiter に差し替え、数えたキーも確かめる。
+ */
+function countingLimiter(limit: number) {
+  const keys: string[] = [];
+  return {
+    keys,
+    async limit({ key }: { key: string }) {
+      keys.push(key);
+      return { success: keys.filter((counted) => counted === key).length <= limit };
+    },
+  };
+}
+
 test("Origin、本人、ゲームの順に確かめ、本人ごとの書き込みを制限する", async () => {
   const id = "favorite-limited";
-  await addAccount(id);
-  for (let i = 0; i < 29; i++) {
-    await env.FAVORITE_RATE_LIMITER.limit({ key: `favorite:${id}` });
-  }
-  expect((await write("PUT", id)).status).toBe(204);
-  for (const [response, status, code] of [
-    [await write("PUT", null, "unknown", "https://wrong.example"), 403, "forbidden"],
-    [await write("DELETE", null, "unknown"), 401, "unauthorized"],
-    [await write("PUT", id, "unknown"), 404, "unknown_game"],
-    [await write("DELETE", id), 429, "favorite_limit"],
-  ] as const) {
-    expect(response.status).toBe(status);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(await response.json()).toEqual({ error: { code } });
-    expect(response.headers.get("Retry-After")).toBe(status === 429 ? "60" : null);
-  }
-  expect(await loadLobby(id)).toMatchObject({ favorites: ["shogi"] });
   const other = "favorite-unlimited";
+  await addAccount(id);
   await addAccount(other);
-  expect((await write("PUT", other)).status).toBe(204);
+  const limiter = countingLimiter(1);
+  await (withEnv({ ...env, FAVORITE_RATE_LIMITER: limiter }, async () => {
+    expect((await write("PUT", id)).status).toBe(204);
+    for (const [response, status, code] of [
+      [await write("PUT", null, "unknown", "https://wrong.example"), 403, "forbidden"],
+      [await write("DELETE", null, "unknown"), 401, "unauthorized"],
+      [await write("PUT", id, "unknown"), 404, "unknown_game"],
+      [await write("DELETE", id), 429, "favorite_limit"],
+    ] as const) {
+      expect(response.status).toBe(status);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(await response.json()).toEqual({ error: { code } });
+      expect(response.headers.get("Retry-After")).toBe(status === 429 ? "60" : null);
+    }
+    expect((await write("PUT", other)).status).toBe(204);
+  }) as Promise<void>);
+  // 断った書き込みと、Origin・本人・ゲームで断った要求は数えない。
+  expect(limiter.keys).toEqual([`favorite:${id}`, `favorite:${id}`, `favorite:${other}`]);
+  expect(await loadLobby(id)).toMatchObject({ favorites: ["shogi"] });
+  expect(await loadLobby(other)).toMatchObject({ favorites: ["shogi"] });
 });
 
 test("ロビーは本人のお気に入りだけを読み、一覧から外れた ID を捨てる", async () => {
