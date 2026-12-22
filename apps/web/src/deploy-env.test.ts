@@ -23,7 +23,7 @@ const legacyHosts = ["tetraboard.net", "www.tetraboard.net", "dev.tetraboard.net
 afterEach(() => vi.unstubAllEnvs());
 
 test.each([
-  { mode: "staging", environment: "staging", dbName: "tetraboard-staging" },
+  { mode: "staging", environment: "staging", dbName: "tetraboard-staging-apac" },
   { mode: "production", environment: "prod", dbName: "tetraboard-prod" },
   { mode: "development", environment: "local", dbName: "tetraboard" },
   { mode: "test", environment: "local", dbName: "tetraboard" },

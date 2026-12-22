@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllEnvs());
 const stagingD1Id = "11111111-1111-4111-8111-111111111111";
 
 test.each([
-  { mode: "staging", environment: "staging", dbName: "tetraboard-staging", dbId: stagingD1Id },
+  { mode: "staging", environment: "staging", dbName: "tetraboard-staging-apac", dbId: stagingD1Id },
   { mode: "production", environment: "prod", dbName: "tetraboard-prod", dbId: undefined },
   { mode: "development", environment: "local", dbName: "tetraboard", dbId: localD1Id },
   { mode: "test", environment: "local", dbName: "tetraboard", dbId: undefined },

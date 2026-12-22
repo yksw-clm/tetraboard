@@ -73,12 +73,12 @@ D1 の集計は標本を取っていて、1 件の行が数件分（`sampleInter
 
 1. **モニターを作成 → しきい値** を選び、**カスタムSQL** に下の SQL を貼ります。置き換え文字はそのときに入れ替えます。
 
-   | 置き換え文字         | ステージング                  | 本番                       |
-   | -------------------- | ----------------------------- | -------------------------- |
-   | `<画面の Worker 名>` | `tetraboard-staging-web`      | `tetraboard-prod-web`      |
-   | `<対局の Worker 名>` | `tetraboard-staging-realtime` | `tetraboard-prod-realtime` |
-   | `<D1 の ID>`         | `tetraboard-staging` の ID    | `tetraboard-prod` の ID    |
-   | `<ACCOUNT_TAG>`      | アカウントの ID               | 同じ                       |
+   | 置き換え文字         | ステージング                    | 本番                       |
+   | -------------------- | ------------------------------- | -------------------------- |
+   | `<画面の Worker 名>` | `tetraboard-staging-web`        | `tetraboard-prod-web`      |
+   | `<対局の Worker 名>` | `tetraboard-staging-realtime`   | `tetraboard-prod-realtime` |
+   | `<D1 の ID>`         | `tetraboard-staging-apac` の ID | `tetraboard-prod` の ID    |
+   | `<ACCOUNT_TAG>`      | アカウントの ID                 | 同じ                       |
 
 2. **次の場合にトリガー** で演算子を **以上または等しい**（`>=`）にし、しきい値と **平均** を表のとおりにします。4 は **以上** にします。画面の **以上** は `>` の意味です。
 3. **実行間隔** を表のとおりにします。1h は **カスタム** を選び、`1h` と入れます。**通知の繰り返し** は 6h にします。

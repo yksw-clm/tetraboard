@@ -7,11 +7,11 @@ export function checkSubject(synthetic: boolean, subject: string, input: Locatio
     invalid(input, "本人 ID の synthetic- と manifest の synthetic が一致すること");
 }
 export function checkWriteTarget(synthetic: boolean, remoteName: string | undefined): void {
-  if (remoteName !== undefined && synthetic !== (remoteName === "tetraboard-staging"))
+  if (remoteName !== undefined && synthetic !== (remoteName === "tetraboard-staging-apac"))
     violation(
       "D1",
       1,
-      "作り物は tetraboard-staging にだけ投入し、実データは tetraboard-staging に入れない",
+      "作り物は tetraboard-staging-apac にだけ投入し、実データは tetraboard-staging-apac に入れない",
     );
 }
 export function checkCleanup(synthetic: boolean): void {

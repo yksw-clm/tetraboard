@@ -11,6 +11,11 @@ export const observability = {
 export function deployConfig(mode: string | undefined, { needsDatabase = true } = {}) {
   const environment = mode === "staging" ? "staging" : mode === "production" ? "prod" : "local";
   const staging = environment === "staging";
+  const databaseName = {
+    local: "tetraboard",
+    staging: "tetraboard-staging-apac",
+    prod: "tetraboard-prod",
+  }[environment];
   const realtimeName = `tetraboard-${environment}-realtime`;
   const databaseId = staging
     ? process.env.D1_DATABASE_ID?.trim()
@@ -20,7 +25,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
 
   if (staging && needsDatabase && !databaseId) {
     throw new Error(
-      "D1_DATABASE_ID is required in staging mode. Set it to the tetraboard-staging D1 database ID.",
+      `D1_DATABASE_ID is required in staging mode. Set it to the ${databaseName} D1 database ID.`,
     );
   }
 
@@ -32,7 +37,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     imageBucket: `tetraboard-${environment}-images`,
     gameRoom: { worker: realtimeName, exportName: "GameRoom" },
     database: {
-      name: environment === "local" ? "tetraboard" : `tetraboard-${environment}`,
+      name: databaseName,
       ...(databaseId ? { id: databaseId } : {}),
     },
     rateLimit: {

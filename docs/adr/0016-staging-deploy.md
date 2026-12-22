@@ -6,6 +6,7 @@
 - 一部を [0026](0026-room-game-slots.md) で変更: Rate Limiting の namespace に `1005`（ステージングは `2005`）を足す
 - 一部を [0063](0063-small-fixes.md) で変更: 決定 8 の印を、Worker を通らない静的ファイルにも `_headers` のホスト名の規則で付ける
 - 一部を [0086](0086-production-and-cutover.md) で変更: 決定 2 の「production でも D1 の ID を必須にするか」（必須にする）と、「まだ決めていないこと」の 2027 年 3 月の切り替え（本番の構成と切り替えの方式を決めた）
+- 一部を [0110](0110-d1-location-apac.md) で変更: ステージングの D1 の名前を `tetraboard-staging-apac` にする
 - 日付: 2026-12-18
 
 ## 状況
