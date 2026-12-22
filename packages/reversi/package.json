@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./advantage": "./src/cpu/assess.ts",
     "./board": "./src/board.ts",
     "./settings": "./src/settings.ts"
   },

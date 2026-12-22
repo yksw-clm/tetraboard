@@ -86,6 +86,11 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.usageVisit,
           simple: { limit: 30, period: 60 },
         }),
+        RATED_TICKET_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.ratedTicket,
+          simple: { limit: 30, period: 60 },
+        }),
+        MATCH_QUEUE: bindings.durableObject(config.matchQueue),
         GAME_ROOM: bindings.durableObject(config.gameRoom),
         PROFILE_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.profile,
