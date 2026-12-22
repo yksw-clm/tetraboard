@@ -1,4 +1,4 @@
-import { accountTables, tableRows } from "./account-tables.ts";
+import { accountTables, tableColumns, tableRows } from "./account-tables.ts";
 import { finishCleanup, readBaseline } from "./baseline.ts";
 import { checkCleanup, checkWriteTarget } from "./guards.ts";
 import { manifest } from "./jsonl.ts";
@@ -11,7 +11,12 @@ const guards = [
   "NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = accounts.id)",
   "NOT EXISTS (SELECT 1 FROM sessions WHERE account_id = accounts.id)",
   "NOT EXISTS (SELECT 1 FROM account_merges WHERE target_account_id = accounts.id)",
+  "NOT EXISTS (SELECT 1 FROM profiles WHERE account_id = accounts.id)",
+  "NOT EXISTS (SELECT 1 FROM handle_history WHERE account_id = accounts.id)",
 ].join(" AND ");
+
+const handleGuard =
+  "NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.handle = handle_history.handle)";
 
 export function cleanup(work: string, force: boolean, connect?: () => D1): boolean {
   const source = stagePath(work, "convert");
@@ -22,19 +27,29 @@ export function cleanup(work: string, force: boolean, connect?: () => D1): boole
   const before = d1 && readBaseline(work, d1);
   if (d1 && !before) violation("cleanup", 1, "投入前の件数の控えが必要");
   const batches: string[] = [];
-  const [accounts, identities, merges, sessions, profileIds] = accountTables;
-  for (const schema of [profileIds, sessions, identities, merges, accounts]) {
-    const columns = [...schema.strings, ...schema.integers].join(", ");
+  for (const schema of accountTables.toReversed()) {
+    const columns = tableColumns(schema);
     const tuples = tableRows(source, schema).map((input) => ({
       ...input,
       sql: "(" + input.values.map((value) => literal(value, input)).join(", ") + ")",
     }));
-    const guard = schema.table === "accounts" ? " AND " + guards : "";
+    const guard =
+      schema.table === "accounts"
+        ? " AND " + guards
+        : schema.table === "handle_history"
+          ? " AND " + handleGuard
+          : "";
+    // NULL の列も比べるため、profiles は行の比較に IN ではなく IS を使う。
+    const nullable = "nullableStrings" in schema;
+    const matching = columns.map((column) => schema.table + "." + column).join(", ");
+    const values = columns.map((_, index) => "expected.column" + (index + 1)).join(", ");
     batches.push(
       ...statements(
-        `DELETE FROM ${schema.table} WHERE (${columns}) IN (VALUES `,
+        nullable
+          ? `DELETE FROM ${schema.table} WHERE EXISTS (SELECT 1 FROM (VALUES `
+          : `DELETE FROM ${schema.table} WHERE (${columns.join(", ")}) IN (VALUES `,
         ", ",
-        `)${guard};`,
+        nullable ? `) AS expected WHERE (${matching}) IS (${values}));` : `)${guard};`,
         tuples,
       ),
     );

@@ -8,7 +8,7 @@ export const observability = {
   logs: { enabled: true, invocationLogs: false, persist: true, headSamplingRate: 1 },
 };
 
-export function deployConfig(mode: string | undefined) {
+export function deployConfig(mode: string | undefined, { needsDatabase = true } = {}) {
   const environment = mode === "staging" ? "staging" : mode === "production" ? "prod" : "local";
   const staging = environment === "staging";
   const realtimeName = `tetraboard-${environment}-realtime`;
@@ -18,7 +18,7 @@ export function deployConfig(mode: string | undefined) {
       ? localD1Id
       : undefined;
 
-  if (staging && !databaseId) {
+  if (staging && needsDatabase && !databaseId) {
     throw new Error(
       "D1_DATABASE_ID is required in staging mode. Set it to the tetraboard-staging D1 database ID.",
     );
@@ -26,6 +26,7 @@ export function deployConfig(mode: string | undefined) {
 
   return {
     webName: `tetraboard-${environment}-web`,
+    gateName: `tetraboard-${environment}-gate`,
     realtimeName,
     gameRoom: { worker: realtimeName, exportName: "GameRoom" },
     database: {
@@ -43,6 +44,8 @@ export function deployConfig(mode: string | undefined) {
       players: staging ? "2008" : "1008",
       feedback: staging ? "2009" : "1009",
       startSwitch: staging ? "2010" : "1010",
+      gateOwner: staging ? "2011" : "1011",
+      profile: staging ? "2012" : "1012",
     },
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,
