@@ -41,6 +41,7 @@
         "@tetraboard/reversi": "workspace:*",
         "@tetraboard/shogi": "workspace:*",
         "@tetraboard/short-id": "workspace:*",
+        "@tetraboard/usage-events": "workspace:*",
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "^2.0.3",
@@ -68,6 +69,7 @@
         "@tetraboard/short-id": "workspace:*",
         "@tetraboard/stone-ui": "workspace:*",
         "@tetraboard/ui": "workspace:*",
+        "@tetraboard/usage-events": "workspace:*",
       },
       "devDependencies": {
         "@cloudflare/vitest-plugin": "^1.11.3",
@@ -255,6 +257,16 @@
       },
       "peerDependencies": {
         "svelte": "^5.57.3",
+      },
+    },
+    "packages/usage-events": {
+      "name": "@tetraboard/usage-events",
+      "dependencies": {
+        "@tetraboard/error-log": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
       },
     },
     "scripts/d1-restore": {
@@ -904,6 +916,8 @@
     "@tetraboard/stone-ui": ["@tetraboard/stone-ui@workspace:packages/stone-ui"],
 
     "@tetraboard/ui": ["@tetraboard/ui@workspace:packages/ui"],
+
+    "@tetraboard/usage-events": ["@tetraboard/usage-events@workspace:packages/usage-events"],
 
     "@tetraboard/web": ["@tetraboard/web@workspace:apps/web"],
 

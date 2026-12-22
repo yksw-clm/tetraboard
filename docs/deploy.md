@@ -1,13 +1,13 @@
 # ステージングへのデプロイ
 
-ステージングは `next.tetraboard.net` で公開します。画面は `tetraboard-staging-web`、同じホストの `/ws/*` は `tetraboard-staging-realtime` が受け、2 つの Worker は D1 の `tetraboard-staging` を使います。画面の応答には検索に載せないためのヘッダーを付けます。構成の理由は [ADR 0016](adr/0016-staging-deploy.md) にあります。本番への切り替えの手順は [切り替えの手順書](cutover.md) にあります。
+ステージングは `next.tetraboard.net` で公開します。画面は `tetraboard-staging-web`、同じホストの `/ws/*` は `tetraboard-staging-realtime` が受け、2 つの Worker はアジア（APAC）に置く D1 の `tetraboard-staging-apac` を使います。画面の応答には検索に載せないためのヘッダーを付けます。構成の理由は [ADR 0016](adr/0016-staging-deploy.md) にあります。本番への切り替えの手順は [切り替えの手順書](cutover.md) にあります。
 
 ## 初回の準備（オーナー）
 
 準備は PR のマージの前でも後でも始められます。先にマージしても、リポジトリの変数 `STAGING_DEPLOY_ENABLED` を `true` にするまでは自動デプロイを飛ばします。
 
 1. 最初に GitHub の **Settings → Environments** で `staging` を作り、デプロイを許すブランチを `main` に絞ります。デプロイを有効にする前に設定しておくと、GitHub Actions が保護ルールのない Environment を自動で作るのを防げます。Cloudflare ダッシュボードで `tetraboard.net` の DNS レコードを開き、`next.tetraboard.net` のレコードがないことを確かめます。同じゾーンの **Workers Routes** で、`next.tetraboard.net` にかかる既存の route（`*tetraboard.net/*` や `*.tetraboard.net/*` など）がないことも確かめます。Workers の route はカスタムドメインより先に動きます。
-2. Cloudflare ダッシュボードの **Workers & Pages → D1** で `tetraboard-staging` を作り、データベースの ID を控えます。
+2. `cf d1 create --name tetraboard-staging-apac --primary-location-hint apac` で D1 を作ります。`cf d1 get <ID>` の `running_in_region` が `APAC` であることを確かめてから ID を控えます。
 3. CI 用の API トークンを作ります。対象のアカウントに **Workers Scripts** と **D1** の編集権限を付けます。ゾーンの権限は付けません。CI にはアカウント ID も渡します。 [Cloudflare の CI 手順](https://developers.cloudflare.com/cf/ci/)
 4. 手順 1 で作った Environment `staging` の Secrets に `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`、Variables に `D1_DATABASE_ID` を登録します。
 5. マージ前なら PR のブランチ、マージ後なら `main` を使います。リポジトリのルートで `bun install --frozen-lockfile` を実行し、次の順番で設定を当てます。最初の `cf deploy` で `GameRoom` の Durable Object と `next.tetraboard.net/ws/*` の route を作り、次の `cf deploy` で `next.tetraboard.net` のカスタムドメインを作ります。各 dry run で、Worker の名前、D1 の参照先、route またはカスタムドメインを確かめてから実際に反映します。
@@ -29,6 +29,14 @@
 
 6. <https://next.tetraboard.net> でゲストとして入り、1 局指して、対局を終えられることを確かめます。
 7. 準備を終えたら、GitHub の **Settings → Secrets and variables → Actions → Variables** の **Repository variables** に `STAGING_DEPLOY_ENABLED` を追加し、値を `true` にします。PR がマージされて workflow が `main` に入ったら、**Actions → Deploy staging → Run workflow** で `main` を選び、手動で 1 回実行して成功を確かめます。以後は `main` へのマージ後、CI が成功したコミットを GitHub Actions がデプロイします。
+
+## D1 の置き場所
+
+ステージングの D1 は `tetraboard-staging-apac` です。2026-12-22 に作り、主の D1 がアジア（APAC）にあることを `running_in_region` で確かめました。
+
+置き場所のヒントは希望です。置き場所は作ったあとに変えられません。`apps/web/node_modules/.bin/cf d1 get <D1 の ID>` の `running_in_region` で確かめます。`APAC` でなければ、データを入れる前に消して作り直します。2 回続けて `APAC` にならなければ、作業を止めてオーナーに聞きます。
+
+付け替えのあと、北米の古い `tetraboard-staging` は戻すためにしばらく残します。どの Worker からも使いません。消すかはオーナーが決めます。 [ADR 0111](adr/0111-d1-location-apac.md)
 
 ## 画像のバケット
 

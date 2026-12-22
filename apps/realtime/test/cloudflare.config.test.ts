@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllEnvs());
 const stagingD1Id = "11111111-1111-4111-8111-111111111111";
 
 test.each([
-  { mode: "staging", environment: "staging", dbName: "tetraboard-staging", dbId: stagingD1Id },
+  { mode: "staging", environment: "staging", dbName: "tetraboard-staging-apac", dbId: stagingD1Id },
   { mode: "production", environment: "prod", dbName: "tetraboard-prod", dbId: undefined },
   { mode: "development", environment: "local", dbName: "tetraboard", dbId: localD1Id },
   { mode: "test", environment: "local", dbName: "tetraboard", dbId: undefined },
@@ -36,6 +36,8 @@ test.each([
   expect(worker.triggers).toEqual(staging ? [stagingRoute, cron] : [cron]);
   expect(worker.env.DB.name).toBe(dbName);
   expect(worker.env.DB.id).toBe(dbId);
+  const usageDataset = environment === "prod" ? undefined : `tetraboard_${environment}_events`;
+  expect(worker.env.USAGE_EVENTS?.name).toBe(usageDataset);
   expect(worker.env.WS_RATE_LIMITER.namespace).toBe(staging ? "2001" : "1001");
   expect(worker.env.START_SWITCH_RATE_LIMITER).toMatchObject({
     namespace: staging ? "2010" : "1010",

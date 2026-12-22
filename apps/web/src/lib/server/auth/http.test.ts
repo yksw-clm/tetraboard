@@ -18,8 +18,9 @@ import { readCookie } from "../account/cookie";
 import { readLogin, safeReturnTo } from "./flow";
 import { callback, startLogin } from "./http";
 import { completeLogin } from "./login";
-import { canMerge } from "./merge";
+import { canMerge, mergeGuest } from "./merge";
 import { loginProviders } from "./providers";
+import type { UsageDataPoint, UsageDataset } from "@tetraboard/usage-events";
 
 const db = env.DB;
 const origin = "https://example.com";
@@ -81,7 +82,7 @@ async function flow(provider = fakeGoogle("test-subject").provider, returnTo = "
   );
 }
 
-async function login(subject: string, previous = "") {
+async function login(subject: string, previous = "", usage?: UsageDataset) {
   const { provider } = fakeGoogle(subject);
   const start = await flow(provider);
   const state = new URL(start.headers.get("Location")!).searchParams.get("state");
@@ -90,7 +91,7 @@ async function login(subject: string, previous = "") {
     [previous, responseCookie(start, "login")].filter(Boolean).join("; "),
   );
   const { session } = await resolveSession(db, incoming, now);
-  return callback(db, incoming, session, provider.id, provider, allowLogin, now);
+  return callback(db, incoming, session, provider.id, provider, allowLogin, now, usage);
 }
 
 async function runRoute<Event extends RequestEvent>(
@@ -324,6 +325,47 @@ test("ゲストは同じ ID のまま昇格し、ログインの資格が 30 日
   });
 });
 
+test("ログインの結果（新しい登録、ゲストからの登録、既存の人）を ID なしで数える", async () => {
+  const points: UsageDataPoint[] = [];
+  const usage = { writeDataPoint: (point: UsageDataPoint) => void points.push(point) };
+  await login("usage-new", "", usage);
+  const source = await guest();
+  await login("usage-guest", cookiePair(source.setCookie), usage);
+  await login("usage-new", "", usage);
+  expect(points.map(({ blobs }) => blobs)).toEqual([
+    ["login", "", "google", "new"],
+    ["login", "", "google", "guest"],
+    ["login", "", "google", "existing"],
+  ]);
+  expect(JSON.stringify(points)).not.toContain(source.accountId);
+});
+
+test("断ったログインは数えず、計測に失敗してもログインできる", async () => {
+  const points: UsageDataPoint[] = [];
+  const member = await login("usage-member", "", {
+    writeDataPoint: (point) => void points.push(point),
+  });
+  const memberCookie = responseCookie(member, "session");
+  const refused = await login("usage-other", memberCookie, {
+    writeDataPoint: (point) => void points.push(point),
+  });
+  expect(refused.headers.get("Location")).toBe("/login?error=signed_in");
+  expect(points).toHaveLength(1);
+
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const result = await login("usage-failure", "", {
+      writeDataPoint() {
+        throw new Error("write failed");
+      },
+    });
+    expect(result.headers.get("Location")).toBe("/?after=login");
+    expect(responseCookie(result, "session")).toMatch(/^__Host-session=/);
+  } finally {
+    log.mockRestore();
+  }
+});
+
 async function existingLogin(subject: string) {
   const memberResponse = await login(subject);
   const memberCookie = responseCookie(memberResponse, "session");
@@ -344,6 +386,13 @@ async function existingLogin(subject: string) {
 test("統合すると移し先が記録され、ゲストのアカウントと資格が消える", async () => {
   const { member, source, guestCookie, result, sessionCookie, mergeCookie } =
     await existingLogin("merge-subject");
+  await db
+    .prepare(`
+    INSERT INTO account_favorite_games VALUES
+      (?1, 'shogi', 1), (?1, 'gomoku', 2), (?2, 'shogi', 3)
+  `)
+    .bind(source.accountId, member.accountId)
+    .run();
   expect(result.headers.get("Location")).toBe("/login/merge");
   expect(result.headers.getSetCookie()).toContain(
     `${mergeCookie}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600; Secure`,
@@ -367,7 +416,49 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
   ).toBeNull();
   expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
   expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual(member);
+  const { results: favorites } = await db
+    .prepare(`
+    SELECT account_id, game_id, created_at FROM account_favorite_games
+    WHERE account_id IN (?, ?) ORDER BY game_id
+  `)
+    .bind(source.accountId, member.accountId)
+    .all();
+  expect(favorites).toEqual([
+    { account_id: member.accountId, game_id: "gomoku", created_at: 2 },
+    { account_id: member.accountId, game_id: "shogi", created_at: 3 },
+  ]);
   expect((await runRoute(incoming, merge)).status).toBe(409);
+});
+
+test("候補の確認後に統合の条件を外れると、お気に入りもゲストもそのまま残す", async () => {
+  const { member, source, sessionCookie, mergeCookie } = await existingLogin("merge-race");
+  await db
+    .prepare("INSERT INTO account_favorite_games VALUES (?, 'shogi', 0)")
+    .bind(source.accountId)
+    .run();
+  const incoming = request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST");
+  expect(await canMerge(db, incoming, member, now)).toBe(true);
+  const racingDb = {
+    prepare: db.prepare.bind(db),
+    async batch<T>(statements: D1PreparedStatement[]) {
+      await db
+        .prepare("INSERT INTO account_merges VALUES (?, ?, ?)")
+        .bind(source.accountId, member.accountId, now)
+        .run();
+      return db.batch<T>(statements);
+    },
+  } as D1Database;
+  expect((await mergeGuest(racingDb, incoming, member, now)).status).toBe(409);
+  expect(
+    await db.prepare("SELECT id FROM accounts WHERE id = ?").bind(source.accountId).first("id"),
+  ).toBe(source.accountId);
+  const { results } = await db
+    .prepare(`
+    SELECT account_id FROM account_favorite_games WHERE account_id IN (?, ?)
+  `)
+    .bind(source.accountId, member.accountId)
+    .all();
+  expect(results).toEqual([{ account_id: source.accountId }]);
 });
 
 test("片方の資格だけ、または期限切れの候補では統合できない", async () => {
@@ -392,6 +483,10 @@ test("片方の資格だけ、または期限切れの候補では統合でき�
 test("引き継がないと、ゲストのアカウントを残してその資格だけを消す", async () => {
   const { member, source, guestCookie, sessionCookie, mergeCookie } =
     await existingLogin("discard-subject");
+  await db
+    .prepare("INSERT INTO account_favorite_games VALUES (?, 'shogi', 0)")
+    .bind(source.accountId)
+    .run();
   const response = await runRoute(
     request(mergePath, `${sessionCookie}; ${mergeCookie}`, "DELETE"),
     discard,
@@ -409,6 +504,13 @@ test("引き継がないと、ゲストのアカウントを残してその資�
   ).toBeNull();
   expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
   expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual(member);
+  const { results } = await db
+    .prepare(`
+    SELECT account_id FROM account_favorite_games WHERE account_id IN (?, ?)
+  `)
+    .bind(source.accountId, member.accountId)
+    .all();
+  expect(results).toEqual([{ account_id: source.accountId }]);
 });
 
 test("ログイン中は未登録の本人 ID を断り、同じ本人または登録済みの別の本人なら資格を作り直す", async () => {

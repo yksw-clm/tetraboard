@@ -11,6 +11,11 @@ export const observability = {
 export function deployConfig(mode: string | undefined, { needsDatabase = true } = {}) {
   const environment = mode === "staging" ? "staging" : mode === "production" ? "prod" : "local";
   const staging = environment === "staging";
+  const databaseName = {
+    local: "tetraboard",
+    staging: "tetraboard-staging-apac",
+    prod: "tetraboard-prod",
+  }[environment];
   const realtimeName = `tetraboard-${environment}-realtime`;
   const databaseId = staging
     ? process.env.D1_DATABASE_ID?.trim()
@@ -20,7 +25,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
 
   if (staging && needsDatabase && !databaseId) {
     throw new Error(
-      "D1_DATABASE_ID is required in staging mode. Set it to the tetraboard-staging D1 database ID.",
+      `D1_DATABASE_ID is required in staging mode. Set it to the ${databaseName} D1 database ID.`,
     );
   }
 
@@ -32,7 +37,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     imageBucket: `tetraboard-${environment}-images`,
     gameRoom: { worker: realtimeName, exportName: "GameRoom" },
     database: {
-      name: environment === "local" ? "tetraboard" : `tetraboard-${environment}`,
+      name: databaseName,
       ...(databaseId ? { id: databaseId } : {}),
     },
     rateLimit: {
@@ -49,7 +54,11 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       gateOwner: staging ? "2011" : "1011",
       profile: staging ? "2012" : "1012",
       imageUpload: staging ? "2013" : "1013",
+      favorite: staging ? "2014" : "1014",
     },
+    // 利用状況の計測のデータセット。本番は、プライバシーポリシーの改定が出てから足す（docs/cutover.md）。
+    // データセットがない Worker は何も書かない。
+    usageDataset: environment === "prod" ? undefined : `tetraboard_${environment}_events`,
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,
     realtimeRoute: staging ? { pattern: `${stagingHost}/ws/*`, zone: "tetraboard.net" } : undefined,

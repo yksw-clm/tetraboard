@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
+import type { UsageDataPoint } from "@tetraboard/usage-events";
 import { guestResponse } from "./guest";
 import { createGuest, hashSessionToken, resolveSession, SESSION_LIFETIME_MS } from "./session";
 
@@ -15,6 +16,22 @@ function request(cookie?: string, url = "https://example.com/api/session"): Requ
 function cookiePair(setCookie: string): string {
   return setCookie.slice(0, setCookie.indexOf(";"));
 }
+
+test("ゲストを作ったときだけ、ID なしで数える", async () => {
+  const points: UsageDataPoint[] = [];
+  const usage = { writeDataPoint: (point: UsageDataPoint) => void points.push(point) };
+  const limiter = { limit: async () => ({ success: true }) };
+  const response = await guestResponse(request(), null, { db, now, limiter, usage });
+  const { account } = await response.json<{ account: { id: string } }>();
+  await guestResponse(request(), { accountId: account.id }, { db, now, limiter, usage });
+  expect(points).toEqual([
+    {
+      indexes: ["guest_created"],
+      blobs: ["guest_created", "", "", ""],
+      doubles: [0, 0, 0, 0, 0, 0, 0, 0],
+    },
+  ]);
+});
 
 test("ゲスト作成の応答の Cookie で同じアカウントを確認できる", async () => {
   const response = await guestResponse(request(), null, {

@@ -7,4 +7,5 @@ export const POST: RequestHandler = ({ locals, request }) =>
     db: env.DB,
     limiter: env.GUEST_RATE_LIMITER,
     now: Date.now(),
+    usage: env.USAGE_EVENTS,
   });

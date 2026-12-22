@@ -9,6 +9,7 @@
 - 一部を [0039](0039-room-leave.md) で変更: 決定 5 の片付けに、つながっている人間が 0 人になったルームをすぐ消す道を足す（退室と保存の直後に確かめる）
 - 一部を [0047](0047-match-replay.md) で変更: `matches` に公開用の短い ID `public_id`（一意）を足す。`matches` の INSERT は、衝突先を `id` に絞った `ON CONFLICT (id) DO NOTHING` にする
 - 一部を [0085](0085-ready-start-and-rematch.md) で変更: 1 つのルームで対局を重ねる。保存が済んだら、ルームの `match` の行を消して待機に戻す
+- 一部を [0111](0111-d1-location-apac.md) で変更: 決定 1 の `DB` のステージングの D1 の名前を `tetraboard-staging-apac` にする
 - 日付: 2026-12-16
 
 ## 状況

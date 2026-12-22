@@ -31,6 +31,7 @@ declare global {
       X_CLIENT_ID?: string;
       X_CLIENT_SECRET?: string;
       LOGIN_RATE_LIMITER: RateLimit;
+      FAVORITE_RATE_LIMITER: RateLimit;
       // 別 Worker の binding に RPC の契約から型を付ける（ADR 0005）。
       GAME_ROOM: DurableObjectNamespace<GameRoomRpc & Rpc.DurableObjectBranded>;
     }

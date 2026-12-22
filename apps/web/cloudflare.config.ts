@@ -13,6 +13,9 @@ export default defineConfig(({ mode }) => {
       env: {
         DB: bindings.d1(config.database),
         AVATAR_UPLOADS: bindings.text(config.avatarUploads),
+        ...(config.usageDataset
+          ? { USAGE_EVENTS: bindings.analyticsEngineDataset({ name: config.usageDataset }) }
+          : {}),
         IMAGE_BUCKET: bindings.r2({ name: config.imageBucket }),
         IMAGE_UPLOAD_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.imageUpload,
@@ -68,6 +71,11 @@ export default defineConfig(({ mode }) => {
         PROFILE_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.profile,
           simple: { limit: 20, period: 60 },
+        }),
+        // period を変えたら、お気に入り API の Retry-After も合わせる。
+        FAVORITE_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.favorite,
+          simple: { limit: 30, period: 60 },
         }),
       },
     },
