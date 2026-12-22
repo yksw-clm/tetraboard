@@ -1,6 +1,7 @@
 # 0080 退会
 
 - 状態: 採用
+- 一部を [0130](0130-account-suspension.md) で変更: 利用を止めている間は退会を断り、運営が解除してから本人が退会する。決定 10 の表に、アカウントの削除で連鎖する `account_suspensions` を足す
 - 一部を [0128](0128-premium-billing.md) で変更: 決定 10 の一覧に、アカウントの削除で連鎖する `premium_customers` と `premium_subscriptions` を足す
 - 一部を [0124](0124-premium.md) で変更: 決定 1 の batch の前に、Stripe の顧客を消して Premium の契約を止める。止められないときは退会を断る
 - 一部を [0109](0109-lobby-favorites.md) で変更: 決定 10 の一覧に、アカウントの削除で連鎖するお気に入り（`account_favorite_games`）を足す
