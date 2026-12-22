@@ -5,7 +5,7 @@
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import PlayerMenu from "#lib/players/PlayerMenu.svelte";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
-  import type { Snippet } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { GameView } from "./game-view";
   import { chairName, cpuLabel, formatTime, remainingTime, type Chair } from "./presentation";
@@ -40,6 +40,79 @@
   const twoSeats = $derived(view.seatCount === 2);
   const desktop = new MediaQuery("min-width: 1024px");
   const top = $derived(twoSeats ? 1 : 2);
+  /*
+   * 焦点と読み上げの順は DOM の順で決まるので、札・駒台・盤・待合せの板は見た目の順（グリッドの上の行から、
+   * 同じ行では左から）で DOM に置く。置く場所は CSS の grid-area が決めるので、この順は見た目を変えない。
+   * スマホ（札が盤の上下に 2 段）と PC（盤の四辺）では見た目の順が違い、CSS の order やグリッドの配置では
+   * 焦点の順を変えられない（reading-flow は WebKit にない）ので、幅 1024px で順を切り替える。
+   * サーバーは幅を知らないので、hydration とそろえるため、取り付けるまではスマホの順にする。
+   * グリッドの領域（CSS）を変えるときは、下の順の配列もそろえる。
+   */
+  type Side = "top" | "right" | "left" | "bottom";
+  type Slot = `${Side}-card` | `${Side}-stand` | "board";
+  const sideOf = (slot: Exclude<Slot, "board">) => slot.split("-")[0] as Side;
+  /** 辺ごとの札の場所の番号。上の席は、2 席では席 1、4 席では席 2。 */
+  const position = $derived({ top, right: 3, left: 1, bottom: 0 });
+  const standAngle = { top: 180, right: 270, left: 90, bottom: 0 } as const;
+  const mobileOrder: readonly Slot[] = [
+    "left-card",
+    "top-card",
+    "left-stand",
+    "top-stand",
+    "board",
+    "bottom-stand",
+    "right-stand",
+    "bottom-card",
+    "right-card",
+  ];
+  const desktopOrder: readonly Slot[] = [
+    "top-card",
+    "top-stand",
+    "left-stand",
+    "left-card",
+    "board",
+    "right-card",
+    "right-stand",
+    "bottom-stand",
+    "bottom-card",
+  ];
+  const twoSeatOrder: readonly Slot[] = [
+    "top-card",
+    "top-stand",
+    "board",
+    "bottom-stand",
+    "bottom-card",
+  ];
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+  /** 席の数で使わない場所を除く。 */
+  const used = (slot: Slot) => slot === "board" || view.seatCount > position[sideOf(slot)];
+  const slots = $derived(
+    (twoSeats ? twoSeatOrder : mounted && desktop.current ? desktopOrder : mobileOrder).filter(
+      used,
+    ),
+  );
+  /*
+   * 順を切り替えると、ブラウザは動かした要素の中の焦点を外す。幅 1024px をまたいだときに、駒台の駒や
+   * 札のメニューのボタンから焦点が外れないよう、切り替えの前の焦点を控え、どこにも焦点がなければ戻す。
+   */
+  $effect.pre(() => {
+    void slots;
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLElement) || focused === document.body) return;
+    void tick().then(() => {
+      const current = document.activeElement;
+      if (focused.isConnected && (current === null || current === document.body)) {
+        focused.focus({ preventScroll: true });
+      }
+    });
+  });
+  const standLabel = (side: Side) => {
+    const chair = chairs[seats.order[position[side]] ?? position[side]];
+    return chair ? `${chairName(chair)}の駒台` : undefined;
+  };
 </script>
 
 {#snippet card(position: number)}
@@ -95,35 +168,25 @@
   class:status-actions={statusActions}
 >
   <div class="stage" class:loading={!render}>
-    {#if view.seatCount > top}<div class="top-card" data-room-card>{@render card(top)}</div>{/if}
-    {#if !twoSeats && view.seatCount > 3}<div class="right-card" data-room-card>
-        {@render card(3)}
-      </div>{/if}
-    {#if panel && view.seatCount > top}<div class="top-stand" data-room-panel>
-        {@render panel(180)}
-      </div>{/if}
-    {#if panel && !twoSeats && view.seatCount > 3}<div class="right-stand" data-room-panel>
-        {@render panel(270)}
-      </div>{/if}
-    <div
-      class="board"
-      class:waiting
-      class:placeholder={!render}
-      data-room-board={!render ? "" : undefined}
-    >
-      {@render render?.()}
-    </div>
-    {#if panel && !twoSeats && view.seatCount > 1}<div class="left-stand" data-room-panel>
-        {@render panel(90)}
-      </div>{/if}
-    {#if panel && view.seatCount > 0}<div class="bottom-stand" data-room-panel>
-        {@render panel(0)}
-      </div>{/if}
-    {#if !twoSeats && view.seatCount > 1}<div class="left-card" data-room-card>
-        {@render card(1)}
-      </div>{/if}
-    {#if view.seatCount > 0}<div class="bottom-card" data-room-card>{@render card(0)}</div>{/if}
-    {#if lobby}<div class="lobby">{@render lobby()}</div>{/if}
+    {#each slots as slot (slot)}
+      {#if slot === "board"}
+        <div
+          class="board"
+          class:waiting
+          class:placeholder={!render}
+          data-room-board={!render ? "" : undefined}
+        >
+          {@render render?.()}
+        </div>
+        {#if lobby}<div class="lobby">{@render lobby()}</div>{/if}
+      {:else if slot.endsWith("-card")}
+        <div class={slot} data-room-card>{@render card(position[sideOf(slot)])}</div>
+      {:else if panel}
+        <div class={slot} data-room-panel role="group" aria-label={standLabel(sideOf(slot))}>
+          {@render panel(standAngle[sideOf(slot)])}
+        </div>
+      {/if}
+    {/each}
     {@render status()}
   </div>
 </main>
@@ -403,7 +466,9 @@
       );
       --stand-h: max(var(--stand-min), var(--board-size) * var(--stand-ratio) + var(--stand-base));
       min-height: calc(100dvh - var(--top-height));
-      padding: var(--gap) var(--pad) var(--status-h);
+      /* 盤が幅で決まって高さが余ったら、上下の帯の間で札と盤と駒台をまとめて中央に置く（ADR 0072、0099）。 */
+      padding: var(--gap) var(--pad) calc(var(--status-h) + var(--gap));
+      align-content: center;
     }
     main.two-seats:not(.no-panel) {
       /* 将棋は盤上の駒と駒台の駒の大きさをそろえる（ADR 0035）。 */
@@ -420,10 +485,6 @@
         ),
         1px
       );
-    }
-    main.two-seats {
-      padding-bottom: calc(var(--status-h) + var(--gap));
-      align-content: center;
     }
     main.status-ready {
       --status-h: 88px;

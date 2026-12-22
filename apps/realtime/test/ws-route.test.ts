@@ -135,10 +135,27 @@ test("合言葉は Authorization で確かめ、停止と再開の状態を返�
   expect(await resumed.json()).toEqual({ paused: false, pausedUntil: null });
 });
 
+/**
+ * 本物の binding は壁時計の分にそろえた窓で数えるため、埋める途中で分をまたぐと数が戻る。
+ * ここでは 5 回までを通す数え役に差し替え、数え方だけを確かめる。本物の binding が上限を
+ * かけることは「Worker の binding が実際に上限をかける」で、上限の値は cloudflare.config.test.ts で確かめる。
+ */
+function countingLimiter(limit: number) {
+  const keys: string[] = [];
+  return {
+    keys,
+    async limit({ key }: { key: string }) {
+      keys.push(key);
+      return { success: keys.filter((counted) => counted === key).length <= limit };
+    },
+  };
+}
+
 test("認証前に接続元ごとに数え、6 回目で断る。WebSocket の上限は別に数える", async () => {
   const key = randomKey();
   const ip = "203.0.113.12";
-  const bindings = { ...env, START_SWITCH_KEY: key };
+  const limiter = countingLimiter(5);
+  const bindings = { ...env, START_SWITCH_KEY: key, START_SWITCH_RATE_LIMITER: limiter };
   for (let attempt = 0; attempt < 5; attempt += 1) {
     expect((await worker.fetch(switchRequest(ip), bindings)).status).toBe(404);
   }
@@ -147,6 +164,7 @@ test("認証前に接続元ごとに数え、6 回目で断る。WebSocket の�
   expect(limited.headers.get("Retry-After")).toBe("60");
   expect((await worker.fetch(switchRequest("203.0.113.13", key), bindings)).status).toBe(200);
   expect((await worker.fetch(requestFor("/ws/rooms/unknown-room", ip), bindings)).status).toBe(426);
+  expect(limiter.keys).toEqual([...Array<string>(6).fill(ip), "203.0.113.13"]);
 });
 
 test.each(["{", '{"paused":"true"}', "{}"])(
