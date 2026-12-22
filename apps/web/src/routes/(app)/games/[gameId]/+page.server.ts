@@ -9,6 +9,7 @@ import {
   readOpenRooms,
 } from "#lib/server/lobby/open-rooms.ts";
 import { rankingTopStatement, readRankingResults } from "#lib/server/rating/ranking.ts";
+import { ownRatingsStatement, readOwnRatings } from "#lib/server/rating/reads.ts";
 import { ratingSystem } from "#lib/rating/open-games.ts";
 import type { PageServerLoad } from "./$types";
 
@@ -24,17 +25,20 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
       rooms: await readOpenRooms(db, accountId, game.id),
       rankingOpen: false,
       leader: null,
+      ownRating: null,
     };
   }
-  const [roomRows, ...rankRows] = await db.batch([
+  const [roomRows, rankRows, ownRows] = await db.batch([
     openRoomsStatement(db, accountId, game.id),
     rankingTopStatement(db, game.id, 1),
+    ...(accountId ? [ownRatingsStatement(db, accountId, { membersOnly: true })] : []),
   ]);
-  const [leader] = readRankingResults(game.id, rankRows).top;
+  const [leader] = readRankingResults(game.id, [rankRows!]).top;
   return {
     game,
     rooms: await readOpenRoomRows(db, roomRows!.results),
     rankingOpen: true,
+    ownRating: readOwnRatings(ownRows?.results ?? []).find((row) => row.gameId === game.id) ?? null,
     leader: leader ? { name: leader.player.name, rating: leader.rating } : null,
   };
 };

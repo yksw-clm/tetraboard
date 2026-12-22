@@ -8,6 +8,10 @@
   import GreenBand from "@tetraboard/ui/GreenBand";
   import Button from "@tetraboard/ui/Button";
   import PracticeSheet from "#lib/practice/PracticeSheet.svelte";
+  import { replaceState } from "$app/navigation";
+  import { page } from "$app/state";
+  import RatedSheet from "#lib/rated/RatedSheet.svelte";
+  import RatingBadge from "#lib/rated/RatingBadge.svelte";
   import { onMount } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import { modeLabels } from "#lib/games/shared/mode.ts";
@@ -33,6 +37,8 @@
   let filter = $state<(typeof filters)[number]["id"]>("all");
   let practice = $state<{ keyboard: boolean }>();
   let creation = $state<{ keyboard: boolean }>();
+  let rated = $state<{ gameId: string; keyboard: boolean }>();
+  const ratedBlocked = "いまはレート戦を探せません";
   let busy = $state(false);
   const rooms = $derived(
     data.rooms.filter(
@@ -47,6 +53,24 @@
     if (await suspensionNotice?.block("いまはルームを作れません")) return;
     creation = { keyboard };
   }
+
+  async function openRated(keyboard: boolean) {
+    const gameId = game.id;
+    if (await suspensionNotice?.block(ratedBlocked)) return;
+    if (game.id === gameId && data.rankingOpen) rated = { gameId, keyboard };
+  }
+
+  $effect(() => {
+    if (rated && (rated.gameId !== game.id || !data.rankingOpen)) rated = undefined;
+  });
+
+  $effect(() => {
+    if (!data.rankingOpen || page.url?.searchParams.get("rated") !== "1") return;
+    const url = new URL(page.url.href);
+    url.searchParams.delete("rated");
+    void replaceState(url, page.state);
+    void openRated(false);
+  });
 
   async function create(settings: ReturnType<typeof lobbySettings>, name: string) {
     if (busy) return;
@@ -83,11 +107,12 @@
           ルールと遊び方 <span aria-hidden="true">›</span>
         </a>
       </div>
-      <div class="actions">
+      <div class="actions" class:rated-open={data.rankingOpen}>
         {#if game.canAddCpu}
           <Button
             size="large"
             variant="band-primary"
+            class="practice-action"
             aria-haspopup="dialog"
             onclick={(event: MouseEvent) => (practice = { keyboard: openedByKeyboard(event) })}
           >
@@ -97,6 +122,18 @@
         <Button variant="band" size="large" aria-haspopup="dialog" onclick={open}>
           ルームを作る
         </Button>
+        {#if data.rankingOpen}
+          <Button
+            variant="band"
+            size="large"
+            class="rated-action"
+            aria-haspopup="dialog"
+            onclick={(event: MouseEvent) => openRated(openedByKeyboard(event))}
+          >
+            レート戦
+            {#if data.account.state === "member"}<RatingBadge rating={data.ownRating} pill />{/if}
+          </Button>
+        {/if}
       </div>
     </div>
   </GreenBand>
@@ -145,6 +182,17 @@
   />
 {/if}
 
+{#if rated?.gameId === game.id && data.rankingOpen}
+  <RatedSheet
+    {game}
+    account={data.account}
+    rating={data.ownRating}
+    keyboard={rated.keyboard}
+    close={() => (rated = undefined)}
+    suspended={() => suspensionNotice?.rejected(ratedBlocked)}
+  />
+{/if}
+
 <style>
   section,
   .ranking {
@@ -166,7 +214,7 @@
     font-weight: var(--fw-ui);
     margin-block-start: var(--s1);
   }
-  .hero-body div > span {
+  .hero-body > div > span {
     color: var(--c-lobby-lime);
     font-size: var(--fs-label);
     font-weight: var(--fw-strong);
@@ -189,6 +237,23 @@
     grid-column: 1 / -1;
     display: grid;
     gap: var(--s2);
+  }
+  .actions :global(.rated-action) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    align-content: center;
+    column-gap: var(--s2);
+    padding-inline: var(--s1);
+  }
+  @media (max-width: 1023px) {
+    .actions.rated-open {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .actions :global(.practice-action) {
+      grid-column: 1 / -1;
+    }
   }
   @media (min-width: 1024px) {
     .hero-body {
