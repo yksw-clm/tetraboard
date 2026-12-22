@@ -55,7 +55,28 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
   expect(await (await put(member, { ...input, handle: "" })).json()).toMatchObject({
     profile: { handle: null },
   });
-  expect((await put(another, { ...input, handle: "EXAMPLE" })).status).toBe(200);
+  expect((await put(another, { ...input, handle: "EXAMPLE" })).status).toBe(409);
+  expect((await put(member, { ...input, handle: "example" })).status).toBe(200);
+
+  expect((await loadPlayers(env.DB, [member, guest])).get(member)).toMatchObject({
+    handle: "example",
+    deleted: false,
+  });
+
+  const concurrent = await Promise.all(
+    [member, another].map((id) => put(id, { ...input, handle: "concurrent" })),
+  );
+  expect(concurrent.map(({ status }) => status).toSorted()).toEqual([200, 409]);
+  expect(
+    await env.DB.prepare(`
+    SELECT p.account_id AS profile, h.account_id AS history
+    FROM profiles p JOIN handle_history h ON h.handle = p.handle
+    WHERE p.handle = 'concurrent'
+  `).first(),
+  ).toEqual({
+    profile: concurrent[0]?.ok ? member : another,
+    history: concurrent[0]?.ok ? member : another,
+  });
 });
 
 test("未設定の名前とアイコンは統合後の内部 ID とログイン状態から引く", async () => {
@@ -73,12 +94,17 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
       avatar,
     ),
   ]);
-  const fallback = { name: "プレイヤー5678", avatar: autoAvatar(target) };
+  const fallback = {
+    name: "プレイヤー5678",
+    avatar: autoAvatar(target),
+    handle: null,
+    deleted: false,
+  };
   expect(await loadPlayers(env.DB, [source, target, unknown])).toEqual(
     new Map([
       [source, fallback],
       [target, fallback],
-      [unknown, { name: "ゲストabcd", avatar: autoAvatar(unknown) }],
+      [unknown, { name: "ゲストabcd", avatar: autoAvatar(unknown), handle: null, deleted: false }],
     ]),
   );
 });

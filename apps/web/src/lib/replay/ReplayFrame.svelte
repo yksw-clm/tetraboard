@@ -163,7 +163,15 @@
     rightLabel="対局の再生"
     mobileSubtitle="対局の再生"
   />
-  <RoomStage {view} {chairs} {snapshot} {serverTime} {status} statusActions={false} />
+  <RoomStage
+    playerLinks="same-tab"
+    {view}
+    {chairs}
+    {snapshot}
+    {serverTime}
+    {status}
+    statusActions={false}
+  />
   <RoomAside {record} selected={1} />
   <section
     class="move-popup"
@@ -178,6 +186,7 @@
 
 {#if resultOpen && canShowResult && result && snapshot.outcome}
   <ResultSheet
+    playerLinks
     keyboard={resultKeyboard}
     outcome={snapshot.outcome}
     reason={result.reason((seat) => {

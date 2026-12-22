@@ -60,6 +60,7 @@ export async function deleteAccount(
     AND ${hasSession}
   `;
   const prepare = (sql: string) => db.prepare(sql).bind(id, now, tokenHash);
+  // handle_history は退会後も @ID の予約を残す（ADR 0081）。
   const [started] = await db.batch([
     prepare(`
       INSERT INTO deleted_accounts (account_id, deleted_at)

@@ -14,7 +14,10 @@ globalThis.fetch = (input, init) => {
     return Promise.resolve(
       Response.json(
         Object.fromEntries(
-          ids.map((id) => [id, { name: defaultName(id, false), avatar: autoAvatar(id) }]),
+          ids.map((id) => [
+            id,
+            { name: defaultName(id, false), avatar: autoAvatar(id), handle: null, deleted: false },
+          ]),
         ),
       ),
     );

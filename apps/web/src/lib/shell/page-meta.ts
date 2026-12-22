@@ -17,6 +17,7 @@ type PageMetaInput = {
   description?: string;
   game?: LobbyGame;
   noindex?: boolean;
+  ogTitle?: string;
 };
 
 export function pageMeta(

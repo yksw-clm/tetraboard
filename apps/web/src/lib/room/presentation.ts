@@ -7,6 +7,9 @@ export type Chair =
   | { kind: "cpu"; level: unknown }
   | {
       kind: "self" | "other";
+      accountId?: string;
+      handle?: string | null;
+      deleted?: boolean;
       name: string;
       avatar: AvatarPresetId;
       host: boolean;
@@ -32,6 +35,9 @@ export function readSeats(
       connected: snapshot.leftSeats.includes(seat)
         ? undefined
         : (seat !== snapshot.yourSeat || ready) && !snapshot.disconnectedSeats.includes(seat),
+      accountId: ownPlayer ? undefined : occupant.playerId,
+      handle: profile.handle,
+      deleted: profile.deleted,
       name: own?.name ?? profile.name,
       avatar: own?.avatar ?? profile.avatar,
     };

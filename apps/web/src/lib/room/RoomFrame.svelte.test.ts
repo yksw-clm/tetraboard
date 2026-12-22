@@ -317,7 +317,12 @@ test("自分の発言とチャットを見ている間はトーストを出さ�
 
 test("引いたプロフィールを席の札とチャットに出す", async () => {
   await page.viewport(1280, 800);
-  const profile = { name: "みかん", avatar: "a7e7ab0a-0001-4000-8000-000000000001" } as const;
+  const profile = {
+    name: "みかん",
+    avatar: "a7e7ab0a-0001-4000-8000-000000000001",
+    handle: null,
+    deleted: false,
+  } as const;
   const fetchMock = vi.mocked(fetch);
   fetchMock.mockResolvedValueOnce(Response.json({ player0000: profile }));
   const screen = await render(RoomFrame, {

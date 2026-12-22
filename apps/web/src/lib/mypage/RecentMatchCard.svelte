@@ -10,10 +10,12 @@
   const game = $derived(lobbyGame(match.gameId));
 </script>
 
-<a href={`/matches/${match.publicId}`}>
+<article>
   <div class="heading">
     <div class="game">
-      <strong>{game?.name ?? match.gameId}</strong>
+      <strong>
+        <a class="replay" href={`/matches/${match.publicId}`}>{game?.name ?? match.gameId}</a>
+      </strong>
       {#if game?.seats === 4}<small>{modeLabels[match.mode]}</small>{/if}
     </div>
     <span class="result" class:win={match.result === 1 || match.result === "win"}>
@@ -24,19 +26,47 @@
     <ul role="list" aria-label="相手">
       {#each match.opponents as opponent (opponent.seat)}
         <li>
-          <Avatar
-            kind={opponent.kind}
-            image={opponent.avatar && avatarUrl(opponent.avatar)}
-          /><FitText text={opponent.name} />
+          {#snippet player()}
+            <Avatar kind={opponent.kind} image={opponent.avatar && avatarUrl(opponent.avatar)} />
+            <FitText text={opponent.name} wrap />
+          {/snippet}
+          {#if opponent.kind === "human" && opponent.accountId}
+            <a class="opponent" href={`/users/${encodeURIComponent(opponent.accountId)}`}>
+              {@render player()}
+            </a>
+          {:else}
+            {@render player()}
+          {/if}
         </li>
       {/each}
     </ul>
     <time datetime={new Date(match.endedAt).toISOString()}>{endedDate(match.endedAt, now)}</time>
   </div>
-</a>
+</article>
 
 <style>
   a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .replay::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+  }
+  article:has(.replay:focus-visible) {
+    outline: var(--bw-strong) solid var(--c-accent);
+  }
+  .opponent {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 0;
+  }
+  article {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s2);
@@ -44,19 +74,17 @@
     background: var(--c-surface);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-panel);
-    color: inherit;
-    text-decoration: none;
     transition:
       transform var(--dur-base) var(--ease-enter),
       box-shadow var(--dur-base) var(--ease-enter);
   }
   @media (hover: hover) and (pointer: fine) {
-    a:hover {
+    article:hover {
       transform: translateY(var(--lift));
       box-shadow: var(--shadow-lift);
     }
   }
-  a:active {
+  article:active {
     transform: scale(var(--card-press-scale));
     box-shadow: var(--shadow-panel);
   }

@@ -12,7 +12,7 @@
   {#if props.noindex}
     <meta name="robots" content="noindex" />
   {/if}
-  <meta property="og:title" content={meta.title} />
+  <meta property="og:title" content={props.ogTitle ?? meta.title} />
   <meta property="og:description" content={meta.description} />
   <meta property="og:type" content="website" />
   <meta property="og:url" content={meta.url} />

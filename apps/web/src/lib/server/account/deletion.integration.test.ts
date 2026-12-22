@@ -93,6 +93,9 @@ async function fixture(subject: string) {
 test("本人と統合元を退会させ、対局と通報の記録を残す", async () => {
   const subject = "deletion-success";
   const { id, source, other, cookie, match } = await fixture(subject);
+  await env.DB.prepare("INSERT INTO handle_history VALUES (?, ?, 1)")
+    .bind("former_player", id)
+    .run();
   const response = await remove(cookie);
   expect(response.status).toBe(204);
   expect(response.headers.getSetCookie()).toEqual([
@@ -108,6 +111,11 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
       env.DB.prepare(`SELECT * FROM ${table} WHERE account_id IN (?, ?)`).bind(id, source),
     ),
   ]);
+  expect(
+    await env.DB.prepare("SELECT account_id FROM handle_history WHERE handle = ?")
+      .bind("former_player")
+      .first("account_id"),
+  ).toBe(id);
   expect(deletedRows.map(({ results }) => results.length)).toEqual(Array(7).fill(0));
 
   const [reports, matches, players, events, changes, feedback, markers] = await env.DB.batch([
@@ -146,7 +154,7 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     new Map(
       [id, source].map((accountId) => [
         accountId,
-        { name: "退会したプレイヤー", avatar: autoAvatar(accountId) },
+        { name: "退会したプレイヤー", avatar: autoAvatar(accountId), handle: null, deleted: true },
       ]),
     ),
   );
@@ -320,6 +328,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "deleted_accounts.account_id",
     "feedback.account_id",
     "feedback.checked_by",
+    "handle_history.account_id", // 予約を残す。
     "match_players.account_id",
     "moderation_actions.admin_id",
     "moderation_actions.target_id",

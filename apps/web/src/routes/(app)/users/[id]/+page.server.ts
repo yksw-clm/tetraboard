@@ -1,0 +1,27 @@
+import { env } from "cloudflare:workers";
+import { error, redirect } from "@sveltejs/kit";
+import { readMypage } from "#lib/server/account/mypage.ts";
+import { isPublicPlayerOwner, resolvePublicPlayer } from "#lib/server/profile/public-player.ts";
+import type { PageServerLoad } from "./$types";
+
+// 末尾のスラッシュも、ほかの URL の表記ゆれと同じ 301 でそろえる。
+export const trailingSlash = "ignore";
+
+export const load: PageServerLoad = async ({ params, url, locals, setHeaders }) => {
+  setHeaders({ "X-Robots-Tag": "noindex" });
+  const player = await resolvePublicPlayer(env.DB, params.id, url.pathname);
+  if (player.kind === "unknown") error(404);
+  if (player.kind === "deleted") error(404, "このプレイヤーは退会しました。");
+  if (player.kind === "redirect") redirect(player.status, player.path + url.search);
+  const [mypage, own] = await Promise.all([
+    readMypage(env.DB, player.id),
+    isPublicPlayerOwner(env.DB, locals.session?.accountId, player.id),
+  ]);
+  return {
+    player,
+    mypage,
+    own,
+    canonicalUrl: `${url.origin}/users/${player.segment}`,
+    now: Date.now(),
+  };
+};

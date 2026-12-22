@@ -43,11 +43,12 @@ test("375px で相手の名前を折り返して並べ、長い名前がカー�
   });
   const card = screen.getByRole("link", { name: /四人将棋/ });
   await expect.element(card).toHaveAttribute("href", "/matches/0123456789");
-  const bounds = card.element().getBoundingClientRect();
-  const opponents = card.getByRole("list", { name: "相手" }).element();
-  const first = card.getByText("ゲスト1234", { exact: true }).element();
-  const long = card.getByText(longName, { exact: true }).element();
-  const cpu = card.getByText("CPU（つよい）", { exact: true }).element();
+  const container = screen.getByRole("article");
+  const bounds = container.element().getBoundingClientRect();
+  const opponents = container.getByRole("list", { name: "相手" }).element();
+  const first = container.getByText("ゲスト1234", { exact: true }).element();
+  const long = container.getByText(longName, { exact: true }).element();
+  const cpu = container.getByText("CPU（つよい）", { exact: true }).element();
   await expect
     .poll(() => Number.parseFloat(getComputedStyle(long).fontSize))
     .toBeLessThan(Number.parseFloat(getComputedStyle(first).fontSize));
