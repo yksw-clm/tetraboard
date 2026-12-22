@@ -1,11 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, vi } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { connectSqlite } from "../../legacy-migration/src/d1.ts";
-import { database, workspace } from "../../legacy-migration/test/work.ts";
+import { database } from "../../legacy-migration/test/work.ts";
 import { checkExport } from "../src/check.ts";
 import { replayDeletions } from "../src/deletions.ts";
 import { repairLobby } from "../src/lobby.ts";
@@ -48,92 +46,74 @@ function room(db: DatabaseSync, id: string, at: number, seat: string) {
   db.prepare("INSERT INTO open_room_seats VALUES (?, ?)").run(id, seat);
 }
 
-test("ロビーを入れ直し、書き出しより新しい部屋と席を残す", () => {
-  const source = database();
+test("dry-run は変更せず、適用は古い部屋と対応する部屋のない席を消す", () => {
   const restored = database();
   const target = connectSqlite(restored);
-  room(source, "insert", 19, "O'Brien");
-  room(source, "replace", 19, "exported");
-  room(source, "keep", 19, "exported");
-  room(restored, "replace", 10, "old");
-  room(restored, "remove", 20, "old");
-  room(restored, "keep", 21, "current");
+  room(restored, "O'Brien", 19, "old");
+  room(restored, "boundary", 20, "current");
   room(restored, "new", 21, "current");
+  restored.exec("INSERT INTO open_room_seats VALUES ('orphan', 'one'), ('orphan', 'two')");
+  const rooms = restored.prepare("SELECT room_id, updated_at FROM open_rooms ORDER BY room_id");
+  const seats = restored.prepare("SELECT * FROM open_room_seats ORDER BY room_id, account_id");
+  const before = { rooms: rooms.all(), seats: seats.all() };
 
-  room(source, "closed", 19, "exported");
-  room(restored, "closed", 10, "old");
-
-  const file = join(workspace(), "rooms.json");
-  const show = vi.fn<Parameters<typeof repairLobby>[5]>();
-  expect(() => repairLobby(source, target, true, 20, file, show)).toThrow(/--rooms-file/u);
-  expect(lstatSync(file, { throwIfNoEntry: false })).toBeUndefined();
-  expect(show).not.toHaveBeenCalled();
-
-  repairLobby(source, target, false, 20, file, show);
-  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual([
-    "closed",
-    "keep",
-    "new",
-    "remove",
-    "replace",
-  ]);
+  const show = vi.fn<Parameters<typeof repairLobby>[3]>();
+  repairLobby(target, false, 20, show);
   expect(show).toHaveBeenLastCalledWith({
-    insert: ["insert"],
-    replace: ["closed", "replace"],
-    remove: ["remove"],
-    skipped: [],
+    remove: ["O'Brien", "orphan"],
+    keep: ["boundary", "new"],
   });
-  expect(
-    restored.prepare("SELECT room_id FROM open_rooms WHERE room_id = 'insert'").get(),
-  ).toBeUndefined();
-  restored.exec(`
-    DELETE FROM open_room_seats WHERE room_id = 'closed';
-    DELETE FROM open_rooms WHERE room_id = 'closed';
-  `);
-  repairLobby(source, target, true, 20, file, show);
-  expect(show).toHaveBeenLastCalledWith({
-    insert: ["insert"],
-    replace: ["replace"],
-    remove: ["remove"],
-    skipped: ["closed"],
-  });
-  expect(
-    restored.prepare("SELECT room_id, name, updated_at FROM open_rooms ORDER BY room_id").all(),
-  ).toEqual([
-    { room_id: "insert", name: "O'Brien", updated_at: 19 },
-    { room_id: "keep", name: "current", updated_at: 21 },
-    { room_id: "new", name: "current", updated_at: 21 },
-    { room_id: "replace", name: "exported", updated_at: 19 },
+  expect({ rooms: rooms.all(), seats: seats.all() }).toEqual(before);
+
+  repairLobby(target, true, 20, show);
+  expect(rooms.all()).toEqual([
+    { room_id: "boundary", updated_at: 20 },
+    { room_id: "new", updated_at: 21 },
   ]);
-  expect(restored.prepare("SELECT * FROM open_room_seats ORDER BY room_id").all()).toEqual([
-    { room_id: "insert", account_id: "O'Brien" },
-    { room_id: "keep", account_id: "current" },
+  expect(seats.all()).toEqual([
+    { room_id: "boundary", account_id: "current" },
     { room_id: "new", account_id: "current" },
-    { room_id: "replace", account_id: "exported" },
   ]);
 });
 
-test("一覧を読んだあとに DO が更新した部屋は変更しない", () => {
-  const source = database();
+test("dry-run のあとに DO が書き直した部屋と席を残す", () => {
   const restored = database();
-  room(source, "replace", 20, "exported");
-  room(restored, "replace", 10, "old");
-  room(restored, "remove", 20, "old");
   const target = connectSqlite(restored);
-  const file = join(workspace(), "rooms.json");
-  repairLobby(source, target, false, 21, file, () => {});
-  repairLobby(source, target, true, 21, file, () => {
-    restored.exec(`
-      UPDATE open_rooms SET updated_at = 22, name = 'current';
-      UPDATE open_room_seats SET account_id = 'current';
-    `);
+  room(restored, "before-apply", 10, "old");
+  room(restored, "during-apply", 10, "old");
+  restored.exec("INSERT INTO open_room_seats VALUES ('orphan', 'old')");
+
+  const show = vi.fn<Parameters<typeof repairLobby>[3]>();
+  repairLobby(target, false, 20, show);
+  expect(show).toHaveBeenLastCalledWith({
+    remove: ["before-apply", "during-apply", "orphan"],
+    keep: [],
   });
-  expect(restored.prepare("SELECT room_id, name FROM open_rooms ORDER BY room_id").all()).toEqual([
-    { room_id: "remove", name: "current" },
-    { room_id: "replace", name: "current" },
+  restored.exec(`
+    UPDATE open_rooms SET updated_at = 21 WHERE room_id = 'before-apply';
+    UPDATE open_room_seats SET account_id = 'current' WHERE room_id = 'before-apply';
+  `);
+  repairLobby(target, true, 20, (plan) => {
+    expect(plan).toEqual({ remove: ["during-apply", "orphan"], keep: ["before-apply"] });
+    restored.exec(`
+      UPDATE open_rooms SET updated_at = 22 WHERE room_id = 'during-apply';
+      UPDATE open_room_seats SET account_id = 'current' WHERE room_id = 'during-apply';
+      DELETE FROM open_room_seats WHERE room_id = 'orphan';
+    `);
+    room(restored, "orphan", 22, "current");
+  });
+
+  expect(
+    restored.prepare("SELECT room_id, updated_at FROM open_rooms ORDER BY room_id").all(),
+  ).toEqual([
+    { room_id: "before-apply", updated_at: 21 },
+    { room_id: "during-apply", updated_at: 22 },
+    { room_id: "orphan", updated_at: 22 },
   ]);
-  expect(restored.prepare("SELECT DISTINCT account_id FROM open_room_seats").all()).toEqual([
-    { account_id: "current" },
+  expect(restored.prepare("SELECT * FROM open_room_seats ORDER BY room_id").all()).toEqual([
+    { room_id: "before-apply", account_id: "current" },
+    { room_id: "during-apply", account_id: "current" },
+    { room_id: "orphan", account_id: "current" },
   ]);
 });
 
@@ -192,7 +172,6 @@ test("書き出しにない以前のアカウントで止まり、書き出し�
 test.each(["deletions", "lobby"])("%s は --exported-at がなければ止める", (command) => {
   const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
   const flags = ["--export", "unused.sql", "--local"];
-  if (command === "lobby") flags.push("--rooms-file", "unused.json");
   const result = spawnSync("bun", [cli, command, ...flags], { encoding: "utf8" });
   expect(result.status).toBe(1);
   expect(result.stdout).toBe("");

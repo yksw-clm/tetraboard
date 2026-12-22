@@ -13,7 +13,6 @@ function parse(argv: string[]) {
     violation("CLI", 1, "deletions または lobby を指定する");
   const switches = new Set(["--local", "--remote", "--apply", "--yes"]);
   const options = new Set(["--export", "--database", "--database-name", "--exported-at"]);
-  if (command === "lobby") options.add("--rooms-file");
   const flags = new Map<string, string>();
   for (let index = 0; index < args.length; index++) {
     const flag = args[index];
@@ -50,16 +49,11 @@ function parse(argv: string[]) {
   const exportedAt = Number(at);
   if (!at || !/^\d+$/u.test(at) || !Number.isSafeInteger(exportedAt))
     violation("--exported-at", 1, "書き出しの時刻を Unix 時刻のミリ秒で指定する");
-  const optionsForBoth = { apply, file, destination, exportedAt };
-  if (command === "deletions") return { command: "deletions" as const, ...optionsForBoth };
-  const roomsFile = flags.get("--rooms-file");
-  if (!roomsFile) violation("--rooms-file", 1, "戻した直後の部屋を保存するファイルを指定する");
-  return { command: "lobby" as const, roomsFile, ...optionsForBoth };
+  return { command, apply, file, destination, exportedAt };
 }
 
 function run(): number {
-  const options = parse(process.argv.slice(2));
-  const { command, apply, file, destination, exportedAt } = options;
+  const { command, apply, file, destination, exportedAt } = parse(process.argv.slice(2));
   // 書き出しは読むためだけに使う。外部キーの参照先があとに出てきても読み込む。
   const source = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
   try {
@@ -74,7 +68,7 @@ function run(): number {
       console.log(JSON.stringify({ remaining }));
       return remaining === 0 ? 0 : 1;
     }
-    repairLobby(source, target, apply, exportedAt, options.roomsFile, (plan) => {
+    repairLobby(target, apply, exportedAt, (plan) => {
       console.log(
         JSON.stringify(
           Object.fromEntries(
