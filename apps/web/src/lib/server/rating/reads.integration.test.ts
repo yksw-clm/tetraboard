@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { isRatedOpen, minRawForPublic } from "@tetraboard/rating/public";
 import { afterEach, expect, test, vi } from "vitest";
-import { rankingTopStatement, readRanking } from "./ranking.ts";
+import { rankingAboveStatement, rankingTopStatement, readRanking } from "./ranking.ts";
 import {
   ownRatingsStatement,
   ratingTrendStatement,
@@ -199,4 +199,29 @@ test.each([
   } as D1Database;
   const { results } = await statement(explain, key).all<{ detail: string }>();
   expect(results.map(({ detail }) => detail).join("\n")).toContain(`USING INDEX ${index}`);
+});
+
+test.each(["elo", "skill"] as const)(
+  "本人より上を数える文（%s）は、認定済みの索引をレートの範囲で読む",
+  async (system) => {
+    const { results } = await rankingAboveStatement(
+      { prepare: (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`) } as D1Database,
+      system === "elo" ? "shogi" : "four-shogi",
+      "viewer",
+      system,
+    ).all<{ detail: string }>();
+    // 境目で絞らずに全件を読む形に落ちると、人数が増えるまで気付きにくい。
+    expect(results.map(({ detail }) => detail).join("\n")).toContain(
+      "USING INDEX ratings_certified (game_id=? AND rating>?)",
+    );
+  },
+);
+
+test("上位の文は、件数を渡すとその人数だけ読む", async () => {
+  await seedRatings("shogi", [
+    ["first", 1700, 5, true],
+    ["second", 1600, 5, true],
+  ]);
+  const { results } = await rankingTopStatement(db, "shogi", 1).all<{ source_id: string }>();
+  expect(results.map(({ source_id }) => source_id)).toEqual(["first"]);
 });

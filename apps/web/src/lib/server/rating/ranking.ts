@@ -1,6 +1,5 @@
 import {
   isPlacement,
-  isRatedOpen,
   publicRating,
   skillPolicy,
   type RatingSystem,
@@ -22,7 +21,14 @@ export type Ranking = { top: RankingEntry[]; viewer: RankingEntry | { placement:
 type RankedRow = { source_id: string; id: string; rating: number };
 type ViewerRow = RankedRow & { games: number; eligible: number };
 
-export function rankingTopStatement(db: D1Database, gameId: string): D1PreparedStatement {
+/** 載せる人数。ゲームのページの入口は 1 位だけを読む（ADR 0122 の決定 4）。 */
+export const rankingSize = 100;
+
+export function rankingTopStatement(
+  db: D1Database,
+  gameId: string,
+  limit = rankingSize,
+): D1PreparedStatement {
   return profileRows(
     db,
     `
@@ -30,10 +36,10 @@ export function rankingTopStatement(db: D1Database, gameId: string): D1PreparedS
     FROM ratings r
     WHERE r.game_id = ? AND r.games >= 5 AND ${hasIdentity}
     ORDER BY r.rating DESC, r.account_id
-    LIMIT 100
+    LIMIT ?
   `,
     "ORDER BY ids.rating DESC, ids.source_id",
-  ).bind(isRatedOpen(gameId) ? gameId : null);
+  ).bind(ratingSystem(gameId) ? gameId : null, limit);
 }
 
 function rankingViewerStatement(
@@ -51,7 +57,7 @@ function rankingViewerStatement(
   ).bind(gameId, accountId);
 }
 
-function rankingAboveStatement(
+export function rankingAboveStatement(
   db: D1Database,
   gameId: string,
   accountId: string,
@@ -96,6 +102,7 @@ export function readRankingResults(gameId: string, results: readonly D1Result[])
   const [topResult, viewerResult, aboveResult] = results;
   if (!topResult) return { top: [], viewer: null };
   const system = ratingSystem(gameId);
+  if (!system) return { top: [], viewer: null };
   const topRows = topResult.results as RankedRow[];
   const players = readPlayers(topRows);
   let rank = 0;
@@ -130,12 +137,13 @@ export function rankingStatements(
   gameId: string,
   viewerId: string | null,
 ): D1PreparedStatement[] {
-  if (!isRatedOpen(gameId)) return [];
+  const system = ratingSystem(gameId);
+  if (!system) return [];
   const statements = [rankingTopStatement(db, gameId)];
   if (viewerId !== null) {
     statements.push(
       rankingViewerStatement(db, gameId, viewerId),
-      rankingAboveStatement(db, gameId, viewerId, ratingSystem(gameId)),
+      rankingAboveStatement(db, gameId, viewerId, system),
     );
   }
   return statements;
