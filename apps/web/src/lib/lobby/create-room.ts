@@ -3,7 +3,7 @@ import type { Account } from "#lib/auth.ts";
 import { post } from "#lib/room/connection.ts";
 import type { CreateRoomResponse } from "#lib/room-api.ts";
 import { setArrivalShare, takeArrivalShare } from "#lib/room/arrival-share.ts";
-import type { PreviousMatch } from "./previous-match";
+import type { PreviousRoom } from "./previous-match";
 
 export async function createRoom(
   account: Account,
@@ -12,7 +12,7 @@ export async function createRoom(
     settings: unknown;
     name?: string;
     seat?: number;
-    cpus?: PreviousMatch["cpus"];
+    cpus?: PreviousRoom["cpus"];
   },
   openShare = false,
 ): Promise<void> {

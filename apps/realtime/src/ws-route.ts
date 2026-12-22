@@ -1,4 +1,5 @@
 import { clientAddress } from "@tetraboard/client-address";
+import { isQueueOpen, isQueueTicket } from "./rated/open.ts";
 import { START_SWITCH_NAME, START_SWITCH_PAUSE_MS, type StartSwitch } from "./start-switch.ts";
 
 type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -12,6 +13,7 @@ interface StartSwitchDeps {
 interface RequestDeps {
   readonly limiter: Limiter;
   readonly rooms: { getByName(name: string): { fetch(request: Request): Promise<Response> } };
+  readonly queues?: RequestDeps["rooms"];
   readonly startSwitch?: StartSwitchDeps;
 }
 
@@ -77,7 +79,7 @@ async function handleStartSwitch(
 
 export async function handleRequest(
   request: Request,
-  { limiter, rooms, startSwitch }: RequestDeps,
+  { limiter, rooms, queues, startSwitch }: RequestDeps,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path === "/ws/_start-switch") return handleStartSwitch(request, startSwitch);
@@ -86,6 +88,14 @@ export async function handleRequest(
   const { success } = await limiter.limit({ key: rateLimitKey(request) });
   if (!success) return rateLimited();
 
+  const rated = /^\/ws\/rated\/([^/]+)$/.exec(path)?.[1];
+  if (rated !== undefined) {
+    // 開いているゲームで、券の形が正しいときだけ待ち行列へ渡す（ADR 0125 決定 3）。
+    if (request.method !== "GET" || !queues || !isQueueOpen(rated)) return notFound();
+    const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
+    if (!isQueueTicket(ticket)) return new Response(null, { status: 401 });
+    return queues.getByName("rated").fetch(request);
+  }
   const segment = /^\/ws\/rooms\/([^/]+)$/.exec(path)?.[1];
   if (request.method !== "GET" || segment === undefined) {
     return notFound();

@@ -67,7 +67,18 @@ export function cpuLabel(options: readonly CpuOption[], level: unknown) {
 }
 export function chairName(chair: Chair) {
   if (chair.kind === "empty") return "空き席";
-  if (chair.kind === "cpu") return "CPU";
+  if (chair.kind === "cpu") {
+    const { level } = chair;
+    if (
+      typeof level === "object" &&
+      level !== null &&
+      "rated" in level &&
+      typeof level.rated === "string"
+    ) {
+      return "CPU（レート戦）";
+    }
+    return "CPU";
+  }
   return chair.name;
 }
 

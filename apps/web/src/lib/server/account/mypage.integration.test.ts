@@ -16,7 +16,7 @@ vi.mock("@tetraboard/rating/public", async (importOriginal) => {
 
 type Player = { rank: number; team?: number } & (
   | { account: string }
-  | { level: number | { legacy: string } }
+  | { level: number | { legacy: string } | { rated: string } }
 );
 
 function saveMatch(id: string, endedAt: number, players: Player[], game = "four-shogi", rated = 0) {
@@ -194,6 +194,24 @@ test("公開対局 API は接続元の制限を超えると再試行までの時
   expect(response.status).toBe(429);
   expect(response.headers.get("Retry-After")).toBe("60");
   expect(response.headers.get("Cache-Control")).toBe("no-store");
+});
+
+test("最近の対局でレート戦の CPU を区別する", async () => {
+  const own = "history-rated-viewer";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(own),
+    ...saveMatch(
+      "history-rated",
+      1,
+      [person(own, 1), { level: { rated: "r1" }, rank: 2 }],
+      "shogi",
+      1,
+    ),
+  ]);
+  const page = await readMypage(env.DB, own);
+  expect(page.recent.matches[0]?.opponents).toEqual([
+    { seat: 1, kind: "cpu", name: "CPU（レート戦）" },
+  ]);
 });
 
 test("最近の対局では記録だけの相手にリンクを付けず、旧版の CPU は強さを出さない", async () => {

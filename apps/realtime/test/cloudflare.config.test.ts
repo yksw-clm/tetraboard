@@ -44,6 +44,7 @@ test.each([
     simple: { limit: 5, period: 60 },
   });
   expect(worker.env.START_SWITCH_KEY).toEqual(expect.objectContaining({ type: "secret" }));
+  expect(worker.exports.MatchQueue).toEqual(expect.objectContaining({ storage: "sqlite" }));
   expect(worker.exports.StartSwitch).toEqual(expect.objectContaining({ storage: "sqlite" }));
 });
 
