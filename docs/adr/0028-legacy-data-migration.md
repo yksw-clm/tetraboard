@@ -5,7 +5,7 @@
 - 一部を [0046](0046-legacy-account-migration-tool.md) で変更: 投入の段は空でない D1 にも流せる形にし（衝突は投入の前に止める）、件数は投入の前に控えた数との差で確かめる
 - 一部を [0047](0047-match-replay.md) で変更: 移す対局の `matches.public_id` を、旧版の対局の ID の SHA-256 から作る。旧版の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` は、新版の `/matches/<公開 ID>` へ 301 で転送する
 - 一部を [0080](0080-account-deletion.md) で変更: 決定 3 の退会で名前を消した席は、記録だけのアカウントにせず `deleted_accounts` に入れる。`legacy_record_accounts.display_name` は NOT NULL にする
-- 一部を [0086](0086-production-and-cutover.md) で変更: 決定 12 の旧版の止め方（旧版にメンテナンス表示を足さず、門番の Worker で止める）と、決定 11 の当日の手順と戻し方の置き場所（docs/cutover.md）
+- 一部を [0086](0086-production-and-cutover.md) で変更: 決定 12 の旧版の止め方（旧版にメンテナンス表示を足さず、門番の Worker で止める）、決定 7 の「戻す判断の期間の終わり」に入れる時刻（向けた時刻 + 2 時間を、+ 2 時間 30 分にする）と、決定 11 の当日の手順と戻し方の置き場所（docs/cutover.md）
 - 日付: 2026-12-20
 
 ## 状況
