@@ -42,6 +42,30 @@ export function rate(count: number, total: number) {
   return (thousandths / 1000).toFixed(3).replace(/^0/, "");
 }
 
+function usesPlacements(seats: number, mode: LobbyMode) {
+  return seats === 4 && mode === "singles";
+}
+
+export function resultsFor(seats: number, mode: LobbyMode): MatchResult[] {
+  return usesPlacements(seats, mode) ? [1, 2, 3, 4] : ["win", "draw", "loss"];
+}
+
+export function headlineRate(
+  seats: number,
+  mode: LobbyMode,
+  rows: { result: MatchResult; count: number }[],
+): { label: "1位率" | "勝率"; value: string } {
+  const placements = usesPlacements(seats, mode);
+  const winningResult = placements ? 1 : "win";
+  let count = 0;
+  let total = 0;
+  for (const row of rows) {
+    total += row.count;
+    if (row.result === winningResult) count += row.count;
+  }
+  return { label: placements ? "1位率" : "勝率", value: rate(count, total) };
+}
+
 const japanTime = { timeZone: "Asia/Tokyo" } as const;
 const year = new Intl.DateTimeFormat("ja-JP", { ...japanTime, year: "numeric" });
 const month = new Intl.DateTimeFormat("ja-JP", { ...japanTime, year: "numeric", month: "long" });
