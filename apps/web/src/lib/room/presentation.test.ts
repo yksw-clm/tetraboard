@@ -17,7 +17,7 @@ test("対局者の紹介は盤と同じ向きで、2 人では相手が上、4 �
 });
 
 test("取りやめていないレート戦の開始待ちだけ秒読みを出す", () => {
-  const rated = { startDeadline: 6000, aborted: false, seats: [], result: null };
+  const rated = { startDeadline: 6000, aborted: false, saved: false, seats: [], result: null };
   const waiting = { status: "waiting" as const, rated, startsAt: 5000 };
   expect(ratedIntroCountdown(waiting, 1100)).toBe(4);
   expect(ratedIntroCountdown(waiting, 5001)).toBeNull();

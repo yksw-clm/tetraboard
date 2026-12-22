@@ -260,6 +260,7 @@ test("レート戦の秒読みで対局者を紹介し、開始後は CPU の札
     seats: [snapshot.seats[0]!, { kind: "cpu", level: { rated: "example" } }],
     rated: {
       aborted: false,
+      saved: false,
       startDeadline: 5000,
       seats: [
         { rating: 1523, games: 2 },
