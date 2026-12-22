@@ -88,6 +88,13 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 
 申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。
 
+受付を開く前に、次をそろえます。
+
+- 特定商取引法に基づく表記のページ（TB-137）を公開し、`apps/web/src/lib/premium/legal-links.ts` にリンクを入れます。
+- 利用規約とプライバシーポリシーに Premium の記載を足し、公開したページのリンクを同じ表に入れます。
+- 金額に「税込」と書くかを決め、画面の表記を合わせます。
+- `apps/web/src/lib/premium/perks.ts` に `ready: true` の特典があることを確かめます。なければ受付を `open` にしても申し込みのページは出ません。
+
 Stripe ダッシュボードで Webhook の送り先に各環境の `/api/stripe/webhook` を登録し、API の版を `2026-12-16.endive` にします。出来事は `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid`、`invoice.payment_failed` を選びます。
 
 カスタマーポータルでは「期間の終わりに解約」を選び、月と年の Price の切り替えと請求書の履歴を有効にします。年に切り替えるときは日割りで計算してすぐに請求します（`always_invoice`）。月に切り替えるときは「ダウングレードを管理」で「期間の終わり」を選び、間隔が短くなるときに適用します。

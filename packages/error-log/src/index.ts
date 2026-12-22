@@ -18,6 +18,7 @@ export type ErrorEvent =
   | "usage_event_failed"
   | "usage_read_failed"
   | "premium_config_invalid"
+  | "premium_checkout_failed"
   | "premium_stripe_failed"
   | "premium_webhook_failed"
   | "premium_duplicate_cancelled"

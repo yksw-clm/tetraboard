@@ -55,6 +55,7 @@ test.each([
     exportName: "MatchQueue",
   });
   expect(worker.env.RATED_TICKET_RATE_LIMITER.namespace).toBe(staging ? "2017" : "1017");
+  expect(worker.env.PREMIUM_RATE_LIMITER.namespace).toBe(staging ? "2018" : "1018");
   expect(worker.env.GAME_ROOM.worker).toBe(config.realtimeName);
   // 本番は、プライバシーポリシーの改定が出るまで計測のデータセットを持たない（ADR の利用状況の計測）。
   const usageDataset = environment === "prod" ? undefined : `tetraboard_${environment}_events`;
@@ -68,7 +69,7 @@ test.each([
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
   expect(Object.values(config.rateLimit)).toEqual(
-    Array.from({ length: 17 }, (_, i) => String((staging ? 2001 : 1001) + i)),
+    Array.from({ length: 18 }, (_, i) => String((staging ? 2001 : 1001) + i)),
   );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);
@@ -105,6 +106,7 @@ test("画面の Worker の接続元の上限", async () => {
     LOGIN_RATE_LIMITER: perMinute(10),
     ROOM_CREATE_RATE_LIMITER: perMinute(10),
     RATED_TICKET_RATE_LIMITER: perMinute(30),
+    PREMIUM_RATE_LIMITER: perMinute(10),
     ROOM_ACCESS_RATE_LIMITER: perMinute(60),
     ROOM_SHAPE_RATE_LIMITER: perMinute(60),
     REPORT_RATE_LIMITER: perMinute(10),
