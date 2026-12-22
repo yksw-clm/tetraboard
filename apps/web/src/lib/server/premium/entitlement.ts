@@ -20,3 +20,14 @@ export function readPremiumUntil(db: D1Database, accountId: string): Promise<num
 export function isPremium(until: number | null, now: number): boolean {
   return until !== null && now < until;
 }
+
+// 資格の期限には猶予が含まれるため、更新日は契約の期間から読む。
+export function readNextPremiumRenewal(db: D1Database, accountId: string): Promise<number | null> {
+  return db
+    .prepare(
+      `SELECT MAX(current_period_end) AS renewal FROM premium_subscriptions
+     WHERE account_id = ? AND status IN ('active', 'trialing') AND cancel_at_period_end = 0`,
+    )
+    .bind(accountId)
+    .first<number>("renewal");
+}

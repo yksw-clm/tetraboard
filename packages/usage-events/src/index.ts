@@ -40,6 +40,7 @@ export const visitScreens = [
   "player",
   "account",
   "login",
+  "premium",
   "other",
 ] as const;
 export type VisitScreen = (typeof visitScreens)[number];
@@ -51,6 +52,11 @@ export type Device = "smartphone" | "tablet" | "pc";
 export type PracticeResult = "finished" | "abandoned";
 
 export type UsageEvent =
+  | { readonly name: "premium_checkout_started"; readonly plan: "month" | "year" }
+  | {
+      readonly name: "premium_checkout_returned";
+      readonly result: "done" | "pending" | "canceled";
+    }
   | {
       readonly name: "rated_aborted";
       readonly gameId: UsageGameId | "";
@@ -189,6 +195,10 @@ function values(event: UsageEvent): { blobs: BlobValues; doubles: DoubleValues }
       };
     case "guest_created":
       return { blobs: {}, doubles: {} };
+    case "premium_checkout_started":
+      return { blobs: { label: event.plan }, doubles: {} };
+    case "premium_checkout_returned":
+      return { blobs: { result: event.result }, doubles: {} };
     case "login":
       return { blobs: { label: event.provider, result: event.result }, doubles: {} };
     case "visit":

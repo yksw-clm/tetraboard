@@ -64,7 +64,15 @@ export function fakeStripe() {
         return Response.json({ id: customer });
       }
       if (path === "/v1/checkout/sessions") {
-        return Response.json({ url: "https://checkout.stripe.com/c/pay/fake" });
+        return Response.json({
+          id: "cs_test_created",
+          url: "https://checkout.stripe.com/c/pay/fake",
+          amount_total: params.get("line_items[0][price]") === "price_year" ? 4800 : 480,
+          currency: "jpy",
+        });
+      }
+      if (path === "/v1/checkout/sessions/cs_test_created/expire") {
+        return Response.json({ id: "cs_test_created", status: "expired" });
       }
       if (path === "/v1/billing_portal/sessions") {
         return Response.json({ url: "https://billing.stripe.com/p/session/fake" });
