@@ -37,6 +37,7 @@ export function avatarImage(ref?: AvatarRef): { image?: string; fallback?: strin
 export function avatarUrl(ref: AvatarRef): string {
   if (ref.kind === "image") return `/api/images/avatars/${ref.id}`;
   const { id } = ref;
+  // ファイルを差し替えるときはパスの版を上げる。
   return `/avatars/v1/${avatarPresets.find((preset) => preset.id === id)!.file}`;
 }
 
