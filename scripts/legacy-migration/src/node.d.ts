@@ -16,11 +16,12 @@ declare module "node:fs" {
   export function lstatSync(
     path: string,
     options: { throwIfNoEntry: false },
-  ): { isDirectory(): boolean } | undefined;
+  ): { isDirectory(): boolean; isFile(): boolean } | undefined;
   export function linkSync(existingPath: string, newPath: string): void;
   export function mkdirSync(path: string, options?: { recursive?: boolean; mode?: number }): void;
   export function mkdtempSync(prefix: string): string;
   export function readdirSync(path: string): string[];
+  export function readFileSync(path: string): Uint8Array;
   export function readFileSync(path: string, encoding: "utf8"): string;
   export function realpathSync(path: string): string;
   export function renameSync(oldPath: string, newPath: string): void;
@@ -29,7 +30,7 @@ declare module "node:fs" {
   export function symlinkSync(target: string, path: string): void;
   export function writeFileSync(
     path: string,
-    content: string,
+    content: string | Uint8Array,
     options?: { mode?: number; flag?: string },
   ): void;
 }
@@ -62,7 +63,8 @@ declare module "node:child_process" {
     args: string[],
     options: {
       cwd?: string;
-      encoding: "utf8";
+      env?: Record<string, string | undefined>;
+      encoding: "utf8" | "latin1";
       stdio?: ["ignore", "pipe", "pipe"];
       maxBuffer?: number;
     },

@@ -66,13 +66,16 @@ export async function synth(
         null,
       ];
       const preset = avatarPresets[index % avatarPresets.length]!;
+      // 画像の段で、プリセットだけが空の場合とプロフィールの全項目が空の場合を作る。
+      const hasAvatarPreset = role < 8 && index !== 10 && index !== 12;
       data.user.push({
         id: userId,
         createdAt,
         publicProfileId: role === 4 ? null : id(true),
         name: names[role] ?? null,
         username: usernames[role] ?? null,
-        avatarPresetId: role === 3 ? "synthetic-unknown-avatar" : role < 8 ? preset.id : null,
+        avatarPresetId:
+          role === 3 ? "synthetic-unknown-avatar" : hasAvatarPreset ? preset.id : null,
         isAnonymous: role >= 3 && role < 9 ? 1 : 0,
         guestNameCustomized: role === 4 ? 1 : 0,
         updatedAt: new Date(timestamp - (index + 1)).toISOString(),

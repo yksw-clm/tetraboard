@@ -23,14 +23,20 @@ export type CfRun = (args: string[]) => string;
 const web = join(repository, "apps/web");
 const localId = "00000000-0000-4000-8000-000000000008";
 
-function runCf(args: string[]): string {
+export function runCf(
+  args: string[],
+  resource = "D1",
+  encoding: "utf8" | "latin1" = "utf8",
+  env?: Record<string, string | undefined>,
+): string {
   const result = spawnSync(join(web, "node_modules/.bin/cf"), args, {
     cwd: web,
-    encoding: "utf8",
+    encoding,
+    ...(env && { env }),
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer: 32 * 1024 * 1024,
   });
-  if (result.error || result.status !== 0) violation("D1", 1, "cf の実行に成功すること");
+  if (result.error || result.status !== 0) violation(resource, 1, "cf の実行に成功すること");
   return result.stdout;
 }
 

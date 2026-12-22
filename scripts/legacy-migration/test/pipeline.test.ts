@@ -304,7 +304,7 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
           : `DELETE FROM ${table} WHERE (${columns}) IN (VALUES (`,
       );
       expect(logicalOperators(sql)).toHaveLength(
-        table === "accounts" ? 5 : table === "handle_history" ? 1 : 0,
+        table === "accounts" ? 5 : table === "handle_history" || table === "profiles" ? 1 : 0,
       );
       expect(new TextEncoder().encode(sql + "\n").length).toBeLessThanOrEqual(90_000);
     }

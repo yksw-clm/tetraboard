@@ -16,7 +16,7 @@ test("退会を本人と統合元にやり直し、再実行で変更しない",
   restored.exec(`
     INSERT INTO accounts VALUES ('member', 1), ('merged', 1), ('other', 1);
     INSERT INTO account_merges VALUES ('merged', 'member', 2);
-    INSERT INTO avatar_images VALUES
+    INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES
       ('member-image', 'member', 'png', 'active', 3, NULL),
       ('merged-image', 'merged', 'png', 'pending', 4, NULL);
     INSERT INTO open_room_seats VALUES ('room', 'member');
