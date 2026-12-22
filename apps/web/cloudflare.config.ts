@@ -69,6 +69,11 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.profile,
           simple: { limit: 20, period: 60 },
         }),
+        // period を変えたら、お気に入り API の Retry-After も合わせる。
+        FAVORITE_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.favorite,
+          simple: { limit: 30, period: 60 },
+        }),
       },
     },
   };

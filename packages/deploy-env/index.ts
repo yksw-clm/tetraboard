@@ -49,6 +49,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       gateOwner: staging ? "2011" : "1011",
       profile: staging ? "2012" : "1012",
       imageUpload: staging ? "2013" : "1013",
+      favorite: staging ? "2014" : "1014",
     },
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,
