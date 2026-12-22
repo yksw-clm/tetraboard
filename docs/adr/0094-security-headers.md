@@ -1,6 +1,7 @@
 # 0094 応答に付ける守りのヘッダーと https への転送
 
 - 状態: 採用
+- 一部を [0110](0110-no-transform-html.md) で変更: Web Analytics の自動の埋め込みは CSP では止まらない（Cloudflare が nonce を付ける）。HTML の応答に `Cache-Control: no-transform` を付けて止める
 - 日付: 2026-12-22
 
 ## 決定
