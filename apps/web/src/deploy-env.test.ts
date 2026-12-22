@@ -75,6 +75,30 @@ test.each([
   expect(hosts.filter((host) => legacyHosts.includes(host!))).toEqual([]);
 });
 
+const perMinute = (limit: number) => ({ limit, period: 60 });
+
+// 断ったときの Retry-After（60 秒）は period と合わせる。手元のテストは limiter を差し替えて
+// 応答を確かめるので、回数と秒はここで設定から確かめる。上限を足したら、ここにも足す。
+test("画面の Worker の接続元の上限", async () => {
+  const { worker } = await webConfig({ mode: "production", isPreview: false });
+  const limits = Object.fromEntries(
+    Object.entries(worker.env).flatMap(([name, binding]) =>
+      binding.type === "rate-limit" ? [[name, binding.simple]] : [],
+    ),
+  );
+  expect(limits).toEqual({
+    GUEST_RATE_LIMITER: perMinute(20),
+    LOGIN_RATE_LIMITER: perMinute(10),
+    ROOM_CREATE_RATE_LIMITER: perMinute(10),
+    ROOM_ACCESS_RATE_LIMITER: perMinute(60),
+    ROOM_SHAPE_RATE_LIMITER: perMinute(60),
+    REPORT_RATE_LIMITER: perMinute(10),
+    PLAYERS_RATE_LIMITER: perMinute(60),
+    FEEDBACK_RATE_LIMITER: perMinute(5),
+    PROFILE_RATE_LIMITER: perMinute(20),
+  });
+});
+
 test("staging の D1 ID がなければ設定の評価で失敗する", () => {
   vi.stubEnv("D1_DATABASE_ID", undefined);
   expect(() => webConfig({ mode: "staging", isPreview: false })).toThrow(/D1_DATABASE_ID.*staging/);

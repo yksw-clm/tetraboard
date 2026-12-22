@@ -120,7 +120,10 @@ test.each([
     transport.snapshot?.(waiting, 0);
     await expect.element(screen.getByRole("heading", { name: "ルーム 4/4人" })).toBeVisible();
     expect(screen.container.querySelectorAll(".direction")).toHaveLength(0);
-    expect(layout()).toEqual(initial);
+    // スマホでは舞台を上下の帯の間で中央に置く（ADR 0099）。席に着いた人の待合せの帯は 88px で、
+    // 読み込み中と対局中の 52px より高いので、その差の半分だけ舞台が上に動く。横の位置と大きさは変えない。
+    const shift = viewportWidth < 1024 ? (52 - 88) / 2 : 0;
+    expect(layout()).toEqual(initial.map((rect) => ({ ...rect, y: rect.y + shift })));
     transport.snapshot?.(playing, 0);
     await expect.element(screen.getByText("手番", { exact: true })).toBeVisible();
     expect(screen.container.querySelectorAll(".direction")).toHaveLength(4);
