@@ -71,6 +71,8 @@ X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます�
 
 Stripe ダッシュボードから API の鍵（`STRIPE_SECRET_KEY`）、署名の秘密（`STRIPE_WEBHOOK_SECRET`）、月と年の Price の ID（`STRIPE_PRICE_MONTH`、`STRIPE_PRICE_YEAR`）を取ります。ステージングでは試験モード、本番では本番モードの値を使います。
 
+各環境の Price は、月払い 480 円・年払い 4,800 円、通貨 JPY、請求間隔は月・年です。`apps/web/src/lib/premium/plans.ts` の金額、通貨、間隔と照らし合わせます。
+
 ダッシュボードの「制限付きキー」を作ります。キーの作成画面の項目名で、Customers、Checkout Sessions、Subscriptions、Refunds、Customer portal は Write、Invoices は Read、ほかはすべて None にします。
 
 値を一つずつコピーして、対応するコマンドを実行します。本番では Worker 名を `tetraboard-prod-web` に変えます。
@@ -89,6 +91,8 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。
 
 受付を開く前に、次をそろえます。
+
+- 各環境の Stripe の Price が `plans.ts` と同じ金額（480 円・4,800 円）、通貨（JPY）、間隔（月・年）であることを確かめます。
 
 - 特定商取引法に基づく表記のページ（TB-137）を公開し、`apps/web/src/lib/premium/legal-links.ts` にリンクを入れます。
 - 利用規約とプライバシーポリシーに Premium の記載を足し、公開したページのリンクを同じ表に入れます。

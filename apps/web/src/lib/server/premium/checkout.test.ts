@@ -39,6 +39,8 @@ function setup() {
         ...context,
         config: { ...context.config, checkoutOpen: open },
         plan: "year",
+        amount: 4800,
+        currency: "jpy",
         successUrl: url,
         cancelUrl,
       }),
@@ -178,6 +180,8 @@ test("同時に申し込んでも顧客を一つだけ作り、保存した顧�
       "metadata[tetraboard_env]": "local",
       "subscription_data[metadata][account_id]": accountId,
       "subscription_data[metadata][tetraboard_env]": "local",
+      "custom_text[submit][message]":
+        "解約するまで自動で更新します。解約は TetraBoard の設定からいつでもでき、払った期間の終わりまで使えます。途中で解約しても返金はしません。",
     })),
   );
 });
@@ -201,6 +205,8 @@ test("戻りでは Session の本人と支払いを確かめ、受付を閉じ�
   expect(await complete()).toEqual({ kind: "invalid" });
   fake.sessions.set(sessionId, { ...session, customer: "cus_other" });
   expect(await complete()).toEqual({ kind: "invalid" });
+  fake.sessions.set(sessionId, { ...session, status: "expired" });
+  expect(await complete()).toEqual({ kind: "expired" });
   fake.sessions.set(sessionId, { ...session, status: "open" });
   expect(await complete()).toEqual({ kind: "pending" });
   fake.sessions.set(sessionId, { ...session, payment_status: "unpaid" });
@@ -223,6 +229,9 @@ test("管理画面は顧客がいるときだけ開き、Stripe の URL を確�
   });
   fake.respondNext(Response.json({ url: "https://other.test/" }), "/v1/billing_portal/sessions");
   await expect(portal()).rejects.toMatchObject({ status: 502 });
-  fake.respondNext(Response.json({ url: "http://checkout.stripe.com/" }), "/v1/checkout/sessions");
+  fake.respondNext(
+    Response.json({ url: "http://checkout.stripe.com/", amount_total: 4800, currency: "jpy" }),
+    "/v1/checkout/sessions",
+  );
   await expect(start()).rejects.toMatchObject({ status: 502 });
 });

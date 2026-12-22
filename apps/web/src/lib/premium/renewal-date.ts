@@ -1,6 +1,6 @@
-export type PremiumPlan = "month" | "year";
+import type { PremiumPlan } from "./plans";
 
-const jstOffset = 9 * 60 * 60 * 1000;
+export type { PremiumPlan } from "./plans";
 const jstFormat = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo",
   year: "numeric",
@@ -13,9 +13,19 @@ export function formatPremiumDate(timestamp: number): string {
 }
 
 export function nextPremiumDate(today: number, plan: PremiumPlan): string {
-  const jst = new Date(today + jstOffset);
-  const year = jst.getUTCFullYear();
-  const month = jst.getUTCMonth() + (plan === "month" ? 1 : 12);
+  const date = new Date(today);
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + (plan === "month" ? 1 : 12);
   const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return formatPremiumDate(Date.UTC(year, month, Math.min(jst.getUTCDate(), lastDay)) - jstOffset);
+  return formatPremiumDate(
+    Date.UTC(
+      year,
+      month,
+      Math.min(date.getUTCDate(), lastDay),
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds(),
+      date.getUTCMilliseconds(),
+    ),
+  );
 }

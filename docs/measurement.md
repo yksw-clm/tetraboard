@@ -48,6 +48,8 @@
 | `premium`  | `/premium`                                                              |
 | `other`    | そのほか（規約、遊び方の一覧など）。`/admin`、`/dev`、`/api` は数えない |
 
+Premium の Checkout は、`premium_checkout_started` を Stripe へ送るたびに、`premium_checkout_returned` を戻りの URL を開き直すたびに数えます。重複を含むため、申し込みや戻りの件数の上限として読みます。
+
 | 練習の終わり方 | 意味                                               |
 | -------------- | -------------------------------------------------- |
 | `finished`     | 終局した（投了と時間切れを含む）                   |

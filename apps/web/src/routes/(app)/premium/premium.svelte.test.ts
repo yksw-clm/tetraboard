@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { premiumPerks } from "#lib/premium/perks.ts";
 import PremiumPage from "./+page.svelte";
@@ -14,7 +14,6 @@ const data: PageData = {
   premiumUntil: null,
   nextRenewal: null,
   offered: true,
-  today: Date.UTC(2026, 11, 23),
   perks: premiumPerks,
   legalLinks: [],
   returned: null,
@@ -25,6 +24,7 @@ test("月と年の確認を切り替え、ゲストと利用停止中の案内�
   const confirm = screen.getByRole("button", { name: "申し込む内容を確かめる" });
   const dialog = screen.getByRole("dialog");
 
+  vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 11, 23));
   await confirm.click();
   await expect.element(dialog.getByText("毎月 480 円", { exact: true })).toBeVisible();
   await expect.element(dialog.getByText(/2027年1月23日/)).toBeVisible();
@@ -35,9 +35,20 @@ test("月と年の確認を切り替え、ゲストと利用停止中の案内�
   await confirm.click();
   await expect.element(dialog.getByText("毎年 4,800 円", { exact: true })).toBeVisible();
   await expect.element(dialog.getByText(/2027年12月23日/)).toBeVisible();
+  await screen.rerender({ form: { code: "payment_issue" } });
+  await expect
+    .element(dialog.getByRole("alert"))
+    .toHaveTextContent(
+      "前の契約の支払いが済んでいません。カードを確かめるか、解約してから申し込んでください。",
+    );
+  await expect
+    .element(dialog.getByRole("button", { name: "支払いと解約（Stripe）" }))
+    .toHaveAttribute("formaction", "?/portal");
   await dialog.getByRole("button", { name: "戻る" }).click();
 
-  await screen.rerender({ data: { ...data, applicant: "guest" } });
+  vi.restoreAllMocks();
+
+  await screen.rerender({ data: { ...data, applicant: "guest" }, form: null });
   await expect
     .element(screen.getByRole("link", { name: "ログインして申し込む" }))
     .toHaveAttribute("href", "/login?returnTo=%2Fpremium");
@@ -47,3 +58,28 @@ test("月と年の確認を切り替え、ゲストと利用停止中の案内�
   await expect.element(screen.getByText("利用を止めている間は申し込めません。")).toBeVisible();
   await expect.element(confirm).not.toBeInTheDocument();
 });
+
+test.each([
+  ["done", "Premium になりました", "設定を見る", "/settings"],
+  ["canceled", "申し込みをやめました。料金はかかっていません。", "ロビーへ", "/"],
+] as const)(
+  "受付を閉じた戻り（%s）では結果と戻り先だけを出す",
+  async (returned, message, link, href) => {
+    const screen = await render(PremiumPage, {
+      data: { ...data, offered: false, returned, premium: returned === "done" },
+      form: null,
+      params: {},
+    });
+    await expect.element(screen.getByText(message, { exact: true })).toBeVisible();
+    await expect.element(screen.getByRole("link", { name: link })).toHaveAttribute("href", href);
+    for (const heading of [
+      "Premium でできること",
+      "準備しているもの",
+      "プランを選ぶ",
+      "よくある質問",
+    ]) {
+      await expect.element(screen.getByRole("heading", { name: heading })).not.toBeInTheDocument();
+    }
+    await expect.element(screen.getByText("480 円")).not.toBeInTheDocument();
+  },
+);

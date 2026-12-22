@@ -12,12 +12,11 @@ export type PremiumPerk = {
 
 export const premiumPerks: readonly PremiumPerk[] = [
   {
-    // TODO(TB-140): 特典の公開時に ready を true にする。
     id: "advantage",
     title: "形勢のグラフ",
     body: "終わった対局で、手ごとの形勢を線にします。中盤は CPU の見込みで、終盤は読み切った石の差です。いまはリバーシだけです。",
     art: "graph",
-    ready: false,
+    ready: true,
   },
   {
     // TODO(TB-139): 特典の公開時に ready を true にする。
@@ -31,7 +30,7 @@ export const premiumPerks: readonly PremiumPerk[] = [
     // TODO(TB-138): 特典の公開時に ready を true にする。
     id: "gold",
     title: "金色の枠と印",
-    body: "アイコンに金色の枠と Premium の印が付きます。ほかの人に見せるかは選べます。",
+    body: "アイコンに金色の枠と Premium の印が付きます。",
     art: "gold",
     ready: false,
   },
@@ -47,7 +46,7 @@ export const premiumPerks: readonly PremiumPerk[] = [
     // TODO(TB-141): 特典の公開時に ready を true にする。
     id: "stone-skin",
     title: "石と盤の着せ替え",
-    body: "リバーシと五目並べの仲間",
+    body: "リバーシと五目並べの仲間の石と盤を、ほかの色に変えられます。変わるのは自分の画面だけです。",
     art: "stone",
     ready: false,
   },
@@ -55,7 +54,7 @@ export const premiumPerks: readonly PremiumPerk[] = [
     // TODO(TB-127): 特典の公開時に ready を true にする。
     id: "cover",
     title: "カバー画像",
-    body: "プレイヤーページの上に出す画像",
+    body: "プレイヤーページの上に、好きな画像を出せます。",
     art: "cover",
     ready: false,
   },

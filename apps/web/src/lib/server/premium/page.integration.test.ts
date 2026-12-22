@@ -3,13 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { UsageDataPoint } from "@tetraboard/usage-events";
 import { fakeStripe } from "../../../../test/fake-stripe";
 import { actions, load } from "../../../routes/(app)/premium/+page.server";
+import { safeReturnTo } from "../auth/flow";
 import type { Session } from "../account/session";
 import { PREMIUM_GRACE_MS } from "./entitlement";
-
-vi.mock("#lib/premium/perks.ts", async (importOriginal) => {
-  const { premiumPerks } = await importOriginal<typeof import("#lib/premium/perks.ts")>();
-  return { premiumPerks: premiumPerks.map((perk, index) => ({ ...perk, ready: index === 0 })) };
-});
 
 const accountId = "premium-page-account";
 const member: Session = { accountId, suspension: null };
@@ -46,6 +42,13 @@ function setup(open = true, allowed = true) {
           locals: { session },
           parent: async () => ({ account: { state: session ? "member" : "none" } }),
         } as Parameters<typeof load>[0]),
+      ),
+    portal: (session: Session | null = member) =>
+      withEnv(testEnv, () =>
+        actions.portal({
+          url: new URL("https://example.test/premium?/portal"),
+          locals: { session },
+        } as Parameters<typeof actions.portal>[0]),
       ),
     checkout: (plan = "month", session: Session | null = member) =>
       withEnv(testEnv, () => {
@@ -84,7 +87,21 @@ test("受付が閉じていると表示も申し込みも 404", async () => {
   const { page, checkout, fake } = setup(false);
   await expect(page()).rejects.toMatchObject(notFound);
   await expect(checkout()).rejects.toMatchObject(notFound);
-  await expect(page(`?session_id=${checkoutSession}`, null)).rejects.toMatchObject(notFound);
+  await expect(page("?session_id=invalid")).rejects.toMatchObject(notFound);
+  const returnTo = `/premium?session_id=${checkoutSession}`;
+  const redirect = new URL("/login", "https://example.test");
+  redirect.searchParams.set("returnTo", returnTo);
+  await expect(page(`?session_id=${checkoutSession}`, null)).rejects.toMatchObject({
+    status: 303,
+    location: redirect.pathname + redirect.search,
+  });
+  expect(safeReturnTo(redirect.searchParams.get("returnTo"))).toBe(returnTo);
+  await expect(page("?canceled=1")).resolves.toMatchObject({
+    offered: false,
+    returned: "canceled",
+    perks: [],
+    legalLinks: [],
+  });
   expect(fake.requests).toHaveLength(0);
 });
 
@@ -122,6 +139,8 @@ test("受付が閉じていても支払いを確かめ、更新日と資格の�
   await expect(page(`?session_id=${checkoutSession}`)).resolves.toMatchObject({
     offered: false,
     returned: "done",
+    perks: [],
+    legalLinks: [],
     premium: true,
     premiumUntil: end * 1000 + PREMIUM_GRACE_MS,
     nextRenewal: end * 1000,
@@ -210,6 +229,65 @@ test("Stripe の失敗は画面に返し、計測には書かない", async () =
   fake.respondNext(Response.json({}, { status: 500 }), `/v1/checkout/sessions/${checkoutSession}`);
   await expect(page(`?session_id=${checkoutSession}`)).resolves.toMatchObject({
     returned: "error",
+  });
+  expect(events).toHaveLength(0);
+});
+
+test("以前の契約の猶予が切れていたら Checkout を作らず、利用停止中もポータルを開ける", async () => {
+  await saveAccount(true, true);
+  const { checkout, portal, fake } = setup();
+  const end = Math.floor(Date.now() / 1000);
+  const start = end - 30 * 86400;
+  fake.subscriptions.set(subscription, {
+    id: subscription,
+    customer,
+    status: "past_due",
+    livemode: false,
+    created: start,
+    metadata: { account_id: accountId, tetraboard_env: "local" },
+    cancel_at_period_end: false,
+    items: {
+      data: [
+        {
+          current_period_start: start,
+          current_period_end: end,
+          price: { recurring: { interval: "month" } },
+        },
+      ],
+    },
+  });
+  await expect(checkout()).resolves.toMatchObject({ status: 409, data: { code: "payment_issue" } });
+  expect(fake.requests.some(({ path }) => path === "/v1/checkout/sessions")).toBe(false);
+  await expect(
+    portal({ ...member, suspension: { reason: "spam", endsAt: null } }),
+  ).rejects.toMatchObject({
+    status: 303,
+    location: "https://billing.stripe.com/p/session/fake",
+  });
+  expect(new URLSearchParams(fake.requests.at(-1)?.body).get("return_url")).toBe(
+    "https://example.test/premium",
+  );
+});
+
+test.each([
+  [481, "jpy"],
+  [480, "usd"],
+])("金額または通貨が違う Checkout は閉じる（%s %s）", async (amount, currency) => {
+  await saveAccount();
+  const { checkout, fake, events } = setup();
+  fake.respondNext(
+    Response.json({
+      id: "cs_test_created",
+      url: "https://checkout.stripe.com/c/pay/fake",
+      amount_total: amount,
+      currency,
+    }),
+    "/v1/checkout/sessions",
+  );
+  await expect(checkout()).resolves.toMatchObject({ status: 503, data: { code: "unavailable" } });
+  expect(fake.requests.at(-1)).toMatchObject({
+    method: "POST",
+    path: "/v1/checkout/sessions/cs_test_created/expire",
   });
   expect(events).toHaveLength(0);
 });

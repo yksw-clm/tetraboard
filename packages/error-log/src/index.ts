@@ -19,6 +19,8 @@ export type ErrorEvent =
   | "usage_read_failed"
   | "premium_config_invalid"
   | "premium_checkout_failed"
+  | "premium_portal_failed"
+  | "premium_price_mismatch"
   | "premium_stripe_failed"
   | "premium_webhook_failed"
   | "premium_duplicate_cancelled"
@@ -34,6 +36,7 @@ const fieldNames = [
   "matchId",
   "subscription",
   "game",
+  "plan",
   "seat",
   "version",
   "attempts",

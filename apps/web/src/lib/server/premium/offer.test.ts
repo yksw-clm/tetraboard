@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { premiumPerks } from "#lib/premium/perks.ts";
 import { premiumOffered } from "./offer";
 
@@ -13,6 +13,16 @@ const ready = [{ ...premiumPerks[0]!, ready: true }];
 test("決済の設定がそろい、受付が開いていて、使える特典があるときだけ申し込める", () => {
   expect(premiumOffered({}, ready)).toBe(false);
   expect(premiumOffered({ ...config, PREMIUM_CHECKOUT: "closed" }, ready)).toBe(false);
-  expect(premiumOffered({ ...config, PREMIUM_CHECKOUT: "open" })).toBe(false);
+  expect(premiumOffered({ ...config, PREMIUM_CHECKOUT: "open" }, [])).toBe(false);
   expect(premiumOffered({ ...config, PREMIUM_CHECKOUT: "open" }, ready)).toBe(true);
+});
+
+test("受付の判定で決済設定の不備をログに出さない", () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(premiumOffered({ PREMIUM_CHECKOUT: "open" }, ready)).toBe(false);
+    expect(log).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
 });
