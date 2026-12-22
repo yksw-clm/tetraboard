@@ -83,12 +83,6 @@ function eventSubscriptionId(type: EventType, payload: unknown): string | undefi
 
 type Stripe = ReturnType<typeof createStripe>;
 
-type Cancellation = {
-  subscription_id: string;
-  invoice_id: string | null;
-  reason: "orphan" | "duplicate";
-};
-
 type Context = { stripe: Stripe; db: D1Database; config: PremiumConfig; now: () => number };
 
 async function refundInvoice(stripe: Stripe, invoiceId: string) {
@@ -138,43 +132,9 @@ async function cancelSubscription(stripe: Stripe, subscriptionId: string) {
   }
 }
 
-async function finishCancellation(context: Context, cancellation: Cancellation) {
-  const { stripe, db } = context;
-  await cancelSubscription(stripe, cancellation.subscription_id);
-  if (cancellation.invoice_id) await refundInvoice(stripe, cancellation.invoice_id);
-  if (cancellation.reason === "duplicate") {
-    const result = await syncSubscription({
-      ...context,
-      subscriptionId: cancellation.subscription_id,
-    });
-    if (result.kind === "foreign" || result.kind === "rejected") throw new StripeApiError(502);
-  }
-  const removed = await db
-    .prepare("DELETE FROM premium_cancellations WHERE subscription_id = ?")
-    .bind(cancellation.subscription_id)
-    .run();
-  if (removed.meta.changes) {
-    logError(
-      cancellation.reason === "duplicate"
-        ? "premium_duplicate_cancelled"
-        : "premium_orphan_cancelled",
-    );
-  }
-}
-
-async function queueCancellation(
-  { db }: Context,
-  subscription: Subscription,
-  reason: Cancellation["reason"],
-) {
-  // 解約のあとで失敗しても、次の配信で同じ請求の返金を続ける。
-  await db
-    .prepare(`
-    INSERT INTO premium_cancellations (subscription_id, stripe_customer_id, invoice_id, reason)
-    VALUES (?, ?, ?, ?) ON CONFLICT(subscription_id) DO NOTHING
-  `)
-    .bind(subscription.id, subscription.customer, subscription.latestInvoice ?? null, reason)
-    .run();
+async function refundAndCancel(stripe: Stripe, subscription: Subscription) {
+  if (subscription.latestInvoice) await refundInvoice(stripe, subscription.latestInvoice);
+  await cancelSubscription(stripe, subscription.id);
 }
 
 async function processSubscription(context: Context, subscriptionId: string) {
@@ -191,23 +151,22 @@ async function processSubscription(context: Context, subscriptionId: string) {
     ) {
       const owner = await db.prepare("SELECT 1 FROM accounts WHERE id = ?").bind(accountId).first();
       if (owner) logError("premium_owner_missing");
-      else await queueCancellation(context, subscription, "orphan");
+      else {
+        await refundAndCancel(stripe, subscription);
+        logError("premium_orphan_cancelled");
+      }
     }
   } else if (activeSubscription(subscription.status)) {
     const active = (await listSubscriptions(stripe, config, subscription.customer))
       .filter(({ status }) => activeSubscription(status))
       .toSorted((a, b) => a.created - b.created || (a.id < b.id ? -1 : Number(a.id > b.id)));
-    for (const duplicate of active.slice(1))
-      await queueCancellation(context, duplicate, "duplicate");
+    for (const duplicate of active.slice(1)) {
+      await refundAndCancel(stripe, duplicate);
+      const synced = await syncSubscription({ ...context, subscriptionId: duplicate.id });
+      if (synced.kind === "foreign" || synced.kind === "rejected") throw new StripeApiError(502);
+      logError("premium_duplicate_cancelled");
+    }
   }
-
-  const pending = await db
-    .prepare(`
-    SELECT subscription_id, invoice_id, reason FROM premium_cancellations WHERE stripe_customer_id = ?
-  `)
-    .bind(subscription.customer)
-    .all<Cancellation>();
-  for (const cancellation of pending.results) await finishCancellation(context, cancellation);
 }
 
 const received = () => Response.json({ received: true });

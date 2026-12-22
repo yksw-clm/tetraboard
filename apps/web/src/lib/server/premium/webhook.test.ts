@@ -137,10 +137,7 @@ function row(id = subscriptionId) {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account),
-    env.DB.prepare("DELETE FROM premium_cancellations WHERE stripe_customer_id = ?").bind(customer),
-  ]);
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
 });
 
 test("設定、本文と署名を確かめてから Stripe と D1 に触れる", async () => {
@@ -235,16 +232,20 @@ test("解約の予約と再開、期間の切り替え、解約を写し、返�
   expect(isPremium(await readPremiumUntil(env.DB, account), periodEnd)).toBe(false);
 });
 
-test("重複契約は同時刻なら ID の小さいほうを残し、失敗した返金を再送で続ける", async () => {
+test("返金後に解約が失敗しても、再送で二重に返金せず重複契約を止める", async () => {
   const { fake, send } = setup();
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   await owner();
   fake.subscriptions.set("sub_earlier", subscription({ id: "sub_earlier" }));
-  fake.respondNext(Response.json({ error: { type: "api_error" } }, { status: 500 }), "/v1/refunds");
+  fake.respondNext(
+    Response.json({ error: { type: "api_error" } }, { status: 500 }),
+    "/v1/subscriptions/" + subscriptionId,
+  );
   expect(
-    (await send(event("checkout.session.completed", { subscription: subscriptionId }))).status,
+    (await send(event("checkout.session.completed", { subscription: "sub_earlier" }))).status,
   ).toBe(500);
-  expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "canceled" });
+  expect([...fake.refunds]).toEqual(["tb-refund-in_webhook-pi_webhook"]);
+  expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "active" });
   expect(fake.subscriptions.get("sub_earlier")).toMatchObject({ status: "active" });
   expect((await send()).status).toBe(200);
   expect((await send()).status).toBe(200);
@@ -273,11 +274,11 @@ test("顧客の行がなければ、退会した本人の契約だけを止め�
   expect(log).toHaveBeenCalledWith({ event: "premium_owner_missing" });
 
   await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
-  fake.respondNext(
-    Response.json({ error: { type: "api_error" } }, { status: 500 }),
-    "/v1/invoices/in_webhook",
-  );
+  fake.respondNext(Response.json({ error: { type: "api_error" } }, { status: 500 }), "/v1/refunds");
   expect((await send()).status).toBe(500);
+  expect(fake.refunds.size).toBe(0);
+  expect(fake.requests.some(({ method }) => method === "DELETE")).toBe(false);
+  expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "active" });
   expect((await send()).status).toBe(200);
   expect((await send()).status).toBe(200);
   expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "canceled" });

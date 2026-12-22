@@ -173,7 +173,7 @@ test("同時に申し込んでも顧客を一つだけ作り、保存した顧�
       success_url: successUrl,
       cancel_url: cancelUrl,
       locale: "ja",
-      expires_at: String(now / 1000 + 1800),
+      expires_at: String(now / 1000 + 31 * 60),
       "metadata[account_id]": accountId,
       "metadata[tetraboard_env]": "local",
       "subscription_data[metadata][account_id]": accountId,

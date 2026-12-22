@@ -120,7 +120,7 @@ export async function startCheckout({
       success_url: successUrl,
       cancel_url: cancelUrl,
       locale: "ja",
-      expires_at: Math.ceil(now() / 1000) + 30 * 60,
+      expires_at: Math.ceil(now() / 1000) + 31 * 60,
       metadata,
       subscription_data: { metadata },
     }),
