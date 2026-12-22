@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-reversi/settings";
   import {
@@ -78,7 +79,7 @@
 
 {#snippet board()}
   <CellBoard
-    --last-move-mark="var(--c-reversi-last)"
+    --last-move-mark={lastMoveMark["four-reversi"]}
     {size}
     {stones}
     {marks}

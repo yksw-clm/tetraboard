@@ -129,6 +129,7 @@
 {#snippet frame(view: GameView)}
   <RoomFrame
     roomId=""
+    gameId={game.id}
     {view}
     {snapshot}
     ready={!!snapshot}

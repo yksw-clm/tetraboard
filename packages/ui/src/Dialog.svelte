@@ -100,6 +100,10 @@
   class:closing
   onintrostart={reopen}
   onoutrostart={() => (closing = true)}
+  onoutroend={() => {
+    // DOM から外す前に閉じて、ブラウザが開く前の要素へ焦点を戻せるようにする。
+    if (modal && closing) dialog.close();
+  }}
   transition:overlayMotion|global={{
     motion: placement === "center" ? "scale" : placement,
     backdrop: true,

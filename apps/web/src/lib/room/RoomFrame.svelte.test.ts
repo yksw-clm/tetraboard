@@ -72,6 +72,26 @@ const props = {
   send: vi.fn<(command: RoomCommand) => void>(),
 };
 
+test("対局のメニューからルールを開き、閉じるとメニューにフォーカスが戻る", async () => {
+  await page.viewport(375, 548);
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: { ...snapshot, gameId: "reversi" },
+  });
+  const menu = screen.getByRole("button", { name: "メニュー" });
+  await menu.click();
+  await screen.getByRole("button", { name: "ルールと遊び方" }).click();
+  const sheet = screen.getByRole("dialog", { name: "リバーシのルールと遊び方" });
+  await expect.element(sheet.getByRole("heading", { level: 3, name: "打てる場所" })).toBeVisible();
+  const link = sheet.getByRole("link", { name: "ルールと遊び方を新しいタブで開く" });
+  await expect.element(link).toHaveAttribute("href", "/games/reversi/rules");
+  await expect.element(link).toHaveAttribute("target", "_blank");
+  await expect.element(link).toHaveAttribute("rel", "noopener");
+  await sheet.getByRole("button", { name: "閉じる" }).click();
+  await expect.element(menu).toHaveFocus();
+});
+
 test("2 席を上下に並べて箱を省き、対局中だけ席の印を出す", async () => {
   const screen = await render(RoomFrame, {
     ...props,

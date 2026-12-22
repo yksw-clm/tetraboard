@@ -18,6 +18,7 @@
     pieceName,
     pieceNames,
     rotate,
+    pieceAngle,
     sameSquare,
     seatNotes,
     shape,
@@ -51,7 +52,7 @@
                 promoted: piece.promoted,
                 variant:
                   piece.kind === "king" && piece.side === "south" ? ("jewel" as const) : undefined,
-                angle: piece.side === viewer ? 0 : 180,
+                angle: pieceAngle(piece.side, viewer),
               },
             ]
           : [],

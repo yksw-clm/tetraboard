@@ -5,6 +5,8 @@
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
+  import { lobbyGame } from "#lib/lobby/catalog.ts";
+  import RulesSheet from "#lib/how-to-play/RulesSheet.svelte";
   import ChatSheet from "#lib/chat/ChatSheet.svelte";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
@@ -35,6 +37,7 @@
 
   let {
     roomId,
+    gameId,
     initialPlayers,
     view,
     snapshot,
@@ -69,6 +72,7 @@
       ownOut?: (out: boolean) => void;
     };
     roomId: string;
+    gameId?: string;
     initialPlayers?: ReadonlyMap<string, PlayerProfile>;
     view: GameView;
     snapshot?: RoomSnapshot;
@@ -160,6 +164,8 @@
     snapshot?.status === "playing" && ownSeat !== null && (!!practice || ownNote?.kind !== "out"),
   );
   let leave = $state(false);
+  const rulesGame = $derived(lobbyGame(gameId ?? snapshot?.gameId ?? ""));
+  let rulesOpen = $state(false);
   let reporting = $state(false);
   let reportInitial = $state<ReportTarget>();
   let chatOpen = $state(false);
@@ -397,6 +403,7 @@
     layoutClass={board.layoutClass}
     home={leaveFromHeader}
     soundMenu
+    rules={rulesGame ? () => (rulesOpen = true) : undefined}
     report={snapshot && !practice ? () => (reporting = true) : undefined}
     chat={!practice && chat ? openChat : undefined}
     {unread}
@@ -461,6 +468,10 @@
 
 {#if chatOpen}
   <ChatSheet close={() => (chatOpen = false)}>{@render chatPanel()}</ChatSheet>
+{/if}
+
+{#if rulesOpen && rulesGame}
+  <RulesSheet game={rulesGame} close={() => (rulesOpen = false)} />
 {/if}
 
 {#if reporting && snapshot}

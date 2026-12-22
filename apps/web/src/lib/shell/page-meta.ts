@@ -1,4 +1,5 @@
 import { lobbyGame, type LobbyGame } from "#lib/lobby/catalog.ts";
+import { howToPlayPages } from "#lib/how-to-play/pages.ts";
 import { practiceName } from "#lib/practice/match.ts";
 
 export const ogpWidth = 1200;
@@ -70,6 +71,11 @@ export function matchMeta(gameId: string): PageMetaInput {
     game,
     noindex: true,
   };
+}
+
+export function rulesMeta(game: LobbyGame): PageMetaInput {
+  const { title, description } = howToPlayPages.find(({ gameId }) => gameId === game.id)!;
+  return { title, description, game };
 }
 
 export function lobbyMeta(game: LobbyGame): PageMetaInput {
