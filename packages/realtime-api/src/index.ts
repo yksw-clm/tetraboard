@@ -166,6 +166,8 @@ export type RoomResult<T> =
 /** ルームを作るときの指定。 */
 export interface RatedRoomInfo {
   readonly startDeadline: number | null;
+  /** 始まる前に取りやめた。印の削除と片付けを待つ間につないだ画面も、これで知る。 */
+  readonly aborted: boolean;
   readonly seats: readonly ({ readonly rating: number; readonly games: number | null } | null)[];
   readonly result:
     | null

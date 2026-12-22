@@ -122,6 +122,7 @@ test("控えは公開値だけを出し、席の手動操作を断る", async ()
   });
   expect(created.rated).toEqual({
     startDeadline: now + 30_000,
+    aborted: false,
     seats: [
       { rating: publicSkillRating(human.rating), games: human.games },
       ...Array.from({ length: 3 }, () => ({ rating: publicSkillRating(tier.rating), games: null })),
@@ -235,7 +236,10 @@ test("退室で取りやめ、印の削除は追い出し後も再試行する",
     );
     expect(await readAlarm(room)).toBe(now + 10_000);
     await evictDurableObject(room);
-    expect(await snapshot(room)).toMatchObject({ startsAt: null, rated: { startDeadline: null } });
+    expect(await snapshot(room)).toMatchObject({
+      startsAt: null,
+      rated: { startDeadline: null, aborted: true },
+    });
     vi.setSystemTime(now + 10_000);
     await runAlarmLikeProduction(room);
     expect(await readAlarm(room)).toBe(now + 30_000);
@@ -326,4 +330,51 @@ test("保存後は終局の盤を残し、Alarm をすぐには掛け直さな�
   await vi.waitFor(async () => expect(await readAlarm(room)).toBe(Date.now()));
   await runAlarmLikeProduction(room);
   expect(await room.ratedEntryStatus({ accountId: "p1" })).toBe("room_not_found");
+});
+
+test("同じ入力の呼び直しは作ったルームを返し、違う入力は断る", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { room, input } = fixture("rated-recreate");
+  const now = Date.now();
+  const created = unwrap(await room.createRated(input));
+  vi.setSystemTime(now + 1000);
+  await startSwitch().pause(now + 60_000);
+  expect(unwrap(await room.createRated(input))).toEqual(created);
+  expect(await snapshot(room)).toMatchObject({ rated: { startDeadline: now + 30_000 } });
+  const [first, second] = input.seats;
+  assert(second?.kind === "human" && first !== undefined);
+  for (const change of [
+    { seats: [second, first] },
+    { seats: [first, { ...second, rating: 1600 }] },
+    { settings: { ...reversi.defaultSettings, timeControl: { mainMs: 60_000, byoyomiMs: 0 } } },
+  ]) {
+    expect(await room.createRated({ ...input, ...change })).toEqual({
+      ok: false,
+      error: { code: "room_exists" },
+    });
+  }
+  const casual = exports.GameRoom.getByName("rated-recreate-casual");
+  unwrap(
+    await casual.create({
+      name: "ルーム",
+      roomId: "rated-recreate-casual",
+      gameId: reversi.id,
+      hostId: "host",
+    }),
+  );
+  expect(await casual.createRated({ ...input, roomId: "rated-recreate-casual" })).toEqual({
+    ok: false,
+    error: { code: "room_exists" },
+  });
+});
+
+test("期限を過ぎた始まる前の印は、取りやめの Alarm を待たずに片付けてよい", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { room, input } = fixture("rated-expired-entry");
+  const now = Date.now();
+  unwrap(await room.createRated(input));
+  vi.setSystemTime(now + 29_999);
+  expect(await room.ratedEntryStatus({ accountId: "p0" })).toBe("playing");
+  vi.setSystemTime(now + 30_000);
+  expect(await room.ratedEntryStatus({ accountId: "p0" })).toBe("none");
 });
