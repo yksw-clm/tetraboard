@@ -1,9 +1,19 @@
 import { json, type RequestEvent } from "@sveltejs/kit";
-import type { Handle } from "@sveltejs/kit/hooks";
+import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
+import { logError } from "@tetraboard/error-log";
 import { env } from "cloudflare:workers";
 import { resolveSession } from "#lib/server/account/session.ts";
 import { adminAccountIds, isAdmin } from "#lib/server/admin/auth.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
+
+export const handleError: HandleServerError = ({ kind, event, error }) => {
+  if (kind !== "unknown") return;
+  logError(
+    "unexpected_error",
+    { route: event.route.id, method: event.request.method, status: 500 },
+    error,
+  );
+};
 
 // 管理者でない人への /admin 以下の応答を、ないパスと同じにする。各ページの確かめと合わせて守りを二重にする。
 // - データ要求（__data.json）は、load を通さずに、ないパスと同じ JSON の 404 を返す。

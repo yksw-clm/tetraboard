@@ -78,4 +78,5 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 - 技術上の判断: [docs/adr/](docs/adr/)
 - ステージングへのデプロイ: [docs/deploy.md](docs/deploy.md)
 - tetraboard.net の切り替え: [docs/cutover.md](docs/cutover.md)
+- 監視とエラーの知らせ: [docs/monitoring.md](docs/monitoring.md)
 - ゲームの規則: [docs/rules/](docs/rules/)

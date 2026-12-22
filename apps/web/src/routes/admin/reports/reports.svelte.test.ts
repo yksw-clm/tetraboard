@@ -21,6 +21,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
   } as const;
   const data: PageData = {
     openCount: 1,
+    testErrorEnabled: false,
     newFeedbackCount: 0,
     status: "open",
     list: [item],

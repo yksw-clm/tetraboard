@@ -4,7 +4,7 @@ import { env, exports } from "cloudflare:workers";
 import { replay } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
-import { assert, expect, test } from "vitest";
+import { assert, expect, test, vi } from "vitest";
 
 import { archiveMatch } from "../src/room/archive.ts";
 import { isShortId } from "@tetraboard/short-id";
@@ -204,6 +204,7 @@ test("D1 の失敗中は終局のままで、追い出し後に再試行して�
   assert(occupant?.kind === "human");
   const { playerId } = occupant;
   await env.DB.exec("ALTER TABLE match_events RENAME TO unavailable_events");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     unwrap(await room.resign({ playerId }));
     await ageRoom(room);
@@ -212,12 +213,23 @@ test("D1 の失敗中は終局のままで、追い出し後に再試行して�
     expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("finished");
     const pending = await runInDurableObject(room, (_, { storage }) =>
       storage.sql
-        .exec<{ archive_retry_at: number }>(
-          "SELECT archive_retry_at, archive_attempts, archived_at FROM match",
+        .exec<{ id: string; archive_retry_at: number }>(
+          "SELECT id, archive_retry_at, archive_attempts, archived_at FROM match",
         )
         .one(),
     );
     expect(pending).toMatchObject({ archive_attempts: 1, archived_at: null });
+    expect(log.mock.calls).toEqual([
+      [
+        {
+          event: "match_archive_failed",
+          matchId: pending.id,
+          roomId: name,
+          attempts: 1,
+          error: expect.objectContaining({ name: "Error", message: expect.any(String) }),
+        },
+      ],
+    ]);
     expect(pending.archive_retry_at).toBeGreaterThanOrEqual(now + 10_000);
     expect(pending.archive_retry_at).toBeLessThanOrEqual(Date.now() + 10_000);
     expect(await readAlarm(room)).toBe(pending.archive_retry_at);
@@ -230,6 +242,7 @@ test("D1 の失敗中は終局のままで、追い出し後に再試行して�
     expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("finished");
     expect(await readAlarm(room)).toBe(pending.archive_retry_at);
   } finally {
+    log.mockRestore();
     await env.DB.exec("ALTER TABLE unavailable_events RENAME TO match_events");
   }
 

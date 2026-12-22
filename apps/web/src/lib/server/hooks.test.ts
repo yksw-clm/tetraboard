@@ -1,7 +1,8 @@
-import type { RequestEvent } from "@sveltejs/kit";
+import { isHttpError, type RequestEvent } from "@sveltejs/kit";
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
-import { handle } from "../../hooks.server";
+import { handle, handleError } from "../../hooks.server";
+import { load as loadTestError } from "../../routes/admin/test-error/+page.server";
 import { hashSessionToken, SESSION_LIFETIME_MS } from "./account/session";
 
 function runHandle(options: Parameters<typeof handle>[0], deployEnv = "staging", admins?: string) {
@@ -172,4 +173,69 @@ test("staging では Cookie を付け直した応答も検索から除外する"
     mergeCookie,
   ]);
   expect(await response.text()).toBe("ok");
+});
+
+test("管理者でない人の知らせの試験への POST は GET として渡され、404 になる", async () => {
+  const event = requestEvent("/admin/test-error", { method: "POST" });
+  const response = await runHandle({
+    event,
+    resolve: async (next) => {
+      expect(next.request.method).toBe("GET");
+      try {
+        await loadTestError(next as Parameters<typeof loadTestError>[0]);
+      } catch (error) {
+        if (isHttpError(error, 404)) return new Response("not found", { status: error.status });
+        throw error;
+      }
+      return new Response("ok");
+    },
+  });
+  expect(response.status).toBe(404);
+});
+
+test("予期しない JSON エラーにはルート ID と状態コードを記録し、要求の詳細を記録しない", async () => {
+  const connecting = [192, 0, 2, 10].join(".");
+  const real = [192, 0, 2, 11].join(".");
+  const cookie = "fixture_" + "a".repeat(64);
+  const token = "query_sample_" + "b".repeat(32);
+  const query = "名前";
+  const email = "fixture@example.invalid";
+  const text = "チャットの文章";
+  const event: RequestEvent = {
+    ...requestEvent(`/api/rooms/fixture/join?token=${token}&q=${query}`, {
+      method: "POST",
+      headers: {
+        "cf-connecting-ip": connecting,
+        "x-real-ip": real,
+        cookie: `__Host-session=${cookie}`,
+        "x-fixture-email": email,
+      },
+    }),
+    route: { id: "/api/rooms/[roomId]/join" },
+  };
+
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const error = new SyntaxError(`JSON parse failed: ${text} ${email}`);
+    await expect(
+      Promise.resolve(handleError({ kind: "unknown", event, error })),
+    ).resolves.toBeUndefined();
+    expect(log.mock.calls).toEqual([
+      [
+        {
+          event: "unexpected_error",
+          route: "/api/rooms/[roomId]/join",
+          method: "POST",
+          status: 500,
+          error: { name: "SyntaxError", stack: expect.any(String) },
+        },
+      ],
+    ]);
+    const output = JSON.stringify(log.mock.calls);
+    for (const value of [connecting, real, cookie, token, query, event.url.search, email, text]) {
+      expect(output).not.toContain(value);
+    }
+  } finally {
+    log.mockRestore();
+  }
 });

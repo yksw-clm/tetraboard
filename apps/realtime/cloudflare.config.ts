@@ -1,5 +1,5 @@
 import { bindings, defineConfig, exports, triggers } from "cf/config";
-import { deployConfig } from "../../packages/deploy-env/index.ts";
+import { deployConfig, observability } from "../../packages/deploy-env/index.ts";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig(({ mode }) => {
@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
       name: config.realtimeName,
       compatibilityDate: "2026-12-01",
       entrypoint,
+      observability,
       ...config.exposure,
       triggers: [
         ...(config.realtimeRoute ? [triggers.fetch(config.realtimeRoute)] : []),

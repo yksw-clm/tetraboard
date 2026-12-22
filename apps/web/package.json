@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@tetraboard/client-address": "workspace:*",
+    "@tetraboard/error-log": "workspace:*",
     "@tetraboard/four-gomoku": "workspace:*",
     "@tetraboard/four-reversi": "workspace:*",
     "@tetraboard/four-shogi": "workspace:*",

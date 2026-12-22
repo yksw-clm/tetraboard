@@ -10,7 +10,14 @@ import "@tetraboard/ui/tokens.css";
 test("375px では基本情報のラベルが値の上に来て、一覧行が横にはみ出さない", async () => {
   await page.viewport(375, 548);
   const detail = await render(DetailPage, {
-    data: { user: detailUser, from: "", merged: null, openCount: 0, newFeedbackCount: 0 },
+    data: {
+      user: detailUser,
+      from: "",
+      merged: null,
+      openCount: 0,
+      newFeedbackCount: 0,
+      testErrorEnabled: false,
+    },
     params: { id: detailUser.id },
     form: null,
   });
@@ -28,6 +35,7 @@ test("375px では基本情報のラベルが値の上に来て、一覧行が�
       q: "名前",
       openCount: 0,
       newFeedbackCount: 0,
+      testErrorEnabled: false,
       result: {
         kind: "users",
         roomQuery: false,

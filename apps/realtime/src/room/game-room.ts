@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { logError } from "@tetraboard/error-log";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
 import {
   gameVersion,
@@ -455,7 +456,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           attempts,
           Date.now() + retryDelay(attempts),
         );
-        console.error("公開ルームの索引を更新できませんでした", room.values.roomId, error);
+        logError("open_room_index_failed", { roomId: room.values.roomId, attempts }, error);
         return false;
       }
 
@@ -494,7 +495,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (deadline === null || deadline > ctx.now) return;
     // onDeadline の事後条件に反する。同じ期限で起き続けないよう、この期限だけ Alarm の時刻から外す。
     // 心拍の見回り、切断の期限、在室の見直しなど、ほかの用途の Alarm は続ける（ADR 0044）。
-    console.error("期限の処理後も過ぎた期限が残っています", room.values.gameId, deadline);
+    logError("deadline_left_over", { gameId: room.values.gameId, deadline });
     this.#brokenDeadline = deadline;
   }
 
@@ -561,7 +562,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (result?.ok && result.value.change !== undefined) {
       this.#save(result, moveCtx.now, false);
     } else if (result === null || result.ok || result.error.code !== "stale") {
-      console.error("CPU の着手を保存できませんでした", room.values.gameId, seat, version, result);
+      logError("cpu_move_save_failed", {
+        gameId: room.values.gameId,
+        seat,
+        version,
+        ...(result && !result.ok ? { code: result.error.code } : {}),
+      });
       turn.failedVersion = version;
     }
   }
@@ -608,7 +614,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         Date.now() + delay,
         match.id,
       );
-      console.error("対局を D1 に保存できませんでした", match.id, error);
+      logError(
+        "match_archive_failed",
+        { matchId: match.id, roomId: room.values.roomId, attempts },
+        error,
+      );
       return;
     }
     const archivedAt = Date.now();

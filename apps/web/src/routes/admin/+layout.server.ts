@@ -13,5 +13,9 @@ export const load: LayoutServerLoad = async ({ locals }) => {
     openTargetCount(env.DB, now),
     newFeedbackCount(env.DB, now),
   ]);
-  return { openCount, newFeedbackCount: feedbackCount };
+  return {
+    openCount,
+    newFeedbackCount: feedbackCount,
+    testErrorEnabled: env.DEPLOY_ENV === "staging",
+  };
 };

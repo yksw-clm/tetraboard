@@ -65,7 +65,11 @@ test("事後条件に反した期限は外し、CPU の手番とほかの Alarm 
   await startReadyMatch(room, playerId);
 
   expect(await runAlarmLikeProduction(room)).toBe(true);
-  expect(log).toHaveBeenCalledWith("期限の処理後も過ぎた期限が残っています", roomId, 1);
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    event: "deadline_left_over",
+    gameId: roomId,
+    deadline: 1,
+  });
   // 外した期限で止まらず、CPU が打って人間の手番に移る。
   expect(unwrap(await room.record()).events).toHaveLength(1);
   // 過ぎた時刻で Alarm が起き続けない。
