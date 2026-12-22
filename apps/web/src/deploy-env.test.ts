@@ -47,12 +47,8 @@ test.each([
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
-  const { gateOwner, ...rateLimit } = config.rateLimit;
-  expect(gateOwner).toBe(staging ? "2011" : "1011");
-  expect(Object.values(rateLimit)).toEqual(
-    staging
-      ? ["2001", "2002", "2003", "2004", "2005", "2006", "2007", "2008", "2009", "2010"]
-      : ["1001", "1002", "1003", "1004", "1005", "1006", "1007", "1008", "1009", "1010"],
+  expect(Object.values(config.rateLimit)).toEqual(
+    Array.from({ length: 11 }, (_, i) => String((staging ? 2001 : 1001) + i)),
   );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);

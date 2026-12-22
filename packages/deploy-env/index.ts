@@ -34,7 +34,6 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       ...(databaseId ? { id: databaseId } : {}),
     },
     rateLimit: {
-      gateOwner: staging ? "2011" : "1011",
       ws: staging ? "2001" : "1001",
       guest: staging ? "2002" : "1002",
       roomCreate: staging ? "2003" : "1003",
@@ -45,6 +44,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       players: staging ? "2008" : "1008",
       feedback: staging ? "2009" : "1009",
       startSwitch: staging ? "2010" : "1010",
+      gateOwner: staging ? "2011" : "1011",
     },
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,

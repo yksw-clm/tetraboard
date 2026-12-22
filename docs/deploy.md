@@ -55,13 +55,17 @@ X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます�
 
 ## 対局の開始を止める
 
-はじめにオーナーが `StartSwitch` を追加した版を反映します。Durable Object の種類が増えるため、CI の `versions create` では反映できません。ステージングでは `apps/realtime` で `cf deploy --mode staging --dry-run` で変更を確かめ、`cf deploy --mode staging` を実行します。
+スイッチの合言葉 `START_SWITCH_KEY` は realtime の Worker が必ず持つ秘密として宣言しています。`cf` は、置いていない秘密がある版を上げません。そのため、オーナーは先に合言葉を置き、そのあとで `StartSwitch` を足した版を反映します。
 
-オーナーが環境ごとに、空白を含まない 32 字以上の乱数を手元で作ります。控えをパスワード管理に置き、リポジトリ、チャット、PR には書きません。合言葉をクリップボードにコピーし、リポジトリのルートで次を実行します。Worker 名はステージングなら `tetraboard-staging-realtime`、本番なら `tetraboard-prod-realtime` です。
+オーナーが環境ごとに、空白を含まない 32 字以上の乱数を手元で作ります。控えをパスワード管理に置き、リポジトリ、チャット、PR には書きません。合言葉をクリップボードにコピーし、リポジトリのルートで次を実行します。Worker 名はステージングなら `tetraboard-staging-realtime`、本番なら `tetraboard-prod-realtime` です。今動いている版に合言葉を足した版ができ、そのまま切り替わります。
 
 ```sh
 pbpaste | apps/web/node_modules/.bin/cf workers secrets update START_SWITCH_KEY --worker tetraboard-staging-realtime --type secret_text
 ```
+
+次に `StartSwitch` を追加した版を反映します。Durable Object の種類が増えるため、CI の `versions create` では反映できません。CI の Deploy staging は realtime のところで失敗します。`apps/realtime` で `cf deploy --mode staging --dry-run` を実行し、変更が `StartSwitch` と `START_SWITCH_*` の追加だけであることを確かめます。そのあと `cf deploy --mode staging` を実行し、失敗した Deploy staging をやり直して画面の Worker も上げます。
+
+本番の realtime の Worker を初めて作るときは、Worker がまだないので `secrets update` を使えません。合言葉の代わりに `START_SWITCH_KEY=unset` の 1 行だけを書いたファイルを作り、`cf deploy --mode production --secrets-file <そのファイル>` で作ります。32 字に満たない値ではスイッチが閉じたままなので、この値は秘密ではありません。作ったあとで上の `secrets update` で本当の合言葉を置き、ファイルは消します。
 
 次はステージングでの例です。対象の環境の合言葉をクリップボードにコピーしてから実行します。合言葉は標準入力で渡すため、シェルの履歴や引数に残りません。
 
@@ -76,7 +80,7 @@ pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- https://next.tetrab
 pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- -X POST -H 'Content-Type: application/json' --data '{"paused":false}' https://next.tetraboard.net/ws/_start-switch
 ```
 
-`paused` が `true` なら停止中で、`pausedUntil` は再開する時刻（Unix 時刻のミリ秒）です。停止から 12 時間で自動で再開します。門番が `/ws/*` も受け取る作業では、realtime の route を外す前に止めて状態を確かめ、route を戻してから再開します。進行中の対局は続き、終局後に保存されます。詳しい決まりは [ADR 0095](adr/0095-start-switch.md) にあります。
+`paused` が `true` なら停止中で、`pausedUntil` は再開する時刻（Unix 時刻のミリ秒）です。停止から 12 時間で自動で再開します。作業が 12 時間を超えそうなら、止めたまま同じ `{"paused":true}` をもう一度送ります。期限がその時から 12 時間後に延びます。門番が `/ws/*` も受け取る作業では、realtime の route を外す前に止めて状態を確かめ、route を戻してから再開します。進行中の対局は続き、終局後に保存されます。詳しい決まりは [ADR 0095](adr/0095-start-switch.md) にあります。
 
 ## デプロイとマイグレーション
 
