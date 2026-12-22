@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
-import { practiceCpu } from "./cpu";
+import { practiceCpu, prepareTimeoutMs } from "./cpu";
 import { loadPracticeRules } from "./cpu-rules";
 import { practiceProgress } from "./progress";
 
@@ -75,4 +75,18 @@ test.each([false, true])("準備の失敗か終了で Worker を閉じる（終�
   expect(chooseOnMain).toHaveBeenCalledTimes(closed ? 0 : 1);
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(worker.postMessage).toHaveBeenCalledOnce();
+});
+
+test("Worker の準備が上限を過ぎたら画面のスレッドで選ぶ", async () => {
+  vi.useFakeTimers();
+  const { worker } = fakeWorker();
+  const chooseOnMain = vi.fn<() => typeof action>(() => action);
+  const cpu = practiceCpu({ ...game, cpu: { ...game.cpu!, choose: chooseOnMain } });
+  void cpu.prepare();
+  const choice = cpu.choose({}, 0, 1, () => true);
+  await vi.advanceTimersByTimeAsync(prepareTimeoutMs - 1);
+  expect(chooseOnMain).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await choice).toEqual(action);
+  expect(worker.terminate).toHaveBeenCalledOnce();
 });

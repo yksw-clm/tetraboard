@@ -25,9 +25,14 @@ const origin = new URL(values.origin);
 if (!["http:", "https:"].includes(origin.protocol) || origin.href !== origin.origin + "/") {
   throw new Error("--origin には HTTP または HTTPS のオリジンを指定する");
 }
-// 本番が新版に切り替わったら、この制限を外す。
-if (["tetraboard.net", "www.tetraboard.net"].includes(origin.hostname.replace(/\.$/, ""))) {
-  throw new Error("旧版の本番は計測対象外です。手元のビルドかステージングを指定してください");
+// 旧版のホストは測らない（ADR 0086）。切り替えのあとは tetraboard.net と www を外す。
+// 旧版の開発用の dev.tetraboard.net は、旧版を消すまで止めておく。
+if (
+  ["tetraboard.net", "www.tetraboard.net", "dev.tetraboard.net"].includes(
+    origin.hostname.replace(/\.$/, ""),
+  )
+) {
+  throw new Error("旧版のホストは計測対象外です。手元のビルドかステージングを指定してください");
 }
 const targets = paths.map((path) => {
   const url = new URL(path, origin);

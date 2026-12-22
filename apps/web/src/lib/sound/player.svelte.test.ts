@@ -154,3 +154,19 @@ test.each([
   expect(gains.map((gain) => gain.value)).toEqual(expected);
   expect(starts).toHaveBeenCalledTimes(expected.length);
 });
+
+test("音を切っている間は残りを読まず、試し聞きか音を入れたあとの操作で読む", () => {
+  const { player, fetchAudio } = fakePlayer();
+  settings.setSound("off");
+  player.prepare();
+  vi.mocked(window.requestIdleCallback).mock.calls[0]![0]({
+    didTimeout: false,
+    timeRemaining: () => 10,
+  });
+  document.dispatchEvent(new Event("pointerdown"));
+  expect(fetchAudio).toHaveBeenCalledOnce();
+  player.preview("medium");
+  expect(fetchAudio).toHaveBeenCalledTimes(6);
+  document.dispatchEvent(new Event("pointerdown"));
+  expect(fetchAudio).toHaveBeenCalledTimes(6);
+});

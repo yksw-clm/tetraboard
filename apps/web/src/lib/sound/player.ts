@@ -56,8 +56,9 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
   let loadedDeferred = false;
   let cancelDeferred: (() => void) | undefined;
 
-  function loadDeferred() {
-    if (!prepared || loadedDeferred) return;
+  // 音を切っている人には残りを読まない。音を入れたあとの試し聞きか操作で読む。
+  function loadDeferred(level: SoundLevel | undefined = settings.sound) {
+    if (!prepared || loadedDeferred || level === "off") return;
     loadedDeferred = true;
     cancelDeferred?.();
     cancelDeferred = undefined;
@@ -66,10 +67,10 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
 
   function waitForIdle() {
     if (window.requestIdleCallback) {
-      const id = window.requestIdleCallback(loadDeferred, { timeout: idleTimeoutMs });
+      const id = window.requestIdleCallback(() => loadDeferred(), { timeout: idleTimeoutMs });
       cancelDeferred = () => window.cancelIdleCallback(id);
     } else {
-      const id = window.setTimeout(loadDeferred, idleTimeoutMs);
+      const id = window.setTimeout(() => loadDeferred(), idleTimeoutMs);
       cancelDeferred = () => window.clearTimeout(id);
     }
   }
@@ -158,6 +159,7 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
   function preview(level: SoundLevel) {
     cancelPreview();
     if (level === "off" || document.visibilityState !== "visible") return;
+    loadDeferred(level);
     pendingPreview = { level, until: performance.now() + soundWaitMs };
     flushPreview();
   }

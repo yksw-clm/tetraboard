@@ -12,7 +12,7 @@
 
 Playwright の Chromium を使う。端末は Android の Chrome とし、390 × 844、DPR 3、タッチあり、言語は `ja-JP` にする。CDP で Lighthouse の slow 4G 相当を当てる。レイテンシは 562.5 ms、下りは 1474.56 kbps、上りは 675 kbps とする。変更の前後を比べるときは `--cpu 4` にそろえ、回数はページと状態ごとに 3 回とする。
 
-計測は手元で流す。所要時間が長いため CI には入れない（[ADR 0019](adr/0019-webkit-component-tests.md)、[ADR 0054](adr/0054-cpu-tests-ci-and-bench.md)、[ADR 0077](adr/0077-ci-job-split.md)）。ステージングではふつうの閲覧の範囲で、1 回に 3 回ずつ、全部で数百回までにする。旧版の本番は測らない。CPU を絞って測る間は、同じ開発機でほかの重い処理を走らせない。時間は揺れるので最小と最大も書き、ファイル数と量を主な根拠にする。
+計測は手元で流す。所要時間が長いため CI には入れない（[ADR 0019](adr/0019-webkit-component-tests.md)、[ADR 0054](adr/0054-cpu-tests-ci-and-bench.md)、[ADR 0077](adr/0077-ci-job-split.md)）。ステージングではふつうの閲覧の範囲で、1 回に 3 回ずつ、全部で数百回までにする。旧版の本番と開発用のホスト（`tetraboard.net`、`www.tetraboard.net`、`dev.tetraboard.net`）は測らない。`measure.ts` はこれらを指定すると止まる。CPU を絞って測る間は、同じ開発機でほかの重い処理を走らせない。時間は揺れるので最小と最大も書き、ファイル数と量を主な根拠にする。
 
 ## 測る手順
 

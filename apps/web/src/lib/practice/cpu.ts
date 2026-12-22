@@ -9,6 +9,9 @@ export type CpuRequest = {
   level: unknown;
 };
 
+/** Worker の準備を待つ上限。過ぎたら画面のスレッドの CPU で選ぶ（ADR 0112）。 */
+export const prepareTimeoutMs = 5000;
+
 export function practiceCpu(game: PracticeGame) {
   let worker: Worker | undefined;
   let id = 0;
@@ -51,7 +54,12 @@ export function practiceCpu(game: PracticeGame) {
       });
       worker.addEventListener("error", stopWorker);
       worker.addEventListener("messageerror", stopWorker);
-      const response = await request({ gameId: game.id });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const response = await Promise.race([
+        request({ gameId: game.id }),
+        new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), prepareTimeoutMs))),
+      ]);
+      clearTimeout(timer);
       if (
         !response ||
         typeof response !== "object" ||
