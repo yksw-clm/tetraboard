@@ -1,6 +1,5 @@
-import { activeSuspension } from "../account/suspension";
 import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
-import { textSkeleton, type GameRoomRpc } from "@tetraboard/realtime-api";
+import { activeSuspensionSql, textSkeleton, type GameRoomRpc } from "@tetraboard/realtime-api";
 import { isDefaultNameShape } from "#lib/profile/rules.ts";
 import { loadPlayers, ownProfile, type ProfileRow } from "#lib/server/profile/players.ts";
 import { REPORT_RETENTION_MS } from "../report/retention";
@@ -79,7 +78,7 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
         SELECT found.id UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = found.id
       ) AND created_at >= ${exact ? "?2" : "?5"}) AS received_count, suspension.account_id IS NOT NULL AS suspended
     FROM found LEFT JOIN account_suspensions suspension
-      ON suspension.account_id = found.id AND ${activeSuspension("suspension.ends_at", exact ? "?3" : "?6")}
+      ON suspension.account_id = found.id AND ${activeSuspensionSql("suspension.ends_at", exact ? "?3" : "?6")}
     ORDER BY deleted, at DESC, id
   `)
     .bind(

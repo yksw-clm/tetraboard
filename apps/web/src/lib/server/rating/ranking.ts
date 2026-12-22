@@ -1,3 +1,4 @@
+import { activeSuspensionSql } from "@tetraboard/realtime-api";
 import {
   isPlacement,
   publicRating,
@@ -6,14 +7,13 @@ import {
 } from "@tetraboard/rating/public";
 import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
-import { activeSuspension } from "../account/suspension";
 import { ratingSystem } from "./reads.ts";
 
 const hasIdentity = "EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = r.account_id)";
 
 const notSuspended = `NOT EXISTS (
   SELECT 1 FROM account_suspensions s WHERE s.account_id = r.account_id
-    AND ${activeSuspension("s.ends_at", "?3")}
+    AND ${activeSuspensionSql("s.ends_at", "?3")}
 )`;
 
 export type RankingEntry = {

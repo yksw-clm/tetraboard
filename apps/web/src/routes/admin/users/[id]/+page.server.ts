@@ -50,7 +50,7 @@ function handleSuspension(action: "suspend" | "unsuspend") {
   return async ({ locals, request, params, url }: RequestEvent) => {
     if (!locals.admin) error(404, "Not Found");
     const form = await request.formData();
-    const result = await moderateSuspension(env.DB, {
+    const result = await moderateSuspension(env.DB, env.GAME_ROOM, {
       id: params.id,
       adminId: locals.admin,
       admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
@@ -58,9 +58,11 @@ function handleSuspension(action: "suspend" | "unsuspend") {
       form,
       now: Date.now(),
     });
-    if (result) return result;
+    if (result && "status" in result) return result;
     const query = new URLSearchParams(url.search);
     query.delete("/" + action);
+    query.delete("seatRemovalFailed");
+    if (result?.seatRemovalFailed) query.set("seatRemovalFailed", "1");
     redirect(303, url.pathname + (query.size ? "?" + query : ""));
   };
 }

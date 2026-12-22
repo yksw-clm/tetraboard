@@ -151,7 +151,7 @@ function isStarted(room: LoadedRoom): boolean {
   return room.matchPlayers.length > 0;
 }
 
-function canStart(room: LoadedRoom): boolean {
+export function canStart(room: LoadedRoom): boolean {
   if (room.rated !== null) {
     return (
       !isStarted(room) &&

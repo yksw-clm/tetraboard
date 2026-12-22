@@ -606,3 +606,40 @@ test("心拍の途絶えた観戦者の接続は数えず、場所が要ると�
   sockets[1]!.sendRaw("{}");
   expect(await sockets[1]!.nextMessage()).toEqual(resultMessage(null, "invalid_message"));
 });
+
+test("着席時に利用停止と期限を WebSocket と RPC で確かめる", async () => {
+  const name = "suspended-account";
+  const id = "suspended-player";
+  const { room } = await createRoom(name);
+  const socket = await connect(name, room, id);
+  expect((await socket.nextSnapshot()).yourSeat).toBeNull();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(id),
+    env.DB.prepare("INSERT INTO account_suspensions VALUES (?, 'spam', 0, NULL, 'admin')").bind(id),
+  ]);
+  onTestFinished(async () => {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM deleted_accounts WHERE account_id = ?").bind(id),
+      env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
+    ]);
+  });
+  socket.send({ type: "join", requestId: "join" });
+  expect(await socket.nextMessage()).toEqual(resultMessage("join", "account_suspended"));
+  expect(await room.join({ playerId: id })).toEqual({
+    ok: false,
+    error: { code: "account_suspended" },
+  });
+  await env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(id).run();
+  expect(await room.join({ playerId: id })).toEqual({
+    ok: false,
+    error: { code: "account_deleted" },
+  });
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM deleted_accounts WHERE account_id = ?").bind(id),
+    env.DB.prepare("UPDATE account_suspensions SET ends_at = ? WHERE account_id = ?").bind(
+      Date.now(),
+      id,
+    ),
+  ]);
+  expect(unwrap(await room.join({ playerId: id })).yourSeat).toBe(0);
+});

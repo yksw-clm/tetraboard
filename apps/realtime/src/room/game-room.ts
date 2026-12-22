@@ -2,6 +2,8 @@ import { DurableObject, exports } from "cloudflare:workers";
 import { guard, logError, sanitizedError } from "@tetraboard/error-log";
 import type { DecideContext, Outcome, Seat } from "@tetraboard/game-core";
 import {
+  ACCOUNT_SUSPENDED_CLOSE,
+  activeSuspensionSql,
   gameVersion,
   type ChatMessage,
   type ClientMessage,
@@ -32,6 +34,7 @@ import {
   activeSeatOf,
   hasActiveRatedSeat,
   addCpuToRoom,
+  canStart,
   createRoom,
   createRatedRoom,
   ratedStartExpired,
@@ -309,34 +312,57 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const decision = joinRoom(this.#room, input, now);
       if (!decision.ok || decision.value.change === undefined) return this.#save(decision, now);
 
-      // 退会の前に開いた接続や、退会の前に発行した券からは席に着かせない（ADR 0080 決定 5）。
-      // 席に着いている人は退会できないので、確かめるのは着くときだけでよい。
-      const deleted = await this.env.DB.prepare(
-        "SELECT 1 AS deleted FROM deleted_accounts WHERE account_id = ?",
-      )
-        .bind(input.playerId)
-        .first<number>("deleted");
+      const access = await this.env.DB.prepare(`
+        SELECT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?1) AS deleted,
+          EXISTS (SELECT 1 FROM account_suspensions WHERE account_id = ?1 AND ${activeSuspensionSql("ends_at", "?")}) AS suspended
+      `)
+        .bind(input.playerId, now)
+        .first<{ deleted: number; suspended: number }>();
       const checkedAt = Date.now();
       const checked = joinRoom(this.#room, input, checkedAt);
-      if (checked.ok && checked.value.change !== undefined && deleted) {
-        return { ok: false, error: { code: "account_deleted" } };
+      if (checked.ok && checked.value.change !== undefined) {
+        if (access?.deleted) return { ok: false, error: { code: "account_deleted" } };
+        if (access?.suspended) return { ok: false, error: { code: "account_suspended" } };
       }
       return this.#save(checked, checkedAt);
     });
   }
 
   leave(input: Parameters<GameRoomRpc["leave"]>[0]): Promise<RoomResult<RoomSnapshot>> {
-    return guard("GameRoom.leave", () => {
-      const { playerId } = input;
-      const ctx = decideContext();
-      const room = this.#room;
-      if (room?.rated != null && room.rated.startedAt === null) {
-        if (activeSeatOf(room, playerId) !== null)
-          this.#abortRated(room, "left", ctx.now, playerId);
-        return readSnapshot(this.#room, playerId);
-      }
-      return this.#save(leaveRoom(room, playerId, ctx), ctx.now);
+    return guard("GameRoom.leave", () => this.#leave(input.playerId, decideContext()));
+  }
+
+  #leave(playerId: PlayerId, ctx: DecideContext): RoomResult<RoomSnapshot> {
+    const room = this.#room;
+    if (room?.rated != null && room.rated.startedAt === null) {
+      if (activeSeatOf(room, playerId) !== null) this.#abortRated(room, "left", ctx.now, playerId);
+      return readSnapshot(this.#room, playerId);
+    }
+    return this.#save(leaveRoom(room, playerId, ctx), ctx.now);
+  }
+
+  suspendPlayer({
+    playerId,
+  }: Parameters<GameRoomRpc["suspendPlayer"]>[0]): Promise<RoomResult<null>> {
+    return guard("GameRoom.suspendPlayer", () => {
+      if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
+      this.#suspendPlayers(new Set([playerId]), decideContext());
+      return { ok: true, value: null };
     });
+  }
+
+  #suspendPlayers(players: ReadonlySet<PlayerId>, ctx: DecideContext): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) continue;
+      const { playerId } = ws.deserializeAttachment() as RoomAttachment;
+      if (playerId === null || !players.has(playerId)) continue;
+      this.#closedSockets.add(ws);
+      ws.close(ACCOUNT_SUSPENDED_CLOSE.code, ACCOUNT_SUSPENDED_CLOSE.reason);
+    }
+    for (const playerId of players) {
+      this.#readyChecks.delete(playerId);
+      this.#leave(playerId, ctx);
+    }
   }
 
   addCpu(input: Parameters<GameRoomRpc["addCpu"]>[0]): Promise<RoomResult<RoomSnapshot>> {
@@ -516,8 +542,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
     if (startsAt === null || startsAt > now) return;
     const paused = await this.#matchStartPaused("GameRoom.alarm");
-    const room = this.#room;
+    let room = this.#room;
     if (room?.startsAt !== startsAt) return;
+
+    if (!paused && canStart(room)) {
+      // 席の表はルームが後から書くので、開始の前にも確かめる。
+      const seats = room.seats;
+      const suspended = await this.#readSeatSuspensions(room);
+      room = this.#room;
+      if (room?.startsAt !== startsAt || room.seats !== seats) return;
+      if (suspended.size) {
+        this.#suspendPlayers(suspended, decideContext());
+        return;
+      }
+    }
 
     const ctx = decideContext();
     if (paused) {
@@ -544,6 +582,24 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       this.#room = next;
     }
     this.#broadcast();
+  }
+
+  async #readSeatSuspensions(room: LoadedRoom): Promise<ReadonlySet<PlayerId>> {
+    const players = room.seats.flatMap((seat, index) =>
+      seat?.kind === "human" && !room.leftSeats.has(index) ? [seat.playerId] : [],
+    );
+    try {
+      const { results } = await this.env.DB.prepare(`
+        SELECT account_id FROM account_suspensions
+        WHERE account_id IN (SELECT value FROM json_each(?)) AND ${activeSuspensionSql("ends_at", "?")}
+      `)
+        .bind(JSON.stringify(players), Date.now())
+        .all<{ account_id: PlayerId }>();
+      return new Set(results.map(({ account_id }) => account_id));
+    } catch {
+      logError("room_suspensions_unavailable", { roomId: room.values.roomId });
+      return new Set();
+    }
   }
 
   #abortRated(

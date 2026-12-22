@@ -1,3 +1,4 @@
+import { ACCOUNT_SUSPENDED_CLOSE } from "@tetraboard/realtime-api";
 import type {
   ChatMessage,
   ChatStampId,
@@ -201,6 +202,9 @@ export function connectRoom(roomId: string, events: Events) {
         if (event.reason === "room_closed") {
           close();
           events.closed();
+        } else if (event.reason === ACCOUNT_SUSPENDED_CLOSE.reason) {
+          events.suspended?.();
+          reconnectNow();
         } else if (stop !== undefined) {
           stopped = true;
           disconnect();

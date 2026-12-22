@@ -1,5 +1,5 @@
+import { activeSuspensionSql } from "@tetraboard/realtime-api";
 import type { Suspension, SuspensionReason } from "#lib/suspension/options.ts";
-import { activeSuspension } from "./suspension";
 import { readCookie, setCookie } from "./cookie";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -51,7 +51,7 @@ export async function resolveSession(
   const lookup = db
     .prepare(`SELECT s.account_id, s.expires_at, s.max_age_ms, suspension.reason, suspension.ends_at
       FROM sessions s LEFT JOIN account_suspensions suspension
-        ON suspension.account_id = s.account_id AND ${activeSuspension("suspension.ends_at", "?")}
+        ON suspension.account_id = s.account_id AND ${activeSuspensionSql("suspension.ends_at", "?")}
       WHERE s.token_hash = ?`)
     .bind(now, hash);
   type SessionRow = {

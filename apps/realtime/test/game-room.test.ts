@@ -1,3 +1,4 @@
+import { ACCOUNT_SUSPENDED_CLOSE } from "@tetraboard/realtime-api";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
@@ -327,7 +328,7 @@ test("四人将棋を4人で始めて着手し、投了後の棋譜から同じ�
   expect(spectator.outcome).toEqual(fourShogi.outcome(state));
 });
 
-async function connect(room: RoomStub, playerId: string) {
+async function connect(room: RoomStub, playerId: string | null) {
   const { ticket } = unwrap(await room.issueTicket({ playerId }));
   const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
     headers: { Upgrade: "websocket" },
@@ -588,4 +589,123 @@ test("切断で準備完了と秒読みを取り消し、ホストが外した�
   expect(unwrap(await room.snapshot({ playerId: guestId })).yourSeat).toBeNull();
   expect(await room.ready({ playerId: guestId, ready: true })).toEqual(refusal("not_seated"));
   expect(unwrap(await room.join({ playerId: guestId })).readySeats).toEqual([0]);
+});
+
+test("待機中の利用停止は席を空け、本人の接続だけを閉じる", async () => {
+  const name = "suspend-waiting";
+  const room = roomByName(name);
+  expect(await room.suspendPlayer({ playerId: hostId })).toEqual(refusal("room_not_found"));
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  const host = await connect(room, hostId);
+  await connect(room, guestId);
+  const visitor = await connect(room, "suspend-visitor");
+  const spectator = await connect(room, null);
+  const hostClosed = new Promise<CloseEvent>((resolve) => host.addEventListener("close", resolve));
+  const visitorClosed = new Promise<CloseEvent>((resolve) =>
+    visitor.addEventListener("close", resolve),
+  );
+  unwrap(await room.suspendPlayer({ playerId: hostId }));
+  expect(await hostClosed).toMatchObject(ACCOUNT_SUSPENDED_CLOSE);
+  unwrap(await room.suspendPlayer({ playerId: "suspend-visitor" }));
+  expect(await visitorClosed).toMatchObject(ACCOUNT_SUSPENDED_CLOSE);
+  unwrap(await room.suspendPlayer({ playerId: hostId }));
+  expect(unwrap(await room.snapshot({ playerId: null }))).toMatchObject({
+    seats: [null, { kind: "human", playerId: guestId }],
+    status: "waiting",
+  });
+  expect(spectator.readyState).toBe(WebSocket.OPEN);
+});
+
+test("対局中の利用停止は退室による脱落になる", async () => {
+  const { room } = await startGame("suspend-playing");
+  const host = await connect(room, hostId);
+  await connect(room, guestId);
+  const closed = new Promise<CloseEvent>((resolve) => host.addEventListener("close", resolve));
+  unwrap(await room.suspendPlayer({ playerId: hostId }));
+  expect(await closed).toMatchObject(ACCOUNT_SUSPENDED_CLOSE);
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
+    status: "finished",
+    yourSeat: null,
+    leftSeats: [0],
+    outcome: {
+      placements: [
+        { seat: 0, rank: 2 },
+        { seat: 1, rank: 1 },
+      ],
+    },
+  });
+  expect(unwrap(await room.record()).events).toContainEqual(
+    expect.objectContaining({ reason: "left" }),
+  );
+});
+
+test("対局の開始前に席の利用停止を一度読み、止めた人を退室させる", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const prepare = vi.spyOn(env.DB, "prepare");
+  const id = "suspend-start-player";
+  try {
+    const name = "suspend-before-start";
+    const room = roomByName(name);
+    await env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(id).run();
+    unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+    unwrap(await room.join({ playerId: hostId }));
+    unwrap(await room.join({ playerId: id }));
+    await connect(room, hostId);
+    const player = await connect(room, id);
+    const closed = new Promise<CloseEvent>((resolve) => player.addEventListener("close", resolve));
+    prepare.mockClear();
+
+    unwrap(await room.ready({ playerId: hostId, ready: true }));
+    const ready = unwrap(await room.ready({ playerId: id, ready: true }));
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes("account_suspensions"))).toHaveLength(
+      0,
+    );
+    assert(ready.startsAt !== null);
+    await env.DB.prepare("INSERT INTO account_suspensions VALUES (?, 'spam', 0, NULL, 'admin')")
+      .bind(id)
+      .run();
+    prepare.mockClear();
+    vi.setSystemTime(ready.startsAt);
+    await runAlarmLikeProduction(room);
+
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes("account_suspensions"))).toHaveLength(
+      1,
+    );
+    expect(await closed).toMatchObject(ACCOUNT_SUSPENDED_CLOSE);
+    expect(unwrap(await room.snapshot({ playerId: null }))).toMatchObject({
+      status: "waiting",
+      startsAt: null,
+      seats: [{ kind: "human", playerId: hostId }, null],
+    });
+  } finally {
+    prepare.mockRestore();
+    vi.useRealTimers();
+    await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id).run();
+  }
+});
+
+test("開始前の利用停止の読み取りが失敗しても記録して対局を始める", async () => {
+  const name = "suspend-check-unavailable";
+  const room = roomByName(name);
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  const prepare = env.DB.prepare.bind(env.DB);
+  const check = vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+    if (sql.includes("account_suspensions")) throw new Error("読み取りに失敗");
+    return prepare(sql);
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect((await startReadyMatch(room, hostId)).status).toBe("playing");
+    expect(log).toHaveBeenCalledExactlyOnceWith({
+      event: "room_suspensions_unavailable",
+      roomId: name,
+    });
+  } finally {
+    log.mockRestore();
+    check.mockRestore();
+  }
 });

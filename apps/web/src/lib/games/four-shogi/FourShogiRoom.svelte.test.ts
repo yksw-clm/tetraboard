@@ -1,3 +1,4 @@
+import { invalidateAll } from "$app/navigation";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -8,9 +9,11 @@ import RoomPage from "../../../routes/rooms/[roomId]/+page.svelte";
 import "@tetraboard/ui/tokens.css";
 
 const transport = vi.hoisted(() => ({
+  suspended: undefined as (() => void) | undefined,
   snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
 }));
 vi.mock("$app/navigation", () => ({
+  invalidateAll: vi.fn<() => Promise<void>>(async () => {}),
   goto: vi.fn<() => void>(),
   afterNavigate: vi.fn<typeof import("$app/navigation").afterNavigate>(),
 }));
@@ -20,8 +23,13 @@ vi.mock("$app/state", () => ({
 vi.mock("#lib/room/connection.ts", () => ({
   connectRoom: (
     _roomId: string,
-    events: { snapshot: typeof transport.snapshot; connected: (ready: boolean) => void },
+    events: {
+      suspended: () => void;
+      snapshot: typeof transport.snapshot;
+      connected: (ready: boolean) => void;
+    },
   ) => {
+    transport.suspended = events.suspended;
     transport.snapshot = (snapshot, offset) => {
       events.snapshot?.(snapshot, offset);
       events.connected(true);
@@ -302,4 +310,20 @@ test("利用停止中のルームでも帯を出さず、ヘッダーの高さ�
     .element(screen.getByText("利用を止めています", { exact: true }))
     .not.toBeInTheDocument();
   expect(getComputedStyle(header.element()).getPropertyValue("--top-height").trim()).toBe(height);
+});
+
+test("接続の利用停止の通知で、読み直した停止をシートに出す", async () => {
+  const data = { suspension: null, shape: shogiShape, players: new Map() };
+  const screen = await render(RoomPage, {
+    data,
+    params: { roomId: "abc" },
+    form: undefined,
+  });
+  vi.mocked(invalidateAll).mockImplementationOnce(async () => {
+    await screen.rerender({ data: { ...data, suspension: { reason: "spam", endsAt: null } } });
+  });
+  transport.suspended?.();
+  const sheet = screen.getByRole("dialog", { name: "いまは対局できません" });
+  await expect.element(sheet.getByText("宣伝・スパム")).toBeVisible();
+  expect(invalidateAll).toHaveBeenCalled();
 });
