@@ -2,7 +2,7 @@
   import Button from "@tetraboard/ui/Button";
   import RecentMatchCard from "./RecentMatchCard.svelte";
   import StatsCard from "./StatsCard.svelte";
-  import type { MatchPage, Standing } from "./records";
+  import type { MatchPage, MypageData } from "./records";
 
   let {
     showStandings = true,
@@ -12,7 +12,7 @@
   }: {
     showStandings?: boolean;
     matchesUrl: string;
-    mypage: { createdAt: number | null; total: number; standings: Standing[]; recent: MatchPage };
+    mypage: MypageData;
     now: number;
   } = $props();
 
@@ -49,7 +49,16 @@
 <div class="columns">
   <section aria-labelledby="standings">
     <h2 id="standings">戦績</h2>
-    {#if !showStandings}{@render empty()}{:else}<StatsCard standings={mypage.standings} />{/if}
+    {#if !showStandings}
+      {@render empty()}
+    {:else}
+      <StatsCard
+        standings={mypage.standings}
+        ratings={mypage.ratings}
+        trends={mypage.trends}
+        tournamentWins={mypage.tournamentWins}
+      />
+    {/if}
   </section>
   <section aria-labelledby="recent-matches">
     <h2 id="recent-matches">最近の対局</h2>

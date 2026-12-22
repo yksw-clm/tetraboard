@@ -1,5 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
+import { reversi } from "@tetraboard/reversi";
+import { humans, pendingPlayer } from "./rated-room-fixture.ts";
 import { env, exports } from "cloudflare:workers";
 import { activeHumanSeatSql, type GameRoomRpc, type RoomResult } from "@tetraboard/realtime-api";
 import { assert, expect, test, vi } from "vitest";
@@ -81,7 +83,12 @@ test.each([0, 1])(
         expect(left).toMatchObject({ status: "waiting", hostId: nextHost, yourSeat: null });
         expect(left.seats[0]).toBeNull();
         await runAlarmLikeProduction(room);
-        expect(await indexed(id)).toMatchObject({ host_id: nextHost, open_seats: 1, listed: 1 });
+        expect(await indexed(id)).toMatchObject({
+          host_id: nextHost,
+          open_seats: 1,
+          listed: 1,
+          rated: 0,
+        });
         expect(await indexedSeats(id)).toEqual(["first", "second"]);
 
         socket.close(1000);
@@ -416,4 +423,44 @@ test("移す先のないまま退室したホストはホストの操作がで�
   expect(unwrap(await room.join({ playerId: "guest" })).hostId).toBe("guest");
   await evictDurableObject(room);
   expect(unwrap(await room.snapshot({ playerId: null })).hostId).toBe("guest");
+});
+
+test("レート戦は開始後だけホストなしで索引に載り、保存後は消える", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const roomId = "index-rated";
+  const room: DurableObjectStub & GameRoomRpc = exports.GameRoom.getByName(roomId);
+  const sockets: WebSocket[] = [];
+  try {
+    unwrap(
+      await room.createRated({
+        roomId,
+        gameId: reversi.id,
+        settings: reversi.defaultSettings,
+        seats: humans(2),
+      }),
+    );
+    sockets.push(await connect(room, "p0"), await connect(room, "p1"));
+    const { startsAt } = unwrap(await room.snapshot({ playerId: null }));
+    assert(startsAt !== null);
+    await runAlarmLikeProduction(room);
+    expect(await indexed(roomId)).toBeNull();
+    expect(await indexedSeats(roomId)).toEqual([]);
+
+    vi.setSystemTime(startsAt);
+    await runAlarmLikeProduction(room);
+    expect(await indexed(roomId)).toMatchObject({ rated: 1, status: "playing", host_id: "" });
+    expect(await indexedSeats(roomId)).toEqual(["p0", "p1"]);
+
+    const playerId = pendingPlayer(unwrap(await room.snapshot({ playerId: null })));
+    unwrap(await room.resign({ playerId }));
+    await runAlarmLikeProduction(room);
+    expect(
+      await env.DB.prepare("SELECT rated FROM matches WHERE room_id = ?").bind(roomId).first(),
+    ).toEqual({ rated: 1 });
+    expect(await indexed(roomId)).toBeNull();
+    expect(await indexedSeats(roomId)).toEqual([]);
+  } finally {
+    for (const socket of sockets) socket.close(1000);
+    vi.useRealTimers();
+  }
 });

@@ -8,6 +8,12 @@ import { GET as getPublicMatches } from "../../../routes/api/users/[id]/matches/
 import type { Session } from "./session";
 import { readMypage, readRecentMatches } from "./mypage";
 
+vi.mock("@tetraboard/rating/public", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
+  const open = ["four-shogi", "shogi"];
+  return { ...actual, ratedOpenGames: open, isRatedOpen: (id: string) => open.includes(id) };
+});
+
 type Player = { rank: number; team?: number } & (
   | { account: string }
   | { level: number | { legacy: string } }
@@ -226,6 +232,67 @@ test("最近の対局は、統合元・本人の席・席とプロフィール�
     expect(page.matches[0]?.opponents).toEqual([
       expect.objectContaining({ seat: 1, kind: "human", accountId: other }),
     ]);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("公開レートと直近30局、大会優勝を戦績と同じ batch で読む", async () => {
+  const own = "mypage-rating-owner";
+  const db = env.DB;
+  await db.batch([
+    db.prepare("INSERT INTO accounts VALUES (?, 0)").bind(own),
+    ...saveMatch("mypage-rating-match", 10, [person(own, 1), person("rating-rival", 2)], "shogi"),
+    db
+      .prepare(`
+      INSERT INTO ratings VALUES
+        (?1, 'four-shogi', 26.24, 2, 34, 0),
+        (?1, 'shogi', 1432.7, NULL, 2, 0),
+        (?1, 'four-reversi', 25, 2, 34, 0)
+    `)
+      .bind(own),
+    db
+      .prepare(`
+      WITH RECURSIVE games(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM games WHERE n < 34)
+      INSERT INTO rating_changes
+      SELECT 'mypage-rating-' || n, ?1, 'four-shogi', n, 25, 25 + n, 2, 2, 0 FROM games
+      UNION ALL SELECT 'mypage-closed-rating', ?1, 'four-reversi', 1, 25, 27, 2, 2, 0
+    `)
+      .bind(own),
+    db.prepare(`
+      INSERT INTO legacy_tournaments VALUES
+        ('mypage-tournament-1', '大会', 'four-shogi', NULL, NULL, 0),
+        ('mypage-tournament-2', '大会', 'four-reversi', NULL, NULL, 0),
+        ('mypage-tournament-3', '大会', 'four-reversi', NULL, NULL, 0)
+    `),
+    db
+      .prepare(`
+      INSERT INTO legacy_tournament_results VALUES
+        ('mypage-tournament-1', ?1, 1, 12, 1),
+        ('mypage-tournament-2', ?1, 1, 12, 1),
+        ('mypage-tournament-3', ?1, 2, 0, 1)
+    `)
+      .bind(own),
+  ]);
+  const trips = countD1Trips();
+  try {
+    const result = await readMypage(db, own);
+    expect(result.ratings).toEqual([
+      { gameId: "four-shogi", rating: 1562, games: 34 },
+      { gameId: "shogi", rating: 1433, games: 2 },
+    ]);
+    expect(result.trends).toEqual(
+      Array.from({ length: 30 }, (_, i) => ({
+        gameId: "four-shogi",
+        rating: 1500 + 50 * (i + 5),
+        games: i + 5,
+      })),
+    );
+    expect(result.tournamentWins).toEqual([
+      { gameId: "four-reversi", wins: 1 },
+      { gameId: "four-shogi", wins: 1 },
+    ]);
+    expect(trips()).toBe(4);
   } finally {
     vi.restoreAllMocks();
   }

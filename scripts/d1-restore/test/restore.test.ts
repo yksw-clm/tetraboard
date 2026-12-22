@@ -61,7 +61,7 @@ test("画像の表を足す前の書き出しでも退会をやり直す", () =>
 
 function room(db: DatabaseSync, id: string, at: number, seat: string) {
   db.prepare(
-    "INSERT INTO open_rooms VALUES (?, 'reversi', ?, '{}', 'waiting', '[]', ?, 1, 1, ?)",
+    "INSERT INTO open_rooms (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at) VALUES (?, 'reversi', ?, '{}', 'waiting', '[]', ?, 1, 1, ?)",
   ).run(id, seat, seat, at);
   db.prepare("INSERT INTO open_room_seats VALUES (?, ?)").run(id, seat);
 }

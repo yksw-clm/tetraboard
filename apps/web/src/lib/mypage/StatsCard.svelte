@@ -1,18 +1,49 @@
 <script lang="ts">
   import { modeLabels } from "#lib/games/shared/mode.ts";
   import { lobbyGames, type LobbyMode, type LobbyGame } from "#lib/lobby/catalog.ts";
+  import { isPlacement, placementGames } from "@tetraboard/rating/public";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
+  import Crown from "@tetraboard/ui/Crown";
+  import Trophy from "@tetraboard/ui/Trophy";
   import ResultsBar from "./ResultsBar.svelte";
-  import { headlineRate, resultsFor, type Standing } from "./records";
+  import { headlineRate, resultsFor, type MypageData } from "./records";
 
-  let { standings }: { standings: Standing[] } = $props();
+  let {
+    standings,
+    ratings,
+    trends,
+    tournamentWins,
+  }: Pick<MypageData, "standings" | "ratings" | "trends" | "tournamentWins"> = $props();
   let selected = $state<LobbyGame>();
   let mode = $state<LobbyMode>("singles");
   const game = $derived(
     selected ??
       lobbyGames.find(({ id }) => standings.some((row) => row.gameId === id)) ??
+      lobbyGames.find(({ id }) =>
+        [...ratings, ...trends, ...tournamentWins].some((row) => row.gameId === id),
+      ) ??
       lobbyGames[0],
   );
+  const showRating = $derived(game.seats === 2 || mode === "singles");
+  const currentRating = $derived(
+    showRating ? ratings.find(({ gameId }) => gameId === game.id) : undefined,
+  );
+  const trend = $derived(
+    showRating ? trends.filter(({ gameId }) => gameId === game.id).map(({ rating }) => rating) : [],
+  );
+  const wins = $derived(tournamentWins.find(({ gameId }) => gameId === game.id)?.wins ?? 0);
+  const points = $derived.by(() => {
+    if (trend.length < 2) return "";
+    const low = Math.min(...trend);
+    const span = Math.max(...trend) - low;
+    return trend
+      .map((value, i) => {
+        const x = (100 * i) / (trend.length - 1);
+        const y = span === 0 ? 18 : 34 - (32 * (value - low)) / span;
+        return `${x},${y}`;
+      })
+      .join(" ");
+  });
   const rows = $derived(standings.filter((row) => row.gameId === game.id && row.mode === mode));
   const total = $derived(rows.reduce((sum, row) => sum + row.count, 0));
   const headline = $derived(headlineRate(game.seats, mode, rows));
@@ -39,8 +70,20 @@
 </div>
 <div class="card">
   <div class="heading">
-    <h3>{game.name}</h3>
-    <!-- レートはゲーム名とモードの切り替えの間に表示する。 -->
+    <div class="game-heading">
+      <h3>{game.name}</h3>
+      {#if currentRating}
+        {@const placement = isPlacement(currentRating.games)}
+        <span class="rating" class:placement>
+          <Trophy muted={placement} />
+          <span>
+            <span class="rating-label">{placement ? "認定中 " : "レート "}</span>{placement
+              ? `${currentRating.games}/${placementGames}局`
+              : currentRating.rating}
+          </span>
+        </span>
+      {/if}
+    </div>
     {#if game.seats === 4}
       <div class="modes" role="group" aria-label="モード">
         {#each game.modes as option (option)}
@@ -51,6 +94,30 @@
       </div>
     {/if}
   </div>
+  {#if trend.length >= 2}
+    <svg
+      class="trend"
+      viewBox="0 0 100 36"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={`最近${trend.length}局のレート。${trend[0]}から${trend.at(-1)}`}
+    >
+      <polyline
+        {points}
+        fill="none"
+        stroke="var(--c-chart-1)"
+        stroke-width="2"
+        vector-effect="non-scaling-stroke"
+      />
+    </svg>
+    <p class="trend-note" aria-hidden="true">最近{trend.length}局のレート</p>
+  {/if}
+  {#if wins > 0}
+    <p class="wins">
+      <span class="crown" aria-hidden="true"><Crown /></span>
+      <span>大会優勝 <b>{wins}</b>回</span>
+    </p>
+  {/if}
   {#if total === 0}
     <p class="empty">まだ対局がありません。</p>
   {:else}
@@ -67,6 +134,9 @@
   .games,
   .modes {
     display: flex;
+  }
+  .modes {
+    flex-wrap: wrap;
   }
   .games {
     gap: var(--s2);
@@ -89,16 +159,59 @@
     box-shadow: var(--shadow-panel);
     padding: var(--s4);
   }
-  .heading {
+  .heading,
+  .game-heading {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: var(--s2);
+  }
+  .heading {
+    justify-content: space-between;
   }
   h3 {
     margin: 0;
     font-size: var(--fs-lobby-game);
+  }
+  .rating,
+  .wins,
+  .crown {
+    display: flex;
+    align-items: center;
+  }
+  .rating {
+    gap: var(--s1);
+    font-size: var(--fs-count);
+    font-weight: var(--fw-strong);
+    font-variant-numeric: tabular-nums;
+  }
+  .rating.placement {
+    color: var(--c-muted);
+    font-size: var(--fs-note);
+  }
+  .rating-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .trend {
+    display: block;
+    width: 100%;
+    height: calc(var(--s8) + var(--s4));
+    margin-top: var(--s3);
+  }
+  .trend-note {
+    margin: 0;
+    color: var(--c-muted);
+    font-size: var(--fs-small);
+  }
+  .wins {
+    gap: var(--s1);
+    margin: var(--s3) 0 0;
+    font-size: var(--fs-note);
   }
   .count,
   .empty,

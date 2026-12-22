@@ -22,6 +22,9 @@ test("375px で相手の名前を折り返して並べ、長い名前がカー�
       createdAt: now,
       total: 1,
       standings: [],
+      ratings: [],
+      trends: [],
+      tournamentWins: [],
       recent: {
         before: null,
         matches: [

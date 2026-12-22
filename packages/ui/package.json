@@ -46,6 +46,10 @@
       "svelte": "./src/Crown.svelte",
       "default": "./src/Crown.svelte"
     },
+    "./Trophy": {
+      "svelte": "./src/Trophy.svelte",
+      "default": "./src/Trophy.svelte"
+    },
     "./FitText": {
       "svelte": "./src/FitText.svelte",
       "default": "./src/FitText.svelte"
