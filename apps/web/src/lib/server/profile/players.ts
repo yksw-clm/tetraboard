@@ -9,6 +9,15 @@ export type ProfileRow = {
   deleted?: number;
 };
 
+/**
+ * 保存されているが、今の決まりを通らないので表示では未設定として扱う名前（ADR 0087 決定 6）。
+ * 管理画面で元の値を見せるために使う。通る名前や未設定なら null。
+ */
+export function hiddenDisplayName(row?: ProfileRow): string | null {
+  const stored = row?.display_name ?? null;
+  return stored !== null && !row?.deleted && parseDisplayName(stored) === null ? stored : null;
+}
+
 export function ownProfile(id: string, member: boolean, row?: ProfileRow): OwnProfile {
   if (row?.deleted) {
     return { name: deletedPlayerName, avatar: autoAvatar(id), handle: null, nameSet: false };

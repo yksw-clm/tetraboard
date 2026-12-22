@@ -42,6 +42,16 @@ test("ゲストの基本情報は @ID とログイン手段を省き、日時の
   expect(time.parentElement?.textContent).toContain("1970/01/01");
 });
 
+test("今の決まりに合わない名前は、保存された値と未設定として表示していることを出す", async () => {
+  const screen = await render(UserInfo, { user: detailUser });
+  await expect.element(screen.getByText("保存された名前")).not.toBeInTheDocument();
+  await screen.rerender({ user: { ...detailUser, storedName: "名<U+200B>前" } });
+  await expect.element(screen.getByText("名<U+200B>前", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText("今の決まりに合わないため、未設定として表示しています"))
+    .toBeVisible();
+});
+
 test("選んだ記録のタブだけに aria-current が付く", async () => {
   const screen = await render(UserRecords, {
     user: { ...detailUser, content: { tab: "received", rows: [], before: null } },

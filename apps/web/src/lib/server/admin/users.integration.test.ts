@@ -178,6 +178,28 @@ test("未設定の名前の種類を区別し、51 人目から省き、通報�
   );
 });
 
+test("今の決まりを通らない名前は、表示の形で検索に出し、詳細に保存された値を出す", async () => {
+  const hidden = "6bc12345-6789-4321-8765-00000000d00d";
+  const named = "6cc12345-6789-4321-8765-00000000d00d";
+  await db.batch([
+    account(hidden, 10),
+    identity(hidden),
+    profile(hidden, "名\u200B前"),
+    account(named, 20),
+    identity(named),
+    profile(named, "ふつうの名前"),
+  ]);
+  const found = await searchAdminUsers(db, "プレイヤーd00d", now);
+  expect(found.users).toMatchObject([
+    { id: hidden, profile: { name: "プレイヤーd00d", nameSet: false } },
+  ]);
+  expect((await searchAdminUsers(db, "名", now)).users.map((user) => user.id)).toContain(hidden);
+  expect(await detail(hidden)).toMatchObject({
+    user: { storedName: "名<U+200B>前", profile: { name: "プレイヤーd00d" } },
+  });
+  expect(await detail(named)).toMatchObject({ user: { storedName: null } });
+});
+
 test("詳細は統合先へ転送し、退会した人と知らない ID を区別する", async () => {
   const id = "4bc12345-6789-4321-8765-00000000beef";
   const source = "4BCDEFGHIJKLMNOPQRSTUVWXYZ123456";
