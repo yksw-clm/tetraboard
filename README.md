@@ -80,6 +80,7 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 - 作業の決まり（文書の置き場所、ブランチと PR）: [CLAUDE.md](CLAUDE.md)
 - 技術上の判断: [docs/adr/](docs/adr/)
 - 表示の速さの測り方と基準: [docs/performance.md](docs/performance.md)
+- ルームと観戦の負荷の測り方: [docs/load-check.md](docs/load-check.md)
 - 依存の更新: [docs/dependency-updates.md](docs/dependency-updates.md)
 - ステージングへのデプロイ: [docs/deploy.md](docs/deploy.md)
 - tetraboard.net の切り替え: [docs/cutover.md](docs/cutover.md)
