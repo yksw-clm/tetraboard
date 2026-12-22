@@ -8,6 +8,7 @@ import { legalMoves, reversi } from "../../../packages/reversi/src/index.ts";
 import type { ReversiState } from "../../../packages/reversi/src/index.ts";
 import type { Row } from "./jsonl.ts";
 import type { LegacyData } from "./legacy.ts";
+import { synthGomoku } from "./synth-gomoku.ts";
 
 const human = (key: string, accountId: string | null, name = "合成の名前") => ({
   id: "synthetic-" + key,
@@ -359,6 +360,42 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
           rated_games: 1,
         });
     }
+  }
+  const startedAtMs = at - 58_000;
+  for (const { key, assigned, initial, actions, settings, game, omittedLastMoves } of synthGomoku(
+    startedAtMs,
+  )) {
+    const id = "synthetic-" + settings.game + "-" + key;
+    const participants = [
+      human("first", first),
+      human("second", second),
+      cpu,
+      { ...cpu, id: "synthetic-cpu-2" },
+    ]
+      .slice(0, assigned.length)
+      .map((p, seat) => ({ ...p, seat, color: assigned[seat] }));
+    const record = {
+      id,
+      roomId: "synthetic-room",
+      instanceId: "synthetic-instance",
+      startedAtMs,
+      endedAtMs: startedAtMs + 30_000,
+      settings,
+      participants,
+      game,
+      eliminations: actions
+        .filter(({ type }) => type === "eliminate")
+        .map(({ color, reason }) => ({ color, reason })),
+      replay: {
+        id,
+        format: "events",
+        version: 1,
+        initial,
+        eventCount: actions.length,
+        omittedLastMoves,
+      },
+    };
+    append(record, actions);
   }
   return {
     matches,
