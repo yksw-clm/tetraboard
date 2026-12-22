@@ -37,7 +37,8 @@ export async function synth(
       index % 3
     ];
     const role = index % 10;
-    if (role !== 6) data.user.push({ id: userId, createdAt });
+    if (role !== 6)
+      data.user.push({ id: userId, createdAt, publicProfileId: role === 4 ? null : id(true) });
     if (role < 3 || role === 9) {
       if (role === 0) target = userId;
       if (role === 9) bots.push(userId);

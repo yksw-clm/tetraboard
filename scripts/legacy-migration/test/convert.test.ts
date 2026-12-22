@@ -12,7 +12,17 @@ const owner = "synthetic-owner";
 const bot = "synthetic-bot";
 const sourceId = "synthetic-merged";
 const token = "a".repeat(64);
-const user = (id: string, createdAt: unknown = timestamp) => ({ id, createdAt });
+const profileId = "abcdef00-0000-4000-8000-000000000001";
+const mergedProfileId = "12345678-0000-4000-8000-000000000002";
+const user = (
+  id: string,
+  createdAt: unknown = timestamp,
+  publicProfileId: string | null = null,
+) => ({
+  id,
+  createdAt,
+  publicProfileId,
+});
 const login = (userId: string, providerId = "twitter", accountId = "synthetic-profile") => ({
   userId,
   providerId,
@@ -50,13 +60,13 @@ function fixture(
   return { work, bots };
 }
 
-test("時刻をそろえ、twitter を x にして、BOT と統合元を除く", async () => {
+test("時刻とログイン手段をそろえ、公開プロフィール ID には統合元も入れる", async () => {
   const { work, bots } = fixture({
     user: [
       user(guest, "2023-11-15T07:13:20+09:00"),
-      user(owner, String(timestamp)),
-      user(bot),
-      user(sourceId),
+      user(owner, String(timestamp), profileId.toUpperCase()),
+      user(bot, timestamp, profileId),
+      user(sourceId, timestamp, mergedProfileId),
     ],
     account: [login(owner), login(bot, "google", "synthetic-bot-profile")],
     guest_account_merges: [merge(sourceId, owner), merge("synthetic-removed", owner)],
@@ -75,14 +85,38 @@ test("時刻をそろえ、twitter を x にして、BOT と統合元を除く",
   expect(
     readFileSync(join(directory, "account_merges.jsonl"), "utf8").trim().split("\n"),
   ).toHaveLength(2);
+  expect(readFileSync(join(directory, "legacy_profile_ids.jsonl"), "utf8")).toBe(
+    JSON.stringify({ public_profile_id: mergedProfileId, account_id: sourceId }) +
+      "\n" +
+      JSON.stringify({ public_profile_id: profileId, account_id: owner }) +
+      "\n",
+  );
+  expect(JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"))).toMatchObject({
+    tables: { legacy_profile_ids: 2 },
+  });
   const report: unknown = JSON.parse(readFileSync(join(work, "reports", "convert.json"), "utf8"));
   expect(report).toMatchObject({
-    excluded: { bot: 1, merged_guest: 1, bot_identity: 1 },
+    tables: { legacy_profile_ids: 2 },
+    excluded: {
+      bot: 1,
+      merged_guest: 1,
+      bot_identity: 1,
+      profile_id_of_bot: 1,
+      profile_id_null: 1,
+    },
     unknownBots: 1,
   });
 });
 
 test.each([
+  [
+    { user: [user(owner, timestamp, "synthetic-invalid")] },
+    "user.jsonl:1: publicProfileId は UUID",
+  ],
+  [
+    { user: [user(owner, timestamp, profileId), user(guest, timestamp, profileId.toUpperCase())] },
+    "user.jsonl:2: publicProfileId は小文字にそろえて一意",
+  ],
   [{ user: [user(guest, timestamp / 1000)] }, "user.jsonl:1: createdAt はミリ秒の整数（秒の疑い）"],
   [
     { user: [user(guest, "2023-11-14T22:13:20")] },
