@@ -53,6 +53,31 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update DISCORD_CLIENT_SE
 
 X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます（[ADR 0032](adr/0032-discord-x-login.md)）。
 
+## 対局の開始を止める
+
+はじめにオーナーが `StartSwitch` を追加した版を反映します。Durable Object の種類が増えるため、CI の `versions create` では反映できません。ステージングでは `apps/realtime` で `cf deploy --mode staging --dry-run` で変更を確かめ、`cf deploy --mode staging` を実行します。
+
+オーナーが環境ごとに、空白を含まない 32 字以上の乱数を手元で作ります。控えをパスワード管理に置き、リポジトリ、チャット、PR には書きません。合言葉をクリップボードにコピーし、リポジトリのルートで次を実行します。Worker 名はステージングなら `tetraboard-staging-realtime`、本番なら `tetraboard-prod-realtime` です。
+
+```sh
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update START_SWITCH_KEY --worker tetraboard-staging-realtime --type secret_text
+```
+
+次はステージングでの例です。対象の環境の合言葉をクリップボードにコピーしてから実行します。合言葉は標準入力で渡すため、シェルの履歴や引数に残りません。
+
+```sh
+# 止める
+pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- -X POST -H 'Content-Type: application/json' --data '{"paused":true}' https://next.tetraboard.net/ws/_start-switch
+
+# 状態を確かめる
+pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- https://next.tetraboard.net/ws/_start-switch
+
+# 再開する
+pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- -X POST -H 'Content-Type: application/json' --data '{"paused":false}' https://next.tetraboard.net/ws/_start-switch
+```
+
+`paused` が `true` なら停止中で、`pausedUntil` は再開する時刻（Unix 時刻のミリ秒）です。停止から 12 時間で自動で再開します。門番が `/ws/*` も受け取る作業では、realtime の route を外す前に止めて状態を確かめ、route を戻してから再開します。進行中の対局は続き、終局後に保存されます。詳しい決まりは [ADR 0095](adr/0095-start-switch.md) にあります。
+
 ## デプロイとマイグレーション
 
 手元で `cf deploy` を実行するときは、dry run を含めて必ず `--mode staging` を付けます。`--mode` を省くと `production` になり、既定の `--provision` で Worker の `tetraboard-prod-web`、`tetraboard-prod-realtime` と D1 の `tetraboard-prod` が作られることがあります。作ってしまった資源は、Cloudflare ダッシュボードの **Workers & Pages → 対象の Worker → Settings** と **Storage & databases → D1 SQL database → 対象のデータベース → Settings** から削除します。

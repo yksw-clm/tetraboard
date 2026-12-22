@@ -4,11 +4,20 @@ import { cleanupSessions } from "./session-cleanup.ts";
 import { handleRequest } from "./ws-route.ts";
 
 export { GameRoom } from "./room/game-room.ts";
+export { StartSwitch } from "./start-switch.ts";
 
 export default {
-  fetch(request, env): Promise<Response> {
+  fetch(request: Request, env: Env): Promise<Response> {
     return guard("realtime.fetch", () =>
-      handleRequest(request, { limiter: env.WS_RATE_LIMITER, rooms: exports.GameRoom }),
+      handleRequest(request, {
+        limiter: env.WS_RATE_LIMITER,
+        rooms: exports.GameRoom,
+        startSwitch: {
+          key: env.START_SWITCH_KEY,
+          limiter: env.START_SWITCH_RATE_LIMITER,
+          switches: exports.StartSwitch,
+        },
+      }),
     );
   },
   scheduled(controller, env): Promise<void> {

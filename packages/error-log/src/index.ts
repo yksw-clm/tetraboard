@@ -6,6 +6,7 @@ export type ErrorEvent =
   | "deadline_left_over"
   | "cpu_move_save_failed"
   | "ws_message_limited"
+  | "start_switch_unavailable"
   | "uncaught_error"
   | "background_failed";
 

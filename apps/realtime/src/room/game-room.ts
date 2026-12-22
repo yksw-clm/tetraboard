@@ -1,4 +1,4 @@
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, exports } from "cloudflare:workers";
 import { guard, logError, sanitizedError } from "@tetraboard/error-log";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
 import {
@@ -16,6 +16,7 @@ import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch } from "./archive.ts";
 import { findGame } from "../games.ts";
+import { START_SWITCH_NAME } from "../start-switch.ts";
 import { countMessage, type MessageLimitState } from "./message-limit.ts";
 import {
   actAsCpu,
@@ -67,6 +68,7 @@ const ARCHIVE_RETRY_MS = 10_000;
 const MAX_ARCHIVE_RETRY_MS = 60 * 60 * 1000;
 const MAX_SOCKET_MESSAGE_SIZE = 8192;
 const MESSAGE_LIMIT_LOG_INTERVAL_MS = 60_000;
+const START_SWITCH_TIMEOUT_MS = 2_000;
 
 function readMatch(sql: SqlStorage) {
   return sql
@@ -158,6 +160,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #lastMessageLimitLog: number | null = null;
   #pendingMessageLimitCloses = 0;
   readonly #cpuTurns = new Map<Seat, { at: number; version: string; failedVersion?: string }>();
+  readonly #readyChecks = new Map<PlayerId, symbol>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -249,9 +252,28 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   ready(input: Parameters<GameRoomRpc["ready"]>[0]): Promise<RoomResult<RoomSnapshot>> {
-    return guard("GameRoom.ready", () => {
+    return guard("GameRoom.ready", async () => {
       const now = Date.now();
-      return this.#save(setReady(this.#room, input, now), now);
+      const decision = setReady(this.#room, input, now);
+      if (!decision.ok) return decision;
+      const { playerId } = input;
+      if (!input.ready) {
+        this.#readyChecks.delete(playerId);
+        return this.#save(decision, now);
+      }
+
+      const check = Symbol();
+      this.#readyChecks.set(playerId, check);
+      const paused = await this.#matchStartPaused("GameRoom.ready");
+      // 読み取りを待つ間に届いた、新しい準備の操作を優先する。
+      if (this.#readyChecks.get(playerId) !== check) return readSnapshot(this.#room, playerId);
+      this.#readyChecks.delete(playerId);
+      if (paused) {
+        return { ok: false, error: { code: "match_start_paused" } };
+      }
+      // スイッチを待つ間にも、ルームの状態は変わりうる。
+      const checkedAt = Date.now();
+      return this.#save(setReady(this.#room, input, checkedAt), checkedAt);
     });
   }
 
@@ -329,18 +351,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         this.#processDisconnects();
         await this.#playCpuTurn();
         this.#processDisconnects();
-        const ctx = decideContext();
-        if (this.#room.startsAt !== null && this.#room.startsAt <= ctx.now) {
-          const decision = startRoom(this.#room, ctx, crypto.randomUUID());
-          if (decision !== null) {
-            this.#save(decision, ctx.now, false);
-          } else {
-            const room = updateCountdown(this.#room, ctx.now);
-            this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", room.startsAt);
-            this.#room = room;
-            this.#broadcast();
-          }
-        }
+        await this.#startDueMatch();
         await this.#archiveDueMatch();
         const now = Date.now();
         const presenceAt = this.#presenceCheckAt(readIndex(this.ctx.storage.sql).index_listed);
@@ -351,6 +362,54 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         this.#alarmStartedAt = null;
       }
     });
+  }
+
+  async #matchStartPaused(entry: "GameRoom.ready" | "GameRoom.alarm"): Promise<boolean> {
+    const roomId = this.#room?.values.roomId ?? null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("StartSwitch timeout")), START_SWITCH_TIMEOUT_MS);
+      });
+      const { pausedUntil } = await Promise.race([
+        exports.StartSwitch.getByName(START_SWITCH_NAME).read(),
+        timeout,
+      ]);
+      return pausedUntil !== null && pausedUntil > Date.now();
+    } catch {
+      logError("start_switch_unavailable", { roomId, entry });
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async #startDueMatch(): Promise<void> {
+    const startsAt = this.#room?.startsAt;
+    if (startsAt == null || startsAt > Date.now()) return;
+    const paused = await this.#matchStartPaused("GameRoom.alarm");
+    const room = this.#room;
+    if (room?.startsAt !== startsAt) return;
+
+    const ctx = decideContext();
+    if (paused) {
+      const { storage } = this.ctx;
+      storage.transactionSync(() => {
+        storage.sql.exec("UPDATE seats SET ready_at = NULL");
+        storage.sql.exec("UPDATE room SET starts_at = NULL WHERE id = 1");
+      });
+      this.#room = { ...room, readySeats: new Set(), startsAt: null };
+    } else {
+      const decision = startRoom(room, ctx, crypto.randomUUID());
+      if (decision !== null) {
+        this.#save(decision, ctx.now, false);
+        return;
+      }
+      const next = updateCountdown(room, ctx.now);
+      this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", next.startsAt);
+      this.#room = next;
+    }
+    this.#broadcast();
   }
 
   #presenceCheckAt(listed: number): number | null {
