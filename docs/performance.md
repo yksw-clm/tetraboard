@@ -10,9 +10,9 @@
 - `warm` は、同じブラウザで一度開き、新しいタブで開き直す。
 - `guest` は、ゲストとしてログインした状態で初めて開く。ゲストは実行ごとに 1 つ作る。ログイン状態は一時ディレクトリに置き、終了時に消す。
 
-Playwright の Chromium を使う。端末は Android の Chrome とし、390 × 844、DPR 3、タッチあり、言語は `ja-JP` にする。CDP で Lighthouse の slow 4G 相当を当てる。レイテンシは 562.5 ms、下りは 1474.56 kbps、上りは 675 kbps とする。CPU の絞りは 4 倍、回数はページと状態ごとに 3 回とする。
+Playwright の Chromium を使う。端末は Android の Chrome とし、390 × 844、DPR 3、タッチあり、言語は `ja-JP` にする。CDP で Lighthouse の slow 4G 相当を当てる。レイテンシは 562.5 ms、下りは 1474.56 kbps、上りは 675 kbps とする。変更の前後を比べるときは `--cpu 4` にそろえ、回数はページと状態ごとに 3 回とする。
 
-計測は手元で流す。所要時間が長いため CI には入れない（[ADR 0019](adr/0019-webkit-component-tests.md)、[ADR 0054](adr/0054-cpu-tests-ci-and-bench.md)、[ADR 0077](adr/0077-ci-job-split.md)）。ステージングではふつうの閲覧の範囲で、1 回に 3 回ずつ、全部で数百回までにする。旧版の本番は測らない。CPU を絞って測る間は、同じ開発機でほかの重い処理を走らせない。時間は揺れるので最小と最大も書き、ファイル数と量を主な根拠にする。
+計測は手元で流す。所要時間が長いため CI には入れない（[ADR 0019](adr/0019-webkit-component-tests.md)、[ADR 0054](adr/0054-cpu-tests-ci-and-bench.md)、[ADR 0077](adr/0077-ci-job-split.md)）。ステージングではふつうの閲覧の範囲で、1 回に 3 回ずつ、全部で数百回までにする。旧版の本番と開発用のホスト（`tetraboard.net`、`www.tetraboard.net`、`dev.tetraboard.net`）は測らない。`measure.ts` はこれらを指定すると止まる。CPU を絞って測る間は、同じ開発機でほかの重い処理を走らせない。時間は揺れるので最小と最大も書き、ファイル数と量を主な根拠にする。
 
 ## 測る手順
 
@@ -29,12 +29,14 @@ bun scripts/perf/bundle-size.ts
 
 ```sh
 bunx playwright install chromium # 初回だけ
-bun scripts/perf/measure.ts --origin https://next.tetraboard.net --runs 3 --states cold,warm,guest / /games/shogi /games/shogi/practice
+bun scripts/perf/measure.ts --origin https://next.tetraboard.net --runs 3 --states cold,warm,guest --cpu 4 / /games/shogi /games/shogi/practice
 ```
 
-各回に TTFB、FCP、LCP、盤が出た時刻、CLS、INP の近い値、load、画像と音の読み始めと量を出す。INP の近い値は、load から 3 秒後に見えるメニューボタンを 1 回タップして測る。表の「—」は観測できた値がないことを表す。Chrome の Event Timing では短い操作が記録されないことがある。
+最初に Chromium と Playwright の版を表示し、`--out` の JSON にも記録する。各回に TTFB、FCP、LCP、盤が出た時刻、CLS、INP の近い値、load、画像と音の読み始めと量を出す。INP の近い値は、load から 3 秒後に見えるメニューボタンを 1 回タップして測る。表の「—」は観測できた値がないことを表す。Chrome の Event Timing では短い操作が記録されないことがある。
 
 `--cpu 1` で CPU の絞りを外し、`--network none` で回線の絞りを外す。`--block <正規表現>` で URL が合う要求を止める。この指定を使うと Playwright が HTTP キャッシュを無効にするため、効き目を比べるときは `cold` を使う。
+
+棋譜とプレイヤーのページを測るときは、ステージングの D1 で対局数の多いプレイヤーを選び、そのプレイヤーのページ（`/users/<id>`）と最近の棋譜（`/matches/<id>`）を使う。D1 に対しては SELECT だけを実行する。ID は文書、PR、ログに書かない。
 
 ### 手元で読み込みの順を見る
 
@@ -50,9 +52,12 @@ JSON の `resources` は読み始めの順に並ぶ。各ファイルの `start`
 
 2026-12-22 にステージングで測った `main` の `9d143fd` の結果。
 
+- Chromium の版は記録なし
+- Playwright の版は記録なし
+
 ### 時間（ステージング、slow 4G、ms。中央値（最小〜最大））
 
-CPU の絞りは 4 倍と無しの両方で流したが、差は測りの揺れの中に収まった（この開発機では、遅さの元は CPU ではなく回線と往復）。表は両方を合わせた 6 回（4 人将棋のゲームのページは 3 回）。
+基準の表は CPU 4 倍と絞り無しの各 3 回を合わせた 6 回（4 人将棋のゲームのページは 3 回）。CPU 条件による差は測定の揺れの範囲だった。
 
 | 状態   | ページ                         | TTFB                | FCP              | LCP                  | CLS    | INP 近似 |
 | ------ | ------------------------------ | ------------------- | ---------------- | -------------------- | ------ | -------- |
@@ -74,21 +79,21 @@ CPU の絞りは 4 倍と無しの両方で流したが、差は測りの揺れ�
 
 ### 量（初めての表示。転送量は br）
 
-| ページ                         | JS（数 / 転送） | CSS（数 / 転送） | 画像（転送）                        | 音（転送）    | HTML                   |
-| ------------------------------ | --------------- | ---------------- | ----------------------------------- | ------------- | ---------------------- |
-| `/`                            | 44 / 115KB      | 20 / 20KB        | 3 / **249KB**（`pieces.png` 233KB） | なし          | 6KB（展開すると 50KB） |
-| `/games/shogi`                 | 44 / 100KB      | 21 / 20KB        | 3 / 249KB                           | なし          | 5KB                    |
-| `/games/shogi/practice`        | 52 / 153KB      | 20 / 26KB        | 2 / 248KB                           | 6 / **259KB** | 4KB                    |
-| `/games/four-reversi/practice` | 51 / 148KB      | 20 / 26KB        | 0                                   | 6 / 259KB     | 4KB                    |
-| `/matches/<id>`                | 42 / 132KB      | 16 / 20KB        | 3 / 252KB                           | なし          | 7KB                    |
-| `/users/<id>`                  | 39 / 90KB       | 19 / 18KB        | 2 / 5KB                             | なし          | 5KB                    |
+| ページ                         | JS（数 / 転送） | CSS（数 / 転送） | 画像（転送）                          | 音（転送）     | HTML                     |
+| ------------------------------ | --------------- | ---------------- | ------------------------------------- | -------------- | ------------------------ |
+| `/`                            | 44 / 115KiB     | 20 / 20KiB       | 3 / **249KiB**（`pieces.png` 233KiB） | なし           | 6KiB（展開すると 50KiB） |
+| `/games/shogi`                 | 44 / 100KiB     | 21 / 20KiB       | 3 / 249KiB                            | なし           | 5KiB                     |
+| `/games/shogi/practice`        | 52 / 153KiB     | 20 / 26KiB       | 2 / 248KiB                            | 6 / **259KiB** | 4KiB                     |
+| `/games/four-reversi/practice` | 51 / 148KiB     | 20 / 26KiB       | 0                                     | 6 / 259KiB     | 4KiB                     |
+| `/matches/<id>`                | 42 / 132KiB     | 16 / 20KiB       | 3 / 252KiB                            | なし           | 7KiB                     |
+| `/users/<id>`                  | 39 / 90KiB      | 19 / 18KiB       | 2 / 5KiB                              | なし           | 5KiB                     |
 
-ビルドの量（gzip、ページの nodes の imports の合計）: ロビー 92KB、ゲーム 78KB、練習 117KB、ルーム 114KB、棋譜 95KB、プレイヤー（`/users`）69KB。Svelte と SvelteKit の土台が約 110KB（生）。
+ビルドの量（gzip、ページの nodes の imports の合計）: ロビー 92KiB、ゲーム 78KiB、練習 117KiB、ルーム 114KiB、棋譜 95KiB、プレイヤー（`/users`）69KiB。Svelte と SvelteKit の土台が約 110KiB（生）。
 
 画像と音を読む時機:
 
-- `pieces.png`（駒のスプライト、560x296 の PNG、233KB）は、ロビー・ゲーム・棋譜・将棋の練習で HTML の直後（0.7 秒ごろ）から読み、3.7 秒ごろまで回線を使い続ける。ロビーでは、ゲームの絵（GameArt）の SVG に `<image>` が 72 個あり、すべてこれを指している。
-- 効果音 6 つ（259KB、うち `clock.mp3` 133KB）は、練習とルームの画面が動き出した直後（`RoomFrame` の `soundPlayer.prepare()`）に、まだ触っていないうちから全部読む。設定のページでも同じ。
+- `pieces.png`（駒のスプライト、560x296 の PNG、233KiB）は、ロビー・ゲーム・棋譜・将棋の練習で HTML の直後（0.7 秒ごろ）から読み、3.7 秒ごろまで回線を使い続ける。ロビーでは、ゲームの絵（GameArt）の SVG に `<image>` が 72 個あり、すべてこれを指している。
+- 効果音 6 つ（259KiB、うち `clock.mp3` 133KiB）は、練習とルームの画面が動き出した直後（`RoomFrame` の `soundPlayer.prepare()`）に、まだ触っていないうちから全部読む。設定のページでも同じ。
 
 ### 練習の画面の読み込みの順（slow 4G、絞り無しの CPU、1 回）
 
@@ -96,7 +101,7 @@ CPU の絞りは 4 倍と無しの両方で流したが、差は測りの揺れ�
    0 → 1074  HTML
 1044 → 2791  モジュール 44 件と CSS 20 件（HTML の modulepreload）
 2796 → 3434  nodes/1（ルートのエラーページ）とその依存 ← HTML で先読みされず、直列で待つ
-3444 → 5494  効果音 6 つ（259KB）← 画面が動き出した直後
+3444 → 5494  効果音 6 つ（259KiB）← 画面が動き出した直後
 3445 → 4691  CPU 付きの規則（動的 import が 2 段）
 4690 → 5323  CPU の Worker と、その中の規則
 5483         盤が出る
