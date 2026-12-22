@@ -186,7 +186,7 @@
 
 {#if resultOpen && canShowResult && result && snapshot.outcome}
   <ResultSheet
-    playerLinks
+    playerLinks="same-tab"
     keyboard={resultKeyboard}
     outcome={snapshot.outcome}
     reason={result.reason((seat) => {

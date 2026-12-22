@@ -409,7 +409,7 @@
   {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
   {#if resultOpen && result && snapshot?.outcome}
     <ResultSheet
-      playerLinks={!practice}
+      playerLinks={practice ? undefined : "new-tab"}
       modal={false}
       {closed}
       keyboard={resultKeyboard}

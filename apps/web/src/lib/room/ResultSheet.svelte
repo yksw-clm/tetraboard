@@ -29,7 +29,7 @@
     close,
     home,
     rematch,
-    playerLinks = false,
+    playerLinks,
   }: {
     keyboard: boolean;
     /** ルームが閉じたか。真なら見出しの下に一文を出す。 */
@@ -47,7 +47,7 @@
     close: () => void;
     home: () => void;
     rematch?: () => void;
-    playerLinks?: boolean;
+    playerLinks?: "same-tab" | "new-tab";
   } = $props();
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
@@ -102,7 +102,7 @@
             name={chair.name}
             avatar={chair.avatar}
             handle={chair.handle}
-            newTab
+            newTab={playerLinks === "new-tab"}
             side="above"
           />
         {/if}
