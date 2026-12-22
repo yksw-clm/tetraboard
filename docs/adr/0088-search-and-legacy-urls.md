@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 一部を [0097](0097-legacy-match-records.md) で変更: 作り物の `legacy_profile_ids` の後片付けの方法を決める
-- 一部を [0122](0122-rating-display.md) で変更: レート戦を開いたゲームの `/games/<ゲーム>?lobbyTab=rankings` を、ランキングのページへ 301 で移す
+- 一部を [0122](0122-rating-display.md) で変更: レート戦を開いたゲームの `/games/<ゲーム>?lobbyTab=rankings` を、ランキングのページへ 301 で移す（ほかのクエリは外す）
 - 日付: 2026-12-22
 
 ## 状況

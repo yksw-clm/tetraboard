@@ -19,6 +19,7 @@
   this={linked ? "a" : "div"}
   class="row"
   class:own
+  aria-current={own ? "true" : undefined}
   href={linked ? `/users/${encodeURIComponent(entry.accountId)}` : undefined}
 >
   <strong

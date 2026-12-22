@@ -50,6 +50,7 @@ test("上位100人の外の本人を一覧の上で強調し、開いたゲー�
   const list = screen.getByRole("list", { name: "上位100人" });
   const own = screen.getByRole("link", { name: /表の外の人/ });
   await expect.element(own).toHaveClass("own");
+  await expect.element(own).toHaveAttribute("aria-current", "true");
   await expect.element(own).toHaveAttribute("href", "/users/outside");
   await expect.element(list.getByRole("link", { name: /表の外の人/ })).not.toBeInTheDocument();
   expect(
@@ -69,8 +70,12 @@ test("一覧にいる本人はその行だけを強調し、開いたゲーム�
   const screen = await rankingPage(first, [first, second], [game]);
   const own = screen.getByRole("list").getByRole("link", { name: /四つ葉/ });
   await expect.element(own).toHaveClass("own");
+  await expect.element(own).toHaveAttribute("aria-current", "true");
   await expect.element(screen.getByRole("link", { name: /四つ葉/ })).toHaveLength(1);
   await expect.element(screen.getByRole("link", { name: /ふたば/ })).not.toHaveClass("own");
+  await expect
+    .element(screen.getByRole("link", { name: /ふたば/ }))
+    .not.toHaveAttribute("aria-current");
   await expect.element(screen.getByRole("navigation", { name: "ゲーム" })).not.toBeInTheDocument();
   await expect.element(screen.getByText("あなた")).not.toBeInTheDocument();
 });
