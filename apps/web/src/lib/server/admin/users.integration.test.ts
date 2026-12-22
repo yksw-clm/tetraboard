@@ -76,7 +76,7 @@ test("入力の形で検索先を決め、内部 ID は表記まで完全一致�
   ).toMatchObject({ ok: true });
   expect(await search(" ")).toMatchObject({ result: { kind: "empty" } });
   expect(await search(roomId)).toMatchObject({
-    result: { kind: "room", room: { name: "確認する部屋" } },
+    result: { kind: "users", room: { name: "確認する部屋" }, users: [] },
   });
   for (const q of [id, source]) {
     const { result } = await search(q);
@@ -87,6 +87,34 @@ test("入力の形で検索先を決め、内部 ID は表記まで完全一致�
   expect(await search(id.toUpperCase())).toMatchObject({ result: { users: [] } });
   expect(await search(retired)).toMatchObject({
     result: { users: [{ id: retired, deleted: true }] },
+  });
+});
+
+test("ルーム ID の形の @ID と名前は、ルームの有無によらずユーザーも引く", async () => {
+  const handleOwner = "5bc12345-6789-4321-8765-00000000cafe";
+  const nameOwner = "5bc12345-6789-4321-8765-00000000face";
+  const sharedRoom = "abcdefgh23";
+  const missingRoom = "0000000599";
+  await db.batch([
+    account(handleOwner, 10),
+    account(nameOwner, 20),
+    identity(handleOwner),
+    profile(handleOwner, "部屋と同じ", sharedRoom),
+    profile(nameOwner, missingRoom),
+  ]);
+  expect(
+    await env.GAME_ROOM.getByName(sharedRoom).create({
+      roomId: sharedRoom,
+      name: "同じ形の部屋",
+      gameId: "four-reversi",
+      hostId: nameOwner,
+    }),
+  ).toMatchObject({ ok: true });
+  expect(await search(sharedRoom)).toMatchObject({
+    result: { kind: "users", room: { name: "同じ形の部屋" }, users: [{ id: handleOwner }] },
+  });
+  expect(await search(missingRoom)).toMatchObject({
+    result: { kind: "users", room: null, users: [{ id: nameOwner }] },
   });
 });
 

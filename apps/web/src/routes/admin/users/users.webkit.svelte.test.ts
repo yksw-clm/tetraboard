@@ -30,6 +30,8 @@ test("375px では基本情報のラベルが値の上に来て、一覧行が�
       newFeedbackCount: 0,
       result: {
         kind: "users",
+        roomQuery: false,
+        room: null,
         limited: false,
         users: [
           {

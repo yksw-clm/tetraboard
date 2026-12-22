@@ -22,10 +22,11 @@
   </div>
 </form>
 
-{#if data.result.kind === "room"}
+{#if data.result.kind === "users"}
   {#if data.result.room}
     {@const room = data.result.room}
-    <section class="admin-panel">
+    <section class="admin-panel room" aria-label="ルーム">
+      <span class="admin-chip">ルーム</span>
       <h2>{room.name}</h2>
       <p>{gameName(room.gameId)}・{roomStatuses[room.status]}</p>
       <h3 class="admin-subheading">席の人間</h3>
@@ -36,10 +37,10 @@
         {/each}
       </ul>
     </section>
-  {:else}
-    <p>ルームが見つかりません</p>
+  {:else if data.result.roomQuery}
+    <p class="admin-muted">ルーム ID「{data.q}」のルームは見つかりません。</p>
   {/if}
-{:else if data.result.kind === "users"}
+
   <p class="admin-muted">
     「{data.q}」に当たる人 {data.result.users.length} 人
     <small>名前の一部・@ID の前方・古い @ID。新しく作られた順に 50 人まで</small>
@@ -61,6 +62,12 @@
   }
   form {
     margin-bottom: var(--s4);
+  }
+  .room {
+    margin-bottom: var(--s4);
+  }
+  .room h2 {
+    margin-top: var(--s2);
   }
   .search {
     display: flex;
