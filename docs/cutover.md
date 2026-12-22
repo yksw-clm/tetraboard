@@ -125,7 +125,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】新しいゲストでルームを作り、CPU と 1 局指して棋譜を開く。`/ws/*` を通ることを確かめる。2 つのブラウザで人間同士の対局も 1 局行う。
 - [ ] 【作業者】CPU の補充を含むレート戦を 1 局指し、レートが変わる。
 - [ ] 【作業者】旧版の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` が新版の棋譜へ 301 で転送される。`/players/<公開参照 UUID>` と `/users/@<ID>` が開く。`www.tetraboard.net` が `https://tetraboard.net` へ転送される。`http://tetraboard.net` は同じパスとクエリのまま 308 で転送され、転送先に `Strict-Transport-Security: max-age=86400` が 1 つだけ付く（ゾーンの HSTS が切れている）。
-- [ ] 【作業者】`legacy_profile_ids` の検算が通っている（[検算](legacy-migration.md#検算)）。@ID のある人、ない人、統合したゲストの `/players/<公開参照 UUID>` を 1 件ずつ開き、今のプレイヤーページへ 1 回で転送される。
+- [ ] 【作業者】`profiles`、`handle_history`、`legacy_profile_ids` の検算が通っている（[アカウントの検算](legacy-migration.md#アカウントの検算)）。旧版で @ID を持っていた人、持っていなかった人、統合したゲストの `/players/<公開参照 UUID>` を 1 件ずつ開き、今のプレイヤーページへ 1 回で転送される。@ID を持っていた人（統合したゲストは統合先）は旧版と同じ @ID の `/users/@<@ID>` へ 302、持っていなかった人は `/users/<内部 ID>` へ 301 になる（[ADR 0088](adr/0088-search-and-legacy-urls.md)）。
 - [ ] 【作業者】旧版の `/how-to-play` が `/` へ 301、`/tournaments` が 410 の画面になる。
 - [ ] 【作業者】トップに `X-Robots-Tag` がなく、`robots.txt` に `Sitemap: https://tetraboard.net/sitemap.xml` の行が出る。`/sitemap.xml` が開く。
 - [ ] 【オーナー】Search Console で `https://tetraboard.net` のプロパティを確かめ、`https://tetraboard.net/sitemap.xml` を送る。数日後に、ページの登録状況と、転送と 404 のエラーを確かめる。
