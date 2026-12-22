@@ -1,0 +1,90 @@
+# 計測の定義
+
+利用状況の数字を、何からどう数えるかをここにまとめます。決定の経緯は [ADR 0107](adr/0107-usage-measurement.md) にあります。数字の実績はリポジトリに書かず、Notion に控えます。
+
+- 日は日本時間の 0 時で、週は日本時間の月曜 0 時で区切ります。
+- 人ごとの数（遊んだ人、続けて来た人）は D1 の業務の表から数えます。Analytics Engine の出来事には ID を入れません。
+- 本番では、プライバシーポリシーの改定（TB-78）が出るまで出来事を書きません（[切り替えの手順書](cutover.md#切り替えのあとに確かめること)）。ステージングでは書きます。
+- Analytics Engine のデータは 3 か月で消えます。
+
+## 出来事
+
+列の割り当ては ADR 0107 の決定 2 のとおりです。データセットはステージングが `tetraboard_staging_events`、本番が `tetraboard_prod_events`（始めてから）です。
+
+| 出来事                  | 意味                                                                                 | 値                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `room_created`          | ルームを作った                                                                       | ゲーム、席の数                                             |
+| `room_seated`           | 席に着いていなかった人間が席に着いた。待機中に退室して座り直すと、もう一度数える     | ゲーム、席の数                                             |
+| `match_started`         | ルームで対局を始めた                                                                 | ゲーム、席の数、人間の数、CPU の数、ルームの最初の対局か   |
+| `match_ended`           | 終局した対局を D1 に保存した（1 局に 1 回）                                          | 上に加えて、長さ、途中で退室した人間の数、切断で脱落した数 |
+| `room_closed_unstarted` | 対局を一度も始めずにルームを片付けた（作ってから 24 時間か、全員がいなくなったとき） | ゲーム、席の数、作ってから片付けるまでの長さ               |
+| `guest_created`         | ゲストを作った（ルームを作る・入る・観戦する前）                                     | なし                                                       |
+| `login`                 | ログインした                                                                         | 手段（`google`・`discord`・`x`）、結果（下の表）           |
+
+| ログインの結果 | 意味                                   |
+| -------------- | -------------------------------------- |
+| `new`          | 手段もゲストもない人が、新しく登録した |
+| `guest`        | ゲストが、そのアカウントのまま登録した |
+| `existing`     | 登録済みの人がログインした             |
+
+ログインを断ったとき（ログイン中に別の未登録の手段で戻ったときなど）は数えません。投了は普通の終わり方なので、「途中で抜けた」に数えません。時間切れも数えません。
+
+## 数字
+
+| 数字                     | 定義                                                                                                                             | 元                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| 遊んだ人                 | その期間に終局したルームの対局に、人間の席で入っていた人の数（下の「人の数え方」）                                               | D1 `match_players`      |
+| 対局（終局）             | その期間に終局したルームの対局の数                                                                                               | D1 `matches`            |
+| CPU 戦だけ               | 人間の席が 1 つの対局。旧版の CPU 戦は一部しか新版に移らないので、切り替えの前後では比べられない                                 | D1 `match_players.kind` |
+| 人間 2 人以上            | 人間の席が 2 つ以上の対局。旧版から移した対局（`matches.origin = 'legacy'`）も同じ定義で入るので、切り替えの前後で比べられる     | D1 `match_players.kind` |
+| 続けて来た割合           | 前の週に遊んだ人のうち、その週にも遊んだ人の割合（人の数え方は「遊んだ人」と同じ）                                               | D1 `match_players`      |
+| 新しい登録               | その期間に、最初のログインの手段が付いたアカウントの数（ゲストからの登録を含む）。退会すると行が消えるので、過去の数が後から減る | D1 `account_identities` |
+| ルームの作成・着席・開始 | その期間の `room_created`・`room_seated`・`match_started` の数                                                                   | Analytics Engine        |
+| 始まらなかったルーム     | その期間の `room_closed_unstarted` の数                                                                                          | Analytics Engine        |
+| 始まったルーム           | その期間の、ルームの最初の対局の `match_started`（`double8 = 1`）の数。`room_created` と比べる                                   | Analytics Engine        |
+| 途中で抜けた割合         | その期間の `match_ended` の、途中で退室した人間と切断で脱落した人間の合計 ÷ 人間の席の合計                                       | Analytics Engine        |
+| ログイン                 | その期間の `login` の数。手段と結果ごとに分ける                                                                                  | Analytics Engine        |
+
+切り替えの前後で比べられるのは「人間 2 人以上」です。「CPU 戦だけ」は、切り替えの日に段差が出ます。
+
+### 人の数え方
+
+- 人間の席のアカウントを、`account_merges` で統合先に読み替えて数えます（`COALESCE(account_merges.target_account_id, match_players.account_id)`）。統合しても `match_players` の `account_id` は書き換えないので（[ADR 0029](adr/0029-login-and-guest-merge.md)）、読み替えないと、ゲストで遊んでから今のアカウントに統合した人を 2 人と数えてしまいます。
+- ゲストも 1 人と数えます。
+- 退会した人も除きません。`match_players` の行は退会しても残るので（[ADR 0080](adr/0080-account-deletion.md)）、退会した人も 1 人と数えます。除くと、退会が起きるたびに過去の週の数が減り、控えた数と比べられなくなるためです。
+- 管理者も除きません。管理者の決め方が変わっても、過去の数が変わらないようにするためです。
+
+D1 の対局は、終局して保存したものだけがあります。始まったまま保存されなかった対局は、見張り 7（[監視](monitoring.md)）が知らせます。
+
+## 問い合わせの例
+
+Analytics Engine は間引きがあるので、件数は `SUM(_sample_interval)` で数えます。
+
+```sql
+-- 直近 7 日の出来事ごとの数（Analytics Engine）
+SELECT blob1 AS event, SUM(_sample_interval) AS count
+FROM tetraboard_staging_events
+WHERE timestamp >= NOW() - INTERVAL '7' DAY
+GROUP BY event
+ORDER BY event
+```
+
+```sql
+-- 直近 7 日の、途中で抜けた人間の数と人間の席の数（Analytics Engine）
+SELECT SUM(_sample_interval * (double4 + double5)) AS quit, SUM(_sample_interval * double1) AS seats
+FROM tetraboard_staging_events
+WHERE blob1 = 'match_ended' AND timestamp >= NOW() - INTERVAL '7' DAY
+```
+
+```sql
+-- 日ごとの対局を、CPU 戦だけと人間 2 人以上に分ける（D1）
+SELECT date(m.ended_at / 1000 + 9 * 3600, 'unixepoch') AS day,
+  SUM(h.humans = 1) AS cpu_only,
+  SUM(h.humans >= 2) AS humans
+FROM matches m
+JOIN (SELECT match_id, SUM(kind = 'human') AS humans FROM match_players GROUP BY match_id) h
+  ON h.match_id = m.id
+WHERE m.ended_at >= ?
+GROUP BY day
+ORDER BY day
+```

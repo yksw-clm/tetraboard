@@ -1,4 +1,5 @@
 import { clientAddress } from "@tetraboard/client-address";
+import { writeUsage, type UsageDataset } from "@tetraboard/usage-events";
 import { getAccount } from "../account/account";
 import { readCookie, setCookie } from "../account/cookie";
 import { hashSessionToken, isSessionToken, type Session } from "../account/session";
@@ -21,6 +22,7 @@ export async function callback(
   provider: LoginProvider | undefined,
   limiter: { limit(options: { key: string }): Promise<{ success: boolean }> },
   now?: number,
+  usage?: UsageDataset,
 ) {
   const url = new URL(request.url);
   const clear = setCookie(request, "login", "", 0);
@@ -50,6 +52,9 @@ export async function callback(
       returnTo: flow.returnTo,
       now: now ?? Date.now(),
     });
+    if (result.result !== undefined) {
+      writeUsage(usage, { name: "login", provider: provider.id, result: result.result });
+    }
     return authRedirect(result.location, [clear, ...result.cookies]);
   } catch {
     return fail("failed");

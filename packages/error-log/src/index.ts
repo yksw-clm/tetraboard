@@ -8,7 +8,8 @@ export type ErrorEvent =
   | "ws_message_limited"
   | "start_switch_unavailable"
   | "uncaught_error"
-  | "background_failed";
+  | "background_failed"
+  | "usage_event_failed";
 
 const fieldNames = [
   "route",

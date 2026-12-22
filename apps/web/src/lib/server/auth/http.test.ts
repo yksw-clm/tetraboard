@@ -20,6 +20,7 @@ import { callback, startLogin } from "./http";
 import { completeLogin } from "./login";
 import { canMerge, mergeGuest } from "./merge";
 import { loginProviders } from "./providers";
+import type { UsageDataPoint, UsageDataset } from "@tetraboard/usage-events";
 
 const db = env.DB;
 const origin = "https://example.com";
@@ -81,7 +82,7 @@ async function flow(provider = fakeGoogle("test-subject").provider, returnTo = "
   );
 }
 
-async function login(subject: string, previous = "") {
+async function login(subject: string, previous = "", usage?: UsageDataset) {
   const { provider } = fakeGoogle(subject);
   const start = await flow(provider);
   const state = new URL(start.headers.get("Location")!).searchParams.get("state");
@@ -90,7 +91,7 @@ async function login(subject: string, previous = "") {
     [previous, responseCookie(start, "login")].filter(Boolean).join("; "),
   );
   const { session } = await resolveSession(db, incoming, now);
-  return callback(db, incoming, session, provider.id, provider, allowLogin, now);
+  return callback(db, incoming, session, provider.id, provider, allowLogin, now, usage);
 }
 
 async function runRoute<Event extends RequestEvent>(
@@ -322,6 +323,47 @@ test("ゲストは同じ ID のまま昇格し、ログインの資格が 30 日
     expires_at: now + day + 1 + LOGIN_SESSION_MAX_AGE_MS,
     max_age_ms: LOGIN_SESSION_MAX_AGE_MS,
   });
+});
+
+test("ログインの結果（新しい登録、ゲストからの登録、既存の人）を ID なしで数える", async () => {
+  const points: UsageDataPoint[] = [];
+  const usage = { writeDataPoint: (point: UsageDataPoint) => void points.push(point) };
+  await login("usage-new", "", usage);
+  const source = await guest();
+  await login("usage-guest", cookiePair(source.setCookie), usage);
+  await login("usage-new", "", usage);
+  expect(points.map(({ blobs }) => blobs)).toEqual([
+    ["login", "", "google", "new"],
+    ["login", "", "google", "guest"],
+    ["login", "", "google", "existing"],
+  ]);
+  expect(JSON.stringify(points)).not.toContain(source.accountId);
+});
+
+test("断ったログインは数えず、計測に失敗してもログインできる", async () => {
+  const points: UsageDataPoint[] = [];
+  const member = await login("usage-member", "", {
+    writeDataPoint: (point) => void points.push(point),
+  });
+  const memberCookie = responseCookie(member, "session");
+  const refused = await login("usage-other", memberCookie, {
+    writeDataPoint: (point) => void points.push(point),
+  });
+  expect(refused.headers.get("Location")).toBe("/login?error=signed_in");
+  expect(points).toHaveLength(1);
+
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const result = await login("usage-failure", "", {
+      writeDataPoint() {
+        throw new Error("write failed");
+      },
+    });
+    expect(result.headers.get("Location")).toBe("/?after=login");
+    expect(responseCookie(result, "session")).toMatch(/^__Host-session=/);
+  } finally {
+    log.mockRestore();
+  }
 });
 
 async function existingLogin(subject: string) {
