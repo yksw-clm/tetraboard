@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-reversi/settings";
   import {
@@ -78,7 +79,7 @@
 
 {#snippet board()}
   <CellBoard
-    --last-move-mark="var(--c-reversi-last)"
+    --last-move-mark={lastMoveMark["four-reversi"]}
     {size}
     {stones}
     {marks}
@@ -101,7 +102,7 @@
   waiting: {
     subtitle: labels.waitingSubtitle,
     note: waitingNote(settings.mode, "石の色（黒・白・赤・青）"),
-    ready: "ホストが始めると、石の色を決めて対局が始まります",
+    ready: "全員が準備完了になると、石の色を決めて対局が始まります",
     startingTime: settings.timeControl.mainMs,
   },
   seats: { order, notes, badge, resultBadge, clock: game?.clock },

@@ -195,7 +195,7 @@
   waiting: {
     subtitle: labels.waitingSubtitle,
     note: waitingNote(settings.mode, "方角（南・西・北・東）"),
-    ready: "ホストが始めると、方角を決めて対局が始まります",
+    ready: "全員が準備完了になると、方角を決めて対局が始まります",
     startingTime: settings.timeControl.mainMs,
   },
   seats: { order: seatOrder, notes, badge, clock: game?.clock },

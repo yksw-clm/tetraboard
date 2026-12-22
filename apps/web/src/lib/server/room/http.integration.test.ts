@@ -53,11 +53,15 @@ async function openSocket(roomId: string, session: Session | null, ip: string) {
   expect(upgrade.status).toBe(101);
   const socket = upgrade.webSocket;
   assert(socket);
-  const nextMessage = (onType: "snapshot" | "chat" = "snapshot") =>
+  const nextMessage = (onType: "snapshot" | "chat" = "snapshot", status?: "playing") =>
     new Promise<ServerMessage>((resolve) => {
       function receive(event: MessageEvent) {
         const message = JSON.parse(event.data as string) as ServerMessage;
-        if (message.type === onType) {
+        if (
+          message.type === onType &&
+          (status === undefined ||
+            (message.type === "snapshot" && message.snapshot.status === status))
+        ) {
           socket!.removeEventListener("message", receive);
           resolve(message);
         }
@@ -103,8 +107,10 @@ test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket 
     });
   }
 
-  const started = [a.nextMessage(), b.nextMessage()];
-  a.socket.send(JSON.stringify({ type: "start", requestId: "start" }));
+  const started = [a.nextMessage("snapshot", "playing"), b.nextMessage("snapshot", "playing")];
+  for (const connection of [a, b]) {
+    connection.socket.send(JSON.stringify({ type: "ready", requestId: "ready", ready: true }));
+  }
   const messages = await Promise.all(started);
   for (const [index, message] of messages.entries()) {
     expect(message).toMatchObject({

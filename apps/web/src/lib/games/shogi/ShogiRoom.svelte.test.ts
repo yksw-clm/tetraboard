@@ -43,7 +43,7 @@ test("待合せに平手の初期配置と選んだ時間、先後の抽選を�
   await expect.element(screen.getByText("ルーム abc・3分＋30秒")).toBeVisible();
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent("ホストが始めると、先手・後手を決めて対局が始まります");
+    .toHaveTextContent("全員が準備完了になると、先手・後手を決めて対局が始まります");
   expect(screen.container.querySelectorAll(".shogi-board g > svg")).toHaveLength(40);
   expect(screen.container.querySelector(".bottom-card")?.textContent).toContain("ゲスト0000");
   transport.receive?.({ ...waiting, seats: [waiting.seats[0]!, null] });

@@ -46,6 +46,10 @@ export function rotate(position: Position, viewer: Side): Position {
   return viewer === "north" ? { x: 8 - position.x, y: 8 - position.y } : position;
 }
 
+export function pieceAngle(side: Side, viewer: Side) {
+  return side === viewer ? 0 : 180;
+}
+
 export function sameSquare(a: Position, b: Position) {
   return a.x === b.x && a.y === b.y;
 }

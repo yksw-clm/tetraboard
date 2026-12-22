@@ -43,6 +43,8 @@ const waiting: RoomSnapshot = {
   status: "waiting",
   yourSeat: 0,
   leftSeats: [],
+  readySeats: [],
+  startsAt: null,
   disconnectedSeats: [],
   pendingSeats: [],
   game: null,
@@ -129,7 +131,7 @@ test("待合せは初期配置と選んだ時間、CPU の案内を見せる", a
   await expect.element(screen.getByText("ルーム abc・5分＋30秒")).toBeVisible();
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent("ホストが始めると、石の色を決めて対局が始まります");
+    .toHaveTextContent("全員が準備完了になると、石の色を決めて対局が始まります");
 });
 
 test("自分の手番にだけ置ける印と投了を表示する", async () => {
@@ -196,4 +198,50 @@ test("結果には勝者、投了、石の数と色を表示する", async () =>
       .element()
       .querySelectorAll('.stone-badge[aria-label="黒"], .stone-badge[aria-label="白"]'),
   ).toHaveLength(2);
+});
+
+test("準備完了を切り替え、札と待合せに印を出す", async () => {
+  transport.send.mockClear();
+  const screen = await render(RoomView, { roomId: "abc" });
+  receive(waiting);
+  const lobby = screen.getByRole("region", { name: "対局前の席" });
+  await expect.element(lobby.getByRole("img", { name: "準備中" })).toHaveLength(2);
+  await screen.getByRole("button", { name: "準備完了", exact: true }).click();
+  expect(transport.send).toHaveBeenLastCalledWith({ type: "ready", ready: true });
+  receive({ ...waiting, readySeats: [0] });
+  await expect.element(lobby.getByRole("img", { name: "準備中" })).toHaveLength(1);
+  await expect.element(screen.getByRole("img", { name: "準備完了" })).toHaveLength(2);
+  await screen.getByRole("button", { name: "準備を取り消す" }).click();
+  expect(transport.send).toHaveBeenLastCalledWith({ type: "ready", ready: false });
+  await lobby.getByRole("button", { name: "外す" }).click();
+  expect(transport.send).toHaveBeenLastCalledWith({ type: "removePlayer", seat: 1 });
+  receive({ ...waiting, yourSeat: 1 });
+  await expect.element(lobby.getByRole("button", { name: "外す" })).not.toBeInTheDocument();
+  transport.ready?.(false);
+  await expect
+    .element(screen.getByRole("button", { name: "準備完了", exact: true }))
+    .toBeDisabled();
+  receive({ ...waiting, yourSeat: null });
+  await expect
+    .element(screen.getByRole("button", { name: "準備完了", exact: true }))
+    .not.toBeInTheDocument();
+});
+
+test("待機に戻っても、結果を閉じるまでは終局の盤を表示する", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const finished = reversi.apply(start(), {
+    type: "forfeited",
+    at: Date.now(),
+    seat: 1,
+    reason: "resigned",
+  });
+  receive({ ...playing(finished, 1), status: "finished", outcome: reversi.outcome(finished) });
+  const result = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(result).toBeVisible();
+  receive(waiting);
+  await expect.element(result).toBeVisible();
+  expect(screen.container.querySelector(".board.waiting")).toBeNull();
+  await result.getByRole("button", { name: "閉じる" }).click();
+  await expect.element(screen.getByRole("region", { name: "対局前の席" })).toBeVisible();
+  await expect.element(result).not.toBeInTheDocument();
 });

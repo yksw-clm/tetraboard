@@ -129,6 +129,7 @@
 {#snippet frame(view: GameView)}
   <RoomFrame
     roomId=""
+    gameId={game.id}
     {view}
     {snapshot}
     ready={!!snapshot}
@@ -144,7 +145,6 @@
       player,
       rematch,
       rematched: matchNumber > 0,
-      lobby: () => leave("/"),
       ownOut: (out) => progress?.setOwnOut(out),
     }}
   />

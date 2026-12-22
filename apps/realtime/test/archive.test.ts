@@ -1,5 +1,5 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction } from "./alarm.ts";
+import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import { replay } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
@@ -25,7 +25,7 @@ async function start(name: string) {
   unwrap(await room.create({ ...input, roomId: name }));
   unwrap(await room.join({ playerId: "host" }));
   unwrap(await room.join({ playerId: "guest" }));
-  const snapshot = unwrap(await room.start({ playerId: "host" }));
+  const snapshot = await startReadyMatch(room, "host");
   return { room, snapshot };
 }
 
@@ -195,7 +195,7 @@ test("対局中のルームは 24 時間たっても片付けない", async () =
   expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("playing");
 });
 
-test("D1 の失敗後に再試行し、追い出しと再送を経ても対局は 1 件だけ残る", async () => {
+test("D1 の失敗中は終局のままで、追い出し後に再試行して待機に戻る", async () => {
   const name = "archive-retry";
   const { room, snapshot } = await start(name);
   const [seat] = snapshot.pendingSeats;
@@ -240,11 +240,9 @@ test("D1 の失敗後に再試行し、追い出しと再送を経ても対局�
     storage.sql.exec("UPDATE match SET archive_retry_at = ?", Date.now());
   });
   expect(await runAlarmLikeProduction(room)).toBe(true);
+  expect(unwrap(await room.snapshot({ playerId: "host" })).status).toBe("waiting");
   const before = await archived(name);
   expect(before.results).toHaveLength(1);
-  await runInDurableObject(room, (_, { storage }) => {
-    storage.sql.exec("UPDATE match SET archived_at = NULL, archive_retry_at = ?", Date.now());
-  });
   await ageRoom(room);
   expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(await closed).toMatchObject({ code: 1000, reason: "room_closed" });
@@ -273,6 +271,7 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
     storage.sql.exec(
       `DROP TABLE match;
       DROP TABLE chat_messages;
+      ALTER TABLE room DROP COLUMN starts_at;
       ALTER TABLE room DROP COLUMN updated_at;
       ALTER TABLE room DROP COLUMN room_id;
       ALTER TABLE room DROP COLUMN cpu_move_delay_ms;
@@ -351,3 +350,106 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
     { id: other.id, public_id: secondId },
   ]);
 });
+
+test("同じルームの 2 局を別々に保存し、待機に戻っても CPU とチャットが残る", async () => {
+  const roomId = "archive-rematch";
+  const room: Room = exports.GameRoom.getByName(roomId);
+  unwrap(await room.create({ ...input, roomId, cpuMoveDelayMs: 0 }));
+  unwrap(await room.join({ playerId: "host" }));
+  unwrap(await room.addCpu({ playerId: "host", level: 1 }));
+  expect(await room.removePlayer({ playerId: "host", seat: 1 })).toMatchObject({
+    ok: false,
+    error: { code: "not_player_seat" },
+  });
+  const socket = await connect(room, "host");
+  const posted = new Promise<void>((resolve) => {
+    socket.addEventListener("message", ({ data }) => {
+      const message = JSON.parse(data as string);
+      if (message.type === "result" && message.requestId === "chat") resolve();
+    });
+  });
+  socket.send(JSON.stringify({ type: "chat", text: "よろしくお願いします", requestId: "chat" }));
+  await posted;
+  const ids = new Set<string>();
+  for (let round = 0; round < 2; round++) {
+    await startReadyMatch(room, "host");
+    const id = await runInDurableObject(
+      room,
+      (_, { storage }) => storage.sql.exec<{ id: string }>("SELECT id FROM match").one().id,
+    );
+    ids.add(id);
+    // CPU が先手なら、先に 1 手指す。
+    const current = unwrap(await room.snapshot({ playerId: "host" }));
+    if (!current.pendingSeats.includes(0)) {
+      await runAlarmLikeProduction(room);
+    }
+    expect(unwrap(await room.resign({ playerId: "host" })).status).toBe("finished");
+    await runAlarmLikeProduction(room);
+    expect(unwrap(await room.snapshot({ playerId: "host" }))).toMatchObject({
+      status: "waiting",
+      seats: [
+        { kind: "human", playerId: "host" },
+        { kind: "cpu", level: 1 },
+      ],
+      readySeats: [1],
+      startsAt: null,
+    });
+    const tables = await runInDurableObject(room, (_, { storage: { sql } }) =>
+      sql
+        .exec(
+          "SELECT (SELECT count(*) FROM match) AS matches, (SELECT body FROM chat_messages) AS chat",
+        )
+        .one(),
+    );
+    expect(tables).toEqual({ matches: 0, chat: "よろしくお願いします" });
+  }
+  expect(ids.size).toBe(2);
+  expect(new Set((await archived(roomId)).results.map(({ id }) => id))).toEqual(ids);
+  socket.close(1000);
+});
+
+test.each([false, true])(
+  "D1 への保存直後に追い出されても待機に戻る（保存済みの印 %s）",
+  async (marked) => {
+    const name = `archive-restart-${marked}`;
+    const { room, snapshot } = await start(name);
+    const socket = await connect(room, "host");
+    const turn = snapshot.seats[snapshot.pendingSeats[0]!];
+    assert(turn?.kind === "human");
+    const finished = unwrap(await room.resign({ playerId: turn.playerId }));
+    const record = unwrap(await room.record());
+    assert(finished.outcome);
+    const match = await runInDurableObject(room, (_, { storage }) =>
+      storage.sql
+        .exec<{ id: string; started_at: number; ended_at: number }>(
+          "SELECT id, started_at, ended_at FROM match",
+        )
+        .one(),
+    );
+    await archiveMatch(env.DB, {
+      id: match.id,
+      roomId: name,
+      gameId: record.gameId,
+      rulesVersion: record.rulesVersion,
+      settingsJson: JSON.stringify(record.settings),
+      seatCount: record.seatCount,
+      startedAt: match.started_at,
+      endedAt: match.ended_at,
+      eventsJson: JSON.stringify(record.events),
+      players: record.players,
+      outcome: finished.outcome,
+    });
+    if (marked) {
+      await runInDurableObject(room, async (_, { storage }) => {
+        storage.sql.exec("UPDATE match SET archived_at = ?", Date.now());
+        await storage.deleteAlarm();
+      });
+    }
+    await evictDurableObject(room);
+    expect(unwrap(await room.snapshot({ playerId: "host" })).status).toBe("finished");
+    await runAlarmLikeProduction(room);
+    expect(unwrap(await room.snapshot({ playerId: "host" })).status).toBe("waiting");
+    expect((await archived(name)).results).toHaveLength(1);
+    socket.close(1000);
+  },
+);

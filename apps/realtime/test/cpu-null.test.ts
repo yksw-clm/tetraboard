@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction } from "./alarm.ts";
+import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
@@ -79,7 +79,7 @@ test("CPU が null を返した版では再実行せず、局面が変わると�
   const level = { depth: 1 };
   unwrap(await room.addCpu({ playerId, level }));
   unwrap(await room.join({ playerId }));
-  unwrap(await room.start({ playerId }));
+  await startReadyMatch(room, playerId);
   const record = unwrap(await room.record());
 
   expect(await runAlarmLikeProduction(room)).toBe(true);

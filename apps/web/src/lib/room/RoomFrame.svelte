@@ -5,6 +5,8 @@
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
+  import { lobbyGame } from "#lib/lobby/catalog.ts";
+  import RulesSheet from "#lib/how-to-play/RulesSheet.svelte";
   import ChatSheet from "#lib/chat/ChatSheet.svelte";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
@@ -35,6 +37,7 @@
 
   let {
     roomId,
+    gameId,
     initialPlayers,
     view,
     snapshot,
@@ -44,6 +47,8 @@
     closed = false,
     openShareOnArrival = false,
     arrivalShared,
+    resultClosed,
+    resultShown,
     home,
     join,
     send,
@@ -64,10 +69,10 @@
       rematch: () => void;
       /** もう一局で枠を作り直したか。最初の状態が対局中なら、開始の音を鳴らす。 */
       rematched?: boolean;
-      lobby: () => void;
       ownOut?: (out: boolean) => void;
     };
     roomId: string;
+    gameId?: string;
     initialPlayers?: ReadonlyMap<string, PlayerProfile>;
     view: GameView;
     snapshot?: RoomSnapshot;
@@ -78,6 +83,8 @@
     openShareOnArrival?: boolean;
     /** 作った直後のシートを開いたら呼ぶ。呼ぶ側は印を消し、2 度目を開かない。 */
     arrivalShared?: () => void;
+    resultClosed?: () => void;
+    resultShown?: () => void;
     home: () => void;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
@@ -134,7 +141,8 @@
     seatCount > 0 && chairs.length === seatCount && chairs.every((chair) => chair.kind !== "empty"),
   );
   const waiting = $derived(snapshot?.status === "waiting");
-  const statusStart = $derived(waiting && !closed && host);
+  const statusReady = $derived(waiting && !closed && ownSeat !== null);
+  const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
   const ownNote = $derived(ownSeat === null ? undefined : seats.notes[ownSeat]);
@@ -148,11 +156,16 @@
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
   const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
+  $effect(() => {
+    if (!finished) hideResult = false;
+  });
 
   const confirmLeave = $derived(
     snapshot?.status === "playing" && ownSeat !== null && (!!practice || ownNote?.kind !== "out"),
   );
   let leave = $state(false);
+  const rulesGame = $derived(lobbyGame(gameId ?? snapshot?.gameId ?? ""));
+  let rulesOpen = $state(false);
   let reporting = $state(false);
   let reportInitial = $state<ReportTarget>();
   let chatOpen = $state(false);
@@ -293,6 +306,7 @@
   function showResult(event: MouseEvent) {
     resultKeyboard = openedByKeyboard(event);
     hideResult = false;
+    resultShown?.();
   }
   let shareOpen = $state(false);
   let shareUrl = $state("");
@@ -321,6 +335,7 @@
     options={cpuOptions}
     {host}
     seated={ownSeat !== null}
+    readySeats={snapshot?.readySeats ?? []}
     {ready}
     {join}
     invite={canInvite ? invite : undefined}
@@ -338,6 +353,11 @@
       spectator: !practice && ownSeat === null,
       allSeated,
       waitingReady: view.waiting.ready,
+      ownReady,
+      readyCount: snapshot?.readySeats.length ?? 0,
+      seatCount,
+      startsAt: snapshot?.startsAt ?? null,
+      serverTime,
       cpuAvailable: cpuOptions.length > 0,
       ownOut: ownNote?.kind === "out" ? ownNote : undefined,
       myTurn,
@@ -346,10 +366,11 @@
     })}
     {waiting}
     {ready}
-    {allSeated}
+    {ownReady}
     {myTurn}
     actions={statusActions}
-    start={statusStart ? () => send({ type: "start" }) : undefined}
+    toggleReady={statusReady ? () => send({ type: "ready", ready: !ownReady }) : undefined}
+    rematch={finished && hideResult ? practice?.rematch : undefined}
     showResult={finished && hideResult && result ? showResult : undefined}
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
   />
@@ -382,6 +403,7 @@
     layoutClass={board.layoutClass}
     home={leaveFromHeader}
     soundMenu
+    rules={rulesGame ? () => (rulesOpen = true) : undefined}
     report={snapshot && !practice ? () => (reporting = true) : undefined}
     chat={!practice && chat ? openChat : undefined}
     {unread}
@@ -395,8 +417,8 @@
     lobby={waiting && !closed ? lobby : undefined}
     inert={resultOpen}
     {status}
-    {statusStart}
-    statusActions={statusActions !== undefined}
+    {statusReady}
+    statusActions={statusActions !== undefined || (!!practice && finished && hideResult)}
   />
   <RoomAside
     inert={resultOpen}
@@ -425,9 +447,10 @@
       {chairs}
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
-      close={() => (hideResult = true)}
-      home={practice?.lobby ?? home}
-      rematch={practice?.rematch}
+      close={() => {
+        hideResult = true;
+        resultClosed?.();
+      }}
     />
   {/if}
 </div>
@@ -445,6 +468,10 @@
 
 {#if chatOpen}
   <ChatSheet close={() => (chatOpen = false)}>{@render chatPanel()}</ChatSheet>
+{/if}
+
+{#if rulesOpen && rulesGame}
+  <RulesSheet game={rulesGame} close={() => (rulesOpen = false)} />
 {/if}
 
 {#if reporting && snapshot}

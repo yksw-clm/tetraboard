@@ -43,11 +43,16 @@ export function parseClientMessage(message: string | ArrayBuffer): {
       }
       break;
     case "removeCpu":
+    case "removePlayer":
       if ("seat" in value && typeof value.seat === "number") {
         return { requestId, input: { type, requestId, seat: value.seat } };
       }
       break;
-    case "start":
+    case "ready":
+      if ("ready" in value && typeof value.ready === "boolean") {
+        return { requestId, input: { type, requestId, ready: value.ready } };
+      }
+      break;
     case "resign":
       return { requestId, input: { type, requestId } };
     case "chat":

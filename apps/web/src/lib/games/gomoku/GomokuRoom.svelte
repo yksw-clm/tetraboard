@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import type { GomokuView, Square } from "@tetraboard/gomoku";
   import { SIZE as size } from "@tetraboard/gomoku/board";
@@ -88,7 +89,7 @@
 
 {#snippet boardView()}
   <GoBoard
-    --last-move-mark="var(--c-gomoku-last)"
+    --last-move-mark={lastMoveMark.gomoku}
     {size}
     {stones}
     forbidden={forbiddenSquares}
@@ -107,7 +108,7 @@
   waiting: {
     subtitle: labels.waitingSubtitle,
     note: "石の色（黒・白）は始めるときに抽選で決まります。黒には禁手（三三・四四・長連）があります。",
-    ready: "ホストが始めると、石の色を決めて対局が始まります",
+    ready: "全員が準備完了になると、石の色を決めて対局が始まります",
     startingTime: timeControl.mainMs,
   },
   seats: { order, notes: [undefined, undefined], badge, clock: game?.clock },

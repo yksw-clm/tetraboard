@@ -56,6 +56,7 @@
 - PR を出す前に `bun run check` を通します。CI では同じ検査を `static`（`check:static`）、`unit`（`test:unit`）、`browser`（`test:browser`）の 3 ジョブに分けて並行に実行します。整形がずれていたら `bun run format` で直します。
 - 技術上の判断は `docs/adr/NNNN-短い名前.md` に ADR として書きます。番号は連番です。判断を変えるときは、古い ADR を書き換えず、新しい ADR を足して古いほうの状態を「置き換え済み」にします。
   一部だけを変えるときは、古い ADR の本文は書き換えず、状態の行の下に「`- 一部を [NNNN](NNNN-名前.md) で変更: 何を`」の行を足します。状態は変えません。
+- ゲームのルール（`docs/rules/` と規則のパッケージ）を変える PR では、同じ PR で遊び方のページの文（`apps/web/src/lib/how-to-play/content.ts`）も直します（[ADR 0084](docs/adr/0084-how-to-play.md)）。
 
 ## 参照先
 

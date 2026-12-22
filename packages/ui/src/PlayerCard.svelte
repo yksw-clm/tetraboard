@@ -17,6 +17,7 @@
     host,
     mine,
     connection,
+    ready = false,
   }: {
     image?: string;
     name?: string;
@@ -30,6 +31,7 @@
     empty?: boolean;
     host?: boolean;
     mine?: boolean;
+    ready?: boolean;
     connection?: "online" | "offline";
   } = $props();
 </script>
@@ -62,11 +64,25 @@
       {/if}
     </div>
   {/if}
+  {#if ready}
+    <span class="ready" role="img" aria-label="準備完了">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="m3.5 8 3 3 6-6"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </span>
+  {/if}
 </div>
 
 <style>
   .card {
     --card-bg: var(--c-surface);
+    position: relative;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -75,6 +91,20 @@
     background: var(--card-bg);
     border: var(--bw) solid var(--c-border);
     border-radius: var(--r-panel);
+    box-shadow: var(--shadow-panel);
+  }
+  .ready {
+    position: absolute;
+    top: -6px;
+    right: -4px;
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    color: white;
+    background: var(--c-accent);
+    border: 2px solid var(--c-surface);
+    border-radius: 50%;
     box-shadow: var(--shadow-panel);
   }
   .card.turn {

@@ -84,6 +84,8 @@ const migrations = [
     sent_at INTEGER NOT NULL
   );
   CREATE INDEX chat_messages_player ON chat_messages (player_id, sent_at);`,
+  `ALTER TABLE seats ADD COLUMN ready_at INTEGER;
+  ALTER TABLE room ADD COLUMN starts_at INTEGER;`,
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {
