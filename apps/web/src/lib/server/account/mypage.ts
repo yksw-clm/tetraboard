@@ -6,7 +6,7 @@ import { cpuOptions as reversi } from "#lib/games/reversi/presentation.ts";
 import { cpuOptions as shogi } from "#lib/games/shogi/presentation.ts";
 import type { LobbyMode } from "#lib/lobby/catalog.ts";
 import type { MatchPage, MatchResult, RecentMatch, Standing } from "#lib/mypage/records.ts";
-import { loadPlayers } from "#lib/server/profile/players.ts";
+import { matchesPlayersStatement, readPlayers } from "#lib/server/profile/players.ts";
 import { playerProfile } from "#lib/profile/players.ts";
 import { matchName, type CpuOption } from "#lib/room/presentation.ts";
 
@@ -143,8 +143,11 @@ export async function readRecentMatches(
   const page = picked.slice(0, pageSize);
   if (page.length === 0) return { matches: [], before: null };
 
-  const { results: players } = await db
-    .prepare(`
+  // 席とプロフィールを 1 回の往復で読む。
+  const matchIds = page.map(({ match_id }) => match_id);
+  const [seatRows, profileRows] = await db.batch<unknown>([
+    db
+      .prepare(`
     SELECT m.id, m.public_id AS publicId, m.game_id AS gameId, m.ended_at AS endedAt,
       m.rated, p.seat, p.kind, p.cpu_level AS cpuLevel, p.rank, p.team,
       COALESCE(merges.target_account_id, p.account_id) AS accountId
@@ -154,15 +157,11 @@ export async function readRecentMatches(
     WHERE m.id IN (SELECT value FROM json_each(?1))
     ORDER BY p.seat
   `)
-    .bind(JSON.stringify(page.map(({ match_id }) => match_id)))
-    .all<PlayerRow>();
-
-  const profiles = await loadPlayers(
-    db,
-    players.flatMap((row) =>
-      row.kind === "human" && row.accountId !== accountId ? [row.accountId] : [],
-    ),
-  );
+      .bind(JSON.stringify(matchIds)),
+    matchesPlayersStatement(db, matchIds),
+  ]);
+  const players = seatRows!.results as PlayerRow[];
+  const profiles = readPlayers(profileRows!.results);
   const matches: RecentMatch[] = [];
   for (const { match_id: id, seat: ownSeat } of page) {
     const rows = players.filter((row) => row.id === id);
