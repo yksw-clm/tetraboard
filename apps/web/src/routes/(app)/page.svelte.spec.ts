@@ -8,6 +8,8 @@ import type { Account } from "#lib/auth.ts";
 import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
 import Page from "./+page.svelte";
 
+vi.mock("$app/state", () => ({ page: { url: new URL("/", location.origin) } }));
+
 vi.mock("$app/navigation", () => ({
   goto: vi.fn<() => Promise<void>>(),
   invalidate: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
@@ -154,4 +156,15 @@ test("ゲームを人数で絞り込み、どのカードも押せる", async ()
   await expect
     .element(screen.getByRole("link", { name: /四人五目並べ/ }))
     .toHaveAttribute("href", "/games/four-gomoku");
+});
+
+test("トップに WebSite の構造化データを出す", async () => {
+  await lobby({ state: "none" });
+  const script = document.head.querySelector('script[type="application/ld+json"]');
+  expect(JSON.parse(script!.textContent!)).toEqual({
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "TetraBoard",
+    url: location.origin + "/",
+  });
 });

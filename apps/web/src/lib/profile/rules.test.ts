@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { defaultName, parseDisplayName, parseHandle } from "./rules";
+import {
+  defaultName,
+  isDefaultNameShape,
+  isReservedDisplayName,
+  parseDisplayName,
+  parseHandle,
+} from "./rules";
 
 test("名前は前後の空白を除いて書記素で数え、URL と制御文字を断る", () => {
   const name = "👩‍👩‍👧‍👦".repeat(10);
@@ -32,4 +38,22 @@ test("退会した人の表示名は空白や半角カナを使っても名乗�
   expect(parseDisplayName("退会したプレイヤー")).toBeNull();
   expect(parseDisplayName("　退会したﾌﾟﾚｲﾔｰ ")).toBeNull();
   expect(parseDisplayName("退会したプレイヤー達")).toBe("退会したプレイヤー達");
+});
+
+test("文字の形や見えない文字が違っても予約の名前と判定する", () => {
+  for (const name of [
+    "ゲ\uFE0Fスト１２ａｂ",
+    "プレイヤーＡ\u200BＢ１２",
+    "プレイヤーＡ\u200DＢ１２",
+  ]) {
+    expect(isDefaultNameShape(name)).toBe(true);
+    expect(isReservedDisplayName(name)).toBe(true);
+    expect(parseDisplayName(name)).toBeNull();
+  }
+  for (const name of ["退会したﾌﾟﾚｲﾔｰ", "退会したプ\uFE0Fレイヤー", "退会したプ\u2060レイヤー"]) {
+    expect(isReservedDisplayName(name)).toBe(true);
+    expect(parseDisplayName(name)).toBeNull();
+  }
+  expect(parseDisplayName("すずめ")).toBe("すずめ");
+  expect(parseDisplayName("葛\u{E0100}❤️")).toBe("葛\u{E0100}❤️");
 });

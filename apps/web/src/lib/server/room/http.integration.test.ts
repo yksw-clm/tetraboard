@@ -129,7 +129,10 @@ test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket 
       env.DB.prepare("SELECT game_id FROM matches WHERE room_id = ?").bind(roomId).first(),
     )
     .toEqual({ game_id: "reversi" });
-});
+  // 開始の秒読み（realtime の COUNTDOWN_MS、3 秒）を本当に待つので、既定の 5 秒では足りないことがある。
+  // ルームは auxiliary Worker の Durable Object で、このテストから時計も Alarm も動かせない
+  // （realtime 側の test/alarm.ts の形は使えない）。そのため、このテストだけ時間切れを延ばす。
+}, 15_000);
 
 test("セッションなしの入室券で観戦できる", async () => {
   const ip = "192.0.2.21";

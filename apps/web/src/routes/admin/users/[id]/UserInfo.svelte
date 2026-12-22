@@ -35,6 +35,15 @@
       <dt>内部 ID</dt>
       <dd><code>{user.id}</code></dd>
     </div>
+    {#if user.storedName !== null}
+      <div>
+        <dt>保存された名前</dt>
+        <dd>
+          <bdi class="stored-name">{user.storedName}</bdi>
+          <small class="note">今の決まりに合わないため、未設定として表示しています</small>
+        </dd>
+      </div>
+    {/if}
     <div>
       <dt>{user.deleted ? "退会" : "作成"}</dt>
       <dd>{adminDate(user.at)} <small>{adminClock(user.at)}</small></dd>
@@ -162,6 +171,14 @@
   }
   .item {
     display: block;
+  }
+  .stored-name {
+    overflow-wrap: anywhere;
+  }
+  .note {
+    display: block;
+    margin-inline-start: 0;
+    white-space: normal;
   }
   small {
     margin-inline-start: var(--s1);

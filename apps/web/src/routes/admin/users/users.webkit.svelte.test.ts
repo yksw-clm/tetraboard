@@ -11,7 +11,7 @@ test("375px では基本情報のラベルが値の上に来て、一覧行が�
   await page.viewport(375, 548);
   const detail = await render(DetailPage, {
     data: {
-      user: detailUser,
+      user: { ...detailUser, storedName: "a".repeat(100) + "…" },
       from: "",
       merged: null,
       openCount: 0,
@@ -27,6 +27,12 @@ test("375px では基本情報のラベルが値の上に来て、一覧行が�
   const value = detail.getByText(detailUser.id, { exact: true }).element().getBoundingClientRect();
   expect(label.bottom).toBeLessThanOrEqual(value.top);
   expect(Math.abs(label.left - value.left)).toBeLessThan(1);
+  const stored = detail
+    .getByText("a".repeat(100) + "…")
+    .element()
+    .getBoundingClientRect();
+  expect(stored.right).toBeLessThanOrEqual(375);
+  expect(document.documentElement.scrollWidth).toBe(375);
   detail.unmount();
 
   const name = "長い名前もすべて表示";

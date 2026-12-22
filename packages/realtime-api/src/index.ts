@@ -1,38 +1,26 @@
 import type { Outcome, Seat } from "@tetraboard/game-core";
 
+import { parsePlainText } from "./text.ts";
+
 export { gameVersion } from "./version.ts";
 
-const graphemes = new Intl.Segmenter("ja", { granularity: "grapheme" });
-
-function containsUrl(text: string): boolean {
-  return /http|www\.|[a-z0-9]\.[a-z]{2,}/i.test(text);
-}
+export {
+  graphemeLength,
+  GRAPHEME_MAX_MARKS,
+  GRAPHEME_MAX_UNITS,
+  parsePlainText,
+  textSkeleton,
+} from "./text.ts";
 
 export function parseRoomName(input: unknown): string | null {
-  if (typeof input !== "string") return null;
-  // トリムで消える改行や制御文字も受け付けない。
-  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(input)) return null;
-  const name = input.trim();
-  if (name === "" || containsUrl(name)) return null;
-  let length = 0;
-  for (const _ of graphemes.segment(name)) {
-    if (++length > 20) return null;
-  }
-  return name;
+  return parsePlainText(input, 20);
 }
 
 export const CHAT_TEXT_MAX = 100;
 export const CHAT_INTERVAL_MS = 3000;
 
 export function parseChatText(input: unknown): string | null {
-  if (typeof input !== "string" || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(input)) return null;
-  const text = input.trim();
-  if (text === "" || containsUrl(text)) return null;
-  let length = 0;
-  for (const _ of graphemes.segment(text)) {
-    if (++length > CHAT_TEXT_MAX) return null;
-  }
-  return text;
+  return parsePlainText(input, CHAT_TEXT_MAX);
 }
 
 export const chatStampIds = ["hello", "nice", "thanks", "wow", "gg", "cry"] as const;

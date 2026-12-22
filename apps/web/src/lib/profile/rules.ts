@@ -1,6 +1,5 @@
-import { parseRoomName } from "@tetraboard/realtime-api";
+import { graphemeLength, parsePlainText, textSkeleton } from "@tetraboard/realtime-api";
 
-const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });
 export const deletedPlayerName = "退会したプレイヤー";
 const reserved = new Set([
   "admin",
@@ -21,7 +20,7 @@ const reserved = new Set([
 ]);
 
 export function nameLength(name: string): number {
-  return Array.from(segmenter.segment(name.trim())).length;
+  return graphemeLength(name);
 }
 
 /**
@@ -29,16 +28,16 @@ export function nameLength(name: string): number {
  * 人がこの形を名乗ると、未設定の人やゲストと見分けられなくなる（ADR 0062 決定 3）。全角も含めて断る。
  */
 export function isDefaultNameShape(name: string): boolean {
-  return /^(ゲスト|プレイヤー)[0-9a-z]{4}$/i.test(name.trim().normalize("NFKC"));
+  return /^(ゲスト|プレイヤー)[0-9a-z]{4}$/i.test(textSkeleton(name));
 }
 
 export function isReservedDisplayName(name: string): boolean {
-  return isDefaultNameShape(name) || name.normalize("NFKC").trim() === deletedPlayerName;
+  return isDefaultNameShape(name) || textSkeleton(name) === deletedPlayerName;
 }
 
 export function parseDisplayName(value: unknown): string | null {
-  const name = parseRoomName(value);
-  return name !== null && nameLength(name) <= 10 && !isReservedDisplayName(name) ? name : null;
+  const name = parsePlainText(value, 10);
+  return name !== null && !isReservedDisplayName(name) ? name : null;
 }
 
 export function parseHandle(

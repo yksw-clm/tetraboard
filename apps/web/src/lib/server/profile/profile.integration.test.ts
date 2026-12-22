@@ -2,18 +2,23 @@ import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { PUT } from "../../../routes/api/account/profile/+server";
-import { loadPlayers } from "./players";
+import { loadOwnProfile, loadPlayers } from "./players";
 
 const avatar = autoAvatar("profile");
 const guest = "profile-guest";
 const member = "profile-member";
 const another = "profile-another";
 
-async function put(accountId: string | null, body: object, origin = "https://example.com") {
+async function put(
+  accountId: string | null,
+  body: object,
+  origin = "https://example.com",
+  contentType = "application/json",
+) {
   const url = new URL("https://example.com/api/account/profile");
   const request = new Request(url, {
     method: "PUT",
-    headers: { Origin: origin, "Content-Type": "application/json" },
+    headers: { Origin: origin, "Content-Type": contentType },
     body: JSON.stringify(body),
   });
   return PUT({
@@ -35,12 +40,26 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
     ).bind(member, another),
   ]);
   const input = { name: " すずめ ", avatar };
-  expect((await put(guest, input, "https://other.example")).status).toBe(403);
-  expect((await put(null, input)).status).toBe(401);
+  const forbidden = await put(guest, input, "https://other.example");
+  expect(forbidden.status).toBe(403);
+  expect(forbidden.headers.get("Cache-Control")).toBe("no-store");
+  const unauthorized = await put(null, input);
+  expect(unauthorized.status).toBe(401);
+  expect(unauthorized.headers.get("Cache-Control")).toBe("no-store");
   expect(await (await put(guest, { ...input, handle: null })).json()).toEqual({
     error: { code: "handle_requires_login" },
   });
-  expect(await (await put(guest, input)).json()).toEqual({
+  for (const response of [
+    await put(guest, { ...input, extra: "a".repeat(8192) }),
+    await put(guest, input, "https://example.com", "text/plain"),
+  ]) {
+    expect(response.status).toBe(400);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual({ error: { code: "invalid_name" } });
+  }
+  const saved = await put(guest, input);
+  expect(saved.headers.get("Cache-Control")).toBe("no-store");
+  expect(await saved.json()).toEqual({
     profile: { name: "すずめ", avatar, handle: null, nameSet: true },
   });
   expect(await (await put(member, { ...input, handle: " @Example " })).json()).toMatchObject({
@@ -107,6 +126,26 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
       [unknown, { name: "ゲストabcd", avatar: autoAvatar(unknown), handle: null, deleted: false }],
     ]),
   );
+});
+
+test("今の決まりを通らない保存済みの名前は表示で未設定として扱う", async () => {
+  const id = "profile-saved-1234";
+  const savedName = "すず\u200Bめ";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(id),
+    env.DB.prepare("INSERT INTO profiles VALUES (?, ?, NULL, ?, 0)").bind(id, savedName, avatar),
+  ]);
+
+  expect(await loadOwnProfile(env.DB, id)).toEqual({
+    name: "ゲスト1234",
+    avatar,
+    handle: null,
+    nameSet: false,
+  });
+  expect((await loadPlayers(env.DB, [id])).get(id)?.name).toBe("ゲスト1234");
+  expect(
+    await env.DB.prepare("SELECT display_name FROM profiles WHERE account_id = ?").bind(id).first(),
+  ).toEqual({ display_name: savedName });
 });
 
 test("profiles を直接書き込んでも @ID の最初の持ち主と取得時刻を守る", async () => {

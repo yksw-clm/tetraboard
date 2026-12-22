@@ -45,7 +45,7 @@
   }
 </script>
 
-<PageMeta title="退会 | TetraBoard" />
+<PageMeta title="退会 | TetraBoard" noindex />
 
 <main>
   <h1>退会</h1>

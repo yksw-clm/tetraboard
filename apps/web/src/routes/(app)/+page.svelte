@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from "$app/state";
+  import { websiteJsonLd } from "#lib/seo/structured-data.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { homeMeta } from "#lib/shell/page-meta.ts";
   import { onMount } from "svelte";
@@ -53,7 +55,7 @@
   }
 </script>
 
-<PageMeta {...homeMeta} />
+<PageMeta {...homeMeta} jsonLd={websiteJsonLd(page.url.origin)} />
 
 <main>
   <GreenBand>

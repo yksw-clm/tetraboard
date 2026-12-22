@@ -29,7 +29,7 @@
   }
 </script>
 
-<PageMeta title="設定 | TetraBoard" />
+<PageMeta title="設定 | TetraBoard" noindex />
 
 <main>
   <h1>設定</h1>

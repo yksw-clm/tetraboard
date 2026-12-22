@@ -6,7 +6,7 @@
   let { data }: PageProps = $props();
 </script>
 
-<PageMeta title="マイページ | TetraBoard" />
+<PageMeta title="マイページ | TetraBoard" noindex />
 
 {#key data.mypage}
   <Mypage account={data.account} mypage={data.mypage} now={data.now} />

@@ -3,6 +3,7 @@ import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { handle, handleError } from "../../hooks.server";
 import { load as loadTestError } from "../../routes/admin/test-error/+page.server";
+import { GET as robots } from "../../routes/robots.txt/+server";
 import { hashSessionToken, SESSION_LIFETIME_MS } from "./account/session";
 
 function runHandle(options: Parameters<typeof handle>[0], deployEnv = "staging", admins?: string) {
@@ -173,6 +174,86 @@ test("staging では Cookie を付け直した応答も検索から除外する"
     mergeCookie,
   ]);
   expect(await response.text()).toBe("ok");
+});
+
+test.each([
+  ["GET", "/account/settings/"],
+  ["HEAD", "/account/settings/"],
+])("staging の %s %s の転送に検索除外ヘッダーを付ける", async (method, path) => {
+  const resolve = vi.fn<() => Promise<Response>>();
+  const event = requestEvent(path + "?from=old", {
+    method,
+    headers: { Cookie: "__Host-session=invalid" },
+  });
+  const response = await runHandle({ event, resolve });
+  expect(resolve).not.toHaveBeenCalled();
+  expect(event.locals.session).toBeUndefined();
+  expect(response.status).toBe(301);
+  expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  expect(response.headers.get("Location")).toBe("/settings?from=old");
+});
+
+test.each([
+  ["production", "noindex"],
+  ["staging", "noindex, nofollow"],
+])(
+  "旧版で終わった機能の 410 の画面に検索除外ヘッダーを付ける（%s）",
+  async (deployEnv, robotsTag) => {
+    for (const path of ["/daily/123", "/daily/123/", "/posts/1"]) {
+      const response = await runHandle(
+        {
+          event: requestEvent(path),
+          resolve: async () => new Response("gone", { status: 410 }),
+        },
+        deployEnv,
+      );
+      expect(response.status).toBe(410);
+      expect(response.headers.get("X-Robots-Tag")).toBe(robotsTag);
+    }
+  },
+);
+
+test("旧 URL への POST は転送しない", async () => {
+  const response = await runHandle(
+    {
+      event: requestEvent("/account/settings", {
+        method: "POST",
+        headers: { Origin: "https://next.tetraboard.net" },
+      }),
+      resolve: async () => new Response(null, { status: 404 }),
+    },
+    "production",
+  );
+  expect(response.status).toBe(404);
+});
+
+test.each(["/account", "/login", "/login/merge", "/settings", "/settings/account-deletion"])(
+  "%s の応答に noindex を付ける",
+  async (path) => {
+    const response = await runHandle(
+      {
+        event: requestEvent(path),
+        resolve: async () => new Response(),
+      },
+      "production",
+    );
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+  },
+);
+
+test.each(["production", "staging"])("robots.txt の sitemap の案内（%s）", async (deployEnv) => {
+  const event = requestEvent("/robots.txt");
+  const response = await runHandle(
+    { event, resolve: async (request) => robots(request) },
+    deployEnv,
+  );
+  expect(await response.text()).toBe(
+    "User-agent: *\nDisallow: /dev/ogp/\n" +
+      (deployEnv === "staging" ? "" : "\nSitemap: https://next.tetraboard.net/sitemap.xml\n"),
+  );
+  expect(response.headers.get("X-Robots-Tag")).toBe(
+    deployEnv === "staging" ? "noindex, nofollow" : null,
+  );
 });
 
 test("管理者でない人の知らせの試験への POST は GET として渡され、404 になる", async () => {
