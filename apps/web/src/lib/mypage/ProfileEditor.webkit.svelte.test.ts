@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
@@ -7,7 +7,9 @@ import { testProfile } from "../../../test/profile";
 import { avatarSize } from "#lib/profile/avatars.ts";
 import { checkImage } from "#lib/images/check.ts";
 import { encodeAvatar } from "#lib/profile/image-bytes.ts";
-import { avatarTestCanvas, selectTestImage } from "./avatar-test-image";
+import { encodePalettePng } from "#lib/profile/avatar-png.ts";
+import { supportsAvatarResize } from "#lib/profile/avatar-source.ts";
+import { avatarTestCanvas, selectAvatarFile, selectTestImage } from "./avatar-test-image";
 import ProfileEditor from "./ProfileEditor.svelte";
 
 test("375×548 で 20 字の過去の ID が 9 回分あっても保存ボタンを押せる", async () => {
@@ -95,13 +97,123 @@ test("375×548 の切り抜きでつまみと見本が収まり、矢印と 0 �
   expect(previewImage.naturalHeight).toBe(256);
 });
 
-test("canvas から作った透過画像を整えるとサーバーの検査を通る", async () => {
+test("WebP が作れないとき、透過 PNG を作ってサーバーの検査を通す", async () => {
   const canvas = avatarTestCanvas(256, 256);
   canvas.getContext("2d")!.clearRect(0, 0, 12, 12);
+  const toBlob = vi.spyOn(canvas, "toBlob").mockImplementation((callback) => callback(null));
   const result = await encodeAvatar(canvas);
+  expect(toBlob).toHaveBeenCalledExactlyOnceWith(expect.any(Function), "image/webp", 0.9);
   expect(result).toBeTypeOf("object");
   if (typeof result === "string") throw new Error(result);
   const checked = checkImage(new Uint8Array(await result.blob.arrayBuffer()), avatarSize);
-  expect(checked).not.toBeNull();
-  expect(result.blob.type).toBe(`image/${checked?.format}`);
+  expect(checked).toEqual({ format: "png" });
+  expect(result.blob.type).toBe("image/png");
+});
+
+test("パレット PNG を開き直すと近い色になり、透過も保たれる", async () => {
+  const image = new ImageData(256, 256);
+  image.data.set([40, 178, 210, 128, 180, 220, 15, 127]);
+  const bitmap = await createImageBitmap(await encodePalettePng(image));
+  try {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0);
+    expect(Array.from(ctx.getImageData(0, 0, 2, 1).data)).toEqual([51, 170, 204, 255, 0, 0, 0, 0]);
+  } finally {
+    bitmap.close();
+  }
+});
+
+async function openImagePicker() {
+  await render(ProfileEditor, {
+    account: {
+      state: "member",
+      id: "member",
+      providers: ["google"],
+      profile: testProfile("member", true),
+    },
+    avatarUploads: "open",
+    close: () => {},
+  });
+  await page.getByRole("button", { name: "アイコンを変える" }).click();
+  return document.querySelector<HTMLInputElement>('input[type="file"]')!;
+}
+
+const dimensionsError = "画像の寸法が大きすぎます。小さくしてから選んでください。";
+
+test("4800 万画素の JPEG は縮めて開くか、寸法で断る", { timeout: 30_000 }, async () => {
+  const input = await openImagePicker();
+  const canvas = avatarTestCanvas(8064, 6048);
+  const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg"));
+  canvas.width = canvas.height = 1;
+  expect(jpeg?.type).toBe("image/jpeg");
+  const file = new File([jpeg!], "large.jpg", { type: "image/jpeg" });
+  const canResize = await supportsAvatarResize();
+  const decode = vi.spyOn(globalThis, "createImageBitmap");
+  try {
+    selectAvatarFile(input, file);
+    const expected = canResize
+      ? page.getByRole("dialog", { name: "画像の切り抜き" })
+      : page.getByRole("alert").filter({ hasText: dimensionsError });
+    await expect.element(expected).toBeVisible();
+    expect(decode).toHaveBeenCalledTimes(canResize ? 1 : 0);
+
+    const bitmap = await decode.mock.results[0]?.value;
+    const shortSide = bitmap && Math.min(bitmap.width, bitmap.height);
+    expect(shortSide !== undefined && shortSide >= 1536 && shortSide <= 2731).toBe(canResize);
+    console.info(
+      bitmap
+        ? `4800 万画素の JPEG を ${bitmap.width}×${bitmap.height}px に縮めて開きました。`
+        : "縮めて開く機能がないため、4800 万画素の JPEG を寸法で断りました。",
+    );
+  } finally {
+    decode.mockRestore();
+  }
+});
+
+test("30000×30000 の小さい PNG は開く前に寸法で断る", async () => {
+  const input = await openImagePicker();
+  const head = Uint8Array.of(
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+    0,
+    0,
+    0,
+    13,
+    73,
+    72,
+    68,
+    82,
+    0,
+    0,
+    117,
+    48,
+    0,
+    0,
+    117,
+    48,
+    8,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+  );
+  const decode = vi.spyOn(globalThis, "createImageBitmap");
+  try {
+    selectAvatarFile(input, new File([head], "oversize.png", { type: "image/png" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(dimensionsError);
+    expect(decode).not.toHaveBeenCalled();
+  } finally {
+    decode.mockRestore();
+  }
 });

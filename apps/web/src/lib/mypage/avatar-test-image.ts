@@ -16,8 +16,12 @@ export function avatarTestCanvas(width = 400, height = 280) {
 export async function selectTestImage(input: HTMLInputElement) {
   const canvas = avatarTestCanvas();
   const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!)));
+  selectAvatarFile(input, new File([blob], "test-avatar.png", { type: "image/png" }));
+}
+
+export function selectAvatarFile(input: HTMLInputElement, file: File) {
   const files = new DataTransfer();
-  files.items.add(new File([blob], "test-avatar.png", { type: "image/png" }));
+  files.items.add(file);
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }

@@ -24,6 +24,60 @@ const windowMessage =
 const totalMessage =
   "新しい ID に変えられるのは全部で 10 回までで、すべて使いました。前に使った ID には戻せます。";
 
+test("変更を元に戻して閉じると、確認を出さずに閉じる", async () => {
+  const close = vi.fn<() => void>();
+  await render(ProfileEditor, { account, close });
+  const id = page.getByRole("textbox", { name: "ID" });
+  await id.fill("new_id");
+  await id.fill("current");
+  await page.getByRole("button", { name: "閉じる" }).click();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test("変更を確認し、編集に戻ると入力が残り、閉じると変更を捨てる", async () => {
+  const close = vi.fn<() => void>();
+  await render(ProfileEditor, { account, close });
+  const name = page.getByRole("textbox", { name: "名前" });
+  await name.fill("ねこ棋士");
+  await page.getByRole("button", { name: "閉じる" }).click();
+  const confirmation = page.getByRole("dialog", { name: "変更を保存せずに閉じますか？" });
+  const back = confirmation.getByRole("button", { name: "編集に戻る" });
+  await expect.element(back).toHaveFocus();
+  expect(close).not.toHaveBeenCalled();
+  await back.click();
+  await expect.element(name).toHaveValue("ねこ棋士");
+  await userEvent.keyboard("{Escape}");
+  await confirmation.getByRole("button", { name: "閉じる" }).click();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test("ほかのシートと同じく、背景を押しても閉じない", async () => {
+  await page.viewport(375, 548);
+  const close = vi.fn<() => void>();
+  await render(ProfileEditor, { account, close });
+  await page.getByRole("textbox", { name: "名前" }).fill("ねこ棋士");
+  const dialog = page.getByRole("dialog", { name: "プロフィールの編集" }).element();
+  expect(dialog.getBoundingClientRect().top).toBeGreaterThan(0);
+  dialog.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 1, clientY: 0 }));
+  await expect.element(page.getByRole("textbox", { name: "名前" })).toHaveValue("ねこ棋士");
+  await expect
+    .element(page.getByRole("dialog", { name: "変更を保存せずに閉じますか？" }))
+    .not.toBeInTheDocument();
+  expect(close).not.toHaveBeenCalled();
+});
+
+test("切り抜きを閉じると編集に戻り、確認は出ない", async () => {
+  const close = vi.fn<() => void>();
+  await render(ProfileEditor, { account, avatarUploads: "open", close });
+  await page.getByRole("textbox", { name: "名前" }).fill("ねこ棋士");
+  await page.getByRole("button", { name: "アイコンを変える" }).click();
+  await selectTestImage(document.querySelector<HTMLInputElement>('input[type="file"]')!);
+  const crop = page.getByRole("dialog", { name: "画像の切り抜き" });
+  await crop.getByRole("button", { name: "戻る" }).click();
+  await expect.element(page.getByRole("textbox", { name: "名前" })).toHaveValue("ねこ棋士");
+  expect(close).not.toHaveBeenCalled();
+});
+
 test("新しい ID の利用回数と残り回数を示し、保存ボタンの文を変える", async () => {
   await page.viewport(375, 548);
   await render(ProfileEditor, { account, handleChange: change, now, close: () => {} });
