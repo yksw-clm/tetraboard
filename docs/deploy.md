@@ -36,7 +36,7 @@
 
 置き場所のヒントは希望です。置き場所は作ったあとに変えられません。`apps/web/node_modules/.bin/cf d1 get <D1 の ID>` の `running_in_region` で確かめます。`APAC` でなければ、データを入れる前に消して作り直します。2 回続けて `APAC` にならなければ、作業を止めてオーナーに聞きます。
 
-付け替えのあと、北米の古い `tetraboard-staging` は戻すためにしばらく残します。どの Worker からも使いません。消すかはオーナーが決めます。 [ADR 0110](adr/0110-d1-location-apac.md)
+付け替えのあと、北米の古い `tetraboard-staging` は戻すためにしばらく残します。どの Worker からも使いません。消すかはオーナーが決めます。 [ADR 0111](adr/0111-d1-location-apac.md)
 
 ## 画像のバケット
 

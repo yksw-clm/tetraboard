@@ -1,7 +1,7 @@
 # 0046 旧版のアカウントを移す道具
 
 - 状態: 採用
-- 一部を [0110](0110-d1-location-apac.md) で変更: 作り物を入れる D1 の名前を `tetraboard-staging-apac` にする。実データは古い `tetraboard-staging` にも入れない
+- 一部を [0111](0111-d1-location-apac.md) で変更: 作り物を入れる D1 の名前を `tetraboard-staging-apac` にする。実データは古い `tetraboard-staging` にも入れない
 - 日付: 2026-12-20
 
 ## 状況

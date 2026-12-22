@@ -6,7 +6,7 @@ export function checkSubject(synthetic: boolean, subject: string, input: Locatio
   if (subject.startsWith("synthetic-") !== synthetic)
     invalid(input, "本人 ID の synthetic- と manifest の synthetic が一致すること");
 }
-// 古い tetraboard-staging（北米）は戻すために残している。実データも作り物も入れない（ADR 0110）。
+// 古い tetraboard-staging（北米）は戻すために残している。実データも作り物も入れない（ADR 0111）。
 const stagingNames = ["tetraboard-staging-apac", "tetraboard-staging"];
 export function checkWriteTarget(synthetic: boolean, remoteName: string | undefined): void {
   if (remoteName === undefined) return;
