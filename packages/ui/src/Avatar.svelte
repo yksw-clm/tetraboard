@@ -1,3 +1,18 @@
+<script lang="ts" module>
+  /**
+   * 画像が読めなかったときに呼ぶ。サーバーで描いた画像は、画面が動き出す前に読み終えていることがあるので、
+   * 付けた時点で読めていなければすぐ呼ぶ。属性の onerror は、サーバーで描くとインラインの属性になり CSP に止められる。
+   */
+  export function onImageError(failed: () => void) {
+    return (node: HTMLImageElement) => {
+      // 画面で描いた画像は、付けた時点で src がまだ入っていない（読み込み前で complete になる）。
+      if (node.getAttribute("src") && node.complete && node.naturalWidth === 0) failed();
+      node.addEventListener("error", failed);
+      return () => node.removeEventListener("error", failed);
+    };
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Crown from "./Crown.svelte";
@@ -36,11 +51,12 @@
       <img
         {src}
         alt=""
-        onerror={() => {
+        {@attach onImageError(() => {
+          // 書き換えると src も変わるので、先に控える。
           const failed = src;
           if (failed === image) failedImage = failed;
           if (failed === fallback) failedFallback = failed;
-        }}
+        })}
       />
     {/key}
   {:else}

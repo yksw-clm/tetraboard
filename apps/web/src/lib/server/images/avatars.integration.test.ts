@@ -366,7 +366,7 @@ test("管理者は退役した画像をキャッシュなしで読める", async
   expect((await preview(retired.id, "admin")).status).toBe(404);
 });
 
-test("30 日以内の未対応の通報が指す退役画像は、退会した人のものを除いて残す", async () => {
+test("30 日以内の未対応の「不適切なアイコン」の通報が指す退役画像は、退会した人のものを除いて残す", async () => {
   const now = 40 * 86_400_000;
   const deleted = "avatar-reported-deleted";
   const owner = "avatar-reported-owner";
@@ -374,13 +374,19 @@ test("30 日以内の未対応の通報が指す退役画像は、退会した�
   const old = await image("retired", owner, 0, 1);
   const resolved = await image("retired", owner, 0, 1);
   const withdrawn = await image("retired", deleted, 0, 1);
+  const otherReason = await image("retired", owner, 0, 1);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, ?)").bind(deleted, now),
-    ...[keep, old, resolved, withdrawn].map(({ id }, index) =>
+    ...[keep, old, resolved, withdrawn, otherReason].map(({ id }, index) =>
       env.DB.prepare(`
         INSERT INTO reports (id, reporter_id, target_kind, target_id, snapshot, reason, status, dedup_key, created_at, avatar_image)
-        VALUES (?1, 'viewer', 'account', 'reported', '{}', 'inappropriate_avatar', ?2, ?1, ?3, ?1)
-      `).bind(id, index === 2 ? "resolved" : "open", index === 1 ? now - 30 * 86_400_000 - 1 : now),
+        VALUES (?1, 'viewer', 'account', 'reported', '{}', ?4, ?2, ?1, ?3, ?1)
+      `).bind(
+        id,
+        index === 2 ? "resolved" : "open",
+        index === 1 ? now - 30 * 86_400_000 - 1 : now,
+        index === 4 ? "harassment" : "inappropriate_avatar",
+      ),
     ),
   ]);
   await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now);
@@ -388,7 +394,7 @@ test("30 日以内の未対応の通報が指す退役画像は、退会した�
   expect(
     await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(keep.id).first("id"),
   ).toBe(keep.id);
-  for (const { id, key } of [old, resolved, withdrawn]) {
+  for (const { id, key } of [old, resolved, withdrawn, otherReason]) {
     expect(await env.IMAGE_BUCKET.head(key)).toBeNull();
     expect(
       await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(id).first(),

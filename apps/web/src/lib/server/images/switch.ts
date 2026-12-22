@@ -25,7 +25,7 @@ export async function setImageSwitch(
     db
       .prepare(`
       INSERT INTO moderation_actions (id, admin_id, action, target_kind, target_id, report_count, detail, created_at)
-      SELECT ?1, ?2, 'set_image_switch', 'image_switch', 'avatars', 0, json_object('from', ${current}, 'to', ?3), ?4
+      SELECT ?1, ?2, 'set_image_switch', 'image_switch', 'images', 0, json_object('from', ${current}, 'to', ?3), ?4
       WHERE ${current} <> ?3
     `)
       .bind(crypto.randomUUID(), adminId, state, now),

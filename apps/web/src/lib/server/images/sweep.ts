@@ -44,7 +44,7 @@ export async function sweepAvatarImages(db: D1Database, bucket: R2Bucket, now: n
         EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
         OR (created_at <= ?2 AND NOT EXISTS (
           SELECT 1 FROM reports WHERE avatar_image = image.id
-            AND status = 'open' AND created_at >= ?3
+            AND status = 'open' AND reason = 'inappropriate_avatar' AND created_at >= ?3
         ))
       ) OR state = 'pending' AND created_at <= ?2 AND NOT EXISTS (
         SELECT 1 FROM profiles WHERE avatar_image = image.id

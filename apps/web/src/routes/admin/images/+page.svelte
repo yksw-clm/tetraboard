@@ -40,7 +40,7 @@
 
   <form method="POST">
     <fieldset>
-      <legend>プロフィール画像の全体設定</legend>
+      <legend>画像の全体設定</legend>
       {#each choices as choice (choice.state)}
         <label>
           <input
