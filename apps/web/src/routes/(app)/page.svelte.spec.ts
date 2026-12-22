@@ -86,6 +86,20 @@ test.each([
   await expect.element(screen.getByText("前回の続きから")).not.toBeInTheDocument();
 });
 
+test("前回がレート戦ならゲームのページへ移る操作だけを出す", async () => {
+  const screen = await lobby(member, {
+    kind: "rated",
+    gameId: "four-shogi",
+    endedAt: previous.endedAt,
+  });
+  await expect.element(screen.getByText("前回はレート戦・12/20")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "もう一度マッチング" }))
+    .toHaveAttribute("href", "/games/four-shogi");
+  await expect.element(screen.getByRole("button", { name: "もう一局" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "友達を呼ぶ" })).not.toBeInTheDocument();
+});
+
 test("前回に CPU がいなければもう一局だけを出す", async () => {
   const screen = await lobby(member, { ...previous, kind: "friends", cpus: [] });
   await expect.element(screen.getByText("前回は友達と・12/20")).toBeVisible();

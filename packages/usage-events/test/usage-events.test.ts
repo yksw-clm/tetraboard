@@ -108,3 +108,18 @@ test("決まったゲームの ID だけを書き、ほかは空文字にする"
   expect(usageGame("chess")).toBe("");
   expect(usageGame("room-1234")).toBe("");
 });
+
+test("レート戦の取りやめは理由と戻した人数を書く", () => {
+  expect(
+    usageDataPoint({
+      name: "rated_aborted",
+      gameId: "four-shogi",
+      reason: "deadline",
+      returnees: 3,
+    }),
+  ).toEqual({
+    indexes: ["rated_aborted"],
+    blobs: ["rated_aborted", "four-shogi", "", "deadline"],
+    doubles: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3],
+  });
+});

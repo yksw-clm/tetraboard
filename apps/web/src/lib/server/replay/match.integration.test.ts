@@ -199,3 +199,24 @@ test("対局を出どころなしで書くと room になり、知らない値�
     env.DB.prepare("UPDATE matches SET origin = 'other' WHERE id = ?").bind(matchId).run(),
   ).rejects.toThrow("CHECK constraint failed");
 });
+
+test("レート戦の CPU の段を含む棋譜を読み出す", async () => {
+  const key = "replay-rated";
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail, rated)
+      VALUES (?, '012345678b', 'reversi', 1, ?, 2, 0, 1, '{}', 1)
+    `).bind(key, JSON.stringify(reversi.defaultSettings)),
+    env.DB.prepare(`
+      INSERT INTO match_players (match_id, seat, kind, account_id, cpu_level, rank)
+      VALUES (?, 0, 'human', ?, NULL, 1), (?, 1, 'cpu', NULL, '{"rated":"r1"}', 2)
+    `).bind(key, member, key),
+    env.DB.prepare("INSERT INTO match_events VALUES (?, '[]')").bind(key),
+  ]);
+  await expect(loadPage("012345678b").data).resolves.toMatchObject({
+    players: [
+      { kind: "human", playerId: member },
+      { kind: "cpu", level: { rated: "r1" } },
+    ],
+  });
+});

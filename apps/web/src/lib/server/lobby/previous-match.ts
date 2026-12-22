@@ -4,6 +4,7 @@ interface MatchRow {
   id: string;
   game_id: string;
   settings: string;
+  rated: number;
   ended_at: number;
   seat: number;
 }
@@ -52,11 +53,15 @@ export async function readPreviousMatch(
   );
   if (newest === null) return null;
   const found = await db
-    .prepare("SELECT id, game_id, settings, ended_at FROM matches WHERE id = ?")
+    .prepare("SELECT id, game_id, settings, rated, ended_at FROM matches WHERE id = ?")
     .bind(newest.match_id)
     .first<Omit<MatchRow, "seat">>();
   const match = found === null ? null : { ...found, seat: newest.seat };
   if (match === null) return null;
+
+  if (match.rated === 1) {
+    return { kind: "rated", gameId: match.game_id, endedAt: match.ended_at };
+  }
 
   let settings: unknown;
   try {

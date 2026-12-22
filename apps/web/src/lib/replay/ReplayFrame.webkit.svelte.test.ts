@@ -173,3 +173,34 @@ test.each([
     expect(heights[4]).toBeGreaterThanOrEqual(heights[0]!);
   },
 );
+
+test("レート戦の CPU は棋譜の席と結果にレート戦と出す", async () => {
+  await page.viewport(390, 664);
+  const { view, snapshot } = replayLayout(2);
+  const screen = await render(ReplayFrame, {
+    publicId: "0123456789",
+    endedAt: 0,
+    view,
+    position: {
+      serverTime: 0,
+      snapshot: {
+        ...snapshot,
+        seats: [snapshot.seats[0]!, { kind: "cpu", level: { rated: "r1" } }],
+        status: "finished",
+        outcome: {
+          detail: null,
+          placements: [
+            { seat: 0, rank: 1 },
+            { seat: 1, rank: 2 },
+          ],
+        },
+      },
+    },
+    step: 1,
+    last: 1,
+    go: () => {},
+  });
+  await expect.element(screen.getByText("CPU（レート戦）", { exact: true })).toBeVisible();
+  await screen.getByRole("button", { name: "結果" }).click();
+  await expect.element(screen.getByRole("dialog").getByText("CPU（レート戦）")).toBeVisible();
+});
