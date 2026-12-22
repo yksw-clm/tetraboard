@@ -111,3 +111,15 @@ test("ルームの局より新しい旧版の局は、前回の対局の候補�
   await saveMatch("lobby-room-match", 1, players);
   expect(await readPreviousMatch(env.DB, account, parseSettings)).toMatchObject({ endedAt: 1 });
 });
+
+test("前回がレート戦なら設定や CPU の席を引き継がない", async () => {
+  const account = "lobby-rated-member";
+  const cpu = { level: { rated: "r1" } };
+  await saveMatch("lobby-rated", 10, [{ account }, cpu, cpu, cpu]);
+  await env.DB.prepare("UPDATE matches SET rated = 1 WHERE id = 'lobby-rated'").run();
+  expect(await readPreviousMatch(env.DB, account, parseSettings)).toEqual({
+    kind: "rated",
+    gameId: "four-shogi",
+    endedAt: 10,
+  });
+});
