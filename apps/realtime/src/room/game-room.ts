@@ -34,6 +34,7 @@ import {
   addCpuToRoom,
   createRoom,
   createRatedRoom,
+  ratedStartExpired,
   ratedEntryStatus,
   type RatedRoom,
   disconnectDeadline,
@@ -282,7 +283,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       if (input.roomId.length === 0 || (name !== undefined && name !== input.roomId)) {
         throw new Error("createRated に渡されたルームの ID が正しくありません");
       }
-      if (await this.#matchStartPaused("GameRoom.createRated")) {
+      // 呼び直しには、止めている間も作ったルームを返す（ADR 0121 決定 1）。
+      if (this.#room === null && (await this.#matchStartPaused("GameRoom.createRated"))) {
         return { ok: false, error: { code: "match_start_paused" } };
       }
       const now = Date.now();
@@ -508,13 +510,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const { startsAt, rated } = current;
     const now = Date.now();
     // 期限内に終わった秒読みは、Alarm が遅れても有効（ADR 0121 決定 3）。
-    if (
-      rated !== null &&
-      rated.startedAt === null &&
-      rated.abortedAt === null &&
-      now >= rated.deadlineAt &&
-      (startsAt === null || startsAt > rated.deadlineAt)
-    ) {
+    if (rated !== null && rated.abortedAt === null && ratedStartExpired(current, now)) {
       this.#abortRated(current, "deadline", now);
       return;
     }
