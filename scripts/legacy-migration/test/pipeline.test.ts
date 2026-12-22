@@ -44,7 +44,7 @@ test("synth から検算まで通る。出力は決定的で、途中から流�
     .mockImplementation(() => {
       throw new Error("synthetic interruption");
     });
-  await expect(load(work, true, () => ({ ...d1, execute: interrupted }))).rejects.toThrow(
+  await expect(load(work, true, () => ({ query: d1.query, execute: interrupted }))).rejects.toThrow(
     "SQL の実行に失敗",
   );
   expect(readBaseline(work, d1)?.accounts).toBe(0);
@@ -270,20 +270,20 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
   await synth(work, false, 42, 1100);
   await convertAccounts(work, join(work, "bots.txt"), false);
   const d1 = connectSqlite(database());
-  const execute = vi.spyOn(d1, "execute");
+  const batch = vi.spyOn(d1, "batch");
   const query = vi.spyOn(d1, "query");
 
   await load(work, false, () => d1);
-  const inserts = execute.mock.calls.map(([sql]) => sql);
+  const inserts = batch.mock.calls.flatMap(([sql]) => sql);
+  query.mockClear();
   expect(verifyAccounts(work, false, d1)).toBe(true);
   const selects = query.mock.calls;
-  execute.mockClear();
+  batch.mockClear();
   cleanup(work, false, () => d1);
-  const deletes = execute.mock.calls.map(([sql]) => sql);
+  const deletes = batch.mock.calls.flatMap(([sql]) => sql);
 
   // node:sqlite does not expose sqlite3_limit. Check the SQL structure even for full batches.
   const selectOperators: Record<string, string[]> = {
-    account_identities: ["AND"],
     legacy_profile_ids: ["OR"],
   };
   for (const schema of accountTables) {
@@ -304,7 +304,7 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
           : `DELETE FROM ${table} WHERE (${columns}) IN (VALUES (`,
       );
       expect(logicalOperators(sql)).toHaveLength(
-        table === "accounts" ? 5 : table === "handle_history" || table === "profiles" ? 1 : 0,
+        table === "accounts" ? 8 : table === "handle_history" || table === "profiles" ? 1 : 0,
       );
       expect(new TextEncoder().encode(sql + "\n").length).toBeLessThanOrEqual(90_000);
     }
