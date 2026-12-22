@@ -13,12 +13,14 @@
     createdAt,
     total,
     handleChange,
+    avatarUploads,
     now,
   }: {
     account: Account;
     createdAt: number | null;
     total: number;
     handleChange?: HandleChange;
+    avatarUploads?: "open" | "closed";
     now?: number;
   } = $props();
   let editing = $state(false);
@@ -57,7 +59,7 @@
     </div>
   </div>
   {#if editing && account.state !== "none"}
-    <ProfileEditor {account} {handleChange} {now} close={() => (editing = false)} />
+    <ProfileEditor {account} {handleChange} {avatarUploads} {now} close={() => (editing = false)} />
   {/if}
 </GreenBand>
 

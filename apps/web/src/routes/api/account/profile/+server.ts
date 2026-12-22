@@ -11,7 +11,8 @@ import {
 import { isReservedDisplayName, parseDisplayName, parseHandle } from "#lib/profile/rules.ts";
 import { getAccount } from "#lib/server/account/account.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
-import { avatarIdPattern, avatarsVisible } from "#lib/server/images/avatars.ts";
+import { avatarIdPattern } from "#lib/server/images/avatars.ts";
+import { imagesVisible } from "#lib/server/images/switch.ts";
 import { sweepAvatarImages } from "#lib/server/images/sweep.ts";
 import { readHandleClaims } from "#lib/server/profile/handle-quota.ts";
 import { readBody } from "#lib/server/read-body.ts";
@@ -56,7 +57,7 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   }
   if (typeof image === "string") {
     const selection = await env.DB.prepare(`
-      SELECT ${avatarsVisible} AS visible, EXISTS (
+      SELECT ${imagesVisible} AS visible, EXISTS (
         SELECT 1 FROM avatar_images WHERE id = ? AND account_id = ? AND state IN ('pending', 'active')
       ) AS owned
     `)
@@ -79,7 +80,7 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
     SELECT ?1, ?2, ?3, ?4, ?5, ?6
     WHERE (?4 IS NULL OR EXISTS (
       SELECT 1 FROM handle_history WHERE handle = ?4 AND account_id = ?1
-    )) AND (?6 IS NULL OR (${avatarsVisible} AND EXISTS (
+    )) AND (?6 IS NULL OR (${imagesVisible} AND EXISTS (
       SELECT 1 FROM avatar_images WHERE id = ?6 AND account_id = ?1 AND state IN ('pending', 'active')
     )))
     ON CONFLICT(account_id) DO UPDATE SET display_name = excluded.display_name,
@@ -104,7 +105,7 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   async function imageHidden() {
     return (
       typeof image === "string" &&
-      !(await env.DB.prepare(`SELECT ${avatarsVisible} AS visible`).first<number>("visible"))
+      !(await env.DB.prepare(`SELECT ${imagesVisible} AS visible`).first<number>("visible"))
     );
   }
 
@@ -121,7 +122,7 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
         INSERT INTO handle_history (handle, account_id, claimed_at)
         SELECT ?1, ?2, ?3
         WHERE NOT EXISTS (SELECT 1 FROM handle_history WHERE handle = ?1)
-          AND (?7 IS NULL OR (${avatarsVisible} AND EXISTS (
+          AND (?7 IS NULL OR (${imagesVisible} AND EXISTS (
             SELECT 1 FROM avatar_images WHERE id = ?7 AND account_id = ?2 AND state IN ('pending', 'active')
           )))
           AND (

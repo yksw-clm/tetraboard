@@ -1,6 +1,10 @@
 export const imageSwitchStates = ["open", "paused", "hidden"] as const;
 export type ImageSwitchState = (typeof imageSwitchStates)[number];
 
+// 全体のスイッチは画像の種類をまたいで 1 つ（ADR 0104）。種類を足したら、その種類の読み書きもこの断片を使う。
+export const imageUploadsOpen = "NOT EXISTS (SELECT 1 FROM image_switch WHERE state <> 'open')";
+export const imagesVisible = "NOT EXISTS (SELECT 1 FROM image_switch WHERE state = 'hidden')";
+
 interface ImageSwitchRow {
   state: ImageSwitchState;
   updated_by: string;

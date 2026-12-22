@@ -34,6 +34,8 @@
 
 画面の Worker を上げる前に、Cloudflare の R2 に `tetraboard-staging-images` を作ります。本番では切り替え前に `tetraboard-prod-images` を作ります。どちらも公開の設定はしません。バケットがないと画面の Worker の版を上げられません。 [ADR 0101](adr/0101-avatar-images.md)
 
+ステージングでは画像の受付（`AVATAR_UPLOADS`）を開いています。
+
 ## ログインの設定
 
 画面の Worker は Google、X、Discord のクライアント ID とシークレットを秘密として宣言しています（[ADR 0029](adr/0029-login-and-guest-merge.md)、[ADR 0032](adr/0032-discord-x-login.md)）。ステージングでログインを有効にする手段の値は、リポジトリのルートから登録します。値はファイルやシェルの履歴に残さず、標準入力で渡します。それぞれのコマンドの直前に、対応する値をクリップボードにコピーします。

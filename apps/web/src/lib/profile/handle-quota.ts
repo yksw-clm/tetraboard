@@ -1,3 +1,5 @@
+import { parseHandle } from "./rules";
+
 export const HANDLE_WINDOW_DAYS = 30;
 export const HANDLE_WINDOW_LIMIT = 2;
 export const HANDLE_TOTAL_LIMIT = 10;
@@ -45,4 +47,22 @@ export function handleLimit({
 }: Pick<HandleChange, "totalUsed" | "nextAt">): HandleLimit | null {
   if (remainingHandleChanges(totalUsed) === 0) return { limit: "total" };
   return nextAt === null ? null : { limit: "window", nextAt };
+}
+
+export function newHandle(
+  input: string,
+  current: string | null,
+  change: HandleChange,
+): string | null {
+  if (handleLimit(change)) return null;
+  const parsed = parseHandle(input);
+  if (
+    "error" in parsed ||
+    !parsed.handle ||
+    parsed.handle === current ||
+    change.pastHandles.includes(parsed.handle)
+  ) {
+    return null;
+  }
+  return parsed.handle;
 }

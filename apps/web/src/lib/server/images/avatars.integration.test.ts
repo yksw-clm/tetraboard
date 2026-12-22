@@ -79,7 +79,7 @@ async function error(response: Response, status: number, code: string) {
 }
 
 test("閉じているときは Origin より先に 404 を返す", async () => {
-  const response = await (withEnv({ ...env, AVATAR_UPLOADS: undefined }, () =>
+  const response = await (withEnv({ ...env, AVATAR_UPLOADS: "closed" }, () =>
     post(null, png(), "https://other.example"),
   ) as Promise<Response>);
   expect(response.status).toBe(404);

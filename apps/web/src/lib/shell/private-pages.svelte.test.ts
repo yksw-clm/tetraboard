@@ -20,6 +20,7 @@ test.each([
         data: {
           ...data,
           now: 0,
+          avatarUploads: "closed",
           mypage: {
             createdAt: null,
             total: 0,

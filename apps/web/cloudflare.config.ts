@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => {
       ...(config.webDomains ? { domains: config.webDomains } : {}),
       env: {
         DB: bindings.d1(config.database),
+        AVATAR_UPLOADS: bindings.text(config.avatarUploads),
         IMAGE_BUCKET: bindings.r2({ name: config.imageBucket }),
         IMAGE_UPLOAD_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.imageUpload,

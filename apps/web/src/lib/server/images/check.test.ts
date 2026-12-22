@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { avatarSize } from "./avatars";
-import { checkImage } from "./check";
+import { checkImage } from "#lib/images/check.ts";
 import { png, vp8, vp8l, vp8x, webp, webpChunk } from "./test-image";
 
 test.each([webp(vp8()), webp(vp8l()), webp(vp8x(), webpChunk("ALPH", Uint8Array.of(0)), vp8())])(

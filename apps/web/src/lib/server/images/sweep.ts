@@ -1,5 +1,5 @@
 import { avatarKey, avatarUploadWindow } from "./avatars";
-import type { ImageFormat } from "./check";
+import type { ImageFormat } from "#lib/images/check.ts";
 
 const reportedImageHoldMs = 30 * 86_400_000;
 

@@ -36,12 +36,16 @@ test("ゲストには ID 欄がなく、保存に失敗しても編集を続け�
     await screen.getByRole("button", { name: "名前とアイコンを決める" }).click();
     const dialog = page.getByRole("dialog", { name: "プロフィールの編集" });
     await expect.element(dialog.getByRole("textbox", { name: /ID/ })).not.toBeInTheDocument();
+    await dialog.getByRole("button", { name: "アイコンを変える" }).click();
     await expect.element(dialog.getByRole("radio")).toHaveLength(6);
-    await dialog.getByRole("button", { name: "保存する" }).click();
+    await dialog.getByRole("button", { name: "保存" }).click();
     await expect
       .element(dialog.getByRole("alert"))
       .toHaveTextContent("名前は URL や改行を含まない 1〜10 文字で入力してください。");
     await expect.element(dialog).toBeVisible();
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body).not.toHaveProperty("image");
+    expect(body).not.toHaveProperty("handle");
   } finally {
     fetchMock.mockRestore();
   }

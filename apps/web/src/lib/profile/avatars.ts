@@ -1,3 +1,6 @@
+export const avatarSize = { width: 256, height: 256 };
+export const avatarMaxBytes = 256 * 1024;
+
 export const avatarPresets = [
   { id: "a7e7ab0a-0001-4000-8000-000000000001", name: "にこにこ将棋駒", file: "shogi-smile.webp" },
   { id: "a7e7ab0a-0001-4000-8000-000000000002", name: "おだやかな黒石", file: "black-stone.webp" },
