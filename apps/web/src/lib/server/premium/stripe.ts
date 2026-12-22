@@ -101,7 +101,7 @@ export function createStripe({
     get: (path: string, query?: FormParams) => request("GET", path, query),
     post: (path: string, params: FormParams, options?: WriteOptions) =>
       request("POST", path, params, options),
-    del: (path: string, params?: FormParams, options?: WriteOptions) =>
-      request("DELETE", path, params, options),
+    // Stripe は DELETE の Idempotency-Key を使わないので、受けない。
+    del: (path: string, params?: FormParams) => request("DELETE", path, params),
   };
 }

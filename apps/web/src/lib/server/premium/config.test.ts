@@ -16,6 +16,12 @@ test("値がなければログを出さずに決済を閉じる", () => {
   expect(log).not.toHaveBeenCalled();
 });
 
+test("受付を開いたのに値がなければ知らせる", () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(premiumConfig({ PREMIUM_CHECKOUT: "open" })).toEqual({ ok: false, code: "partial" });
+  expect(log).toHaveBeenCalledExactlyOnceWith({ event: "premium_config_invalid", code: "partial" });
+});
+
 test.each([
   [{ DEPLOY_ENV: "staging", STRIPE_SECRET_KEY: "sk_live_fake" }, "live_key_outside_production"],
   [{ STRIPE_SECRET_KEY: "rk_live_fake" }, "live_key_outside_production"],
@@ -24,6 +30,8 @@ test.each([
   [{ STRIPE_WEBHOOK_SECRET: "invalid" }, "bad_format"],
   [{ STRIPE_PRICE_MONTH: "invalid" }, "bad_format"],
   [{ STRIPE_PRICE_YEAR: "invalid" }, "bad_format"],
+  [{ STRIPE_PRICE_YEAR: undefined }, "partial"],
+  [{ STRIPE_SECRET_KEY: "" }, "partial"],
 ])("不正な設定を断る %#", (overrides, code) => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(premiumConfig({ ...fixture, ...overrides })).toEqual({ ok: false, code });

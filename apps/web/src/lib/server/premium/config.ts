@@ -22,6 +22,7 @@ export type PremiumConfig = {
 
 type ConfigError =
   | "missing"
+  | "partial"
   | "live_key_outside_production"
   | "test_key_in_production"
   | "bad_format";
@@ -39,7 +40,12 @@ export function premiumConfig(env: PremiumEnv): PremiumConfig | { ok: false; cod
     STRIPE_PRICE_YEAR: year,
     DEPLOY_ENV,
   } = env;
-  if (!secretKey || !webhookSecret || !month || !year) return { ok: false, code: "missing" };
+  const given = [secretKey, webhookSecret, month, year].filter(Boolean).length;
+  // 4 つともないのは、まだ準備していない環境。一部だけ、または受付を開いたのに値がないときは置き忘れとして知らせる。
+  if (given === 0) {
+    return env.PREMIUM_CHECKOUT === "open" ? invalid("partial") : { ok: false, code: "missing" };
+  }
+  if (!secretKey || !webhookSecret || !month || !year) return invalid("partial");
 
   const envName = DEPLOY_ENV === "production" || DEPLOY_ENV === "staging" ? DEPLOY_ENV : "local";
   const livemode = envName === "production";

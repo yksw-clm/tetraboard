@@ -115,6 +115,9 @@ test("同じ時刻の書き込みは同じ行を残し、年への切り替え�
   fake.subscriptions.set(subscriptionId, { ...fixture("year"), cancel_at: 3 });
   await sync(20);
   expect(await rows()).toMatchObject([{ plan: "year", cancel_at_period_end: 1 }]);
+  fake.subscriptions.set(subscriptionId, { ...fixture("year"), cancel_at: 100 });
+  await sync(25);
+  expect(await rows()).toMatchObject([{ cancel_at_period_end: 0 }]);
   fake.subscriptions.set(subscriptionId, { ...fixture("year"), status: "canceled" });
   await sync(30);
   expect(await rows()).toMatchObject([{ status: "canceled", updated_at: 30 }]);

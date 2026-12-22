@@ -38,13 +38,9 @@ test("版と認証を付け、フォームと問い合わせを組み立てる",
     body: "",
   });
   fake.respondNext(Response.json({ id: "sub_fake" }));
-  await stripe.del(
-    "/v1/subscriptions/sub_fake",
-    { prorate: false },
-    { idempotencyKey: "cancel-fake" },
-  );
+  await stripe.del("/v1/subscriptions/sub_fake", { prorate: false });
   expect(fake.requests[2]).toMatchObject({ method: "DELETE", body: "prorate=false" });
-  expect(fake.requests[2]?.headers.get("Idempotency-Key")).toBe("cancel-fake");
+  expect(fake.requests[2]?.headers.has("Idempotency-Key")).toBe(false);
 });
 
 test("Stripe のエラー本文や通信エラーの内容を残さない", async () => {
