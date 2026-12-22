@@ -15,7 +15,8 @@
 2. 出すのは、今週（途中まで）を含む 8 週の、訪問・遊んだ人・対局（CPU 戦だけと人間 2 人以上）・ログイン・続けて来た割合である。週は日本時間の月曜 0 時で区切る。いちばん古い週の続けて来た割合を出すため、その 1 つ前の週も読む。数字の定義と、それぞれをどの記録から数えたかは、ページの「数字の定義」の欄にも書く。訪問はおおよその数だと書く。
 3. 遊んだ人・対局・続けて来た割合は、D1 の `match_players` を終局の時刻の範囲で読む。そのため `match_players(ended_at)` の索引を足す（migration 0022）。
 4. 訪問とログインは、Worker から Analytics SQL の binding（`USAGE_SQL`）で読む。API トークンは持たない。binding はローカルでは動かず、いつも本物のサービスを読む。そのため、計測のデータセットがあるステージングと本番の Worker にだけ付け、データセットの名前は `USAGE_DATASET` で渡す。
-   - Analytics SQL は、間引きの重みを `COUNT` と `SUM` に自分で掛ける。このため `_sample_interval` は掛けない（Analytics Engine の SQL API とは違う）。
+   - binding は、Analytics Engine の SQL API ではなく Analytics SQL API の書き方で読む（[Workers binding](https://developers.cloudflare.com/analytics/sql-api/workers-binding/)）。Analytics SQL API は、間引きのある出来事のデータセットでは、間引きの重みを `COUNT`・`SUM`・`AVG` に自分で掛ける（[関数の「Adaptive sampling」](https://developers.cloudflare.com/analytics/sql-api/sql-reference/functions/#adaptive-sampling)、[データセットの「Workers Analytics Engine datasets」](https://developers.cloudflare.com/analytics/sql-api/datasets/#workers-analytics-engine-datasets)）。このため件数は `COUNT(*)` で数え、重みは掛けない。Analytics Engine の SQL API では、`SUM(_sample_interval)` のように自分で掛ける（[SQL API の「Sampling」](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/#sampling)）。
+   - Analytics SQL API には `_sample_interval` の列がなく、使うと「unknown column」で断られる。重みの列は `sampleInterval` という名前である（2026-12-22 にステージングで確かめた）。
    - 何かの出来事がある最初の週を、数え始めた週とする。それより前の週は 0 ではなく「—」にする。
    - 読めないとき（binding がない環境と、読み取りの失敗）は「—」にし、対局の記録の数だけを出す。失敗は `usage_read_failed` として記録する（[監視](../monitoring.md)）。
 5. グラフは、数字ごとに小さな線グラフを 1 つずつ描き、軸を共有しない。対局だけは、CPU 戦だけと人間 2 人以上の 2 本の線にする。ライブラリを使わず SVG を直接書く。

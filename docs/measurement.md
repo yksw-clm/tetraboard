@@ -90,11 +90,11 @@ D1 の対局は、終局して保存したものだけがあります。始ま�
 
 - 訪問とログインは、ステージングと本番の Worker が Analytics SQL の binding で読みます。ローカルでは読まず「—」になります。
 - 何かの出来事がある最初の週を数え始めた週とし、それより前の週は「—」にします。
-- Analytics SQL は間引きの重みを `COUNT` と `SUM` に自分で掛けるので、下の Analytics Engine の SQL API の例とは違い、`_sample_interval` を掛けません。
+- 画面は Analytics SQL API の書き方で読みます。Analytics SQL API は間引きの重みを `COUNT`・`SUM`・`AVG` に自分で掛けるので（[関数の「Adaptive sampling」](https://developers.cloudflare.com/analytics/sql-api/sql-reference/functions/#adaptive-sampling)）、件数は `COUNT(*)` で数えます。下の例は Analytics Engine の SQL API の書き方で、こちらは重みを自分で掛けます（[SQL API の「Sampling」](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/#sampling)）。Analytics SQL API には `_sample_interval` の列がありません。
 
 ## 問い合わせの例
 
-Analytics Engine は間引きがあるので、件数は `SUM(_sample_interval)` で数えます。
+Analytics Engine の SQL API（ダッシュボードや API で手で打つとき）は間引きがあるので、件数は `SUM(_sample_interval)` で数えます。
 
 ```sql
 -- 直近 7 日の出来事ごとの数（Analytics Engine）

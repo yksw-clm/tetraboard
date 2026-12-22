@@ -122,7 +122,8 @@ interface EventWeeks {
 
 /**
  * 出来事（Analytics Engine）を、日本時間の日ごとに出来事の種類で数える。
- * Analytics SQL は間引きの重みを COUNT と SUM に掛けるので、_sample_interval は使わない。
+ * Analytics SQL API は間引きの重みを COUNT と SUM に自分で掛け、_sample_interval の列も持たないので、
+ * 件数は COUNT(*) で数える（ADR 0116）。
  */
 export async function readEventWeeks(
   source: UsageSource,
