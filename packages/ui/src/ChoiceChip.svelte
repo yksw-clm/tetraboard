@@ -1,25 +1,42 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  let {
-    pressed,
-    check = false,
-    onclick,
-    children,
-  }: {
+  let props: {
     pressed: boolean;
     check?: boolean;
-    onclick: () => void;
     children: Snippet;
-  } = $props();
+  } & ({ href: string; onclick?: never } | { href?: never; onclick: () => void }) = $props();
 </script>
 
-<button type="button" aria-pressed={pressed} {onclick}>
-  {#if check && pressed}<span aria-hidden="true">{"✓ "}</span>{/if}{@render children()}
-</button>
+{#snippet label()}
+  {#if props.check && props.pressed}<span aria-hidden="true">
+      {"✓ "}
+    </span>{/if}{@render props.children()}
+{/snippet}
+
+{#if props.href !== undefined}
+  <a
+    class="chip"
+    class:pressed={props.pressed}
+    href={props.href}
+    aria-current={props.pressed ? "page" : undefined}
+  >
+    {@render label()}
+  </a>
+{:else}
+  <button
+    class="chip"
+    class:pressed={props.pressed}
+    type="button"
+    aria-pressed={props.pressed}
+    onclick={props.onclick}
+  >
+    {@render label()}
+  </button>
+{/if}
 
 <style>
-  button {
+  .chip {
     flex: none;
     min-height: var(--choice-height, var(--control-sm));
     padding: var(--s1) var(--choice-padding, var(--s4));
@@ -37,16 +54,22 @@
       color var(--dur-fast) var(--ease-enter),
       transform var(--dur-fast) var(--ease-enter);
   }
+  a.chip {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    text-decoration: none;
+  }
   @media (hover: hover) and (pointer: fine) {
-    button[aria-pressed="false"]:hover {
+    .chip:not(.pressed):hover {
       border-color: var(--c-muted);
     }
   }
-  button[aria-pressed]:active {
+  .chip:active {
     background: var(--chip-pressed);
     transform: scale(var(--press-scale));
   }
-  button[aria-pressed="true"] {
+  .pressed {
     --chip-pressed: var(--c-accent-soft-pressed);
     border-color: var(--c-accent);
     background: var(--c-accent-soft);

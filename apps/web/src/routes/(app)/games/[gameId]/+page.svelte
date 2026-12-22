@@ -1,6 +1,7 @@
 <script lang="ts">
   import { rulesPath } from "#lib/how-to-play/pages.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
+  import EmptyPanel from "#lib/shell/EmptyPanel.svelte";
   import { lobbyMeta } from "#lib/shell/page-meta.ts";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import GreenBand from "@tetraboard/ui/GreenBand";
@@ -100,10 +101,10 @@
     {#if rooms.length}
       <RoomList {rooms} account={data.account} />
     {:else}
-      <div class="empty">
-        <p>いま公開されているルームはありません。</p>
-        <span>ルームを作ると、ここに出ます。</span>
-      </div>
+      <EmptyPanel
+        message="いま公開されているルームはありません。"
+        note="ルームを作ると、ここに出ます。"
+      />
     {/if}
   </section>
 </main>
@@ -183,8 +184,7 @@
     justify-content: space-between;
     margin-bottom: var(--s3);
   }
-  .heading span,
-  .empty span {
+  .heading span {
     color: var(--c-muted);
     font-size: var(--fs-note);
   }
@@ -192,18 +192,5 @@
     display: flex;
     gap: var(--s2);
     margin-bottom: var(--s4);
-  }
-  .empty {
-    display: grid;
-    gap: var(--s1);
-    padding: var(--s6) var(--s4);
-    border: var(--bw-badge) dashed var(--c-border);
-    border-radius: var(--r-panel);
-    background: var(--c-surface);
-    text-align: center;
-  }
-  .empty p {
-    margin: 0;
-    font-weight: var(--fw-strong);
   }
 </style>
