@@ -7,6 +7,7 @@ test("再生と人間の相手のページへ独立したリンクを出す", as
     now: 10,
     match: {
       publicId: "match01",
+      rated: false,
       gameId: "four-shogi",
       mode: "singles",
       result: 1,

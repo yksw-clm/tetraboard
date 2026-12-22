@@ -107,16 +107,26 @@ test("管理者でない人の /admin 以下への POST は、form actions を�
 
 test("管理者の応答は保存と検索登録をさせない", async () => {
   const cookie = await sessionCookie("test-admin", true, "c");
-  const event = requestEvent("/admin/reports", { headers: { Cookie: cookie } });
-  const response = await runHandle(
-    { event, resolve: async () => new Response("ok") },
-    "local",
-    "test-admin",
-  );
-  expect(event.locals.admin).toBe("test-admin");
-  expect(response.status).toBe(200);
-  expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  for (const path of [
+    "/admin/reports",
+    "/admin/users/account",
+    "/admin/users/account/__data.json",
+  ]) {
+    const event = requestEvent(
+      path,
+      { headers: { Cookie: cookie } },
+      path.endsWith("/__data.json"),
+    );
+    const response = await runHandle(
+      { event, resolve: async () => new Response("ok") },
+      "local",
+      "test-admin",
+    );
+    expect(event.locals.admin).toBe("test-admin");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  }
 });
 
 test("/administrator は管理画面として扱わない", async () => {

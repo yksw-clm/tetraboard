@@ -14,6 +14,7 @@ export interface Standing {
 }
 export interface RecentMatch {
   publicId: string;
+  rated: boolean;
   gameId: string;
   mode: LobbyMode;
   result: MatchResult;

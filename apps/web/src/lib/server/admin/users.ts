@@ -1,8 +1,6 @@
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
-import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
-import type { ReportStatus } from "#lib/admin/presentation.ts";
-import { deletedPlayerName } from "#lib/profile/rules.ts";
-import { loadOwnProfile, loadPlayers } from "#lib/server/profile/players.ts";
+import { isDefaultNameShape } from "#lib/profile/rules.ts";
+import { loadPlayers, ownProfile, type ProfileRow } from "#lib/server/profile/players.ts";
 import { REPORT_RETENTION_MS } from "../report/retention";
 
 export async function findAdminRoom(
@@ -14,102 +12,93 @@ export async function findAdminRoom(
   if (!result.ok) return null;
   const { name, gameId, status, seats } = result.value;
   const players = seats.flatMap((seat) => (seat?.kind === "human" ? [seat.playerId] : []));
-  return {
-    profiles: await loadPlayers(db, players),
-    name,
-    gameId,
-    status,
-    players,
-  };
+  return { profiles: await loadPlayers(db, players), name, gameId, status, players };
 }
 
-interface ReportSummary {
-  id: string;
-  reason: ReportReason;
-  target_kind: ReportTargetKind;
-  target_id: string;
-  room_name: string | null;
-  name: string | null;
-  status: ReportStatus;
-  created_at: number;
+export const userSearchLimit = 50;
+
+export function isInternalId(query: string) {
+  return /^(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|[a-z0-9]{32})$/i.test(query);
 }
 
-export async function findAdminAccount(db: D1Database, query: string, now: number) {
-  const mergedInto = await db
-    .prepare("SELECT target_account_id FROM account_merges WHERE source_account_id = ?")
-    .bind(query)
-    .first<string>("target_account_id");
-  const id = mergedInto ?? query;
-  const account = await db
-    .prepare("SELECT created_at FROM accounts WHERE id = ?")
-    .bind(id)
-    .first<{ created_at: number }>();
-  if (!account) {
-    const deleted = await db
-      .prepare("SELECT 1 AS deleted FROM deleted_accounts WHERE account_id = ?")
-      .bind(id)
-      .first<number>("deleted");
-    return deleted ? { deleted: true as const, id, profile: await loadOwnProfile(db, id) } : null;
-  }
+const escapeLike = (input: string) => input.replace(/[\\%_]/g, "\\$&");
 
-  const accountIds = `SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1`;
-  const reports = (column: "target_account_id" | "reporter_id") =>
-    db
-      .prepare(`
-    SELECT id, reason, target_kind, target_id, status, created_at,
-      json_extract(snapshot, '$.name') AS name,
-      CASE target_kind WHEN 'room_name' THEN json_extract(snapshot, '$.name') WHEN 'chat_message' THEN json_extract(snapshot, '$.roomName') END AS room_name
-    FROM reports WHERE ${column} IN (${accountIds}) AND created_at >= ?2
-    ORDER BY created_at DESC, id DESC LIMIT 20
+export async function searchAdminUsers(db: D1Database, query: string, now: number) {
+  const input = query.replace(/^@/, "");
+  if (!input) return { users: [], limited: false };
+  const exact = isInternalId(query);
+  const handle = /^[a-z0-9_]+$/i.test(input) ? escapeLike(input.toLowerCase()) + "%" : null;
+  const fallback = isDefaultNameShape(input) ? input.normalize("NFKC") : null;
+  const live = exact
+    ? "a.id = COALESCE((SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1)"
+    : String.raw`(p.display_name LIKE ?1 ESCAPE '\' OR p.handle LIKE ?2 ESCAPE '\'
+        OR old.account_id IS NOT NULL
+        OR (p.display_name IS NULL AND substr(a.id, -4) = ?3
+          AND EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) = ?4))`;
+  const deleted = exact ? "d.account_id = ?1" : "old.account_id IS NOT NULL";
+  const oldHandles = exact
+    ? "SELECT NULL AS account_id, NULL AS handle WHERE 0"
+    : String.raw`SELECT h.account_id, MIN(h.handle) AS handle
+        FROM handle_history h LEFT JOIN profiles p ON p.account_id = h.account_id
+        WHERE h.handle LIKE ?2 ESCAPE '\' AND h.handle IS NOT p.handle GROUP BY h.account_id`;
+  const { results } = await db
+    .prepare(`
+    WITH old_handles AS (${oldHandles}), found AS (
+      SELECT a.id, a.created_at AS at, 0 AS deleted, p.display_name, p.handle, p.avatar_preset,
+        old.handle AS old_handle,
+        EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
+      FROM accounts a LEFT JOIN profiles p ON p.account_id = a.id
+      LEFT JOIN old_handles old ON old.account_id = a.id WHERE ${live}
+      UNION ALL
+      SELECT d.account_id, d.deleted_at, 1, NULL, NULL, NULL, old.handle, 0
+      FROM deleted_accounts d LEFT JOIN old_handles old ON old.account_id = d.account_id
+      WHERE ${deleted}
+      ORDER BY deleted, at DESC, id LIMIT ${userSearchLimit + 1}
+    )
+    SELECT found.*,
+      (SELECT COUNT(DISTINCT match_id) FROM match_players WHERE account_id IN (
+        SELECT found.id UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = found.id
+      ) AND ended_at IS NOT NULL) AS match_count,
+      (SELECT COUNT(*) FROM reports WHERE target_account_id IN (
+        SELECT found.id UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = found.id
+      ) AND created_at >= ${exact ? "?2" : "?5"}) AS received_count
+    FROM found ORDER BY deleted, at DESC, id
   `)
-      .bind(id, now - REPORT_RETENTION_MS)
-      .all<ReportSummary>();
-
-  const [providers, matches, rooms, received, sent, profile] = await Promise.all([
-    db
-      .prepare("SELECT provider FROM account_identities WHERE account_id = ? ORDER BY provider")
-      .bind(id)
-      .all<{ provider: string }>(),
-    db
-      .prepare(`SELECT COUNT(DISTINCT matches.id) AS count, MAX(matches.ended_at) AS last
-      FROM match_players JOIN matches ON matches.id = match_players.match_id
-      WHERE match_players.account_id IN (${accountIds})
-    `)
-      .bind(id)
-      .first<{ count: number; last: number | null }>(),
-    db
-      .prepare(
-        `SELECT DISTINCT room_id FROM open_room_seats WHERE account_id IN (${accountIds}) ORDER BY room_id`,
-      )
-      .bind(id)
-      .all<{ room_id: string }>(),
-    reports("target_account_id"),
-    reports("reporter_id"),
-    loadOwnProfile(db, id),
-  ]);
-
-  const targets = await loadPlayers(
-    db,
-    [...received.results, ...sent.results].flatMap((row) =>
-      row.target_kind === "account" ? [row.target_id] : [],
-    ),
-  );
-  const reportName = (row: ReportSummary) =>
-    row.target_kind === "account" && targets.get(row.target_id)?.name === deletedPlayerName
-      ? { ...row, name: deletedPlayerName }
-      : row;
-
+    .bind(
+      ...(exact
+        ? [query, now - REPORT_RETENTION_MS]
+        : [
+            "%" + escapeLike(input) + "%",
+            handle,
+            fallback?.slice(-4) ?? null,
+            Number(fallback?.startsWith("プレイヤー") ?? false),
+            now - REPORT_RETENTION_MS,
+          ]),
+    )
+    .all<
+      ProfileRow & {
+        id: string;
+        at: number;
+        member: number;
+        deleted: number;
+        old_handle: string | null;
+        match_count: number;
+        received_count: number;
+      }
+    >();
   return {
-    deleted: false as const,
-    id,
-    mergedInto,
-    profile,
-    createdAt: account.created_at,
-    providers: providers.results.map((row) => row.provider),
-    matchCount: matches?.count ?? 0,
-    lastMatchAt: matches?.last ?? null,
-    rooms: rooms.results.map((row) => row.room_id),
-    received: received.results.map(reportName),
-    sent: sent.results.map(reportName),
+    users: results.slice(0, userSearchLimit).map((row) => ({
+      id: row.id,
+      at: row.at,
+      deleted: Boolean(row.deleted),
+      member: Boolean(row.member),
+      profile: ownProfile(row.id, Boolean(row.member), row),
+      oldHandle: row.old_handle,
+      matchCount: row.match_count,
+      receivedCount: row.received_count,
+    })),
+    limited: results.length > userSearchLimit,
   };
 }
+
+export type AdminUserSummary = Awaited<ReturnType<typeof searchAdminUsers>>["users"][number];
