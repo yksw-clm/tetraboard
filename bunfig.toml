@@ -1,0 +1,3 @@
+[install]
+# 公開から 7 日たっていない版を入れない（docs/dependency-updates.md）。
+minimumReleaseAge = 604800

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { avatarImage } from "#lib/profile/avatars.ts";
   // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
   import "./layout.css";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
@@ -126,7 +126,7 @@
   {@const note = seats.notes[seat]}
   {#snippet badge()}{@render seats.badge?.(seat)}{/snippet}
   <PlayerCard
-    image={chair?.kind === "self" || chair?.kind === "other" ? avatarUrl(chair.avatar) : undefined}
+    {...avatarImage(chair?.kind === "self" || chair?.kind === "other" ? chair.avatar : undefined)}
     name={chair && chairName(chair)}
     cpu={chair?.kind === "cpu" ? (cpuLabel(cpuOptions, chair.level) ?? true) : undefined}
     elimination={note?.kind === "out" ? note.label : undefined}

@@ -26,6 +26,9 @@
     >
       ユーザー
     </a>
+    <a href="/admin/images" aria-current={page.route.id === "/admin/images" ? "page" : undefined}>
+      画像
+    </a>
     {#if data.testErrorEnabled}
       <a
         href="/admin/test-error"

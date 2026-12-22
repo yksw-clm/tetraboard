@@ -1,12 +1,12 @@
 <script lang="ts">
   import Avatar from "@tetraboard/ui/Avatar";
   import type { Account } from "#lib/auth.ts";
-  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { avatarImage } from "#lib/profile/avatars.ts";
   let { account }: { account: Account } = $props();
 </script>
 
 <span class:empty={account.state === "none"} class:profile={account.state !== "none"}>
-  <Avatar image={account.state === "none" ? undefined : avatarUrl(account.profile.avatar)} />
+  <Avatar {...avatarImage(account.state === "none" ? undefined : account.profile.avatar)} />
 </span>
 
 <style>

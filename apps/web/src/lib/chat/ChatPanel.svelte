@@ -8,7 +8,7 @@
     type ChatStampId,
   } from "@tetraboard/realtime-api";
   import Button from "@tetraboard/ui/Button";
-  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { avatarImage } from "#lib/profile/avatars.ts";
   import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
@@ -98,7 +98,7 @@
       {@const { name, avatar } = playerProfile(message.playerId, players)}
       <li class="message" class:own={message.playerId === playerId}>
         <div class="byline">
-          <Avatar image={avatarUrl(avatar)} />
+          <Avatar {...avatarImage(avatar)} />
           <strong><FitText text={name} /></strong>
           <time datetime={new Date(message.sentAt).toISOString()}>
             {clock.format(message.sentAt)}

@@ -1,3 +1,4 @@
+import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
 import type { Account, ProviderId } from "#lib/auth.ts";
 import { ownProfile, type ProfileRow } from "#lib/server/profile/players.ts";
 import type { Session } from "./session";
@@ -11,7 +12,7 @@ export async function getAccount(db: D1Database, session: Session | null): Promi
     FROM accounts a
     LEFT JOIN account_identities i ON i.account_id = a.id
     LEFT JOIN profiles p ON p.account_id = a.id
-      LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
+      ${activeAvatarJoin()}
     WHERE a.id = ? ORDER BY i.provider
   `)
     .bind(id)

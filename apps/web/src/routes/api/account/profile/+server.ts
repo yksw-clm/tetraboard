@@ -11,18 +11,19 @@ import {
 import { isReservedDisplayName, parseDisplayName, parseHandle } from "#lib/profile/rules.ts";
 import { getAccount } from "#lib/server/account/account.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
+import { avatarIdPattern } from "#lib/server/images/avatars.ts";
+import { imagesVisible } from "#lib/server/images/switch.ts";
 import { sweepAvatarImages } from "#lib/server/images/sweep.ts";
 import { readHandleClaims } from "#lib/server/profile/handle-quota.ts";
 import { readBody } from "#lib/server/read-body.ts";
 import type { RequestHandler } from "./$types";
 
 const headers = { "Cache-Control": "no-store" };
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // 省けば今の画像を残し、null なら外し、ID ならその画像を選ぶ。
 function parseImage(value: unknown): string | null | undefined | false {
   if (value === undefined || value === null) return value;
-  return typeof value === "string" && uuid.test(value) ? value.toLowerCase() : false;
+  return typeof value === "string" && avatarIdPattern.test(value) ? value.toLowerCase() : false;
 }
 
 function failure(code: string, status = 400) {
@@ -54,16 +55,17 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   if (account.state === "guest" && Object.hasOwn(input, "handle")) {
     return failure("handle_requires_login", 403);
   }
-  if (account.state === "guest" && typeof image === "string") {
-    return failure("image_requires_login", 403);
-  }
   if (typeof image === "string") {
-    const owned = await env.DB.prepare(`
-      SELECT 1 FROM avatar_images WHERE id = ? AND account_id = ? AND state IN ('pending', 'active')
+    const selection = await env.DB.prepare(`
+      SELECT ${imagesVisible} AS visible, EXISTS (
+        SELECT 1 FROM avatar_images WHERE id = ? AND account_id = ? AND state IN ('pending', 'active')
+      ) AS owned
     `)
       .bind(image, account.id)
-      .first();
-    if (!owned) return failure("invalid_avatar");
+      .first<{ visible: number; owned: number }>();
+    if (!selection?.visible) return failure("uploads_paused", 503);
+    if (account.state === "guest") return failure("image_requires_login", 403);
+    if (!selection.owned) return failure("invalid_avatar");
   }
   const parsed = parseHandle(account.state === "member" ? input.handle : null);
   if ("error" in parsed) {
@@ -78,9 +80,9 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
     SELECT ?1, ?2, ?3, ?4, ?5, ?6
     WHERE (?4 IS NULL OR EXISTS (
       SELECT 1 FROM handle_history WHERE handle = ?4 AND account_id = ?1
-    )) AND (?6 IS NULL OR EXISTS (
+    )) AND (?6 IS NULL OR (${imagesVisible} AND EXISTS (
       SELECT 1 FROM avatar_images WHERE id = ?6 AND account_id = ?1 AND state IN ('pending', 'active')
-    ))
+    )))
     ON CONFLICT(account_id) DO UPDATE SET display_name = excluded.display_name,
       avatar_preset = excluded.avatar_preset, handle = excluded.handle, updated_at = excluded.updated_at,
       avatar_image = CASE WHEN ?7 THEN profiles.avatar_image ELSE excluded.avatar_image END
@@ -100,15 +102,29 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
             AND id <> COALESCE((SELECT avatar_image FROM profiles WHERE account_id = ?1), '')
         `).bind(account.id, now),
       ];
+  async function imageHidden() {
+    return (
+      typeof image === "string" &&
+      !(await env.DB.prepare(`SELECT ${imagesVisible} AS visible`).first<number>("visible"))
+    );
+  }
+
   if (handle === null) {
     const [saved] = await env.DB.batch([save, ...images]);
-    if (!saved?.meta.changes) return failure("profile_conflict", 409);
+    if (!saved?.meta.changes) {
+      return (await imageHidden())
+        ? failure("uploads_paused", 503)
+        : failure("profile_conflict", 409);
+    }
   } else {
     const [, saved] = await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO handle_history (handle, account_id, claimed_at)
         SELECT ?1, ?2, ?3
         WHERE NOT EXISTS (SELECT 1 FROM handle_history WHERE handle = ?1)
+          AND (?7 IS NULL OR (${imagesVisible} AND EXISTS (
+            SELECT 1 FROM avatar_images WHERE id = ?7 AND account_id = ?2 AND state IN ('pending', 'active')
+          )))
           AND (
             SELECT COUNT(*) < ?4 AND COUNT(*) FILTER (WHERE claimed_at > ?5) < ?6
             FROM handle_history WHERE account_id = ?2
@@ -120,11 +136,13 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
         HANDLE_TOTAL_LIMIT,
         now - HANDLE_WINDOW_MS,
         HANDLE_WINDOW_LIMIT,
+        image ?? null,
       ),
       save,
       ...images,
     ]);
     if (!saved?.meta.changes) {
+      if (await imageHidden()) return failure("uploads_paused", 503);
       const claims = await readHandleClaims(env.DB, account.id, handle);
       if (claims.some(({ account_id }) => account_id !== account.id)) {
         return failure("handle_taken", 409);
@@ -147,6 +165,8 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   }
   const current = account.profile.avatar.kind === "image" ? account.profile.avatar.id : null;
   const chosen = keepImage ? current : image;
-  const ref: AvatarRef = chosen ? { kind: "image", id: chosen } : { kind: "preset", id: avatar };
+  const ref: AvatarRef = chosen
+    ? { kind: "image", id: chosen, fallback: avatar }
+    : { kind: "preset", id: avatar };
   return Response.json({ profile: { name, avatar: ref, handle, nameSet: true } }, { headers });
 };

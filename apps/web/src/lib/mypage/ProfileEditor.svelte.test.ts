@@ -1,8 +1,13 @@
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
+// oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
+import "@tetraboard/ui/tokens.css";
 import { testProfile } from "../../../test/profile";
 import type { Account } from "#lib/auth.ts";
+import { avatarSize, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
+import { checkImage } from "#lib/images/check.ts";
+import { selectTestImage } from "./avatar-test-image";
 import ProfileEditor from "./ProfileEditor.svelte";
 
 const now = Date.parse("2026-12-22T00:00:00+09:00");
@@ -28,7 +33,7 @@ test("新しい ID の利用回数と残り回数を示し、保存ボタンの�
     .toBeVisible();
   for (const handle of ["current", "previous", "ab", ""]) {
     await id.fill(handle);
-    await expect.element(page.getByRole("button", { name: "保存する" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "保存" })).toBeVisible();
   }
   await id.fill("@New_ID");
   await expect
@@ -99,5 +104,133 @@ test.each([
   } finally {
     fetch.mockRestore();
     clock.mockRestore();
+  }
+});
+
+test("選び場所を開閉し、矢印キーとクリックで帯のアイコンを替えられる", async () => {
+  await page.viewport(1024, 768);
+  const first = avatarPresets[0];
+  const second = avatarPresets[1];
+  const third = avatarPresets[2];
+  await render(ProfileEditor, {
+    account: {
+      ...account,
+      profile: { ...account.profile, avatar: { kind: "preset", id: first.id } },
+    },
+    avatarUploads: "open",
+    close: () => {},
+  });
+  const dialog = page.getByRole("dialog");
+  expect(dialog.element().getBoundingClientRect().width).toBe(440);
+  const toggle = dialog.getByRole("button", { name: "アイコンを変える" });
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect.element(dialog.getByRole("radio", { name: first.name })).toHaveFocus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(dialog.getByRole("radio", { name: second.name })).toBeChecked();
+  const image = () => toggle.element().querySelector("img")?.getAttribute("src");
+  expect(image()).toBe(avatarUrl({ kind: "preset", id: second.id }));
+  await dialog.getByRole("radio", { name: third.name }).click();
+  expect(image()).toBe(avatarUrl({ kind: "preset", id: third.id }));
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.element(dialog.getByRole("radiogroup")).not.toBeInTheDocument();
+});
+
+test("打った名前と ID を帯にすぐ出す", async () => {
+  await render(ProfileEditor, { account, close: () => {} });
+  await page.getByRole("textbox", { name: "名前" }).fill("ねこ棋士");
+  await expect.element(page.getByText("ねこ棋士", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("4/10", { exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "ID" }).fill("neko_1");
+  await expect.element(page.getByText("@neko_1", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("4/10", { exact: true })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "ID を変えて保存" })).toBeVisible();
+});
+
+test("ゲスト用の画像ボタンは押せず、ログインへ進める", async () => {
+  await render(ProfileEditor, {
+    account: { state: "guest", id: "guest", profile: testProfile("guest", false) },
+    avatarUploads: "closed",
+    close: () => {},
+  });
+  await page.getByRole("button", { name: "アイコンを変える" }).click();
+  await expect.element(page.getByRole("button", { name: "画像を選ぶ" })).toBeDisabled();
+  await expect
+    .element(page.getByText(/ログインすると、自分の画像と ID を使えます。/))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("link", { name: "ログイン" }))
+    .toHaveAttribute("href", "/login");
+});
+
+test("受付が閉じていて画像もない場合は用意された絵だけを選べる", async () => {
+  await render(ProfileEditor, { account, avatarUploads: "closed", close: () => {} });
+  await page.getByRole("button", { name: "アイコンを変える" }).click();
+  await expect.element(page.getByRole("button", { name: "画像を選ぶ" })).not.toBeInTheDocument();
+  expect(page.getByRole("radio").elements()).toHaveLength(6);
+});
+
+test("画像を外すと代わりのプリセットが選ばれる", async () => {
+  const fallback = avatarPresets[3];
+  await render(ProfileEditor, {
+    account: {
+      ...account,
+      profile: { ...account.profile, avatar: { kind: "image", id: "own", fallback: fallback.id } },
+    },
+    avatarUploads: "closed",
+    close: () => {},
+  });
+  await page.getByRole("button", { name: "アイコンを変える" }).click();
+  await expect.element(page.getByRole("radio", { name: "自分の画像" })).toBeChecked();
+  await expect.element(page.getByRole("button", { name: "別の画像" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "画像を外す" }).click();
+  await expect.element(page.getByRole("radio", { name: fallback.name })).toBeChecked();
+  await expect.element(page.getByRole("radio", { name: "自分の画像" })).not.toBeInTheDocument();
+});
+
+test("切り抜いた画像は保存時に上げ、プロフィール保存の再試行では ID を使う", async () => {
+  const uploadId = "uploaded";
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    if (input === "/api/account/images/avatars")
+      return Promise.resolve(Response.json({ id: uploadId }, { status: 201 }));
+    if (input === "/api/account/profile" && init?.method === "PUT") {
+      return Promise.resolve(Response.json({ error: { code: "invalid_name" } }, { status: 400 }));
+    }
+    throw new Error("Unexpected request");
+  });
+  try {
+    await render(ProfileEditor, { account, avatarUploads: "open", close: () => {} });
+    await page.getByRole("button", { name: "アイコンを変える" }).click();
+    await selectTestImage(document.querySelector<HTMLInputElement>('input[type="file"]')!);
+    const crop = page.getByRole("dialog", { name: "画像の切り抜き" });
+    await crop.getByRole("button", { name: "決める" }).click();
+    await expect.element(page.getByRole("radio", { name: "自分の画像" })).toBeChecked();
+    expect(fetch).not.toHaveBeenCalled();
+    const save = page.getByRole("button", { name: "保存", exact: true });
+    await save.click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("名前は URL や改行を含まない 1〜10 文字で入力してください。");
+    await save.click();
+    await expect.poll(() => fetch.mock.calls.length).toBe(3);
+    const [[uploadPath, upload], ...puts] = fetch.mock.calls;
+    expect(uploadPath).toBe("/api/account/images/avatars");
+    expect(upload?.method).toBe("POST");
+    const blob = upload?.body as Blob;
+    expect(new Headers(upload?.headers).get("Content-Type")).toBe(blob.type);
+    expect(checkImage(new Uint8Array(await blob.arrayBuffer()), avatarSize)).toEqual({
+      format: "webp",
+    });
+    for (const [path, request] of puts) {
+      expect(path).toBe("/api/account/profile");
+      expect(request?.method).toBe("PUT");
+      expect(JSON.parse(request?.body as string)).toMatchObject({
+        image: uploadId,
+        avatar: account.profile.avatar.id,
+      });
+    }
+  } finally {
+    fetch.mockRestore();
   }
 });

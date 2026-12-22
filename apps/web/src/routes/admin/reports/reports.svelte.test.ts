@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 管理画面と同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
+import { avatarPresets } from "#lib/profile/avatars.ts";
 import Reports from "./+page.svelte";
 import type { PageData } from "./$types";
 
@@ -33,7 +34,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     .toHaveAttribute("href", "/admin/reports?status=open&target=room_name%3A0000000001");
   await expect.element(screen.getByText("一覧から対象を選んでください")).toBeVisible();
 
-  const selected = { ...item, reports: [], actions: [] };
+  const selected = { ...item, currentAvatar: undefined, reports: [], actions: [] };
   await screen.rerender({ data: { ...data, selected } });
   await expect.element(screen.getByRole("heading", { name: "通報された名前" })).toBeVisible();
   await screen.getByRole("button", { name: "ルーム名を戻す" }).click();
@@ -48,6 +49,63 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
   await expect
     .element(screen.getByRole("button", { name: "ルーム名を戻す" }))
     .not.toBeInTheDocument();
+
+  const accountItem = {
+    ...selected,
+    kind: "account" as const,
+    snapshot: { ...selected.snapshot, avatarImage: "reported" },
+  };
+  await screen.rerender({
+    data: {
+      ...data,
+      list: [accountItem],
+      selected: {
+        ...accountItem,
+        currentAvatar: { kind: "image", id: "current", fallback: avatarPresets[0].id },
+        reports: [
+          {
+            id: "new",
+            accountId: "viewer",
+            member: true,
+            deleted: false,
+            reason: "inappropriate_avatar",
+            note: null,
+            name: accountItem.name,
+            avatarImage: "reported",
+            createdAt: 1,
+          },
+          {
+            id: "old",
+            accountId: "other-viewer",
+            member: true,
+            deleted: false,
+            reason: "other",
+            note: null,
+            name: accountItem.name,
+            avatarImage: "previous",
+            createdAt: 0,
+          },
+        ],
+      },
+    },
+  });
+  const detail = screen.getByRole("region", { name: "通報の詳細" });
+  await expect
+    .element(detail.getByAltText("今のアイコン"))
+    .toHaveAttribute("src", "/admin/images/avatars/current");
+  expect(
+    detail
+      .getByAltText("通報の時点のアイコン")
+      .elements()
+      .map((image) => image.getAttribute("src")),
+  ).toEqual(["/admin/images/avatars/reported", "/admin/images/avatars/previous"]);
+  expect(
+    screen.getByRole("region", { name: "通報の対象" }).element().querySelector("img"),
+  ).toBeNull();
+  await screen.getByRole("button", { name: "アイコンを戻す" }).click();
+  await expect
+    .element(screen.getByRole("dialog").getByRole("button", { name: "アイコンを戻す" }))
+    .toBeVisible();
 
   await screen.rerender({ data: { ...data, status: "resolved", selected } });
   await expect

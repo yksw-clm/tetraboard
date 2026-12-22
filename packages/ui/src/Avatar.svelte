@@ -1,3 +1,18 @@
+<script lang="ts" module>
+  /**
+   * 画像が読めなかったときに呼ぶ。サーバーで描いた画像は、画面が動き出す前に読み終えていることがあるので、
+   * 付けた時点で読めていなければすぐ呼ぶ。属性の onerror は、サーバーで描くとインラインの属性になり CSP に止められる。
+   */
+  export function onImageError(failed: () => void) {
+    return (node: HTMLImageElement) => {
+      // 画面で描いた画像は、付けた時点で src がまだ入っていない（読み込み前で complete になる）。
+      if (node.getAttribute("src") && node.complete && node.naturalWidth === 0) failed();
+      node.addEventListener("error", failed);
+      return () => node.removeEventListener("error", failed);
+    };
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from "svelte";
   import Crown from "./Crown.svelte";
@@ -7,18 +22,43 @@
     children,
     connection,
     image,
+    fallback,
   }: {
     kind?: "human" | "cpu" | "empty";
     host?: boolean;
     children?: Snippet;
     image?: string;
+    fallback?: string;
     connection?: "online" | "offline";
   } = $props();
+
+  let failedImage = $state<string>();
+  let failedFallback = $state<string>();
+  let source = $derived(
+    image === failedImage ? (fallback === failedFallback ? undefined : fallback) : image,
+  );
+
+  $effect.pre(() => {
+    if (image) failedImage = undefined;
+    if (fallback) failedFallback = undefined;
+  });
 </script>
 
 <span class="avatar" class:cpu={kind === "cpu"} class:empty={kind === "empty"}>
-  {#if kind === "human" && image}
-    <img src={image} alt="" />
+  {#if kind === "human" && source}
+    {#key source}
+      {@const src = source}
+      <img
+        {src}
+        alt=""
+        {@attach onImageError(() => {
+          // 書き換えると src も変わるので、先に控える。
+          const failed = src;
+          if (failed === image) failedImage = failed;
+          if (failed === fallback) failedFallback = failed;
+        })}
+      />
+    {/key}
   {:else}
     <svg viewBox="0 0 24 24" aria-hidden="true">
       {#if kind === "cpu"}

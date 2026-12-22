@@ -20,6 +20,7 @@ export function parseReportTarget(value: string | null): ReportTarget | null {
 }
 
 interface ReportRow {
+  avatar_image: string | null;
   target_kind: ReportTargetKind;
   target_id: string;
   room_id: string;
@@ -30,6 +31,7 @@ interface ReportRow {
 
 interface ReportSnapshot {
   name?: string;
+  avatarImage?: string | null;
   roomName?: string;
   hostId?: string;
   seat?: number;
@@ -110,7 +112,12 @@ export async function listReports(db: D1Database, status: ReportStatus, now: num
   }));
 }
 
-export type Action = "resolve" | "dismiss" | "reset_room_name" | "reset_display_name";
+export type Action =
+  | "resolve"
+  | "dismiss"
+  | "reset_room_name"
+  | "reset_display_name"
+  | "reset_avatar_image";
 
 interface ActionRow {
   id: string;
@@ -167,14 +174,16 @@ export async function reportDetails(
       AND (actions.action = 'dismiss') = (?4 = 'dismissed')
     ORDER BY actions.created_at DESC, actions.id DESC
   `)
-          // 対応の記録は 1 年見せる。元の名前は 180 日を過ぎたら見せない。
+          // 対応の記録は 1 年見せる。対応前の名前と画像 ID は 180 日を過ぎたら見せない。
           .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status, cutoff)
           .all<ActionRow>();
   const item = present(latest);
   const players = await loadPlayers(db, item.playerId ? [item.playerId] : []);
+  const player = item.playerId ? players.get(item.playerId) : undefined;
   return {
     ...item,
-    currentName: item.playerId ? players.get(item.playerId)?.name : undefined,
+    currentName: player?.name,
+    currentAvatar: player?.avatar,
     reports: results.map((row) => ({
       id: row.id,
       accountId: row.account_id,
@@ -183,6 +192,7 @@ export async function reportDetails(
       reason: row.reason,
       note: row.note,
       name: present(row).name,
+      avatarImage: row.avatar_image,
       createdAt: row.created_at,
     })),
     actions,
@@ -221,10 +231,15 @@ export async function moderateReports(
     detail = JSON.stringify({ from: before.value.name, to: after.value.name });
   }
 
-  if (action === "reset_display_name" && target.kind !== "account") return "already_handled";
-  const resetProfile = action === "reset_display_name";
-  // 名前を戻すときは「不適切な名前」の通報だけを片付け、ほかの理由の通報は残す（ADR 0062 決定 7）。
-  const handled = resetProfile ? `${open} AND reason = 'inappropriate_name'` : open;
+  const resetPlayerName = action === "reset_display_name";
+  const resetAvatar = action === "reset_avatar_image";
+  if ((resetPlayerName || resetAvatar) && target.kind !== "account") return "already_handled";
+  // 名前とアイコンを戻すときは、その理由の通報だけを片付ける。
+  const handled = resetPlayerName
+    ? `${open} AND reason = 'inappropriate_name'`
+    : resetAvatar
+      ? `${open} AND reason = 'inappropriate_avatar'`
+      : open;
   const mergedAccount = `COALESCE((SELECT target_account_id FROM account_merges
     WHERE source_account_id = ?1), ?1)`;
   const id = crypto.randomUUID();
@@ -241,17 +256,33 @@ export async function moderateReports(
           WHERE account_id = COALESCE(
             (SELECT target_account_id FROM account_merges WHERE source_account_id = ?5), ?5
           )
-        ) ELSE ?7 END, ?8
+        ) WHEN ?3 = 'reset_avatar_image' THEN json_object('image', (
+          SELECT avatar_image FROM profiles
+          WHERE account_id = COALESCE(
+            (SELECT target_account_id FROM account_merges WHERE source_account_id = ?5), ?5
+          )
+        )) ELSE ?7 END, ?8
       FROM reports WHERE ${handled} HAVING COUNT(*) > 0
     `)
       .bind(id, adminId, action, target.kind, target.id, memo, detail, now, ...scope),
-    ...(resetProfile
+    ...(resetPlayerName || resetAvatar
       ? [
           db
             .prepare(`
-      UPDATE profiles SET display_name = NULL, updated_at = ?2
+      UPDATE profiles SET ${resetAvatar ? "avatar_image" : "display_name"} = NULL, updated_at = ?2
       WHERE account_id = ${mergedAccount} AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?3)
     `)
+            .bind(target.id, now, id),
+        ]
+      : []),
+    ...(resetAvatar
+      ? [
+          db
+            .prepare(`
+        UPDATE avatar_images SET state = 'retired', retired_at = ?2
+        WHERE account_id = ${mergedAccount} AND state <> 'retired'
+          AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?3)
+      `)
             .bind(target.id, now, id),
         ]
       : []),

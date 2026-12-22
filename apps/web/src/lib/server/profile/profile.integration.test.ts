@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, withEnv } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { HANDLE_WINDOW_MS } from "#lib/profile/handle-quota.ts";
@@ -399,7 +399,7 @@ test("有効な画像だけをプリセットに優先して出す", async () =>
       (await loadOwnProfile(env.DB, owner)).avatar,
     ];
   }
-  const uploaded = { kind: "image", id };
+  const uploaded = { kind: "image", id, fallback: avatar };
   expect(await readAvatars()).toEqual([uploaded, uploaded]);
   await env.DB.prepare("UPDATE avatar_images SET state = 'retired' WHERE id = ?").bind(id).run();
   const preset = { kind: "preset", id: avatar };
@@ -440,7 +440,12 @@ test("上げた画像を選び、外し、ほかの人の画像は選べない",
   const chosen = await put(owner, { ...body, image: first.toUpperCase() });
   expect(chosen.status).toBe(200);
   expect(await chosen.json()).toEqual({
-    profile: { name: "すずめ", avatar: { kind: "image", id: first }, handle: null, nameSet: true },
+    profile: {
+      name: "すずめ",
+      avatar: { kind: "image", id: first, fallback: avatar },
+      handle: null,
+      nameSet: true,
+    },
   });
   expect(await states()).toEqual([
     { id: first, state: "active" },
@@ -452,6 +457,7 @@ test("上げた画像を選び、外し、ほかの人の画像は選べない",
   expect(((await kept.json()) as { profile: { avatar: unknown } }).profile.avatar).toEqual({
     kind: "image",
     id: first,
+    fallback: avatar,
   });
 
   const switched = await put(owner, { ...body, image: second });
@@ -481,4 +487,18 @@ test("上げた画像を選び、外し、ほかの人の画像は選べない",
     .bind(owner)
     .first();
   expect(saved).toEqual({ avatar_image: null });
+});
+
+test("画像の受付は環境の設定と全体のスイッチの両方が開いているときに出す", async () => {
+  const id = "profile-upload-settings";
+  await addMember(id);
+  expect((await loadAccountPage(id)).avatarUploads).toBe("open");
+  const closed = await withEnv({ ...env, AVATAR_UPLOADS: "closed" }, () => loadAccountPage(id));
+  expect(closed).toMatchObject({ avatarUploads: "closed" });
+  for (const state of ["paused", "hidden"]) {
+    await env.DB.prepare("INSERT OR REPLACE INTO image_switch VALUES (1, ?, ?, 0)")
+      .bind(state, id)
+      .run();
+    expect((await loadAccountPage(id)).avatarUploads).toBe("closed");
+  }
 });

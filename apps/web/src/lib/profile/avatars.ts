@@ -1,3 +1,6 @@
+export const avatarSize = { width: 256, height: 256 };
+export const avatarMaxBytes = 256 * 1024;
+
 export const avatarPresets = [
   { id: "a7e7ab0a-0001-4000-8000-000000000001", name: "にこにこ将棋駒", file: "shogi-smile.webp" },
   { id: "a7e7ab0a-0001-4000-8000-000000000002", name: "おだやかな黒石", file: "black-stone.webp" },
@@ -17,7 +20,19 @@ export const avatarPresets = [
 
 export type AvatarPresetId = (typeof avatarPresets)[number]["id"];
 
-export type AvatarRef = { kind: "preset"; id: AvatarPresetId } | { kind: "image"; id: string };
+export type AvatarRef =
+  | { kind: "preset"; id: AvatarPresetId }
+  | { kind: "image"; id: string; fallback: AvatarPresetId };
+
+export function avatarImage(ref: AvatarRef): { image: string; fallback?: string };
+export function avatarImage(ref?: AvatarRef): { image?: string; fallback?: string };
+export function avatarImage(ref?: AvatarRef): { image?: string; fallback?: string } {
+  if (!ref) return {};
+  const image = avatarUrl(ref);
+  return ref.kind === "image"
+    ? { image, fallback: avatarUrl({ kind: "preset", id: ref.fallback }) }
+    : { image };
+}
 
 export function avatarUrl(ref: AvatarRef): string {
   if (ref.kind === "image") return `/api/images/avatars/${ref.id}`;

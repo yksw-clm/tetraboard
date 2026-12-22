@@ -3,7 +3,7 @@
   import FitText from "@tetraboard/ui/FitText";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
-  import { avatarUrl, type AvatarRef } from "#lib/profile/avatars.ts";
+  import { avatarImage, type AvatarRef } from "#lib/profile/avatars.ts";
   import { joinedMonth } from "#lib/mypage/records.ts";
 
   let {
@@ -24,7 +24,7 @@
 
 <GreenBand compact>
   <div class="profile">
-    <span class="avatar-frame"><Avatar kind="human" image={avatarUrl(player.avatar)} /></span>
+    <span class="avatar-frame"><Avatar kind="human" {...avatarImage(player.avatar)} /></span>
     <div class="details">
       <h1><FitText text={player.name} wrap /></h1>
       {#if player.handle}<p>@{player.handle}</p>{/if}

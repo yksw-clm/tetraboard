@@ -1,3 +1,4 @@
+import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
 import { textSkeleton, type GameRoomRpc } from "@tetraboard/realtime-api";
 import { isDefaultNameShape } from "#lib/profile/rules.ts";
 import { loadPlayers, ownProfile, type ProfileRow } from "#lib/server/profile/players.ts";
@@ -60,7 +61,7 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
         } AS shape_only,
         EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
       FROM accounts a LEFT JOIN profiles p ON p.account_id = a.id
-      LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
+      ${activeAvatarJoin()}
       LEFT JOIN legacy_record_accounts legacy ON legacy.account_id = a.id
       LEFT JOIN old_handles old ON old.account_id = a.id WHERE ${live}
       UNION ALL

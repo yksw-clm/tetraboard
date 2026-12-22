@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
+import { autoAvatar } from "#lib/profile/avatars.ts";
 import ReportSheet from "./ReportSheet.svelte";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -53,7 +54,15 @@ test("通報の回数が上限に達したときは理由の画面に文を出�
   );
   const screen = await render(ReportSheet, {
     roomId,
-    targets: [{ kind: "account", accountId: "player0001", label: "ゲスト0001", seat: 0 }],
+    targets: [
+      {
+        kind: "account",
+        accountId: "player0001",
+        label: "ゲスト0001",
+        seat: 0,
+        avatar: { kind: "preset", id: autoAvatar("player0001") },
+      },
+    ],
     close: vi.fn<() => void>(),
   });
 
@@ -63,4 +72,34 @@ test("通報の回数が上限に達したときは理由の画面に文を出�
   await expect
     .element(screen.getByRole("alert"))
     .toHaveTextContent("通報の回数が上限に達しました。時間をおいてください。");
+});
+
+test("画像のアイコンの人にだけ画像の通報理由を出す", async () => {
+  const preset = autoAvatar("player0001");
+  const screen = await render(ReportSheet, {
+    roomId,
+    targets: [
+      {
+        kind: "account",
+        accountId: "player0001",
+        label: "画像の人",
+        seat: 0,
+        avatar: { kind: "image", id: "uploaded", fallback: preset },
+      },
+      {
+        kind: "account",
+        accountId: "player0002",
+        label: "絵柄の人",
+        seat: 1,
+        avatar: { kind: "preset", id: preset },
+      },
+    ],
+    close: vi.fn<() => void>(),
+  });
+  const reason = screen.getByRole("radio", { name: "不適切なアイコン" });
+  await screen.getByRole("button", { name: /絵柄の人/ }).click();
+  await expect.element(reason).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "戻る" }).click();
+  await screen.getByRole("button", { name: /画像の人/ }).click();
+  await expect.element(reason).toBeVisible();
 });
