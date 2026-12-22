@@ -1,3 +1,4 @@
+import { startAdvantage } from "#lib/advantage/client.ts";
 import { premiumInfoPath } from "#lib/premium/paths.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -6,6 +7,8 @@ import ReplayFrame from "./ReplayFrame.svelte";
 import { replayLayout } from "./test-fixtures";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
+
+vi.mock("#lib/advantage/client.ts", { spy: true });
 
 test("手の一覧をキーボードで開き、選択や帯の操作では閉じず、Esc と帯の外を押すと閉じる", async () => {
   await page.viewport(375, 548);
@@ -57,7 +60,7 @@ test("手の一覧をキーボードで開き、選択や帯の操作では閉�
 });
 
 test("スマホでは形勢と手の一覧を切り替え、Esc で閉じる", async () => {
-  await page.viewport(390, 664);
+  await page.viewport(375, 548);
   const { view, snapshot } = replayLayout(2);
   const screen = await render(ReplayFrame, {
     publicId: "0123456789",
@@ -72,11 +75,33 @@ test("スマホでは形勢と手の一覧を切り替え、Esc で閉じる", a
   });
   const list = screen.getByRole("button", { name: /^手の一覧/ });
   const toggle = screen.getByRole("button", { name: "形勢", exact: true });
+  const board = screen.container.querySelector(".board")!;
+  const controls = screen.container.querySelector(".status")!;
+  const boardBefore = board.getBoundingClientRect().toJSON();
+  const controlsBefore = controls.getBoundingClientRect().toJSON();
   await list.click();
   await toggle.click();
   await expect.element(list).toHaveAttribute("aria-expanded", "false");
   const popup = screen.getByRole("region", { name: "形勢" });
-  await expect.element(popup.getByText("形勢のグラフは Premium で見られます。")).toBeVisible();
+  await expect.element(popup.getByText("形勢は Premium 限定です。")).toBeVisible();
+  await expect.element(popup.getByText("画面は見本です。")).toBeVisible();
+  const preview = popup.element().querySelector<HTMLElement>(".preview")!;
+  const message = popup.element().querySelector<HTMLElement>(".message")!;
+  expect(preview.getAttribute("aria-hidden")).toBe("true");
+  expect(preview.inert).toBe(true);
+  expect(preview.querySelector("svg")?.getBoundingClientRect().height).toBe(56);
+  await expect.element(popup.getByRole("img")).not.toBeInTheDocument();
+  const previewBox = preview.getBoundingClientRect();
+  const messageBox = message.getBoundingClientRect();
+  expect(messageBox.right).toBeLessThanOrEqual(previewBox.left);
+  expect(previewBox.height).toBe(56);
+  expect(preview.querySelector(".heading")).toBeNull();
+  expect(messageBox.top).toBeGreaterThanOrEqual(previewBox.top);
+  expect(messageBox.bottom).toBeLessThanOrEqual(previewBox.bottom);
+  expect(board.getBoundingClientRect().toJSON()).toEqual(boardBefore);
+  expect(controls.getBoundingClientRect().toJSON()).toEqual(controlsBefore);
+  expect(controlsBefore.bottom).toBe(548);
+  expect(startAdvantage).not.toHaveBeenCalled();
   await expect
     .element(popup.getByRole("link", { name: "Premium について" }))
     .toHaveAttribute("href", premiumInfoPath);
@@ -92,4 +117,36 @@ test("スマホでは形勢と手の一覧を切り替え、Esc で閉じる", a
   await screen.rerender({ advantage: { access: "graph", steps: [] } });
   await userEvent.keyboard("{Enter}");
   await expect.element(popup).toHaveFocus();
+  expect(startAdvantage).toHaveBeenCalledOnce();
+});
+
+test("広い画面の形勢の見本は 140px の線と説明を出す", async () => {
+  await page.viewport(1280, 800);
+  const { view, snapshot } = replayLayout(2);
+  const screen = await render(ReplayFrame, {
+    publicId: "0123456789",
+    endedAt: 0,
+    view,
+    position: { snapshot, serverTime: 0 },
+    step: 0,
+    last: 0,
+    go: () => {},
+    moves: [{ mark: "", text: "開始", move: false }],
+    advantage: { access: "entry", steps: [] },
+  });
+  await screen.getByRole("tab", { name: "形勢" }).click();
+  const panel = screen.getByRole("tabpanel", { name: "形勢" });
+  await expect.element(panel.getByText("形勢のグラフは Premium で見られます。")).toBeVisible();
+  await expect.element(panel.getByText("手ごとの形勢を線で見られます。")).toBeVisible();
+  await expect.element(panel.getByText("画面は見本です。")).toBeVisible();
+  await expect
+    .element(panel.getByRole("heading", { name: "大きく動いた手" }))
+    .not.toBeInTheDocument();
+  const preview = panel.element().querySelector<HTMLElement>(".preview")!;
+  expect(preview.textContent).toContain("黒から見た終わりの石の差");
+  expect(preview.querySelector("svg")?.getBoundingClientRect().height).toBe(140);
+  const message = panel.element().querySelector<HTMLElement>(".message")!;
+  expect(message.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    preview.getBoundingClientRect().bottom,
+  );
 });
