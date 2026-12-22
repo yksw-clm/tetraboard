@@ -37,7 +37,21 @@ jobs:
       - uses: jdx/mise-action@v5
       - run: bun install --frozen-lockfile
       # Chromium の OS 依存パッケージとヘッドレスシェルを並行して入れる。
+      - name: Get Playwright dependency cache key
+        id: playwright-deps
+        run: |
+          version=$(bun -p 'require(require.resolve("playwright-core/package.json", { paths: [require.resolve("playwright/package.json")] })).version')
+          echo "key=playwright-debs-v1-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH:?}-chromium-only-shell-${version}-deb" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright OS dependencies
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/playwright-debs
+          key: ${{ steps.playwright-deps.outputs.key }}
       - name: Start Playwright setup
+        env:
+          PLAYWRIGHT_DEB_CACHE: ${{ runner.temp }}/playwright-debs
+          PLAYWRIGHT_DEB_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
         run: bash scripts/ci/playwright-start.sh chromium --only-shell
       - name: Wait for Playwright setup
         run: bash scripts/ci/playwright-wait.sh
@@ -68,7 +82,21 @@ jobs:
       - uses: jdx/mise-action@v5
       - run: bun install --frozen-lockfile
       # WebKit の OS 依存パッケージとブラウザを並行して入れる。
+      - name: Get Playwright dependency cache key
+        id: playwright-deps
+        run: |
+          version=$(bun -p 'require(require.resolve("playwright-core/package.json", { paths: [require.resolve("playwright/package.json")] })).version')
+          echo "key=playwright-debs-v1-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH:?}-webkit-${version}-deb" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright OS dependencies
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/playwright-debs
+          key: ${{ steps.playwright-deps.outputs.key }}
       - name: Start Playwright setup
+        env:
+          PLAYWRIGHT_DEB_CACHE: ${{ runner.temp }}/playwright-debs
+          PLAYWRIGHT_DEB_CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
         run: bash scripts/ci/playwright-start.sh webkit
       # 両方のインストールが終わってからテストに進む。
       - name: Wait for Playwright setup

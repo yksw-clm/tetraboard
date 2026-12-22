@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "${RUNNER_TEMP:?RUNNER_TEMP is required}"
-deadline=$((SECONDS + 300))
+deadline=$((SECONDS + 180))
 while [[ ! -f playwright.status && $SECONDS -lt $deadline ]]; do
   sleep 1
 done
@@ -15,7 +15,7 @@ for log in playwright-setup.log playwright-deps.log playwright-install.log; do
 done
 
 if [[ ! -f playwright.status ]]; then
-  printf 'Playwright setup did not finish within 5 minutes of waiting.\n' >&2
+  printf 'Playwright setup did not finish within 3 minutes of waiting.\n' >&2
   exit 1
 fi
 
