@@ -84,9 +84,18 @@
 
 D1 の対局は、終局して保存したものだけがあります。始まったまま保存されなかった対局は、見張り 7（[監視](monitoring.md)）が知らせます。
 
+## 管理画面
+
+管理画面の「数字」（`/admin/numbers`）は、今週を含む 8 週の、訪問・遊んだ人・対局・ログイン・続けて来た割合を、表とグラフで出します（[ADR 0116](adr/0116-admin-numbers.md)）。
+
+- 訪問とログインは、ステージングと本番の Worker が Analytics SQL の binding で読みます。ローカルでは読まず「—」になります。
+- 何かの出来事がある最初の日を含む週を数え始めた週とし、それより前の週は「—」にします。数え始めた日が月曜でなければ、その週の訪問とログインに「途中から」と添えます。
+- 出来事の読み取りは 3 秒まで待ち、過ぎたら対局の記録の数だけを出します。
+- 画面は Analytics SQL API の書き方で読みます。Analytics SQL API は間引きの重みを `COUNT`・`SUM`・`AVG` に自分で掛けるので（[関数の「Adaptive sampling」](https://developers.cloudflare.com/analytics/sql-api/sql-reference/functions/#adaptive-sampling)）、件数は `COUNT(*)` で数えます。下の例は Analytics Engine の SQL API の書き方で、こちらは重みを自分で掛けます（[SQL API の「Sampling」](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/#sampling)）。Analytics SQL API には `_sample_interval` の列がありません。
+
 ## 問い合わせの例
 
-Analytics Engine は間引きがあるので、件数は `SUM(_sample_interval)` で数えます。
+Analytics Engine の SQL API（ダッシュボードや API で手で打つとき）は間引きがあるので、件数は `SUM(_sample_interval)` で数えます。
 
 ```sql
 -- 直近 7 日の出来事ごとの数（Analytics Engine）

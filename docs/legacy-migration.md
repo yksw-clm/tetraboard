@@ -291,6 +291,8 @@
 
 実データのリハーサルでは、`reports/convert-matches.json` から、ゲームごとに除いた理由と `details` の下位の理由を数える。`ratingMismatch` の集計を明細と照合して受け入れる対局の一覧をリポジトリの外に作り、対局の投入と検算に渡す。`too_large` の件数と大きさ、`exceptions` の件数を確かめる。将棋の `byGame.shogi.details.exceptions.mutual_perpetual_check` が 1 件でもあれば、PM がオーナーに扱いを聞く。大会の重なりは `tournament_merged_collision`、`tournaments.overlaps`、変換で除いたエントリーと大会の数を確かめ、[大会の手順](#対局とレート)に沿って扱いを決める。
 
+2 回目と 3 回目のリハーサルでは、旧版の対局を入れたあとに、管理画面の「数字」の D1 の問い合わせ（`apps/web/src/lib/server/admin/numbers.ts`、[ADR 0116](adr/0116-admin-numbers.md)）を `EXPLAIN QUERY PLAN` で見て `match_players_ended` の索引を使うことと、読む行の数（D1 の応答の `meta.rows_read`）が 8 週分の行の数に見合うことを確かめる。
+
 合格の条件は、検算がすべて通り、除く局の数が 1 回目に見せた範囲から増えておらず、手順が読み取り専用の時間（3 時間）に収まること。
 
 ## 画像の段

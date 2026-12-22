@@ -55,6 +55,9 @@ test.each([
   const usageDataset = environment === "prod" ? undefined : `tetraboard_${environment}_events`;
   expect(config.usageDataset).toBe(usageDataset);
   expect(worker.env.USAGE_EVENTS?.name).toBe(usageDataset);
+  // 出来事を読む Analytics SQL はローカルで動かないので、データセットのあるステージングにだけ付く（ADR 0116）。
+  expect(worker.env.USAGE_SQL).toEqual(staging ? { type: "analytics-sql" } : undefined);
+  expect(worker.env.USAGE_DATASET?.value).toBe(staging ? usageDataset : undefined);
   expect(worker.env.DEPLOY_ENV?.value).toBe(environment === "local" ? undefined : mode);
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
