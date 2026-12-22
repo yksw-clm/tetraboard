@@ -1,6 +1,7 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
+  import type { PremiumMenu } from "#lib/premium/menu.ts";
   import type { Account } from "#lib/auth.ts";
   import AppLogo from "./AppLogo.svelte";
   import AppIcon from "./AppIcon.svelte";
@@ -10,9 +11,16 @@
   let {
     account,
     pathname,
+    premiumMenu,
     keyboard = false,
     close,
-  }: { account: Account; pathname: string; keyboard?: boolean; close: () => void } = $props();
+  }: {
+    account: Account;
+    premiumMenu?: PremiumMenu;
+    pathname: string;
+    keyboard?: boolean;
+    close: () => void;
+  } = $props();
   let busy = $state(false);
 </script>
 
@@ -30,7 +38,7 @@
         <AppIcon icon="close" />
       </Button>
     </div>
-    <div class="summary"><AccountSummary {account} select={close} /></div>
+    <div class="summary"><AccountSummary {account} {premiumMenu} select={close} /></div>
     <div class="nav">
       <AppNav {pathname} select={close} />
     </div>

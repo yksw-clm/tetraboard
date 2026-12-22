@@ -404,3 +404,14 @@ test.each(Array.from({ length: 20 }, (_, index) => index + 1))(
     ).toEqual(state);
   },
 );
+
+test("開始時に席ごとの手番を記録する", () => {
+  const before = game.initialState(game.defaultSettings, 2);
+  expect(game.turnOrder?.(before)).toBeNull();
+  const setup = game.setup(before, { now: 10, random: () => 0.75 });
+  const state = setup.reduce(game.apply, before);
+  const [seat] = game.pendingSeats(state);
+  const order = game.turnOrder?.(state);
+  expect(order?.[seat!]).toBe(1);
+  expect(order?.toSorted()).toEqual([1, 2]);
+});

@@ -280,6 +280,7 @@ export const fourReversi = defineGame<
   },
   apply,
 
+  turnOrder: (state) => state.colors?.map((color) => colors.indexOf(color) + 1) ?? null,
   pendingSeats: (state) => (state.turn === null ? [] : [state.turn]),
   decide: (state, seat, action, ctx) => {
     if (state.end !== null) return { ok: false, reason: "game_finished" };

@@ -1,7 +1,10 @@
 <script lang="ts">
   import { resultLabel, type MatchResult } from "./records";
 
-  let { buckets }: { buckets: { result: MatchResult; count: number }[] } = $props();
+  let {
+    buckets,
+    legend = true,
+  }: { buckets: { result: MatchResult; count: number }[]; legend?: boolean } = $props();
 
   const colors = {
     1: "var(--c-crown)",
@@ -14,22 +17,26 @@
   } as Record<MatchResult, string>;
 </script>
 
-<div class="bar" aria-hidden="true">
+<div
+  class="bar"
+  class:empty={!buckets.some(({ count }) => count > 0) && !legend}
+  aria-hidden="true"
+>
   {#each buckets as { result, count } (result)}
     {#if count > 0}
       <span style:flex={count} style:background={colors[result]}></span>
     {/if}
   {/each}
 </div>
-<ul role="list">
-  {#each buckets as { result, count } (result)}
-    <li>
-      <span class="dot" style:background={colors[result]}></span>
-      <span>{resultLabel(result)}</span>
-      <b>{count}</b>
-    </li>
-  {/each}
-</ul>
+{#if legend}<ul role="list">
+    {#each buckets as { result, count } (result)}
+      <li>
+        <span class="dot" style:background={colors[result]}></span>
+        <span>{resultLabel(result)}</span>
+        <b>{count}</b>
+      </li>
+    {/each}
+  </ul>{/if}
 
 <style>
   .bar {
@@ -38,6 +45,9 @@
     height: var(--mypage-bar-height);
     border-radius: var(--r-pill);
     overflow: hidden;
+  }
+  .bar.empty {
+    background: var(--c-row);
   }
   ul {
     display: grid;

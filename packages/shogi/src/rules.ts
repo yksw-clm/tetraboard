@@ -223,6 +223,7 @@ export const shogiRules = defineGame<ShogiTypes, "shogi">({
   },
   apply,
 
+  turnOrder: (state) => state.sides?.map((side) => (side === "south" ? 1 : 2)) ?? null,
   pendingSeats,
   decide: (state, seat, action, ctx) => {
     if (state.status === "finished") return { ok: false, reason: "game_finished" };

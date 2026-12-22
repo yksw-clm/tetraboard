@@ -231,6 +231,7 @@ test("パスから画面とゲームを決める", () => {
   expect(screenOf("/users/abc")).toEqual({ screen: "player", gameId: "" });
   expect(screenOf("/settings")).toEqual({ screen: "account", gameId: "" });
   expect(screenOf("/login")).toEqual({ screen: "login", gameId: "" });
+  expect(screenOf("/premium")).toEqual({ screen: "premium", gameId: "" });
   expect(screenOf("/terms")).toEqual({ screen: "other", gameId: "" });
   expect(screenOf("/admin")).toBeNull();
   expect(screenOf("/dev/board")).toBeNull();

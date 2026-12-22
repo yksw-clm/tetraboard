@@ -27,12 +27,14 @@ type ConfigError =
   | "test_key_in_production"
   | "bad_format";
 
-function invalid(code: Exclude<ConfigError, "missing">) {
-  logError("premium_config_invalid", { code });
-  return { ok: false, code } as const;
-}
-
-export function premiumConfig(env: PremiumEnv): PremiumConfig | { ok: false; code: ConfigError } {
+export function premiumConfig(
+  env: PremiumEnv,
+  { quiet = false }: { quiet?: boolean } = {},
+): PremiumConfig | { ok: false; code: ConfigError } {
+  function invalid(code: Exclude<ConfigError, "missing">) {
+    if (!quiet) logError("premium_config_invalid", { code });
+    return { ok: false, code } as const;
+  }
   const {
     STRIPE_SECRET_KEY: secretKey,
     STRIPE_WEBHOOK_SECRET: webhookSecret,

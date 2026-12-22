@@ -47,7 +47,7 @@
   {/each}
 </nav>
 
-{#if page.url?.searchParams.get("seatRemovalFailed") === "1"}<p role="status">
+{#if page.url?.searchParams.get("seatRemovalFailed") === "1"}<p class="admin-note" role="status">
     ルームの席を外せませんでした。ユーザーのページで期間をもう一度保存すると、外し直します。
   </p>{/if}
 

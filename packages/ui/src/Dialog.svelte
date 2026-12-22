@@ -315,6 +315,9 @@
     /* WebKit が焦点を置いたフォームを後から上端に寄せても、余白を残す。 */
     scroll-padding-top: var(--dialog-padding-top);
   }
+  dialog :global(:is(h1, h2, h3)[tabindex="-1"]:focus) {
+    outline: none;
+  }
   dialog:has(:global([data-sheet-actions])) {
     overflow: auto;
     padding-bottom: 0;

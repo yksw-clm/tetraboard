@@ -1,6 +1,7 @@
 type StripeRequest = { method: string; path: string; headers: Headers; body: string };
 
 export function fakeStripe() {
+  const schedules = new Map<string, object>();
   const subscriptions = new Map<string, object>();
   const customers = new Map<string, object>();
   const invoices = new Map<string, object>();
@@ -36,11 +37,13 @@ export function fakeStripe() {
       }
       const records = path.startsWith("/v1/subscriptions/")
         ? subscriptions
-        : path.startsWith("/v1/customers/")
-          ? customers
-          : path.startsWith("/v1/invoices/")
-            ? invoices
-            : sessions;
+        : path.startsWith("/v1/subscription_schedules/")
+          ? schedules
+          : path.startsWith("/v1/customers/")
+            ? customers
+            : path.startsWith("/v1/invoices/")
+              ? invoices
+              : sessions;
       const row = records.get(id);
       if (row) return Response.json(row);
     }
@@ -64,7 +67,15 @@ export function fakeStripe() {
         return Response.json({ id: customer });
       }
       if (path === "/v1/checkout/sessions") {
-        return Response.json({ url: "https://checkout.stripe.com/c/pay/fake" });
+        return Response.json({
+          id: "cs_test_created",
+          url: "https://checkout.stripe.com/c/pay/fake",
+          amount_total: params.get("line_items[0][price]") === "price_year" ? 4800 : 480,
+          currency: "jpy",
+        });
+      }
+      if (path === "/v1/checkout/sessions/cs_test_created/expire") {
+        return Response.json({ id: "cs_test_created", status: "expired" });
       }
       if (path === "/v1/billing_portal/sessions") {
         return Response.json({ url: "https://billing.stripe.com/p/session/fake" });
@@ -101,6 +112,7 @@ export function fakeStripe() {
     fetch: send,
     requests,
     subscriptions,
+    schedules,
     customers,
     invoices,
     sessions,

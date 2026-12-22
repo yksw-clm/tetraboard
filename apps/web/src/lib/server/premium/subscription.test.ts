@@ -7,7 +7,11 @@ import { parseSubscription, syncSubscription } from "./subscription";
 const subscriptionId = "sub_fake";
 const customer = "cus_fake";
 const accountId = "premium-sync";
-const config = { envName: "local", livemode: false } as const;
+const config = {
+  envName: "local",
+  livemode: false,
+  prices: { month: "price_month", year: "price_year" },
+} as const;
 
 function fixture(interval = "month") {
   return {
@@ -108,6 +112,7 @@ test("同じ時刻の書き込みは同じ行を残し、年への切り替え�
       current_period_end: 3000,
       cancel_at_period_end: 0,
       updated_at: 10,
+      scheduled_plan: null,
     },
   ]);
   expect(await sync()).toMatchObject({ kind: "written", accountId });
@@ -137,4 +142,37 @@ test("先に取りに行った古い内容があとで届いても上書きし�
   }
   expect(await older).toMatchObject({ kind: "stale", accountId });
   expect(await rows()).toMatchObject([{ plan: "year", updated_at: 20 }]);
+});
+
+test("次の段の Price を照合し、同じプランや予約なしなら予約の写しを消す", async () => {
+  await addOwner();
+  const { fake, sync } = setup();
+  const schedule = "sub_sched_fake";
+  fake.subscriptions.set(subscriptionId, { ...fixture("year"), schedule });
+  for (const [price, scheduled_plan] of [
+    ["price_month", "month"],
+    ["price_unknown", "unknown"],
+    ["price_year", null],
+  ] as const) {
+    fake.schedules.set(schedule, {
+      phases: [
+        { start_date: 12, items: [{ price: "price_year" }] },
+        { start_date: 1, items: [{ price: "price_year" }] },
+        { start_date: 3, items: [{ price: { id: price } }] },
+      ],
+    });
+    await sync();
+    expect(await rows()).toMatchObject([{ scheduled_plan }]);
+  }
+  fake.schedules.set(schedule, { phases: [] });
+  await sync();
+  expect(await rows()).toMatchObject([{ scheduled_plan: "unknown" }]);
+  expect(
+    fake.requests
+      .map(({ path }) => path)
+      .filter((path) => path.includes("/subscription_schedules/")),
+  ).toHaveLength(4);
+  fake.subscriptions.set(subscriptionId, { ...fixture("year"), schedule: null });
+  await sync();
+  expect(await rows()).toMatchObject([{ scheduled_plan: null }]);
 });

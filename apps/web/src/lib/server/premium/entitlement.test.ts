@@ -12,7 +12,9 @@ async function addAccount() {
 }
 
 async function addSubscription(status: string, cancel = 0, periodEnd = end, id = "sub_main") {
-  await env.DB.prepare("INSERT INTO premium_subscriptions VALUES (?, ?, ?, 'month', ?, ?, ?, 0)")
+  await env.DB.prepare(
+    "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at) VALUES (?, ?, ?, 'month', ?, ?, ?, 0)",
+  )
     .bind(id, accountId, status, start, periodEnd, cancel)
     .run();
 }

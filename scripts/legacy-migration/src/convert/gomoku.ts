@@ -150,6 +150,6 @@ export const readGomoku: ReadGame = (record, initial, events, players, at) => {
       events: rebuilt,
     };
     if (JSON.stringify(replay(gomoku, kifu)) !== JSON.stringify(state)) return "replay";
-    return { ...kifu, outcome };
+    return { ...kifu, outcome, turnOrder: gomoku.turnOrder?.(state) ?? null };
   };
 };

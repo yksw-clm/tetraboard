@@ -20,6 +20,7 @@ export const handleError: HandleServerError = ({ kind, event, error }) => {
 
 const privatePagePaths = new Set([
   "/account",
+  "/account/stats",
   "/login",
   "/login/merge",
   "/settings",
@@ -95,17 +96,18 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   const admin =
     adminPath && (await isAdmin(env.DB, adminAccountIds(env.ADMIN_ACCOUNT_IDS), session));
   if (admin && session) event.locals.admin = session.accountId;
+  const privatePage = privatePagePaths.has(pathname);
   const noIndex =
     admin || staging
       ? "noindex, nofollow"
-      : privatePagePaths.has(pathname) || isLegacyGone(pathname)
+      : privatePage || isLegacyGone(pathname)
         ? "noindex"
         : null;
   const response = adminPath && !admin ? await resolveHidden(event, resolve) : await resolve(event);
   if (!noIndex && setCookie === undefined) return response;
 
   const headers = new Headers(response.headers);
-  if (admin) headers.set("Cache-Control", "no-store");
+  if (admin || privatePage) headers.set("Cache-Control", "no-store");
   if (noIndex) headers.set("X-Robots-Tag", noIndex);
   if (setCookie !== undefined) {
     // 作成時はルートが同じ名前の Cookie を発行するので、削除を先に適用する。

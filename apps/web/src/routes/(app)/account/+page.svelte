@@ -13,6 +13,7 @@
     account={data.account}
     mypage={data.mypage}
     now={data.now}
+    statsEntry={data.statsEntry}
     handleChange={data.handleChange}
     avatarUploads={data.avatarUploads}
   />

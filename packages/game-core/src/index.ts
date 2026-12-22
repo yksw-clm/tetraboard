@@ -115,6 +115,8 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
    * 誰も待っていないとき（時間の経過を待つとき、終局後）は空。
    */
   readonly pendingSeats: (state: T["state"]) => readonly Seat[];
+  /** ADR 0133。詳しい戦績の先手・後手に使う。席順に 1 から数え、開始前は null。 */
+  readonly turnOrder?: (state: T["state"]) => readonly number[] | null;
   /** 操作を確かめ、受け付けるなら出来事を返す。状態は変えない。 */
   readonly decide: (
     state: T["state"],

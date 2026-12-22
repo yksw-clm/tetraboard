@@ -8,12 +8,14 @@
   let {
     account,
     mypage,
+    statsEntry,
     now,
     handleChange,
     avatarUploads,
   }: {
     account: Account;
     mypage: MypageData;
+    statsEntry?: boolean | undefined;
     now: number;
     handleChange?: HandleChange;
     avatarUploads?: "open" | "closed";
@@ -31,6 +33,7 @@
   />
   <PlayerRecords
     {mypage}
+    {statsEntry}
     {now}
     showStandings={account.state !== "none"}
     matchesUrl="/api/account/matches"
