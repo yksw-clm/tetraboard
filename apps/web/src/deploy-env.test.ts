@@ -51,6 +51,10 @@ test.each([
     expect(name).not.toMatch(/^tetraboard-ai-/);
   }
   expect(worker.env.GAME_ROOM.worker).toBe(config.realtimeName);
+  // 本番は、プライバシーポリシーの改定が出るまで計測のデータセットを持たない（ADR の利用状況の計測）。
+  const usageDataset = environment === "prod" ? undefined : `tetraboard_${environment}_events`;
+  expect(config.usageDataset).toBe(usageDataset);
+  expect(worker.env.USAGE_EVENTS?.name).toBe(usageDataset);
   expect(worker.env.DEPLOY_ENV?.value).toBe(environment === "local" ? undefined : mode);
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,

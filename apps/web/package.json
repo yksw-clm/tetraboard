@@ -30,7 +30,8 @@
     "@tetraboard/shogi-ui": "workspace:*",
     "@tetraboard/short-id": "workspace:*",
     "@tetraboard/stone-ui": "workspace:*",
-    "@tetraboard/ui": "workspace:*"
+    "@tetraboard/ui": "workspace:*",
+    "@tetraboard/usage-events": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",

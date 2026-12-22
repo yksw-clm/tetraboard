@@ -44,6 +44,16 @@ import {
   type RoomDecision,
 } from "./room.ts";
 import { checkHeartbeats, connectedHumans } from "./presence.ts";
+import { writeUsage, type UsageEvent } from "@tetraboard/usage-events";
+import {
+  createdKey,
+  matchEnded,
+  matchStarted,
+  roomClosedUnstarted,
+  roomCreated,
+  roomSeated,
+  startedKey,
+} from "./usage.ts";
 import { roomRandom } from "./random.ts";
 import { hasRoomSchema, migrate } from "./schema.ts";
 import {
@@ -560,6 +570,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         const currentCleanupAt = this.#cleanupAt();
         if (currentCleanupAt !== null && currentCleanupAt <= Date.now()) {
           await this.ctx.blockConcurrencyWhile(async () => {
+            this.#recordClosedUnstarted(room);
             this.#room = null;
             for (const ws of this.ctx.getWebSockets()) ws.close(1000, "room_closed");
             await this.ctx.storage.deleteAll();
@@ -719,6 +730,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const archivedAt = Date.now();
     if (readMatch(sql)?.id !== match.id) return;
     sql.exec("UPDATE match SET archived_at = ? WHERE id = ?", archivedAt, match.id);
+    this.#recordUsage(matchEnded(room, match.started_at, match.ended_at));
     this.#returnToWaiting(archivedAt);
   }
 
@@ -753,6 +765,23 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     this.#updateCpuTurns(now, this.#room.values.cpuMoveDelayMs);
     this.#scheduleAlarmInBackground();
     this.#broadcast();
+  }
+
+  /** 計測の失敗で対局や入室を止めない（writeUsage が失敗を飲み込む）。 */
+  #recordUsage(event: UsageEvent | null): void {
+    if (event !== null) writeUsage(this.env.USAGE_EVENTS, event);
+  }
+
+  /** 計測を入れたあとに作られ、対局を一度も始めなかったルームを、片付けるときに数える。 */
+  #recordClosedUnstarted(room: LoadedRoom): void {
+    try {
+      const { kv, sql } = this.ctx.storage;
+      if (kv.get(createdKey) !== true || kv.get(startedKey) === true) return;
+      const { created_at } = sql.exec<{ created_at: number }>("SELECT created_at FROM room").one();
+      this.#recordUsage(roomClosedUnstarted(room, created_at, Date.now()));
+    } catch (error) {
+      logError("usage_event_failed", { entry: "room_closed_unstarted" }, error);
+    }
   }
 
   #cleanupAt(): number | null {
@@ -1001,6 +1030,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         switch (write.kind) {
           case "create":
             insertRoom(storage.sql, room.values, write.settingsJson, now);
+            storage.kv.put(createdKey, true);
             break;
           case "rename":
             storage.sql.exec("UPDATE room SET name = ? WHERE id = 1", room.values.name);
@@ -1037,6 +1067,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
               );
             }
             if (write.kind === "start") {
+              storage.kv.put(startedKey, true);
               insertMatchPlayers(storage.sql, room.matchPlayers);
               storage.sql.exec("UPDATE seats SET ready_at = NULL");
               // 開始で付け直した切断の時刻（startRoom が決める）を、そのまま書く。
@@ -1073,7 +1104,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           );
         }
       });
+      const previous = this.#room;
       this.#room = room;
+      if (write.kind === "create") this.#recordUsage(roomCreated(room));
+      if (write.kind === "seat") this.#recordUsage(roomSeated(previous, room, write.occupant));
+      if (write.kind === "start") this.#recordUsage(matchStarted(room));
       const connectionsChanged = this.#syncConnections(now);
       if (write.kind === "leave") this.#markVacatedIfEmpty(now);
       this.#updateCpuTurns(now, room.values.cpuMoveDelayMs);

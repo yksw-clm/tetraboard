@@ -20,7 +20,8 @@
     "@tetraboard/realtime-api": "workspace:*",
     "@tetraboard/reversi": "workspace:*",
     "@tetraboard/shogi": "workspace:*",
-    "@tetraboard/short-id": "workspace:*"
+    "@tetraboard/short-id": "workspace:*",
+    "@tetraboard/usage-events": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.0.3",

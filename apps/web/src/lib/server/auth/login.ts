@@ -1,3 +1,4 @@
+import type { LoginResult } from "@tetraboard/usage-events";
 import type { ProviderId } from "#lib/auth.ts";
 import { getAccount } from "../account/account";
 import { setCookie } from "../account/cookie";
@@ -31,7 +32,7 @@ export async function completeLogin({
   returnTo,
   now,
   random = crypto,
-}: LoginInput): Promise<{ location: string; cookies: string[] }> {
+}: LoginInput): Promise<{ location: string; cookies: string[]; result?: LoginResult }> {
   const identity = db
     .prepare("SELECT account_id FROM account_identities WHERE provider = ? AND subject = ?")
     .bind(provider, subject);
@@ -80,6 +81,7 @@ export async function completeLogin({
       return {
         location: returnTo,
         cookies: [next.setCookie, setCookie(request, "guest-merge", "", 0)],
+        result: account.state === "guest" ? "guest" : "new",
       };
     } catch (error) {
       if (
@@ -101,6 +103,7 @@ export async function completeLogin({
   await db.batch(pendingMerge ? [next.statement] : [next.statement, removePrevious]);
   return {
     location: pendingMerge ? "/login/merge" : returnTo,
+    result: "existing",
     cookies: [
       next.setCookie,
       pendingMerge
