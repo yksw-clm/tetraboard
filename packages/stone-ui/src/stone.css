@@ -1,12 +1,26 @@
-:where(.stone-board, .stone-disc, .stone-badge) {
+/* 着せ替えでは盤の外側で変数を上書きする。盤や石に既定値を置くと継承が途切れる。 */
+:where(:root) {
   --c-stone-black: #222624;
+  --c-stone-black-hi: #505653;
+  --c-stone-black-lo: #141615;
   --c-stone-black-edge: #0d0f0e;
   --c-stone-white: #fbfbf7;
+  --c-stone-white-hi: #ffffff;
+  --c-stone-white-lo: #dcded6;
   --c-stone-white-edge: #a9ada6;
-  --c-stone-red: #d6453a;
-  --c-stone-red-edge: #9e2a22;
+  --c-stone-red: #e25248;
+  --c-stone-red-hi: #f2867c;
+  --c-stone-red-lo: #bb3a30;
+  --c-stone-red-edge: #a8322a;
   --c-stone-blue: #2f6fd6;
+  --c-stone-blue-hi: #6c9de8;
+  --c-stone-blue-lo: #255cb6;
   --c-stone-blue-edge: #1d4c9c;
+  --stone-edge-width: 0.03;
+  --stone-shadow: rgb(0 0 0 / 20%);
+}
+
+:where(.stone-board, .stone-badge) {
   --c-felt: #2e8a57;
   --c-felt-dark: #23714a;
   --c-felt-line: #1a5737;
