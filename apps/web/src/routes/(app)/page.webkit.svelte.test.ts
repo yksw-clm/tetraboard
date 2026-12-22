@@ -31,6 +31,7 @@ test("★をタップして並びが変わっても焦点の枠が出ず、カ�
         previous: null,
         rooms: [],
         favorites: [],
+        ratings: [],
       },
     });
     const name = "四人五目並べをお気に入りにする";
@@ -53,4 +54,41 @@ test("★をタップして並びが変わっても焦点の枠が出ず、カ�
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("375px で四人五目並べの名前を 4 桁では縮めず、5 桁でも省略しない", async () => {
+  await page.viewport(375, 548);
+  const data = {
+    account: {
+      state: "member" as const,
+      id: "member",
+      profile: testProfile("member", true),
+      providers: ["google" as const],
+    },
+    availableProviders: [],
+    previous: null,
+    rooms: [],
+    favorites: [],
+    ratings: [{ gameId: "four-gomoku", rating: 2987, games: 5 }],
+  };
+  const screen = await render(Page, { data });
+  const card = screen.getByRole("link", { name: /四人五目並べ/ });
+  const label = card.getByText("四人五目並べ", { exact: true });
+  await expect.element(label).toBeVisible();
+  const name = label.element();
+  expect(getComputedStyle(name).fontSize).toBe(
+    getComputedStyle(name).getPropertyValue("--fs-lobby-game").trim(),
+  );
+  const initialHeight = card.element().getBoundingClientRect().height;
+  await screen.rerender({
+    data: { ...data, ratings: [{ gameId: "four-gomoku", rating: 12345, games: 5 }] },
+  });
+  await expect.element(card.getByText("12345", { exact: true })).toBeVisible();
+  const range = document.createRange();
+  range.selectNodeContents(name);
+  const number = card.getByText("12345", { exact: true }).element();
+  expect(range.getBoundingClientRect().right).toBeLessThanOrEqual(
+    number.getBoundingClientRect().left,
+  );
+  expect(card.element().getBoundingClientRect().height).toBeCloseTo(initialHeight);
 });

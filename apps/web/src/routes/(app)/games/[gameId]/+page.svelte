@@ -13,6 +13,7 @@
   import CreateRoom from "#lib/lobby/CreateRoom.svelte";
   import GameArt from "#lib/lobby/GameArt.svelte";
   import RoomList from "#lib/lobby/RoomList.svelte";
+  import RankingLink from "#lib/lobby/RankingLink.svelte";
   import type { lobbySettings } from "#lib/lobby/catalog.ts";
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
@@ -84,6 +85,9 @@
       </div>
     </div>
   </GreenBand>
+  {#if data.rankingOpen}
+    <div class="ranking"><RankingLink gameId={game.id} leader={data.leader} /></div>
+  {/if}
   <section aria-labelledby="public-rooms">
     <div class="heading">
       <h2 id="public-rooms">公開ルーム</h2>
@@ -127,9 +131,13 @@
 {/if}
 
 <style>
-  section {
+  section,
+  .ranking {
     max-width: var(--app-lobby-width);
     margin-inline: auto;
+  }
+  .ranking {
+    padding: var(--s4) var(--s4) 0;
   }
   .hero-body {
     display: grid;

@@ -1,7 +1,9 @@
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
+import { countD1Trips } from "../../../../test/d1-trips.ts";
 import { load } from "../../../routes/(app)/+page.server";
+import { load as loadGame } from "../../../routes/(app)/games/[gameId]/+page.server";
 import { DELETE, PUT } from "../../../routes/api/account/favorite-games/[gameId]/+server";
 
 // Workers の組は Svelte のルームの部品を読み込まない。
@@ -9,6 +11,12 @@ vi.mock("#lib/games/index.ts", () => ({
   gameEntry: lobbyGame,
   gameIds: () => lobbyGames.map(({ id }) => id),
 }));
+
+vi.mock("@tetraboard/rating/public", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
+  const open = ["shogi", "four-shogi", "reversi"];
+  return { ...actual, ratedOpenGames: open, isRatedOpen: (id: string) => open.includes(id) };
+});
 
 async function write(
   method: "PUT" | "DELETE",
@@ -34,6 +42,14 @@ function loadLobby(accountId: string | null) {
     locals: { session: accountId === null ? null : { accountId } },
     depends: () => {},
   } as Parameters<typeof load>[0]);
+}
+
+function loadGamePage(gameId: string) {
+  return loadGame({
+    params: { gameId },
+    locals: { session: null },
+    depends: () => {},
+  } as Parameters<typeof loadGame>[0]);
 }
 
 test("同じ★を続けて付けても一行だけ保存し、続けて外しても成功する", async () => {
@@ -108,4 +124,67 @@ test("ロビーは本人のお気に入りだけを読み、一覧から外れ�
   ]);
   expect(await loadLobby(own)).toMatchObject({ favorites: ["shogi"] });
   expect(await loadLobby(null)).toMatchObject({ favorites: [] });
+});
+
+test("ロビーは登録者のレートをお気に入りと同じ往復で読み、ゲストには返さない", async () => {
+  const member = "lobby-rating-member";
+  const guest = "lobby-rating-guest";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(member, guest),
+    env.DB.prepare("INSERT INTO account_identities VALUES ('google', ?, ?, 0)").bind(
+      member,
+      member,
+    ),
+    env.DB.prepare("INSERT INTO account_favorite_games VALUES (?, 'shogi', 0)").bind(member),
+    env.DB.prepare(`
+      INSERT INTO ratings VALUES (?1, 'shogi', 1522.5, NULL, 6, 0),
+        (?1, 'four-reversi', 27, 2, 8, 0), (?2, 'shogi', 1700, NULL, 7, 0)
+    `).bind(member, guest),
+  ]);
+  const trips = countD1Trips();
+  try {
+    expect(await loadLobby(member)).toMatchObject({
+      favorites: ["shogi"],
+      ratings: [{ gameId: "shogi", rating: 1523, games: 6 }],
+    });
+    expect(trips()).toBe(4);
+    expect(await loadLobby(guest)).toMatchObject({ ratings: [] });
+    expect(trips()).toBe(8);
+    expect(await loadLobby(null)).toMatchObject({ ratings: [] });
+    expect(trips()).toBe(9);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("ゲームのページは開いたゲームの首位だけを公開ルームと一緒に読む", async () => {
+  const leader = "game-ranking-leader";
+  const second = "game-ranking-second";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(leader, second),
+    env.DB.prepare(
+      "INSERT INTO account_identities VALUES ('google', ?1, ?1, 0), ('google', ?2, ?2, 0)",
+    ).bind(leader, second),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, updated_at) VALUES (?, 'たろう', 0)",
+    ).bind(leader),
+    env.DB.prepare(`
+      INSERT INTO ratings VALUES (?1, 'four-shogi', 27.24, 2, 6, 0),
+        (?2, 'four-shogi', 26, 2, 8, 0), (?1, 'four-reversi', 27, 2, 7, 0)
+    `).bind(leader, second),
+  ]);
+  const trips = countD1Trips();
+  try {
+    expect(await loadGamePage("four-shogi")).toMatchObject({
+      rankingOpen: true,
+      leader: { name: "たろう", rating: 1612 },
+    });
+    expect(trips()).toBe(1);
+    expect(await loadGamePage("reversi")).toMatchObject({ rankingOpen: true, leader: null });
+    expect(trips()).toBe(2);
+    expect(await loadGamePage("four-reversi")).toMatchObject({ rankingOpen: false, leader: null });
+    expect(trips()).toBe(3);
+  } finally {
+    vi.restoreAllMocks();
+  }
 });
