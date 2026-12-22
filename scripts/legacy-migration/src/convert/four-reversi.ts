@@ -192,6 +192,6 @@ export const readFourReversi: ReadGame = (record, initial, events, players, at) 
       events: rebuilt,
     };
     if (JSON.stringify(replay(fourReversi, kifu)) !== JSON.stringify(state)) return "replay";
-    return { ...kifu, outcome };
+    return { ...kifu, outcome, turnOrder: fourReversi.turnOrder?.(state) ?? null };
   };
 };

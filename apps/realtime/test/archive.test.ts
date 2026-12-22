@@ -135,7 +135,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   ).toEqual(outcome);
 
   const players = await env.DB.prepare(
-    "SELECT seat, kind, account_id, rank, team, ended_at FROM match_players WHERE match_id = ? ORDER BY seat",
+    "SELECT seat, kind, account_id, rank, team, ended_at, turn_order FROM match_players WHERE match_id = ? ORDER BY seat",
   )
     .bind(row.id)
     .all();
@@ -153,6 +153,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
       rank: outcome.placements.find((p) => p.seat === seat)?.rank,
       team: null,
       ended_at: row.ended_at,
+      turn_order: seat === snapshot.pendingSeats[0] ? 1 : 2,
     })),
   );
   await ageRoom(room);
@@ -336,6 +337,7 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
     endedAt: 2,
     settingsJson: "{}",
     eventsJson: "[]",
+    turnOrder: null,
     players: [
       { kind: "human", playerId: "first" },
       { kind: "cpu", level: 1 },
@@ -452,6 +454,7 @@ test.each([false, true])(
       endedAt: match.ended_at,
       eventsJson: JSON.stringify(record.events),
       players: record.players,
+      turnOrder: null,
       outcome: finished.outcome,
     });
     if (marked) {

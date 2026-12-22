@@ -135,6 +135,6 @@ export const readFourGomoku: ReadGame = (record, initial, events, players, at) =
       events: rebuilt,
     };
     if (JSON.stringify(replay(fourGomoku, kifu)) !== JSON.stringify(state)) return "replay";
-    return { ...kifu, outcome };
+    return { ...kifu, outcome, turnOrder: fourGomoku.turnOrder?.(state) ?? null };
   };
 };

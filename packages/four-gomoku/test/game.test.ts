@@ -385,3 +385,19 @@ test("規則に合わない出来事を再生できない", () => {
   expect(() => game.apply(drop(state, 0), forfeited)).toThrow("すでに抜けている");
   expect(() => game.apply(drop(start("doubles"), 0), placed)).toThrow("終局している");
 });
+
+test("開始時に席ごとの手番を記録する", () => {
+  const before = game.initialState(game.defaultSettings, 4);
+  expect(game.turnOrder?.(before)).toBeNull();
+  const setup = game.setup(before, { now: 10, random: () => 0 });
+  let state = setup.reduce(game.apply, before);
+  const [seat] = game.pendingSeats(state);
+  const order = game.turnOrder?.(state);
+  expect(order?.[seat!]).toBe(1);
+  expect(order?.toSorted()).toEqual([1, 2, 3, 4]);
+  for (let next = 2; next <= 4; next++) {
+    state = play(state, next - 2, 0);
+    expect(order?.[game.pendingSeats(state)[0]!]).toBe(next);
+    expect(game.turnOrder?.(state)).toEqual(order);
+  }
+});
