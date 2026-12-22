@@ -5,6 +5,7 @@
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import Crown from "@tetraboard/ui/Crown";
   import Trophy from "@tetraboard/ui/Trophy";
+  import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
   import ResultsBar from "./ResultsBar.svelte";
   import { headlineRate, resultsFor, type MypageData } from "./records";
 
@@ -13,7 +14,10 @@
     ratings,
     trends,
     tournamentWins,
-  }: Pick<MypageData, "standings" | "ratings" | "trends" | "tournamentWins"> = $props();
+    statsEntry,
+  }: Pick<MypageData, "standings" | "ratings" | "trends" | "tournamentWins"> & {
+    statsEntry?: boolean | undefined;
+  } = $props();
   let selected = $state<LobbyGame>();
   let mode = $state<LobbyMode>("singles");
   const game = $derived(
@@ -128,9 +132,42 @@
     <ResultsBar {buckets} />
   {/if}
   <p class="note">対人戦の記録です。CPU が入った対局は数えません。</p>
+  {#if statsEntry}
+    <a
+      class="detail"
+      href={`/account/stats?game=${game.id}${game.seats === 4 && mode === "doubles" ? "&mode=doubles" : ""}`}
+    >
+      <span class="detail-label">詳しい戦績 <PremiumBadge /></span>
+      <span class="chevron" aria-hidden="true">›</span>
+    </a>
+  {/if}
 </div>
 
 <style>
+  .detail,
+  .detail-label {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+  }
+  .detail {
+    justify-content: space-between;
+    margin: var(--s3) calc(-1 * var(--s4)) calc(-1 * var(--s4));
+    padding: var(--s3) var(--s4);
+    border-top: var(--bw) solid var(--c-border);
+    border-radius: 0 0 var(--r-panel) var(--r-panel);
+    color: var(--c-accent-text);
+    font-size: var(--fs-note);
+    font-weight: var(--fw-strong);
+    text-decoration: none;
+  }
+  .detail:hover {
+    background: var(--c-row);
+  }
+  .chevron {
+    font-size: var(--fs-heading);
+    line-height: 1;
+  }
   .games,
   .modes {
     display: flex;

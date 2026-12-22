@@ -8,11 +8,13 @@
     showStandings = true,
     matchesUrl,
     mypage,
+    statsEntry,
     now,
   }: {
     showStandings?: boolean;
     matchesUrl: string;
     mypage: MypageData;
+    statsEntry?: boolean | undefined;
     now: number;
   } = $props();
 
@@ -53,6 +55,7 @@
       {@render empty()}
     {:else}
       <StatsCard
+        {statsEntry}
         standings={mypage.standings}
         ratings={mypage.ratings}
         trends={mypage.trends}

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, expect, test, vi } from "vitest";
 import { countD1Trips } from "../../../../test/d1-trips.ts";
 import { readDetailedStats } from "./detailed-stats.ts";
+import { readMypage } from "./mypage.ts";
 
 vi.mock("@tetraboard/rating/public", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
@@ -223,4 +224,40 @@ test("レートの期間、認定局数、公開値、同じ最高値の最初�
       { at: now, rating: 1550 },
     ],
   });
+});
+
+test("統合元を含む全期間の対局数と勝ち・負け・引き分けがマイページと一致する", async () => {
+  const own = "stats-parity-own";
+  const source = "stats-parity-source";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(own),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, own),
+    ...saveMatch("stats-parity-win", "shogi", 1, {}, [
+      { id: source, rank: 1 },
+      { id: own, rank: 2 },
+    ]),
+    ...saveMatch("stats-parity-loss", "shogi", 2, {}, [
+      { id: own, rank: 2 },
+      { id: "opponent", rank: 1 },
+    ]),
+    ...saveMatch("stats-parity-draw", "shogi", 3, {}, [
+      { id: source, rank: 1 },
+      { id: "opponent", rank: 1 },
+    ]),
+    ...saveMatch("stats-parity-cpu", "shogi", 4, {}, [
+      { id: own, rank: 1 },
+      { id: null, rank: 2 },
+    ]),
+  ]);
+  const detailed = await readDetailedStats(env.DB, own, { ...shogiQuery, period: "all" });
+  const page = await readMypage(env.DB, own);
+  const matching = page.standings.filter((row) => row.gameId === "shogi" && row.mode === "singles");
+  expect(detailed.total).toBe(matching.reduce((sum, row) => sum + row.count, 0));
+  expect(detailed.results).toEqual(
+    ["win", "draw", "loss"].map((result) => ({
+      result,
+      count: matching.find((row) => row.result === result)?.count,
+    })),
+  );
+  expect(detailed.total).toBe(3);
 });

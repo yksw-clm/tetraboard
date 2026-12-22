@@ -38,6 +38,22 @@ test.each(["staging", "local"])("通常の応答の検索除外ヘッダー（%s
   );
 });
 
+test("詳しい戦績のデータ要求を保存させない", async () => {
+  const event = requestEvent("/account/stats?period=3m", {}, true);
+  const response = await runHandle(
+    {
+      event: {
+        ...event,
+        request: new Request("https://next.tetraboard.net/account/stats/__data.json?period=3m"),
+      },
+      resolve: async () => json({ stats: {} }),
+    },
+    "local",
+  );
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+});
+
 async function sessionCookie(accountId: string, member: boolean, tokenDigit: string) {
   const now = Date.now();
   const token = tokenDigit.repeat(64);

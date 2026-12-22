@@ -163,3 +163,18 @@ test("認定中は局数を出し、履歴が 1 局以下のときは折れ線�
   await expect.element(stats.getByRole("img", { name: /^最近/ })).not.toBeInTheDocument();
   await expect.element(stats.getByText("大会優勝 1回")).toBeVisible();
 });
+
+test("詳しい戦績へのリンクに選んだゲームとモードを引き継ぐ", async () => {
+  const account = { state: "guest", id: "guest", profile: testProfile("guest") } as const;
+  const screen = await render(Mypage, { account, mypage: empty, now });
+  const entry = screen.getByRole("link", { name: "詳しい戦績 Premium", exact: true });
+  await expect.element(entry).not.toBeInTheDocument();
+  await screen.rerender({ statsEntry: true });
+  await expect.element(entry).toHaveAttribute("href", "/account/stats?game=four-shogi");
+  await screen.getByRole("button", { name: "ダブルス" }).click();
+  await expect
+    .element(entry)
+    .toHaveAttribute("href", "/account/stats?game=four-shogi&mode=doubles");
+  await screen.getByRole("button", { name: "リバーシ", exact: true }).click();
+  await expect.element(entry).toHaveAttribute("href", "/account/stats?game=reversi");
+});
