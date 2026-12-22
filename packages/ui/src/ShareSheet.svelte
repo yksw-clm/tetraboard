@@ -76,7 +76,7 @@
   }
 </script>
 
-<Overlay {label} {close} busy={copying || sharing} focusTarget=".share-copy">
+<Overlay {label} {close} focusTarget=".share-copy">
   <section>
     <h2>{label}</h2>
     <p class="lead">{lead}</p>
@@ -122,9 +122,8 @@
         {xLabel}
       </Button>
     </div>
-    <SheetActions>
-      <Button size="large" onclick={close} disabled={copying || sharing}>閉じる</Button>
-    </SheetActions>
+    <!-- 共有とコピーは途中で閉じても困らない。iOS では共有の画面を閉じても Promise が返らないことがあるので、閉じる道はいつも残す。 -->
+    <SheetActions><Button size="large" onclick={close}>閉じる</Button></SheetActions>
   </section>
 </Overlay>
 
