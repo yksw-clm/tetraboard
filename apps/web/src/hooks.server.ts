@@ -79,8 +79,10 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
 
   // 配信する画像は誰にでも同じ。Cookie を読まず、更新もしない。
   const publicImage = event.route?.id === "/api/images/avatars/[id]";
+  // 利用状況の受け口はセッションを使わない。ページを開くたびに呼ばれるので、D1 に触れない（ADR 0113）。
+  const usage = event.route?.id === "/api/usage";
   const skipSession =
-    publicImage || (avatarUpload && (env.AVATAR_UPLOADS !== "open" || !originAllowed));
+    publicImage || usage || (avatarUpload && (env.AVATAR_UPLOADS !== "open" || !originAllowed));
   const { session, setCookie } = skipSession
     ? { session: null, setCookie: undefined }
     : await resolveSession(env.DB, event.request, Date.now());

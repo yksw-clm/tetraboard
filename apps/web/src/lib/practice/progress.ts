@@ -15,6 +15,7 @@ import {
 import type { LobbyGame } from "#lib/lobby/catalog.ts";
 import { readOptions } from "./options";
 import { readPractice, savePractice, unavailableSave, type SavedCpuTurn } from "./storage";
+import { sendUsage, type UsageMessage } from "#lib/usage/send.ts";
 
 const cpuError = "CPU が手を指せませんでした。";
 const context = () => ({ now: Date.now(), random: Math.random });
@@ -24,6 +25,7 @@ export function practiceProgress(
   lobby: LobbyGame,
   update: (snapshot: RoomSnapshot, events: readonly unknown[]) => void,
   notify: (notice: string) => void,
+  send: (message: UsageMessage) => void = sendUsage,
 ) {
   const cpu = practiceCpu(game);
   let match: PracticeMatch;
@@ -35,6 +37,22 @@ export function practiceProgress(
   let answer: { seat: number; turn: SavedCpuTurn; action: unknown } | undefined;
   let saveNotice = "";
   const turns = new Map<number, SavedCpuTurn>();
+  // 利用状況の計測（ADR 0107）。このタブで始めた局だけ長さが分かる。続きから開いた局の長さは 0 にする。
+  let finished = true;
+  let startedAt: number | undefined;
+  let level: unknown;
+
+  function reportEnd(result: "finished" | "abandoned", now: number) {
+    if (finished) return;
+    finished = true;
+    send({
+      type: "practice_ended",
+      gameId: lobby.id,
+      level,
+      result,
+      durationMs: startedAt === undefined ? 0 : now - startedAt,
+    });
+  }
 
   function schedule() {
     if (closed) return;
@@ -78,6 +96,7 @@ export function practiceProgress(
         turns.set(seat, { seat, version, since: now, failed: false });
     }
     if (answer && turns.get(answer.seat) !== answer.turn) answer = undefined;
+    if (snapshot.outcome !== null) reportEnd("finished", now);
     save();
     update(snapshot, match.events);
     schedule();
@@ -131,8 +150,13 @@ export function practiceProgress(
 
   function newMatch(options: PracticeMatch["options"]) {
     const ctx = context();
+    reportEnd("abandoned", ctx.now);
     turns.clear();
     answer = undefined;
+    finished = false;
+    startedAt = ctx.now;
+    level = options.level;
+    send({ type: "practice_started", gameId: lobby.id, level: options.level });
     publish(startMatch(game, lobby, options, ctx), ctx.now);
   }
 
@@ -146,6 +170,9 @@ export function practiceProgress(
         for (const turn of saved.cpuTurns) {
           if (turn.since <= ctx.now) turns.set(turn.seat, turn);
         }
+        // 続きから開いた局は、終局していなければ、このタブで終わりを数える。
+        finished = snapshotOf(saved.match).outcome !== null;
+        level = saved.match.options.level;
         publish(passDeadline(saved.match, ctx), ctx.now);
       } else {
         saveNotice = saved.notice ?? "";
@@ -176,6 +203,10 @@ export function practiceProgress(
       if (out === ownOut) return;
       ownOut = out;
       schedule();
+    },
+    /** 退室のボタンで出るとき。終局の前なら、途中でやめたと数える。 */
+    leave() {
+      reportEnd("abandoned", Date.now());
     },
     close() {
       closed = true;

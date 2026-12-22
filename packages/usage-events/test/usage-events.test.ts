@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { usageDataPoint, writeUsage, type UsageDataPoint } from "../src/index.ts";
+import { usageDataPoint, usageGame, writeUsage, type UsageDataPoint } from "../src/index.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -67,4 +67,43 @@ test("書き込めたら 1 件だけ書く", () => {
       doubles: [0, 0, 0, 0, 0, 0, 0, 0],
     },
   ]);
+});
+
+test("訪問は画面の種類と端末とその日の初めてかを書く", () => {
+  expect(
+    usageDataPoint({
+      name: "visit",
+      screen: "practice",
+      gameId: "shogi",
+      device: "smartphone",
+      firstToday: true,
+    }),
+  ).toEqual({
+    indexes: ["visit"],
+    blobs: ["visit", "shogi", "practice", "smartphone"],
+    doubles: [0, 0, 0, 0, 0, 0, 1, 0],
+  });
+});
+
+test("練習対局は人間 1 人と CPU の数、強さ、終わり方を書く", () => {
+  expect(
+    usageDataPoint({
+      name: "practice_ended",
+      gameId: "four-reversi",
+      level: "2",
+      seatCount: 4,
+      result: "abandoned",
+      durationMs: 1500,
+    }),
+  ).toEqual({
+    indexes: ["practice_ended"],
+    blobs: ["practice_ended", "four-reversi", "2", "abandoned"],
+    doubles: [1, 3, 1500, 0, 0, 4, 0, 0],
+  });
+});
+
+test("決まったゲームの ID だけを書き、ほかは空文字にする", () => {
+  expect(usageGame("reversi")).toBe("reversi");
+  expect(usageGame("chess")).toBe("");
+  expect(usageGame("room-1234")).toBe("");
 });

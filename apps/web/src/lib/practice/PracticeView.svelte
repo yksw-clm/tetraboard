@@ -104,6 +104,7 @@
 
   function leave(path: string) {
     leaving = true;
+    progress?.leave();
     progress?.close();
     clearPractice(game.id);
     void goto(path);

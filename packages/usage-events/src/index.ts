@@ -5,15 +5,57 @@
 // 使った列の意味を変えたり、別の意味で使い回したりしない。アカウント、ブラウザ、ルームの ID は書かない。
 import { logError } from "@tetraboard/error-log";
 
+/**
+ * 書いてよいゲームの ID（ADR 0113 の決定 7）。ゲームを足したら、ここにも足す。
+ * 足していない ID は空文字で書き、利用者が決めた値や ID が入らないようにする。
+ */
+export const usageGameIds = [
+  "four-shogi",
+  "four-reversi",
+  "gomoku",
+  "shogi",
+  "reversi",
+  "four-gomoku",
+] as const;
+export type UsageGameId = (typeof usageGameIds)[number];
+
+export function usageGame(id: string): UsageGameId | "" {
+  return (usageGameIds as readonly string[]).includes(id) ? (id as UsageGameId) : "";
+}
+
+/** ログインの手段。 */
+export type UsageLoginProvider = "google" | "discord" | "x";
+
 /** ログインの結果。new は手段もゲストもなかった新しい登録、guest はゲストからの登録、existing は既存の人。 */
 export type LoginResult = "new" | "guest" | "existing";
 
+/** 開いた画面の種類。パスから決め、パスそのものは書かない。 */
+export const visitScreens = [
+  "lobby",
+  "game",
+  "practice",
+  "rules",
+  "room",
+  "match",
+  "player",
+  "account",
+  "login",
+  "other",
+] as const;
+export type VisitScreen = (typeof visitScreens)[number];
+
+/** 端末の区分。User-Agent から決め、User-Agent そのものは書かない。 */
+export type Device = "smartphone" | "tablet" | "pc";
+
+/** 練習対局の終わり方。finished は終局（投了を含む）、abandoned は終局の前に退室した。 */
+export type PracticeResult = "finished" | "abandoned";
+
 export type UsageEvent =
-  | { readonly name: "room_created"; readonly gameId: string; readonly seatCount: number }
-  | { readonly name: "room_seated"; readonly gameId: string; readonly seatCount: number }
+  | { readonly name: "room_created"; readonly gameId: UsageGameId | ""; readonly seatCount: number }
+  | { readonly name: "room_seated"; readonly gameId: UsageGameId | ""; readonly seatCount: number }
   | {
       readonly name: "match_started";
-      readonly gameId: string;
+      readonly gameId: UsageGameId | "";
       readonly seatCount: number;
       readonly humans: number;
       readonly cpus: number;
@@ -22,7 +64,7 @@ export type UsageEvent =
     }
   | {
       readonly name: "match_ended";
-      readonly gameId: string;
+      readonly gameId: UsageGameId | "";
       readonly seatCount: number;
       readonly humans: number;
       readonly cpus: number;
@@ -32,12 +74,33 @@ export type UsageEvent =
     }
   | {
       readonly name: "room_closed_unstarted";
-      readonly gameId: string;
+      readonly gameId: UsageGameId | "";
       readonly seatCount: number;
       readonly durationMs: number;
     }
   | { readonly name: "guest_created" }
-  | { readonly name: "login"; readonly provider: string; readonly result: LoginResult };
+  | { readonly name: "login"; readonly provider: UsageLoginProvider; readonly result: LoginResult }
+  | {
+      readonly name: "visit";
+      readonly screen: VisitScreen;
+      readonly gameId: UsageGameId | "";
+      readonly device: Device;
+      readonly firstToday: boolean;
+    }
+  | {
+      readonly name: "practice_started";
+      readonly gameId: UsageGameId | "";
+      readonly level: string;
+      readonly seatCount: number;
+    }
+  | {
+      readonly name: "practice_ended";
+      readonly gameId: UsageGameId | "";
+      readonly level: string;
+      readonly seatCount: number;
+      readonly result: PracticeResult;
+      readonly durationMs: number;
+    };
 
 export type UsageEventName = UsageEvent["name"];
 
@@ -68,7 +131,7 @@ export const doubleColumns = {
   left: 4,
   dropped: 5,
   seatCount: 6,
-  // 7 は visit の「その日の最初」に取ってある（ADR 0107 の決定 2）。
+  firstToday: 7,
   firstMatch: 8,
 } as const;
 
@@ -111,6 +174,26 @@ function values(event: UsageEvent): { blobs: BlobValues; doubles: DoubleValues }
       return { blobs: {}, doubles: {} };
     case "login":
       return { blobs: { label: event.provider, result: event.result }, doubles: {} };
+    case "visit":
+      return {
+        blobs: { game: event.gameId, label: event.screen, result: event.device },
+        doubles: { firstToday: event.firstToday ? 1 : 0 },
+      };
+    case "practice_started":
+      return {
+        blobs: { game: event.gameId, label: event.level },
+        doubles: { seatCount: event.seatCount, humans: 1, cpus: event.seatCount - 1 },
+      };
+    case "practice_ended":
+      return {
+        blobs: { game: event.gameId, label: event.level, result: event.result },
+        doubles: {
+          seatCount: event.seatCount,
+          humans: 1,
+          cpus: event.seatCount - 1,
+          durationMs: event.durationMs,
+        },
+      };
   }
 }
 
