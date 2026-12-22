@@ -22,18 +22,37 @@
   } = $props();
 
   let anchorEnd = $state(0);
-  let viewportEnd = $state(0);
+  let boundsStart = $state(0);
+  let boundsEnd = $state(0);
   let triggerButton: HTMLButtonElement;
+
+  /** メニューを切り取る、いちばん近い祖先（結果のダイアログなど）。なければ画面。 */
+  function clipBounds(element: HTMLElement) {
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      if (getComputedStyle(node).overflowX !== "visible") {
+        const { left, right } = node.getBoundingClientRect();
+        return { start: left, end: right };
+      }
+    }
+    return { start: 0, end: document.documentElement.clientWidth };
+  }
 
   function measure() {
     anchorEnd = triggerButton.getBoundingClientRect().right;
-    viewportEnd = document.documentElement.clientWidth;
+    const bounds = clipBounds(triggerButton);
+    boundsStart = bounds.start;
+    boundsEnd = bounds.end;
   }
 </script>
 
 <svelte:window onresize={() => triggerButton && measure()} />
 
-<div class="anchor" style:--anchor-end={`${anchorEnd}px`} style:--viewport-end={`${viewportEnd}px`}>
+<div
+  class="anchor"
+  style:--anchor-end={`${anchorEnd}px`}
+  style:--bounds-start={`${boundsStart}px`}
+  style:--bounds-end={`${boundsEnd}px`}
+>
   <Menu {side} label="プレイヤー" padding="panel">
     {#snippet trigger(attributes)}
       <button
@@ -70,10 +89,18 @@
 
 <style>
   .anchor {
-    --menu-width: min(var(--app-menu-width), calc(100vw - 2 * var(--s4)));
+    /* 切り取る祖先（なければ画面）の左右に --s4 ずつ空けて収める。 */
+    --menu-width: min(
+      var(--app-menu-width),
+      calc(var(--bounds-end) - var(--bounds-start) - 2 * var(--s4))
+    );
     --menu-inset-end: calc(
       var(--anchor-end) -
-        clamp(var(--menu-width) + var(--s4), var(--anchor-end), var(--viewport-end) - var(--s4))
+        clamp(
+          var(--bounds-start) + var(--menu-width) + var(--s4),
+          var(--anchor-end),
+          var(--bounds-end) - var(--s4)
+        )
     );
     --menu-offset: var(--s1);
   }

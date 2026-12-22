@@ -28,3 +28,33 @@ test("375px の画面の左側にある札から開いたメニューがはみ�
   expect(bounds.top).toBeGreaterThan(120);
   expect(bounds.bottom).toBeLessThanOrEqual(548);
 });
+
+test("1280px の画面で、結果のダイアログのように切り取る枠の中で開いたメニューが枠からはみ出さない", async () => {
+  await page.viewport(1280, 800);
+  const frame = document.createElement("div");
+  frame.setAttribute(
+    "style",
+    "position:absolute; top:100px; left:440px; width:400px; height:500px; overflow:auto",
+  );
+  document.body.appendChild(frame);
+  const screen = await render(PlayerMenu, {
+    accountId: "player02",
+    name: "まったり指す人",
+    avatar: autoAvatar("player02"),
+    side: "above",
+    newTab: true,
+  });
+  // 名前の欄（札の行）を枠の左寄りに置き、枠より左に開きそうな位置にする。
+  screen.container.setAttribute(
+    "style",
+    "position:absolute; top:400px; left:24px; width:120px; height:40px",
+  );
+  frame.appendChild(screen.container);
+  await screen.getByRole("button", { name: "まったり指す人" }).click();
+  const menu = screen.getByRole("group", { name: "プレイヤー" });
+  await expect.element(menu).toBeVisible();
+  const bounds = menu.element().getBoundingClientRect();
+  expect(bounds.left).toBeGreaterThanOrEqual(440);
+  expect(bounds.right).toBeLessThanOrEqual(840);
+  frame.remove();
+});
