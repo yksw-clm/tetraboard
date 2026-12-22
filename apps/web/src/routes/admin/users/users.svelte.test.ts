@@ -55,3 +55,61 @@ test("選んだ記録のタブだけに aria-current が付く", async () => {
     .element(screen.getByRole("link", { name: "対局 0" }))
     .not.toHaveAttribute("aria-current");
 });
+
+test("相手と対応の記録の区切りに空白が入らない", async () => {
+  const at = Date.UTC(2026, 11, 19, 5, 32);
+  const screen = await render(UserRecords, {
+    user: {
+      ...detailUser,
+      content: {
+        tab: "matches",
+        before: null,
+        rows: [
+          {
+            publicId: "match",
+            gameId: "four-reversi",
+            mode: "singles",
+            rated: false,
+            result: 1,
+            endedAt: at,
+            opponents: [
+              { seat: 1, kind: "human", name: "しろくま", accountId: "white" },
+              { seat: 2, kind: "human", name: "くま", accountId: "bear" },
+              { seat: 3, kind: "cpu", name: "CPU" },
+            ],
+          },
+        ],
+      },
+    },
+    from: "",
+    merged: null,
+  });
+  expect(screen.getByRole("listitem").element().textContent).toContain("しろくま・くま・CPU 1");
+  await screen.rerender({
+    user: {
+      ...detailUser,
+      content: {
+        tab: "actions",
+        before: null,
+        rows: [
+          {
+            id: "action",
+            admin_id: "admin",
+            adminName: "運営",
+            action: "resolve",
+            target_kind: "account",
+            report_count: 1,
+            created_at: at,
+            memo: null,
+            detail: null,
+          },
+        ],
+      },
+    },
+    from: "",
+    merged: null,
+  });
+  expect(screen.getByRole("listitem").element().textContent).toContain(
+    "12/19 14:32・通報 1 件・管理者 運営",
+  );
+});

@@ -71,15 +71,13 @@
               </time>
               <a href={"/matches/" + encodeURIComponent(match.publicId)}>棋譜</a>
             </div>
-            <div class="admin-muted">
-              相手
-              {#each humans as opponent, index (opponent.seat)}
-                {#if index}・{/if}
-                {#if opponent.accountId}<a href={usersHref(opponent.accountId)}>
-                    {opponent.name}
-                  </a>{:else}{opponent.name}{/if}
-              {/each}
-              {#if cpus}{#if humans.length}・{/if}CPU {cpus}{/if}
+            <div class="admin-muted opponents">
+              <span>相手&nbsp;</span>
+              {#each humans as opponent, index (opponent.seat)}<span>
+                  {#if opponent.accountId}<a href={usersHref(opponent.accountId)}>
+                      {opponent.name}
+                    </a>{:else}{opponent.name}{/if}{index < humans.length - 1 || cpus ? "・" : ""}
+                </span>{/each}{#if cpus}<span>CPU {cpus}</span>{/if}
             </div>
           </li>
         {/each}
@@ -93,8 +91,7 @@
               <span class="admin-muted">
                 <time datetime={new Date(action.created_at).toISOString()}>
                   {adminTime(action.created_at)}
-                </time>
-                ・通報 {action.report_count} 件・管理者
+                </time>{"・通報 " + action.report_count + " 件・管理者"}
                 <a href={usersHref(action.admin_id)}>{action.adminName}</a>
               </span>
             </div>
@@ -171,6 +168,13 @@
     align-items: baseline;
     flex-wrap: wrap;
     gap: var(--s1) var(--s2);
+  }
+  .opponents {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .opponents > span {
+    white-space: nowrap;
   }
   .pagination {
     margin-top: var(--s3);
