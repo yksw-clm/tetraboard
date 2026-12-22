@@ -55,7 +55,7 @@
   <PlayerCard
     image={chair?.kind === "self" || chair?.kind === "other" ? avatarUrl(chair.avatar) : undefined}
     name={chair && chairName(chair)}
-    cpu={chair?.kind === "cpu" ? cpuLabel(cpuOptions, chair.level) : undefined}
+    cpu={chair?.kind === "cpu" ? (cpuLabel(cpuOptions, chair.level) ?? true) : undefined}
     elimination={note?.kind === "out" ? note.label : undefined}
     note={note?.kind === "info" ? note.label : undefined}
     badge={snapshot && !waiting && seats.badge ? badge : undefined}
@@ -74,7 +74,7 @@
           : "offline"
       : undefined}
   />
-  {#if playerLinks && chair?.kind === "other" && chair.accountId && !chair.deleted}
+  {#if playerLinks && chair?.kind === "other" && chair.accountId && !chair.deleted && !chair.recordOnly}
     <PlayerMenu
       accountId={chair.accountId}
       name={chair.name}

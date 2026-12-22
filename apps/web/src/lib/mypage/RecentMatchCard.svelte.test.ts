@@ -14,7 +14,7 @@ test("再生と人間の相手のページへ独立したリンクを出す", as
       endedAt: 0,
       opponents: [
         { seat: 1, kind: "human", name: "四つ葉", accountId: "player01" },
-        { seat: 2, kind: "human", name: "退会したプレイヤー" },
+        { seat: 2, kind: "human", name: "旧版の記録の相手" },
         { seat: 3, kind: "cpu", name: "CPU" },
       ],
     },
@@ -25,7 +25,8 @@ test("再生と人間の相手のページへ独立したリンクを出す", as
   await expect
     .element(screen.getByRole("link", { name: "四つ葉" }))
     .toHaveAttribute("href", "/users/player01");
+  await expect.element(screen.getByText("CPU", { exact: true })).toBeVisible();
   await expect
-    .element(screen.getByRole("link", { name: /退会したプレイヤー|CPU/ }))
+    .element(screen.getByRole("link", { name: /旧版の記録の相手|CPU/ }))
     .not.toBeInTheDocument();
 });

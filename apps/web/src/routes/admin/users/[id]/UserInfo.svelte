@@ -23,7 +23,13 @@
     <span class="avatar"><Avatar image={avatarUrl(user.profile.avatar)} /></span>
     <div>
       <span class="admin-chip" class:deleted={user.deleted}>
-        {user.deleted ? "退会" : user.liveDetails?.providers.length ? "ログイン" : "ゲスト"}
+        {user.deleted
+          ? "退会"
+          : user.recordOnly
+            ? "旧版の記録"
+            : user.liveDetails?.providers.length
+              ? "ログイン"
+              : "ゲスト"}
       </span>
       <h1>{user.profile.name}</h1>
       {#if user.profile.handle}<span class="admin-muted">@{user.profile.handle}</span>{/if}
@@ -85,10 +91,12 @@
           </dd>
         </div>
       {/if}
-      <div>
-        <dt>公開ページ</dt>
-        <dd><a href={publicHref}>{publicHref}</a></dd>
-      </div>
+      {#if !user.recordOnly}
+        <div>
+          <dt>公開ページ</dt>
+          <dd><a href={publicHref}>{publicHref}</a></dd>
+        </div>
+      {/if}
     {/if}
   </dl>
   <h2>活動</h2>

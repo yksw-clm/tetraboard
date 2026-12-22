@@ -73,7 +73,7 @@
   }
   .entry {
     display: grid;
-    grid-template-columns: minmax(3ch, max-content) max-content minmax(0, 1fr);
+    grid-template-columns: minmax(3ch, max-content) minmax(0, max-content) minmax(0, 1fr);
     align-items: center;
     gap: var(--s2);
     width: 100%;
@@ -107,9 +107,8 @@
   .number {
     font-variant-numeric: tabular-nums;
   }
-  .move {
-    white-space: nowrap;
-  }
+  /* 着手の短い文字は 1 行に収まる。終局の文のような長い文字だけ、欄の幅で折り返す。 */
+  .move,
   .note {
     overflow-wrap: anywhere;
   }

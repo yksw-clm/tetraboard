@@ -33,6 +33,7 @@ export async function readPreviousMatch(
   const latest = db.prepare(
     `SELECT match_id, seat, ended_at FROM match_players
      WHERE account_id = ? AND ended_at IS NOT NULL
+     AND EXISTS (SELECT 1 FROM matches WHERE id = match_id AND origin = 'room')
      ORDER BY ended_at DESC LIMIT 1`,
   );
   const rows = (

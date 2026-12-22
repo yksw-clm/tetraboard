@@ -21,7 +21,7 @@
   }: {
     image?: string;
     name?: string;
-    cpu?: string;
+    cpu?: string | true;
     badge?: Snippet;
     note?: string;
     clock?: string;
@@ -50,7 +50,7 @@
     <div class="info">
       <div class="name">
         <FitText text={name} />
-        {#if cpu}<span class="chip level">{cpu}</span>{/if}
+        {#if typeof cpu === "string" && cpu}<span class="chip level">{cpu}</span>{/if}
       </div>
       {#if clock || turn || elimination || note}
         <div class="line">
