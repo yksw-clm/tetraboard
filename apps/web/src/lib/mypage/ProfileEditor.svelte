@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { invalidateAll } from "$app/navigation";
   import { onMount, tick } from "svelte";
   import Avatar from "@tetraboard/ui/Avatar";
@@ -22,6 +23,7 @@
   type DraftImage = Exclude<CropResult, string> & { id?: string };
   type OwnImage = { id: string } | DraftImage;
 
+  const suspensionNotice = useSuspensionNotice();
   let {
     account,
     close,
@@ -108,6 +110,11 @@
       error?: { code?: string; limit?: string; nextAt?: number };
     } | null;
     const detail = body?.error;
+    if (detail?.code === "account_suspended" && suspensionNotice) {
+      close();
+      suspensionNotice.rejected("いまはプロフィールを変えられません");
+      return "";
+    }
     if (detail?.code === "handle_change_limited") {
       if (detail.limit === "total") return handleLimitMessage({ limit: "total" }, now);
       if (detail.limit === "window" && typeof detail.nextAt === "number") {
@@ -245,6 +252,10 @@
     error = "";
     let failure = "プロフィールを保存できませんでした。";
     try {
+      if (await suspensionNotice?.block("いまはプロフィールを変えられません")) {
+        close();
+        return;
+      }
       const image = selected === "image" ? own : undefined;
       if (image && "blob" in image && !image.id) {
         failure = uploadError;

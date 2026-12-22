@@ -33,6 +33,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
   if (env.AVATAR_UPLOADS !== "open") return new Response(null, { status: 404, headers });
   if (!allowsOrigin(request, url)) return failure("forbidden", 403);
   if (!locals.session) return failure("unauthorized", 401);
+  if (locals.session.suspension) return failure("account_suspended", 403);
   const { DB: db, IMAGE_BUCKET: bucket } = env;
   const account = await db
     .prepare(`

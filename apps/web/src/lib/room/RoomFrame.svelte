@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { SvelteMap } from "svelte/reactivity";
   import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
   import { onMount, untrack, type Snippet } from "svelte";
@@ -36,6 +37,7 @@
   import { clockWarning, type ClockState } from "#lib/sound/clock.ts";
   import { soundPlayer } from "#lib/sound/player.ts";
 
+  const suspensionNotice = useSuspensionNotice();
   let {
     roomId,
     gameId,
@@ -97,8 +99,8 @@
     chatError?: string;
     chatPlayerId?: string;
     cooldown?: boolean;
-    chat?: (text: string) => boolean;
-    stamp?: (id: ChatStampId) => boolean;
+    chat?: (text: string) => boolean | Promise<boolean>;
+    stamp?: (id: ChatStampId) => boolean | Promise<boolean>;
   } = $props();
   const PLAYERS_RETRY_MS = 5000;
   const { seatCount, cpuOptions, result, seats, board, play } = $derived(view);
@@ -292,7 +294,8 @@
     }
   });
 
-  function reportMessage(message: ChatMessage) {
+  async function reportMessage(message: ChatMessage) {
+    if (await suspensionNotice?.block("いまは通報できません")) return;
     reportInitial = {
       kind: "chat_message",
       messageId: message.id,
@@ -412,7 +415,11 @@
     home={leaveFromHeader}
     soundMenu
     rules={rulesGame ? () => (rulesOpen = true) : undefined}
-    report={snapshot && !practice ? () => (reporting = true) : undefined}
+    report={snapshot && !practice
+      ? async () => {
+          if (!(await suspensionNotice?.block("いまは通報できません"))) reporting = true;
+        }
+      : undefined}
     chat={!practice && chat ? openChat : undefined}
     {unread}
   />

@@ -27,6 +27,7 @@ test("★をタップして並びが変わっても焦点の枠が出ず、カ�
     const screen = await render(Page, {
       data: {
         account: { state: "guest", id: "guest", profile: testProfile("guest") },
+        suspension: null,
         availableProviders: [],
         previous: null,
         rooms: [],
@@ -68,6 +69,7 @@ test("390px で四人五目並べの名前を 4 桁では縮めず、375px の 5
       profile: testProfile("member", true),
       providers: ["google" as const],
     },
+    suspension: null,
     availableProviders: [],
     previous: null,
     rooms: [],

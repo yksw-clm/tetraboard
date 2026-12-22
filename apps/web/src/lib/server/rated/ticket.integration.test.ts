@@ -122,3 +122,16 @@ test("方式ごとの初期値か保存したレートで券を出す", async ()
   issueTicket.mockResolvedValue({ ok: false, error: { code: "rated_closed" } });
   expect((await post()).status).toBe(404);
 });
+
+test("利用を止めている人は、回数を数えずに account_suspended で断る", async () => {
+  const { accountId, post, login, limit, issueTicket } = setup();
+  await login();
+  const response = await post("shogi", {
+    accountId,
+    suspension: { reason: "harassment", endsAt: null },
+  });
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({ error: { code: "account_suspended" } });
+  expect(limit).not.toHaveBeenCalled();
+  expect(issueTicket).not.toHaveBeenCalled();
+});

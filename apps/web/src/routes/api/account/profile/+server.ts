@@ -32,6 +32,7 @@ function failure(code: string, status = 400) {
 
 export const PUT: RequestHandler = async ({ locals, request, url }) => {
   if (!allowsOrigin(request, url)) return failure("forbidden", 403);
+  if (locals.session?.suspension) return failure("account_suspended", 403);
   const account = await getAccount(env.DB, locals.session);
   if (account.state === "none") return failure("unauthorized", 401);
   const { success } = await env.PROFILE_RATE_LIMITER.limit({ key: `profile:${account.id}` });

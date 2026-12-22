@@ -10,7 +10,10 @@ import "@tetraboard/ui/tokens.css";
 const transport = vi.hoisted(() => ({
   snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
 }));
-vi.mock("$app/navigation", () => ({ goto: vi.fn<() => void>() }));
+vi.mock("$app/navigation", () => ({
+  goto: vi.fn<() => void>(),
+  afterNavigate: vi.fn<typeof import("$app/navigation").afterNavigate>(),
+}));
 vi.mock("$app/state", () => ({
   page: { params: { roomId: "abc" }, url: new URL("https://tetraboard.net/rooms/abc") },
 }));
@@ -269,7 +272,7 @@ test("共通の読み込み画面から登録されたゲームの見出しと�
 
 test("ルームのメタデータはサーバーで読んだゲームを使い、ルーム名を含めない", async () => {
   const screen = await render(RoomPage, {
-    data: { shape: shogiShape, players: new Map() },
+    data: { suspension: null, shape: shogiShape, players: new Map() },
     params: { roomId: "abc" },
     form: undefined,
   });
@@ -285,4 +288,18 @@ test("ルームのメタデータはサーバーで読んだゲームを使い�
   expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
     "noindex",
   );
+});
+
+test("利用停止中のルームでも帯を出さず、ヘッダーの高さを変えない", async () => {
+  await page.viewport(390, 664);
+  const data = { suspension: null, shape: shogiShape, players: new Map() };
+  const screen = await render(RoomPage, { data, params: { roomId: "abc" }, form: undefined });
+  const header = screen.getByRole("banner");
+  await expect.element(header).toBeVisible();
+  const height = getComputedStyle(header.element()).getPropertyValue("--top-height").trim();
+  await screen.rerender({ data: { ...data, suspension: { reason: "spam", endsAt: null } } });
+  await expect
+    .element(screen.getByText("利用を止めています", { exact: true }))
+    .not.toBeInTheDocument();
+  expect(getComputedStyle(header.element()).getPropertyValue("--top-height").trim()).toBe(height);
 });

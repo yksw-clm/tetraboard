@@ -2,12 +2,13 @@
   import { afterNavigate, invalidateAll } from "$app/navigation";
   import Button from "@tetraboard/ui/Button";
   import Segmented from "@tetraboard/ui/Segmented";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import {
     FEEDBACK_BODY_MAX,
     feedbackBodyLength,
     feedbackKinds,
     parseFeedbackBody,
+    suspensionFeedback,
     type FeedbackKind,
   } from "#lib/feedback/kinds.ts";
   import { post } from "#lib/room/connection.ts";
@@ -16,7 +17,14 @@
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
-  let kind = $state<FeedbackKind | undefined>("bug");
+  let kind = $state<FeedbackKind | undefined>(
+    untrack(() => (data.suspensionRequested ? "suspension" : "bug")),
+  );
+  const kinds = $derived(data.suspension ? [...feedbackKinds, suspensionFeedback] : feedbackKinds);
+  $effect(() => {
+    if (data.suspensionRequested) kind = "suspension";
+    else if (!data.suspension && untrack(() => kind) === "suspension") kind = "bug";
+  });
   let body = $state("");
   let previousPage: string | null = null;
   let sending = $state(false);
@@ -25,7 +33,7 @@
   let acceptedHeading = $state<HTMLHeadingElement>();
   let textarea = $state<HTMLTextAreaElement>();
   const length = $derived(feedbackBodyLength(body));
-  const placeholder = $derived(feedbackKinds.find(({ value }) => value === kind)?.placeholder);
+  const placeholder = $derived(kinds.find(({ value }) => value === kind)?.placeholder);
 
   afterNavigate(({ from, to }) => {
     if (from && from.url.pathname === to?.url.pathname) return;
@@ -107,7 +115,7 @@
     <form class="card" onsubmit={submit}>
       <fieldset disabled={sending}>
         <legend>種類</legend>
-        <Segmented name="kind" options={feedbackKinds} bind:value={kind} />
+        <Segmented name="kind" options={kinds} bind:value={kind} />
       </fieldset>
       <div class="body">
         <label for="feedback-body">内容</label>

@@ -212,3 +212,21 @@ test.each(
     );
   },
 );
+
+test("利用停止中の入室券では観戦者になる", async () => {
+  const ip = "192.0.2.94";
+  const host = await guest(ip);
+  const room = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), host, {
+    rooms: env.GAME_ROOM,
+    createLimiter: env.ROOM_CREATE_RATE_LIMITER,
+    accountName: async () => "ゲスト",
+    newRoomId,
+  });
+  const { roomId } = await room.json<CreateRoomResponse>();
+  const watcher = await openSocket(
+    roomId,
+    { ...host, suspension: { reason: "spam", endsAt: null } },
+    ip,
+  );
+  expect(await watcher.initial).toMatchObject({ snapshot: { yourSeat: null } });
+});

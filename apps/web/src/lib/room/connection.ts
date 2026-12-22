@@ -27,6 +27,7 @@ type Events = {
   stopped: (reason: StopReason) => void;
   notFound: () => void;
   stale: () => void;
+  suspended?: () => void;
   chat: (messages: readonly ChatMessage[], replace: boolean) => void;
   chatError: (message: string) => void;
 };
@@ -119,6 +120,7 @@ export function connectRoom(roomId: string, events: Events) {
   let closed = false;
   let stopped = false;
   let joining = false;
+  let spectatorTicket = false;
   const pendingChat = new Set<string>();
 
   function disconnect() {
@@ -179,8 +181,9 @@ export function connectRoom(roomId: string, events: Events) {
         return;
       }
       if (!response.ok) throw new Error("ticket");
-      const { ticket } = (await response.json()) as TicketResponse;
+      const { ticket, spectator } = (await response.json()) as TicketResponse;
       if (attempt !== generation) return;
+      spectatorTicket = spectator === true;
       const endpoint = new URL(`/ws/rooms/${encodeURIComponent(roomId)}`, location.href);
       endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
       endpoint.searchParams.set("ticket", ticket);
@@ -223,8 +226,9 @@ export function connectRoom(roomId: string, events: Events) {
           // 知らない型は捨てる。サーバーが先に型を足しても、古いタブが落ちないようにする。
           const chat = message.requestId !== null && pendingChat.delete(message.requestId);
           if (message.result.ok) return;
-          const { code } = message.result.error;
-          if (chat || (message.requestId === null && code === "message_too_large")) {
+          const code: string = message.result.error.code;
+          if (code === "account_suspended") events.suspended?.();
+          else if (chat || (message.requestId === null && code === "message_too_large")) {
             events.chatError(chatErrors[code] ?? "送れませんでした。");
           } else if (code === "room_not_found") {
             close();
@@ -297,9 +301,10 @@ export function connectRoom(roomId: string, events: Events) {
             events.notFound();
             return;
           }
-          events.error(errorMessages[result.code ?? ""] ?? "席に着けませんでした。");
+          if (result.code === "account_suspended") events.suspended?.();
+          else events.error(errorMessages[result.code ?? ""] ?? "席に着けませんでした。");
         }
-        if (result.guestCreated) {
+        if (result.guestCreated || (result.ok && spectatorTicket)) {
           disconnect();
           void open();
         }

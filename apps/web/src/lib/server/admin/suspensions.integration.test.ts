@@ -276,3 +276,18 @@ test("止めている間は、止める記録を 1 年を過ぎても消さな�
     active: { reason: "harassment", endsAt: null, memo: "運営メモ" },
   });
 });
+
+test("解除したあとは、止める記録も記録の時刻から 1 年で消す", async () => {
+  const id = crypto.randomUUID();
+  await account(id).run();
+  const options = { ...operator, id, now, form: form("none") };
+  expect(await moderateSuspension(db, { ...options, action: "suspend" })).toBeNull();
+  expect(await moderateSuspension(db, { ...options, action: "unsuspend" })).toBeNull();
+  await db.batch(cleanupReports(db, now + 366 * suspensionDayMs));
+  expect(
+    await db
+      .prepare("SELECT COUNT(*) AS count FROM moderation_actions WHERE target_id = ?")
+      .bind(id)
+      .first("count"),
+  ).toBe(0);
+});

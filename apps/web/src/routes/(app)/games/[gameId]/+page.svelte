@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { rulesPath } from "#lib/how-to-play/pages.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import EmptyPanel from "#lib/shell/EmptyPanel.svelte";
@@ -20,6 +21,7 @@
   import { defaultRoomName } from "#lib/lobby/room-name.ts";
   import type { PageProps } from "./$types";
 
+  const suspensionNotice = useSuspensionNotice();
   let { data }: Pick<PageProps, "data"> = $props();
   const game = $derived(data.game);
   onMount(refreshOpenRooms);
@@ -40,15 +42,28 @@
         (filter === "playing" && room.status === "playing"),
     ),
   );
-  function open(event: MouseEvent) {
-    creation = { keyboard: openedByKeyboard(event) };
+  async function open(event: MouseEvent) {
+    const keyboard = openedByKeyboard(event);
+    if (await suspensionNotice?.block("いまはルームを作れません")) return;
+    creation = { keyboard };
   }
 
   async function create(settings: ReturnType<typeof lobbySettings>, name: string) {
     if (busy) return;
     busy = true;
     try {
-      await createRoom(data.account, { gameId: game.id, settings, name });
+      if (await suspensionNotice?.block("いまはルームを作れません")) {
+        creation = undefined;
+        return;
+      }
+      if (
+        (await createRoom(data.account, { gameId: game.id, settings, name })) ===
+        "account_suspended"
+      ) {
+        creation = undefined;
+        if (!suspensionNotice) throw new Error("account_suspended");
+        suspensionNotice.rejected("いまはルームを作れません");
+      }
     } finally {
       busy = false;
     }

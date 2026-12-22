@@ -8,7 +8,7 @@ import SettingsPage from "../../routes/(app)/settings/+page.svelte";
 import DeletionPage from "../../routes/(app)/settings/account-deletion/+page.svelte";
 
 const params = {};
-const data = { account: { state: "none" } as const, availableProviders: [] };
+const data = { account: { state: "none" } as const, suspension: null, availableProviders: [] };
 
 test.each([
   [

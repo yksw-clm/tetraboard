@@ -71,7 +71,7 @@ test.each([true, false])("募集中のカードで観戦と参加を選べる（
 });
 
 test("参加の処理中に押し直しても参加は一度だけ", async () => {
-  const pending = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<undefined>();
   vi.mocked(joinRoom).mockReturnValueOnce(pending.promise);
   const screen = await render(RoomCard, { room, account });
   const join = screen.getByRole("link", { name: "参加する" });
@@ -79,7 +79,7 @@ test("参加の処理中に押し直しても参加は一度だけ", async () =>
   await expect.element(join).toHaveAttribute("aria-disabled", "true");
   join.element().dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   expect(joinRoom).toHaveBeenCalledExactlyOnceWith(account, "room");
-  pending.resolve();
+  pending.resolve(undefined);
   await expect.element(join).toHaveAttribute("aria-disabled", "false");
 });
 
