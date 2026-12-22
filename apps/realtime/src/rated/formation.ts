@@ -9,6 +9,7 @@ import {
   type LiveRatedEntry,
 } from "@tetraboard/rating-store";
 import type { CreateRatedRoomInput, GameRoomRpc, RatedTicketInput } from "@tetraboard/realtime-api";
+import { findGame } from "../games.ts";
 import { START_SWITCH_NAME } from "../start-switch.ts";
 import { saveProgress, type Progress } from "./storage.ts";
 
@@ -43,8 +44,9 @@ async function snapshots(
   roomId: string,
   { gameId, settings, accountIds }: Entries,
 ): Promise<CreateRatedRoomInput> {
+  // 方式はゲームの定義で選ぶ。席の数からは決めない（ADR 0122 決定 1）。
   const initial =
-    accountIds.length === 2
+    findGame(gameId)?.rating === "elo"
       ? { rating: eloPolicy.initialRating, sigma: null, games: 0 }
       : { rating: skillPolicy.mu, sigma: skillPolicy.sigma, games: 0 };
   const seats = await Promise.all(

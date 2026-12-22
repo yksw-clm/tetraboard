@@ -68,7 +68,11 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     );
   }
 
-  async fetch(request: Request) {
+  fetch(request: Request): Promise<Response> {
+    return guard("MatchQueue.fetch", () => this.#accept(request));
+  }
+
+  async #accept(request: Request) {
     const url = new URL(request.url);
     const gameId = /^\/ws\/rated\/([^/]+)$/.exec(url.pathname)?.[1];
     if (!gameId || !open(gameId)) return new Response(null, { status: 404 });
@@ -151,6 +155,10 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
   }
 
   webSocketClose(ws: WebSocket) {
+    return guard("MatchQueue.webSocketClose", () => this.#closed(ws));
+  }
+
+  #closed(ws: WebSocket) {
     const { accountId } = ws.deserializeAttachment() as Attachment;
     if (this.#sockets.get(accountId) !== ws) return;
     this.#disconnect(accountId, Date.now());
@@ -162,6 +170,10 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
   }
 
   webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    return guard("MatchQueue.webSocketMessage", () => this.#message(ws, message));
+  }
+
+  #message(ws: WebSocket, message: string | ArrayBuffer) {
     const { accountId } = ws.deserializeAttachment() as Attachment;
     if (message !== "cancel" || this.#sockets.get(accountId) !== ws) return;
     this.#sql.exec("DELETE FROM players WHERE account_id = ? AND state = 'waiting'", accountId);
@@ -185,11 +197,17 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     if (ws) send(ws, { type: "waiting" });
   }
 
-  async ratedStarted({ roomId }: { roomId: string }) {
-    this.#sql.exec("DELETE FROM players WHERE state = 'matched' AND room_id = ?", roomId);
+  ratedStarted({ roomId }: { roomId: string }) {
+    return guard("MatchQueue.ratedStarted", () => {
+      this.#sql.exec("DELETE FROM players WHERE state = 'matched' AND room_id = ?", roomId);
+    });
   }
 
-  async ratedAborted({ roomId, returnees }: { roomId: string; returnees: readonly string[] }) {
+  ratedAborted(input: { roomId: string; returnees: readonly string[] }) {
+    return guard("MatchQueue.ratedAborted", () => this.#aborted(input));
+  }
+
+  async #aborted({ roomId, returnees }: { roomId: string; returnees: readonly string[] }) {
     const rows = this.#sql
       .exec<Player>("SELECT * FROM players WHERE state = 'matched' AND room_id = ?", roomId)
       .toArray();
@@ -351,7 +369,11 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     return this.ctx.storage.setAlarm(Date.now() + 1);
   }
 
-  async alarm() {
+  alarm() {
+    return guard("MatchQueue.alarm", () => this.#alarm());
+  }
+
+  async #alarm() {
     const { storage } = this.ctx;
     const now = Date.now();
     this.#expire(now);
