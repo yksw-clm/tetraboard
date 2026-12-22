@@ -3,7 +3,7 @@
   import type { HandleChange } from "#lib/profile/handle-quota.ts";
   import ProfileBand from "./ProfileBand.svelte";
   import PlayerRecords from "./PlayerRecords.svelte";
-  import type { MatchPage, Standing } from "./records";
+  import type { MypageData } from "./records";
 
   let {
     account,
@@ -13,7 +13,7 @@
     avatarUploads,
   }: {
     account: Account;
-    mypage: { createdAt: number | null; total: number; standings: Standing[]; recent: MatchPage };
+    mypage: MypageData;
     now: number;
     handleChange?: HandleChange;
     avatarUploads?: "open" | "closed";
