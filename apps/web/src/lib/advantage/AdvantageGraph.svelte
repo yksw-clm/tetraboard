@@ -9,6 +9,7 @@
     last,
     go,
     height,
+    compact = false,
   }: {
     points: readonly (Advantage | null)[];
     swings: ReturnType<typeof advantageSwings>;
@@ -16,10 +17,11 @@
     last: number;
     go: (step: number) => void;
     height: number;
+    compact?: boolean;
   } = $props();
 
   const inset = 6;
-  const labelWidth = 23;
+  const labelWidth = $derived(compact ? inset : 23);
   let width = $state(0);
   const plot = $derived(Math.max(1, width - labelWidth - inset));
   const x = (index: number) => labelWidth + (index / Math.max(1, last)) * plot;
@@ -60,8 +62,10 @@
     onpointerdown={start}
     onpointermove={move}
   >
-    <text x="3" y="13">黒</text>
-    <text x="3" y={height - 4}>白</text>
+    {#if !compact}
+      <text x="3" y="13">黒</text>
+      <text x="3" y={height - 4}>白</text>
+    {/if}
     {#if points.length <= last}
       <rect class="pending" x={pending} width={Math.max(0, x(last) - pending)} {height} />
     {/if}

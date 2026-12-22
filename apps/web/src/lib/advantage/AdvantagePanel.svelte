@@ -28,7 +28,7 @@
   const noEndingPoint = $derived(last < points.length && points[last] === null);
 </script>
 
-<div class="panel" class:compact>
+<div class="panel" class:compact class:compact-graph={compact && access === "graph"}>
   {#if access === "entry"}
     <p>形勢のグラフは Premium で見られます。</p>
     <a href={premiumInfoPath}>Premium について</a>
@@ -37,19 +37,26 @@
       <span>
         {#if value}
           <b>{advantageLabel(value.score)}</b>
-          {#if value.exact}<span class="exact">読み切り</span>{/if}
+          {#if value.exact && !compact}<span class="exact">読み切り</span>{/if}
         {:else if computing}
           <span class="muted">計算中…</span>
         {/if}
       </span>
-      <span class="muted">{step} 手目</span>
+      <span class="muted">
+        {#if compact && computing}
+          計算中 {points.length} / {last + 1}
+        {:else}
+          {step} 手目
+        {/if}
+      </span>
+      {#if compact && value?.exact}<span class="exact">読み切り</span>{/if}
     </div>
     {#if !failed || points.length > 0}
-      <AdvantageGraph {points} {swings} {step} {last} {go} height={compact ? 64 : 140} />
+      <AdvantageGraph {points} {swings} {step} {last} {go} {compact} height={compact ? 56 : 140} />
     {/if}
     {#if failed}
       <p>この端末では計算できません</p>
-    {:else if computing}
+    {:else if computing && !compact}
       <p>計算中 {points.length} / {last + 1}</p>
     {:else if noEndingPoint}
       <p>最後に石を置いた局面までの線です</p>
@@ -89,11 +96,25 @@
     gap: var(--s1);
     padding: var(--s2) var(--s3);
   }
+  .compact-graph {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+    padding-block: var(--s1);
+  }
+  .compact-graph p {
+    grid-column: 1 / -1;
+  }
   .heading {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     font-variant-numeric: tabular-nums;
+  }
+  .compact .heading {
+    flex-direction: column;
+    justify-content: center;
+    line-height: 1.2;
   }
   .exact {
     margin-left: var(--s1);
@@ -101,6 +122,9 @@
     border-radius: var(--r-chip);
     background: var(--c-accent-soft);
     font-size: var(--fs-small);
+  }
+  .compact .exact {
+    margin-left: 0;
   }
   .muted,
   p {
