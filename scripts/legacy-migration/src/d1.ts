@@ -33,7 +33,7 @@ const localId = "00000000-0000-4000-8000-000000000008";
 // Linux の単一引数は 128 KiB まで。その他の OS でも従来の上限を使う。
 export const defaultArgumentLimit = 120_000;
 export const darwinArgumentCap = 600_000;
-// リハーサルで書き込みは 1 文あたり数 ms。90 KB の棋譜 10 文でも要求の 30 秒に余裕がある。
+// リハーサルで書き込みは 1 文あたり数 ms。macOS の引数 600 KB には 90 KB 近い文が 6 文入る。
 // 短い文も無制限には束ねず、1 回の要求と流し直しの範囲を抑える。
 export const batchStatementLimit = 24;
 export const sqlByteLimit = 90_000;

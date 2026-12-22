@@ -13,6 +13,10 @@ export const fakeTarget = {
 export function fakeCf(database: DatabaseSync, argumentLimit = defaultArgumentLimit) {
   const d1 = connectSqlite(database);
   const lost = new Set<(statements: readonly string[]) => boolean>();
+  const partial = new Map<
+    (statements: readonly string[]) => number | undefined,
+    "lost" | "error"
+  >();
   const requests: {
     kind: "get" | "read" | "write";
     statements: Select[];
@@ -52,6 +56,13 @@ export function fakeCf(database: DatabaseSync, argumentLimit = defaultArgumentLi
       );
     }
     const sql = statements.map((entry) => entry.sql);
+    for (const [prefix, failure] of partial) {
+      const count = prefix(sql);
+      if (count === undefined) continue;
+      partial.delete(prefix);
+      d1.batch(sql.slice(0, count));
+      return { status: 1, stderr: failure === "error" ? "D1_ERROR" : "", stdout: "" };
+    }
     if (flag === "--batch") d1.batch(sql);
     else d1.execute(sql[0]!);
     for (const predicate of lost) {
@@ -63,5 +74,5 @@ export function fakeCf(database: DatabaseSync, argumentLimit = defaultArgumentLi
     }
     return JSON.stringify(sql.map(() => ({ success: true, results: [] })));
   });
-  return { call, requests, lost };
+  return { call, requests, lost, partial };
 }

@@ -17,6 +17,10 @@ export function literal(value: SqlValue, location: Location): string {
 type StatementFile = { name: string; sql: string; line?: number };
 const encoder = new TextEncoder();
 export const statementLimit = sqlByteLimit;
+// SQLite の TEXT の substr と length はどちらも文字数を使う。遅れた先頭の文で続きを消さない。
+export const matchEventUpsert =
+  " ON CONFLICT (match_id) DO UPDATE SET events = excluded.events" +
+  " WHERE substr(match_events.events, 1, length(excluded.events)) <> excluded.events;";
 // 列の型や長さなど、SQLite が行に付ける情報にも余裕を残す。
 export const matchRowLimit = 1_900_000;
 
@@ -35,7 +39,7 @@ export function matchEventStatements(
   const id = literal(matchId, location);
   if (/[\0\r\n]/u.test(events)) invalid(location, "SQL の文字列に NUL や改行がないこと");
   const insert = `INSERT INTO match_events (match_id, events) VALUES (${id}, `;
-  const upsert = ") ON CONFLICT (match_id) DO UPDATE SET events = excluded.events;\n";
+  const upsert = ")" + matchEventUpsert + "\n";
   const update = "UPDATE match_events SET events = events || ";
   // 直前の位置が一致するときだけ足す。同じ UPDATE が再実行されても二重に足さない。
   const where = (offset: number) => ` WHERE match_id = ${id} AND length(events) = ${offset};\n`;
@@ -134,8 +138,11 @@ export function applyStatements(d1: D1, files: StatementFile[], replay?: "replay
       if (single) d1.execute(sql[0]!, replay);
       else writeBatch!(sql, replay);
     } catch (error) {
-      if (error instanceof MigrationError) throw error;
-      violation(first.name, first.line ?? 1, "SQL の実行に失敗");
+      violation(
+        first.name,
+        first.line ?? 1,
+        error instanceof MigrationError ? error.message : "SQL の実行に失敗",
+      );
     }
   }
 }

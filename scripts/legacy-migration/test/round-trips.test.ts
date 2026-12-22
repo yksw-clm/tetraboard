@@ -83,3 +83,80 @@ test.each([false, true])(
     expect(wait.mock.calls).toEqual([[1000], [batch ? 3000 : 1000], [1000], [1000]]);
   },
 );
+
+test.each(["lost", "error"] as const)(
+  "棋譜の続きまで効いた束が途中で止まっても流し直せる (%s)",
+  async (failure) => {
+    const { work, db } = await fixture(true);
+    const argumentLimit = cfArgumentLimit("darwin", {});
+    const { call, requests, partial } = fakeCf(db, argumentLimit);
+    const onRetry = vi.fn<() => void>();
+    const d1 = connectCf({ local: true }, call, { argumentLimit, wait: () => {}, onRetry });
+    partial.set((sql) => {
+      const firstUpdate = sql.findIndex((entry) => entry.startsWith("UPDATE match_events "));
+      if (firstUpdate >= 0 && sql[firstUpdate + 1]?.startsWith("UPDATE match_events "))
+        return firstUpdate + 1;
+    }, failure);
+    const result = await load(work, false, () => d1, true, "matches").catch(
+      (error: unknown) => error,
+    );
+    const status =
+      result instanceof Error && /\.sql:1: D1:1:/u.test(result.message) ? "error" : result;
+    expect(status).toBe(failure === "error" ? "error" : "ok");
+    expect(verify(work, false, d1, "matches")).toBe(failure === "lost");
+    const recovered =
+      failure === "error" ? await load(work, true, () => d1, false, "matches") : result;
+    expect(recovered).toBe("ok");
+    expect(onRetry).toHaveBeenCalledTimes(failure === "lost" ? 1 : 0);
+    expect(partial.size).toBe(0);
+    const eventWrites = new Set(
+      requests
+        .filter(({ kind }) => kind === "write")
+        .flatMap(({ statements }) => statements.map(({ sql }) => sql))
+        .filter((sql) => /^(INSERT INTO|UPDATE) match_events /u.test(sql)),
+    );
+    const eventInserts = [...eventWrites].filter((sql) => sql.startsWith("INSERT "));
+    expect(eventInserts.some((sql) => sql.includes("), ("))).toBe(true);
+    expect(verify(work, true, d1, "matches")).toBe(true);
+    for (const sql of eventInserts) db.exec(sql);
+    expect(verify(work, true, d1, "matches")).toBe(true);
+    db.exec("UPDATE match_events SET events = '壊れた棋譜'");
+    for (const sql of eventWrites) db.exec(sql);
+    expect(verify(work, true, d1, "matches")).toBe(true);
+    expect(cleanup(work, false, () => d1, "matches")).toBe(true);
+  },
+);
+
+test("アカウントと対局の投入・後片付けの全 SQL は繰り返しても結果が同じ", async () => {
+  const { work } = await fixture(true);
+  const db = database();
+  const argumentLimit = cfArgumentLimit("darwin", {});
+  const { call, requests } = fakeCf(db, argumentLimit);
+  const d1 = connectCf({ local: true }, call, { argumentLimit });
+  const snapshot = () =>
+    db
+      .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+      .all()
+      .map(({ name }) => db.prepare('SELECT * FROM "' + String(name) + '"').all());
+  const repeatWrites = () => {
+    const writes = requests.filter(({ kind }) => kind === "write");
+    expect(writes.length).toBeGreaterThan(0);
+    const first = snapshot();
+    for (const { statements } of writes) for (const { sql } of statements) db.exec(sql);
+    expect(snapshot()).toEqual(first);
+    requests.length = 0;
+  };
+
+  const empty = snapshot();
+  for (const stage of ["accounts", "matches"] as const) {
+    // fixture のアカウントの控えは空の D1 への投入でも使える。
+    expect(await load(work, stage === "accounts", () => d1, false, stage)).toBe("ok");
+    repeatWrites();
+    expect(verify(work, false, d1, stage)).toBe(true);
+  }
+  for (const stage of ["matches", "accounts"] as const) {
+    expect(cleanup(work, false, () => d1, stage)).toBe(true);
+    repeatWrites();
+  }
+  expect(snapshot()).toEqual(empty);
+});

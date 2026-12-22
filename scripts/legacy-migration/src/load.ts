@@ -12,6 +12,7 @@ import {
   applyStatements,
   literal,
   matchEventStatements,
+  matchEventUpsert,
   statementLimit,
   statements,
 } from "./sql.ts";
@@ -24,7 +25,7 @@ import { conversionItems } from "./verify/match-report.ts";
 
 function eventStatements(rows: TableRows): string[] {
   const prefix = "INSERT INTO match_events (match_id, events) VALUES ";
-  const suffix = " ON CONFLICT (match_id) DO UPDATE SET events = excluded.events;";
+  const suffix = matchEventUpsert;
   const encoder = new TextEncoder();
   const overhead = encoder.encode(prefix + suffix + "\n").length;
   const output: string[] = [];

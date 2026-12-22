@@ -128,13 +128,13 @@ test("darwin は 600 KB と、環境と余裕を引いた大きさの小さい�
   );
 });
 
-test("darwin は棋譜 10 文を 1 束にできる大きさの束を作る", () => {
+test("darwin は 90 KB 近い 10 文を 6 文と 4 文に分ける", () => {
   const env = { TEST_FIXTURE: "棋".repeat(1_000) };
-  const mac = 1024 * 1024 - 32 * 1024 - (Buffer.byteLength("TEST_FIXTURE=" + env.TEST_FIXTURE) + 9);
+  const mac = cfArgumentLimit("darwin", env);
   const linux = cfArgumentLimit("linux", env);
   expect(linux).toBe(120_000);
   for (const [argumentLimit, counts] of [
-    [mac, [10]],
+    [mac, [6, 4]],
     [linux, Array<number>(10).fill(1)],
   ] as const) {
     const db = emptyDatabase();
