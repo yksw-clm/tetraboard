@@ -68,6 +68,9 @@ test("変更したまま幕を押すと、閉じる前に確認を出す", async
   const dialog = page.getByRole("dialog", { name: "プロフィールの編集" }).element();
   expect(dialog.getBoundingClientRect().top).toBeGreaterThan(0);
   pressBackdrop(dialog);
+  await expect.element(page.getByRole("textbox", { name: "名前" })).not.toHaveFocus();
+  await expect.element(page.getByRole("textbox", { name: "名前" })).toHaveValue("ねこ棋士");
+  pressBackdrop(dialog);
   await expect
     .element(page.getByRole("dialog", { name: "変更を保存せずに閉じますか？" }))
     .toBeVisible();

@@ -1,25 +1,67 @@
 <script module lang="ts">
-  let modalCount = 0;
-  let restorePageScroll: () => void;
+  let pageScrollLock:
+    { count: number; href: string; release: (restore: boolean) => void } | undefined;
+
   function lockPageScroll() {
-    if (modalCount++ === 0) {
+    if (!pageScrollLock) {
       const { scrollX, scrollY } = window;
-      const href = location.href;
       const { documentElement, body } = document;
+      const scrollbarWidth = window.innerWidth - documentElement.clientWidth;
       body.style.setProperty("--dialog-scroll-x", `${-scrollX}px`);
       body.style.setProperty("--dialog-scroll-y", `${-scrollY}px`);
+      body.style.setProperty("--dialog-scrollbar-width", `${scrollbarWidth}px`);
       documentElement.classList.add("dialog-scroll-locked");
-      restorePageScroll = () => {
+
+      function onLink(event: MouseEvent) {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
+        const link = event
+          .composedPath()
+          .find(
+            (node): node is HTMLAnchorElement =>
+              node instanceof HTMLAnchorElement && node.hasAttribute("href"),
+          );
+        if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self"))
+          return;
+        if (!link.closest("dialog:modal")) return;
+        const url = new URL(link.href);
+        if (url.origin === location.origin && url.protocol === location.protocol) {
+          // ルーターが移動元の位置を記録する前に固定を解く。
+          release(true);
+        }
+      }
+
+      function onPopstate() {
+        // 手動復元のルーターが移動元の位置を記録できるよう、表示中のページの位置を戻す。
+        // 移動先の位置はルーターが決め、閉じる動きの終了時には触れない。
+        release(history.scrollRestoration === "manual");
+      }
+
+      window.addEventListener("click", onLink, true);
+      window.addEventListener("popstate", onPopstate, true);
+      function release(restore: boolean) {
+        pageScrollLock = undefined;
+        window.removeEventListener("click", onLink, true);
+        window.removeEventListener("popstate", onPopstate, true);
         documentElement.classList.remove("dialog-scroll-locked");
         body.style.removeProperty("--dialog-scroll-x");
         body.style.removeProperty("--dialog-scroll-y");
-        // 開いたままページを移ったときは、移った先のスクロールを SvelteKit に任せる。
-        if (location.href === href)
-          window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
-      };
+        body.style.removeProperty("--dialog-scrollbar-width");
+        if (restore) window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+      }
+      pageScrollLock = { count: 0, href: location.href, release };
     }
+    const lock = pageScrollLock;
+    lock.count += 1;
     return () => {
-      if (--modalCount === 0) restorePageScroll();
+      if (--lock.count === 0 && pageScrollLock === lock) lock.release(location.href === lock.href);
     };
   }
 </script>
@@ -36,6 +78,7 @@
     modal = true,
     placement = "center",
     dismissOnBackdrop = true,
+    busy = false,
   }: {
     label: string;
     children: Snippet;
@@ -48,12 +91,14 @@
      */
     modal?: boolean;
     dismissOnBackdrop?: boolean;
+    busy?: boolean;
     placement?: "center" | "bottom" | "left";
   } = $props();
   let dialog: HTMLDialogElement;
   let viewport = $state<{ top: number; bottom: number; height: number }>();
   let backdropPointer: number | undefined;
   let backdropReleased = false;
+  let backdropField: HTMLElement | undefined;
   let focused = false;
   let initialFocus: HTMLElement | undefined;
   // 閉じる動きの途中か。呼ぶ側が外したあとも、動きが終わるまで要素は残る（ADR 0065 の決定 3）。
@@ -90,10 +135,16 @@
     const visual = window.visualViewport;
     if (!visual) return;
     function update() {
-      if (!visual || visual.height <= 0) return;
+      if (!visual || visual.height <= 0 || visual.scale < 0.99 || visual.scale > 1.01) {
+        viewport = undefined;
+        return;
+      }
       viewport = {
         top: visual.offsetTop,
-        bottom: Math.max(0, window.innerHeight - visual.offsetTop - visual.height),
+        bottom: Math.max(
+          0,
+          document.documentElement.clientHeight - visual.offsetTop - visual.height,
+        ),
         height: visual.height,
       };
     }
@@ -140,10 +191,23 @@
       event.clientY >= bottom
     );
   }
+  function focusedTextField() {
+    const field = document.activeElement;
+    if (!(field instanceof HTMLElement) || !dialog.contains(field)) return;
+    if (
+      field.isContentEditable ||
+      field instanceof HTMLTextAreaElement ||
+      (field instanceof HTMLInputElement &&
+        ["text", "search", "tel", "url", "email", "password", "number"].includes(field.type))
+    )
+      return field;
+  }
   const backdropHandlers = {
     onpointerdown(event: PointerEvent) {
       backdropPointer =
         event.isPrimary && event.button === 0 && isBackdrop(event) ? event.pointerId : undefined;
+      // マウスの既定動作で click より先に焦点が外れる場合も、押し始めの欄を覚えておく。
+      backdropField = backdropPointer === undefined ? undefined : focusedTextField();
       backdropReleased = false;
     },
     onpointerup(event: PointerEvent) {
@@ -153,11 +217,16 @@
     onpointercancel() {
       backdropPointer = undefined;
       backdropReleased = false;
+      backdropField = undefined;
     },
     onclick(event: MouseEvent) {
       const dismiss = backdropReleased && isBackdrop(event);
       backdropReleased = false;
-      if (dismiss && dismissOnBackdrop && !closing) close();
+      const field = backdropField ?? focusedTextField();
+      backdropField = undefined;
+      if (!dismiss || !dismissOnBackdrop || closing) return;
+      if (field) field.blur();
+      else if (!busy) close();
     },
   };
   function onkeydown(event: KeyboardEvent) {
@@ -169,7 +238,7 @@
       !document.querySelector(":modal")
     ) {
       event.preventDefault();
-      close();
+      if (!busy) close();
     }
   }
 </script>
@@ -211,7 +280,7 @@
   }}
   oncancel={(event) => {
     event.preventDefault();
-    if (!closing) close();
+    if (!closing && !busy) close();
   }}
 >
   {@render children()}
@@ -224,7 +293,7 @@
   }
   :global(html.dialog-scroll-locked > body) {
     position: fixed;
-    inset: var(--dialog-scroll-y) 0 auto;
+    inset: var(--dialog-scroll-y) var(--dialog-scrollbar-width) auto;
     left: var(--dialog-scroll-x);
     overflow: hidden;
   }

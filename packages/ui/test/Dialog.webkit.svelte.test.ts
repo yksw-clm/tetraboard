@@ -56,7 +56,7 @@ test.each(["bottom", "center", "left"] as const)(
   "%s の高さと位置は visualViewport の resize と scroll に追う",
   async (placement) => {
     await page.viewport(390, 664);
-    const visual = Object.assign(new EventTarget(), { height: 664, offsetTop: 0 });
+    const visual = Object.assign(new EventTarget(), { height: 664, offsetTop: 0, scale: 1 });
     vi.stubGlobal("visualViewport", visual);
     try {
       const screen = await render(DialogHarness, { duration: "0ms", placement, tall: true });
@@ -79,6 +79,10 @@ test.each(["bottom", "center", "left"] as const)(
       expect(getComputedStyle(dialog, "::backdrop").backgroundSize).toContain(
         placement === "bottom" ? "100% 279px" : "auto",
       );
+
+      visual.scale = 1.2;
+      visual.dispatchEvent(new Event("resize"));
+      await expect.poll(() => dialog.getAttribute("style")).not.toContain("--viewport-height");
     } finally {
       vi.unstubAllGlobals();
     }

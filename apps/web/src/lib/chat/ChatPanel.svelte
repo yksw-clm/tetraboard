@@ -284,6 +284,7 @@
     background: var(--c-surface);
     color: var(--c-text);
     font: inherit;
+    font-size: max(var(--input-font-size-min, 0px), 1em);
   }
   .remaining {
     grid-column: 1 / -1;

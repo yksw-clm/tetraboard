@@ -195,10 +195,26 @@ button {
 }
 
 /* iPhone の Safari で入力欄に焦点を置いたときの自動拡大を防ぐ。 */
-@media (pointer: coarse) {
-  input,
-  textarea,
-  select {
-    font-size: max(16px, 1em) !important;
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --input-font-size-min: 16px;
+  }
+  :where(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="image"],
+      [type="hidden"]
+    ),
+    textarea,
+    select
+  ) {
+    font-size: 16px;
   }
 }

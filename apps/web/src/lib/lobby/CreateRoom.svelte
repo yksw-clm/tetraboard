@@ -57,7 +57,7 @@
   }
 </script>
 
-<Overlay label="ルームを作る" {focusTarget} {close}>
+<Overlay {busy} label="ルームを作る" {focusTarget} {close}>
   <form class="create-room" tabindex="-1" onsubmit={submit}>
     <div class="heading">
       <div class="art"><GameArt game={game.id} /></div>
@@ -128,7 +128,7 @@
       <Button type="submit" variant="primary" size="large" disabled={busy || invalidName}>
         ルームを作る
       </Button>
-      <Button variant="ghost" onclick={close}>閉じる</Button>
+      <Button variant="ghost" onclick={close} disabled={busy}>閉じる</Button>
     </SheetActions>
   </form>
 </Overlay>
@@ -184,7 +184,7 @@
     border-radius: var(--r-button);
     background: var(--c-surface);
     color: var(--c-text);
-    font-size: var(--fs-body);
+    font-size: max(var(--input-font-size-min, 0px), var(--fs-body));
     font-weight: var(--fw-ui);
   }
   .room-name input[aria-invalid="true"] {

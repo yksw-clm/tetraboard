@@ -1,8 +1,7 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
   import { invalidateAll } from "$app/navigation";
-  let { close }: { close: () => void } = $props();
-  let busy = $state(false);
+  let { close, busy = $bindable(false) }: { close: () => void; busy?: boolean } = $props();
   let failed = $state(false);
   async function logout() {
     if (busy) return;

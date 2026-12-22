@@ -8,6 +8,7 @@
     focusTarget,
     modal,
     dismissOnBackdrop,
+    busy = false,
   }: {
     label: string;
     children: Snippet;
@@ -15,9 +16,10 @@
     focusTarget?: string;
     modal?: boolean;
     dismissOnBackdrop?: boolean;
+    busy?: boolean;
   } = $props();
 </script>
 
-<Dialog {label} {close} {focusTarget} {modal} {dismissOnBackdrop} placement="bottom">
+<Dialog {label} {close} {focusTarget} {modal} {dismissOnBackdrop} {busy} placement="bottom">
   {@render children()}
 </Dialog>
