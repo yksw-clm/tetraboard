@@ -1,0 +1,151 @@
+import { logError } from "@tetraboard/error-log";
+import type { PremiumConfig } from "./config";
+import type { createStripe } from "./stripe";
+
+const subscriptionIdPattern = /^sub_[A-Za-z0-9]+$/;
+
+function object(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+}
+
+function timestamp(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value * 1000) &&
+    Number.isInteger(value) &&
+    value >= 0
+  );
+}
+
+function parseFields(value: unknown) {
+  const data = object(value);
+  if (!data) return null;
+  const { id, status, livemode, created, cancel_at_period_end, cancel_at } = data;
+  const customer = typeof data.customer === "string" ? data.customer : object(data.customer)?.id;
+  const metadata = object(data.metadata);
+  const accountId = metadata?.account_id;
+  const envName = metadata?.tetraboard_env;
+  const items = object(data.items)?.data;
+  const item = Array.isArray(items) ? object(items[0]) : undefined;
+  const start = item?.current_period_start;
+  const end = item?.current_period_end;
+  const plan = object(object(item?.price)?.recurring)?.interval;
+  if (
+    typeof id !== "string" ||
+    !subscriptionIdPattern.test(id) ||
+    typeof customer !== "string" ||
+    !customer ||
+    typeof status !== "string" ||
+    !status ||
+    typeof livemode !== "boolean" ||
+    !metadata ||
+    (accountId !== undefined && typeof accountId !== "string") ||
+    (envName !== undefined && typeof envName !== "string") ||
+    !timestamp(start) ||
+    !timestamp(end) ||
+    end < start ||
+    !timestamp(created) ||
+    typeof cancel_at_period_end !== "boolean" ||
+    (cancel_at != null && !timestamp(cancel_at)) ||
+    typeof plan !== "string" ||
+    !plan
+  )
+    return null;
+
+  return {
+    id,
+    customer,
+    status,
+    livemode,
+    metadata: { account_id: accountId, tetraboard_env: envName },
+    plan,
+    currentPeriodStart: start * 1000,
+    currentPeriodEnd: end * 1000,
+    cancelAtPeriodEnd: cancel_at_period_end || cancel_at != null,
+    created,
+  };
+}
+
+function knownPlan(fields: NonNullable<ReturnType<typeof parseFields>>) {
+  const { plan } = fields;
+  return plan === "month" || plan === "year" ? { ...fields, plan } : null;
+}
+
+export function parseSubscription(value: unknown) {
+  const fields = parseFields(value);
+  return fields && knownPlan(fields);
+}
+
+type Subscription = NonNullable<ReturnType<typeof parseSubscription>>;
+
+type SyncResult =
+  | { kind: "rejected" | "foreign" }
+  | { kind: "no_owner"; subscription: Subscription }
+  | { kind: "written" | "stale"; subscription: Subscription; accountId: string };
+
+export async function syncSubscription({
+  stripe,
+  db,
+  config,
+  subscriptionId,
+  now = Date.now,
+}: {
+  stripe: Pick<ReturnType<typeof createStripe>, "get">;
+  db: D1Database;
+  config: Pick<PremiumConfig, "livemode" | "envName">;
+  subscriptionId: string;
+  now?: () => number;
+}): Promise<SyncResult> {
+  if (!subscriptionIdPattern.test(subscriptionId)) return { kind: "rejected" };
+  const stamp = now();
+  const fields = parseFields(await stripe.get(`/v1/subscriptions/${subscriptionId}`));
+  if (!fields || fields.id !== subscriptionId) return { kind: "rejected" };
+  if (fields.livemode !== config.livemode) {
+    logError("premium_config_invalid", { code: "livemode_mismatch" });
+    return { kind: "rejected" };
+  }
+  if (fields.metadata.tetraboard_env !== config.envName) return { kind: "foreign" };
+  const subscription = knownPlan(fields);
+  if (!subscription) {
+    logError("premium_config_invalid", { code: "unknown_plan" });
+    return { kind: "rejected" };
+  }
+  const [write, owner] = await db.batch<{ account_id: string }>([
+    db
+      .prepare(`
+      INSERT INTO premium_subscriptions (
+        subscription_id, account_id, status, plan, current_period_start, current_period_end,
+        cancel_at_period_end, updated_at
+      )
+      SELECT ?, account_id, ?, ?, ?, ?, ?, ?
+      FROM premium_customers WHERE stripe_customer_id = ?
+      ON CONFLICT(subscription_id) DO UPDATE SET
+        account_id = excluded.account_id,
+        status = excluded.status,
+        plan = excluded.plan,
+        current_period_start = excluded.current_period_start,
+        current_period_end = excluded.current_period_end,
+        cancel_at_period_end = excluded.cancel_at_period_end,
+        updated_at = excluded.updated_at
+      WHERE excluded.updated_at >= premium_subscriptions.updated_at
+    `)
+      .bind(
+        subscription.id,
+        subscription.status,
+        subscription.plan,
+        subscription.currentPeriodStart,
+        subscription.currentPeriodEnd,
+        Number(subscription.cancelAtPeriodEnd),
+        stamp,
+        subscription.customer,
+      ),
+    db
+      .prepare("SELECT account_id FROM premium_customers WHERE stripe_customer_id = ?")
+      .bind(subscription.customer),
+  ]);
+  const accountId = owner?.results[0]?.account_id;
+  if (accountId === undefined) return { kind: "no_owner", subscription };
+  return { kind: write?.meta.changes ? "written" : "stale", subscription, accountId };
+}

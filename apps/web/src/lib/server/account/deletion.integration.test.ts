@@ -103,6 +103,12 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     .bind("00000000-0000-4000-8000-0000000000aa", source)
     .run();
   await env.DB.prepare("INSERT INTO account_favorite_games VALUES (?, 'shogi', 0)").bind(id).run();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO premium_customers VALUES (?, 'cus_deletion', 0)").bind(id),
+    env.DB.prepare(
+      "INSERT INTO premium_subscriptions VALUES ('sub_deletion', ?, 'active', 'month', 0, 1000, 0, 0)",
+    ).bind(id),
+  ]);
   const response = await remove(cookie);
   expect(response.status).toBe(204);
   expect(response.headers.getSetCookie()).toEqual([
@@ -117,6 +123,8 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     "ratings",
     "feedback",
     "account_favorite_games",
+    "premium_customers",
+    "premium_subscriptions",
   ];
   const deletedRows = await env.DB.batch([
     env.DB.prepare("SELECT id FROM accounts WHERE id IN (?, ?)").bind(id, source),
@@ -135,7 +143,7 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
       .bind("00000000-0000-4000-8000-0000000000aa")
       .first("account_id"),
   ).toBe(source);
-  expect(deletedRows.map(({ results }) => results.length)).toEqual(Array(8).fill(0));
+  expect(deletedRows.map(({ results }) => results.length)).toEqual(Array(10).fill(0));
 
   const [reports, matches, players, events, changes, feedback, markers] = await env.DB.batch([
     env.DB.prepare(`
@@ -401,6 +409,8 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "open_room_seats.account_id",
     "open_rooms.host_id",
     "open_rooms.seats",
+    "premium_customers.account_id", // アカウントの削除で連鎖して消す。
+    "premium_subscriptions.account_id", // アカウントの削除で連鎖して消す。
     "profiles.account_id",
     "rated_entries.account_id",
     "rating_changes.account_id",
