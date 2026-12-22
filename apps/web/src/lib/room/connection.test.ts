@@ -384,3 +384,21 @@ test("観戦用の入室券で開いたあと、着席できたら券を取り�
   ]);
   room.close();
 });
+
+test("利用停止で接続が閉じたら知らせを出し、券を取り直す", async () => {
+  const suspended = vi.fn<() => void>();
+  const events = { ...setup(), suspended };
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "player" }))
+    .mockResolvedValueOnce(Response.json({ ticket: "watch", spectator: true }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  Socket.instances[0]!.close("account_suspended");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(suspended).toHaveBeenCalledOnce();
+  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");
+  expect(events.closed).not.toHaveBeenCalled();
+  room.close();
+});

@@ -74,6 +74,7 @@ export function screenOf(path: string): { screen: VisitScreen; gameId: UsageGame
     account: "account",
     settings: "account",
     login: "login",
+    premium: "premium",
   };
   return { screen: screens[first] ?? "other", gameId: "" };
 }

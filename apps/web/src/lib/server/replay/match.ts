@@ -3,6 +3,7 @@ import type { SeatOccupant } from "@tetraboard/realtime-api";
 import { isShortId } from "@tetraboard/short-id";
 import type { ReplayRecord } from "#lib/replay/record.ts";
 
+import { isPremium, premiumUntilSql } from "#lib/server/premium/entitlement.ts";
 import { publicMatchPlayersStatement, readPlayers } from "#lib/server/profile/players.ts";
 
 interface MatchRow {
@@ -51,7 +52,9 @@ async function readMatch(
   publicId: string,
   accountId: string | null,
 ): Promise<ReplayRecord | null> {
-  const [matches, players, records, profileRows] = await db.batch<Record<string, unknown>>([
+  const [matches, players, records, profileRows, premiumRows] = await db.batch<
+    Record<string, unknown>
+  >([
     db.prepare("SELECT * FROM matches WHERE public_id = ?").bind(publicId),
     db
       .prepare(`
@@ -70,6 +73,9 @@ async function readMatch(
     `)
       .bind(publicId),
     publicMatchPlayersStatement(db, publicId),
+    ...(accountId === null
+      ? []
+      : [db.prepare(`SELECT ${premiumUntilSql("?1")} AS premium_until`).bind(accountId)]),
   ]);
   const match = matches?.results[0] as unknown as MatchRow | undefined;
   if (!match) return null;
@@ -88,6 +94,10 @@ async function readMatch(
     startedAt: match.started_at,
     endedAt: match.ended_at,
     viewerSeat: viewer?.seat ?? null,
+    viewerPremium: isPremium(
+      (premiumRows?.results[0]?.premium_until as number | null | undefined) ?? null,
+      Date.now(),
+    ),
     placements: rows.map(({ seat, rank, team }) =>
       team === null ? { seat, rank } : { seat, rank, team },
     ),

@@ -2,7 +2,7 @@ import type { Advantage, AdvantageRequest, AdvantageResponse } from "./protocol"
 
 interface StartOptions {
   gameId: string;
-  /** 棋譜の公開 ID と形勢の計算の版をつないだ鍵。 */
+  /** 棋譜の公開 ID を使う、ページのメモリ内の鍵。 */
   key: string;
   states: readonly unknown[];
   onPoint(index: number, advantage: Advantage | null): void;

@@ -67,13 +67,17 @@ export async function startCheckout({
   accountId,
   now = Date.now,
   plan,
+  amount,
+  currency,
   successUrl,
   cancelUrl,
 }: CheckoutContext & {
   plan: "month" | "year";
+  amount: number;
+  currency: string;
   successUrl: string;
   cancelUrl: string;
-}): Promise<{ kind: "closed" | "guest" | "manage" } | Redirect> {
+}): Promise<{ kind: "closed" | "guest" | "manage" | "price_mismatch" } | Redirect> {
   if (!config.checkoutOpen) return { kind: "closed" };
   if (
     !(await db
@@ -111,22 +115,35 @@ export async function startCheckout({
     if (!customer) throw new Error("決済の顧客を保存できませんでした");
   }
 
-  return stripeRedirect(
-    await stripe.post("/v1/checkout/sessions", {
-      mode: "subscription",
-      customer,
-      client_reference_id: accountId,
-      line_items: [{ price: config.prices[plan], quantity: 1 }],
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      locale: "ja",
-      expires_at: Math.ceil(now() / 1000) + 31 * 60,
-      metadata,
-      subscription_data: { metadata },
-    }),
-    "https://checkout.stripe.com",
-  );
+  const payload = await stripe.post("/v1/checkout/sessions", {
+    mode: "subscription",
+    customer,
+    client_reference_id: accountId,
+    line_items: [{ price: config.prices[plan], quantity: 1 }],
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+    locale: "ja",
+    expires_at: Math.ceil(now() / 1000) + 31 * 60,
+    metadata,
+    subscription_data: { metadata },
+    custom_text: {
+      submit: {
+        message:
+          "解約するまで自動で更新します。解約は TetraBoard の設定からいつでもでき、払った期間の終わりまで使えます。途中で解約しても返金はしません。",
+      },
+    },
+  });
+  const checkout = stripeObject(payload);
+  if (checkout?.amount_total !== amount || checkout.currency !== currency) {
+    logError("premium_price_mismatch", { plan });
+    const id = stripeId(payload, checkoutSessionId);
+    if (id) await stripe.post(`/v1/checkout/sessions/${id}/expire`, {}).catch(() => {});
+    return { kind: "price_mismatch" };
+  }
+  return stripeRedirect(payload, "https://checkout.stripe.com");
 }
+
+const checkoutSessionId = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
 export async function completeCheckout({
   stripe,
@@ -136,10 +153,9 @@ export async function completeCheckout({
   now,
   sessionId,
 }: CheckoutContext & { sessionId: string }): Promise<
-  { kind: "invalid" | "pending" } | { kind: "done"; premiumUntil: number | null }
+  { kind: "invalid" | "pending" | "expired" } | { kind: "done"; premiumUntil: number | null }
 > {
-  if (sessionId.length > 255 || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId))
-    return { kind: "invalid" };
+  if (sessionId.length > 255 || !checkoutSessionId.test(sessionId)) return { kind: "invalid" };
   let payload: unknown;
   try {
     payload = await stripe.get(`/v1/checkout/sessions/${sessionId}`);
@@ -160,8 +176,10 @@ export async function completeCheckout({
     stripeId(session.customer, /^cus_[A-Za-z0-9]+$/) !== customer
   )
     return { kind: "invalid" };
-  if (session.status !== "complete" || session.payment_status === "unpaid")
-    return { kind: "pending" };
+  if (session.status === "expired") return { kind: "expired" };
+  if (session.status === "open") return { kind: "pending" };
+  if (session.status !== "complete") return { kind: "invalid" };
+  if (session.payment_status === "unpaid") return { kind: "pending" };
   if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required")
     return { kind: "invalid" };
   const subscriptionId = stripeId(session.subscription, subscriptionIdPattern);

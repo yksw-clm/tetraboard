@@ -43,6 +43,14 @@
   font-size: var(--fs-small);
 }
 
+.admin-note {
+  padding: var(--s3);
+  background: var(--c-note-bg);
+  color: var(--c-note-text);
+  border-radius: var(--r-chip);
+  font-size: var(--fs-note);
+}
+
 .admin-muted {
   color: var(--c-muted);
   font-size: var(--fs-label);

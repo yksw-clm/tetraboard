@@ -1,4 +1,4 @@
-import { activeSuspension } from "../account/suspension";
+import { activeSuspensionSql } from "@tetraboard/realtime-api";
 import { readCookie, setCookie } from "../account/cookie";
 import { hashSessionToken, isSessionToken, type Session } from "../account/session";
 
@@ -75,7 +75,7 @@ export async function mergeGuest(
     db
       .prepare(`INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id)
         SELECT ?2, reason, starts_at, ends_at, admin_id FROM account_suspensions
-        WHERE account_id = ?1 AND ${activeSuspension("ends_at", "?3")} AND ${eligible}
+        WHERE account_id = ?1 AND ${activeSuspensionSql("ends_at", "?3")} AND ${eligible}
         ON CONFLICT (account_id) DO UPDATE SET reason = excluded.reason,
           starts_at = excluded.starts_at, ends_at = excluded.ends_at, admin_id = excluded.admin_id
         WHERE account_suspensions.ends_at IS NOT NULL

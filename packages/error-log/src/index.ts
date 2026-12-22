@@ -11,11 +11,16 @@ export type ErrorEvent =
   | "cpu_move_save_failed"
   | "ws_message_limited"
   | "start_switch_unavailable"
+  | "room_suspensions_unavailable"
+  | "room_suspend_failed"
   | "uncaught_error"
   | "background_failed"
   | "usage_event_failed"
   | "usage_read_failed"
   | "premium_config_invalid"
+  | "premium_checkout_failed"
+  | "premium_portal_failed"
+  | "premium_price_mismatch"
   | "premium_stripe_failed"
   | "premium_webhook_failed"
   | "premium_duplicate_cancelled"
@@ -31,6 +36,7 @@ const fieldNames = [
   "matchId",
   "subscription",
   "game",
+  "plan",
   "seat",
   "version",
   "attempts",
