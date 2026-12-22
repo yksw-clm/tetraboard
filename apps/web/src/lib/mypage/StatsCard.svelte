@@ -133,8 +133,10 @@
 <style>
   .games,
   .modes {
-    flex-wrap: wrap;
     display: flex;
+  }
+  .modes {
+    flex-wrap: wrap;
   }
   .games {
     gap: var(--s2);
