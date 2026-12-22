@@ -9,7 +9,8 @@ export type ErrorEvent =
   | "start_switch_unavailable"
   | "uncaught_error"
   | "background_failed"
-  | "usage_event_failed";
+  | "usage_event_failed"
+  | "usage_read_failed";
 
 const fieldNames = [
   "route",

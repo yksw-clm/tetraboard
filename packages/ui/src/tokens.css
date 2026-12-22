@@ -31,6 +31,9 @@
   --c-note-text: #8a5a00;
   --c-chip: #eceeea;
   --c-chip-text: #4a4f48;
+  /* グラフの線の色（ADR 0116）。2 本目は 1 本目と色覚の型によらず見分けられる色にし、破線と文字も添える。 */
+  --c-chart-1: var(--c-accent);
+  --c-chart-2: #6d28d9;
   --eliminated-opacity: 0.55;
   --fs-compact: 11px;
   --c-row: #f3f6f2;
@@ -192,4 +195,29 @@ body {
 button {
   font: inherit;
   color: inherit;
+}
+
+/* iPhone の Safari で入力欄に焦点を置いたときの自動拡大を防ぐ。 */
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --input-font-size-min: 16px;
+  }
+  :where(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="image"],
+      [type="hidden"]
+    ),
+    textarea,
+    select
+  ) {
+    font-size: 16px;
+  }
 }

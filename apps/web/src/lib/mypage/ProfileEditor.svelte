@@ -478,11 +478,21 @@
 {/snippet}
 
 {#if desktop}
-  <Dialog label={dialogLabel} close={dismiss} focusTarget={confirming ? ".keep-editing" : "h2"}>
+  <Dialog
+    label={dialogLabel}
+    close={dismiss}
+    busy={saving}
+    focusTarget={confirming ? ".keep-editing" : "h2"}
+  >
     {@render content()}
   </Dialog>
 {:else if desktop === false}
-  <Sheet label={dialogLabel} close={dismiss} focusTarget={confirming ? ".keep-editing" : "h2"}>
+  <Sheet
+    label={dialogLabel}
+    close={dismiss}
+    busy={saving}
+    focusTarget={confirming ? ".keep-editing" : "h2"}
+  >
     {@render content()}
   </Sheet>
 {/if}

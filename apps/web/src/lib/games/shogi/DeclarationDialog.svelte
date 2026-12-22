@@ -23,7 +23,7 @@
   } = $props();
 </script>
 
-<Dialog label="入玉を宣言しますか？" {close}>
+<Dialog dismissOnBackdrop={false} label="入玉を宣言しますか？" {close}>
   <h2>入玉を宣言しますか？</h2>
   <p>
     条件は、{MOVE_LIMIT} 手未満で自分の玉が敵陣にいて王手されておらず、敵陣に玉以外の自分の駒が

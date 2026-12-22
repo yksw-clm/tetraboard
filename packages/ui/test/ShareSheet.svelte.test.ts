@@ -47,3 +47,35 @@ test("URL のコピー、失敗時の URL 欄、端末の共有がないとき�
     vi.unstubAllGlobals();
   }
 });
+
+test("端末の共有が返らなくても閉じられ、開き直せばまた共有できる", async () => {
+  const share = vi.fn<(data: ShareData) => Promise<void>>(() => new Promise<void>(() => {}));
+  vi.stubGlobal("navigator", { clipboard: navigator.clipboard, share, canShare: () => true });
+  try {
+    const props = {
+      label: "友達を呼ぶ",
+      lead: "URL を送る",
+      url: "https://example.com/r",
+      text: "募集",
+    };
+    const close = vi.fn<() => void>();
+    const first = await render(ShareSheet, { ...props, close });
+    const send = first.getByRole("button", { name: "ほかのアプリで送る" });
+    await send.click();
+    expect(share).toHaveBeenCalledOnce();
+    await expect.element(send).toBeDisabled();
+    const closeButton = first.getByRole("button", { name: "閉じる", exact: true });
+    await expect.element(closeButton).toBeEnabled();
+    await closeButton.click();
+    expect(close).toHaveBeenCalledOnce();
+    first.unmount();
+
+    const second = await render(ShareSheet, { ...props, close });
+    const again = second.getByRole("button", { name: "ほかのアプリで送る" });
+    await expect.element(again).toBeEnabled();
+    await again.click();
+    expect(share).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

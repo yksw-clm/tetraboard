@@ -110,7 +110,13 @@
   }
 </script>
 
-<Dialog label={title} {close} placement={bottom ? "bottom" : "center"} focusTarget="h2">
+<Dialog
+  label={title}
+  {close}
+  busy={sending}
+  placement={bottom ? "bottom" : "center"}
+  focusTarget="h2"
+>
   <div class="content" class:accepted>
     {#if accepted}
       <span class="check" aria-hidden="true">
@@ -301,7 +307,7 @@
     background: var(--c-surface);
     color: var(--c-text);
     font: inherit;
-    font-size: var(--fs-body);
+    font-size: max(var(--input-font-size-min, 0px), var(--fs-body));
   }
   .count {
     text-align: end;

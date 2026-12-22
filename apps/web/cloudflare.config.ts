@@ -16,6 +16,14 @@ export default defineConfig(({ mode }) => {
         ...(config.usageDataset
           ? { USAGE_EVENTS: bindings.analyticsEngineDataset({ name: config.usageDataset }) }
           : {}),
+        // 管理画面の「数字」が出来事を読む（ADR 0116）。Analytics SQL はローカルでは動かず、いつも本物を読むので、
+        // ステージングと本番の Worker にだけ付ける。
+        ...(config.usageDataset && config.deployEnv
+          ? {
+              USAGE_SQL: bindings.analyticsSql(),
+              USAGE_DATASET: bindings.text(config.usageDataset),
+            }
+          : {}),
         IMAGE_BUCKET: bindings.r2({ name: config.imageBucket }),
         IMAGE_UPLOAD_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.imageUpload,

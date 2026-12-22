@@ -30,6 +30,9 @@ declare global {
       DISCORD_CLIENT_SECRET?: string;
       X_CLIENT_ID?: string;
       X_CLIENT_SECRET?: string;
+      // ステージングと本番の Worker にだけ付く（ADR 0116）。ローカルの型の生成では出ないので、ここで足す。
+      USAGE_SQL?: import("#lib/server/admin/numbers.ts").AnalyticsSql;
+      USAGE_DATASET?: string;
       LOGIN_RATE_LIMITER: RateLimit;
       FAVORITE_RATE_LIMITER: RateLimit;
       // 別 Worker の binding に RPC の契約から型を付ける（ADR 0005）。
