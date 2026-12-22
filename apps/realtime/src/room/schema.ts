@@ -86,6 +86,26 @@ const migrations = [
   CREATE INDEX chat_messages_player ON chat_messages (player_id, sent_at);`,
   `ALTER TABLE seats ADD COLUMN ready_at INTEGER;
   ALTER TABLE room ADD COLUMN starts_at INTEGER;`,
+  `CREATE TABLE rated (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    deadline_at INTEGER NOT NULL,
+    started_at INTEGER,
+    aborted_at INTEGER,
+    abort_reason TEXT CHECK (abort_reason IN ('deadline', 'left', 'paused')),
+    returnees TEXT,
+    release_retry_at INTEGER,
+    release_attempts INTEGER NOT NULL DEFAULT 0,
+    released_at INTEGER,
+    exclusion TEXT,
+    result TEXT
+  );
+  CREATE TABLE rated_seats (
+    seat INTEGER PRIMARY KEY,
+    account_id TEXT,
+    rating REAL NOT NULL,
+    sigma REAL,
+    games INTEGER
+  );`,
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {

@@ -26,6 +26,7 @@ export function replayLayout(seatCount: number) {
     status: "playing",
     seatCount,
     hostId: "",
+    rated: null,
     yourSeat: null,
     seats: Array.from({ length: seatCount }, (_, seat) => ({
       kind: "human",

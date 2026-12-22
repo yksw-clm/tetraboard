@@ -5,24 +5,15 @@ import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { resolveRatedEntries, type RoomEntryStatus } from "@tetraboard/rating-store";
 import { accountIds, deletionSql, hasSeat, hasSession } from "@tetraboard/account-deletion";
 
-type Rooms = { getByName(name: string): Pick<GameRoomRpc, "snapshot"> };
+type Rooms = { getByName(name: string): Pick<GameRoomRpc, "ratedEntryStatus"> };
 
 /**
  * ルームに本人の席の状態を聞く（ADR 0043 決定 9 の askRoom）。席がなければ印を片付けてよい。
  * 退室したか終局したが保存がまだなら finished として印を残し、退会を断る（ADR 0080 決定 5）。
  */
 function askRoom(rooms: Rooms) {
-  return async (roomId: string, accountId: string): Promise<RoomEntryStatus> => {
-    const result = await rooms.getByName(roomId).snapshot({ playerId: accountId });
-    if (!result.ok) {
-      if (result.error.code === "room_not_found") return "room_not_found";
-      throw new Error(`ルームの状態を読めませんでした: ${result.error.code}`);
-    }
-    const { seats, yourSeat, status } = result.value;
-    const seated = seats.some((seat) => seat?.kind === "human" && seat.playerId === accountId);
-    if (!seated) return "none";
-    return yourSeat !== null && status !== "finished" ? "playing" : "finished";
-  };
+  return (roomId: string, accountId: string): Promise<RoomEntryStatus> =>
+    rooms.getByName(roomId).ratedEntryStatus({ accountId });
 }
 
 /** 退会の batch の前に、ルームが消えたあとも残ったレート戦の印を片付ける（ADR 0043 決定 9）。 */

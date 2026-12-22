@@ -43,7 +43,7 @@ export async function writeOpenRoom(
       JSON.stringify(settings),
       status,
       JSON.stringify(seats),
-      hostId,
+      hostId ?? "",
       seats.filter((seat) => seat === null).length,
       listed,
       now,

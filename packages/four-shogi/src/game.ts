@@ -232,6 +232,7 @@ export const fourShogi = defineGame<
   rulesVersion: 1,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "skill",
+  ratedRejects: (action) => action.type === "draw",
   defaultSettings,
   parseSettings,
   parseAction,
