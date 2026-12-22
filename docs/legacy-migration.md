@@ -96,37 +96,43 @@
 対局ごとに、上から順に当てはめる。
 
 1. `unknown_shape` は JSON、必要な欄、棋譜の形式・版、チャンクのつながり、出来事の形を読めない対局。
-2. `unsupported_game` は変換を登録していないゲームの対局。五目並べ、四人五目並べ、将棋、四人将棋がこの理由で残る。この理由が残っている間は投入しない。対局の段の検算で 0 件を確かめる。
-3. `cpu_game` は人間が 2 人以上おらず、人間が 1 人以上のレート戦にも当たらない対局。BOT は人間に数えない。同じ人の席は 1 人と数え、統合元は数えるときだけ統合先に読み替える。将棋とリバーシのレート戦は `rating.kind` が `human` か `cpu`。四人リバーシのレート戦は `fourReversiRating` があり、設定と結果がシングルスで、持ち時間が 0 秒・秒読み 30 秒か、持ち時間が 3 分・秒読みなしの局。
-4. `replay_mismatch` は新版の規則で手順が通らないか、自動パス、最後の盤、順位の照合が合わない対局。
+2. `unsupported_game` は変換を登録していないゲームの対局。旧版の 6 ゲームすべてを登録したため、これらのゲームでは 0 件になる。この理由が残っている間は投入しない。対局の段の検算で 0 件を確かめる。
+3. `cpu_game` は人間が 2 人以上おらず、人間が 1 人以上のレート戦にも当たらない対局。BOT は人間に数えない。同じ人の席は 1 人と数え、統合元は数えるときだけ統合先に読み替える。将棋とリバーシのレート戦は `rating.kind` が `human` か `cpu`。四人リバーシのレート戦は `fourReversiRating` があり、設定と結果がシングルスで、持ち時間が 0 秒・秒読み 30 秒か、持ち時間が 3 分・秒読みなしの局。四人将棋は `fourShogiRating` があり、同じ設定・結果・持ち時間の条件に加えて三人攻撃禁止が有効な局。
+4. `replay_mismatch` は新版の規則で手順が通らないか、自動でできた出来事、最後の盤、順位の照合が合わない対局。
 
-`convert-matches/` には `matches.jsonl`、`match_players.jsonl`、`match_events.jsonl`、`legacy_record_accounts.jsonl`、記録だけの `accounts.jsonl`、`deleted_accounts.jsonl`、`manifest.json` を書く。棋譜は 1 局 1 行にし、D1 に入れるときに分ける。レポートにはゲームごとの移した数と理由ごとの除いた数、記録だけのアカウント数、退会した席数、同一アカウント ID に付いた移行局数の最大と道具の版を書く。
+`convert-matches/` には `matches.jsonl`、`match_players.jsonl`、`match_events.jsonl`、`legacy_record_accounts.jsonl`、記録だけの `accounts.jsonl`、`deleted_accounts.jsonl`、`manifest.json` を書く。対局とチャンクの書き出しはファイル上の位置を索引にし、開始時刻と ID の順に 1 局ずつ読んで棋譜を 1 行ずつ書く。大きな棋譜が重なっても、棋譜の本文はまとめてメモリに持たない。レポートにはゲームごとの移した数と理由ごとの除いた数、記録だけのアカウント数、退会した席数、同一アカウント ID に付いた移行局数の最大と道具の版を書く。
 
 `byGame[game].details` には、次の下位の理由のうち 0 でない数を書く（[ADR 0106](adr/0106-legacy-match-conversion-checks.md)）。
 
-| 理由              | 下位の理由                  | 検査                                                                                                           |
-| ----------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `unknown_shape`   | `record`                    | JSON、対局 ID、`game`、`replay`、`replay.initial`、設定のゲーム名                                              |
-| `unknown_shape`   | `participants`              | 参加者の形と席番号                                                                                             |
-| `unknown_shape`   | `replay_format`             | 棋譜の形式、版、出来事の総数の形                                                                               |
-| `unknown_shape`   | `chunks`                    | チャンク番号、開始位置、件数、総数のつながり                                                                   |
-| `unknown_shape`   | `seats`                     | ゲームごとの席と色の対応                                                                                       |
-| `unknown_shape`   | `settings`                  | ゲームの設定の形と、`fourReversiRating` がある局の設定・結果がシングルスで持ち時間がレート戦の条件を満たすこと |
-| `unknown_shape`   | `initial`                   | 最初の局面の形                                                                                                 |
-| `unknown_shape`   | `result`                    | 最終局面と結果の形                                                                                             |
-| `unknown_shape`   | `event`                     | 旧版の出来事の形                                                                                               |
-| `replay_mismatch` | `initial_board`             | 初期の盤と手番の一致                                                                                           |
-| `replay_mismatch` | `rejected`                  | `decide` と `forfeit` の受理                                                                                   |
-| `replay_mismatch` | `auto_events`               | 着手などのあとに自動でできた出来事の数と色の一致                                                               |
-| `replay_mismatch` | `auto_events_after_forfeit` | 四人リバーシの脱落（`eliminate`）直後の自動パスの数と色の一致                                                  |
-| `replay_mismatch` | `not_finished`              | 全部の出来事を通したあとの終局                                                                                 |
-| `replay_mismatch` | `final_board`               | 最後の盤の一致                                                                                                 |
-| `replay_mismatch` | `result`                    | 終局の理由、石の数、席ごとの順位の一致                                                                         |
-| `replay_mismatch` | `replay`                    | 作り直した状態と新版の `replay` で再生した状態の一致                                                           |
+| 理由              | 下位の理由                  | 検査                                                                                      |
+| ----------------- | --------------------------- | ----------------------------------------------------------------------------------------- |
+| `unknown_shape`   | `record`                    | JSON、対局 ID、`game`、`replay`、`replay.initial`、設定のゲーム名                         |
+| `unknown_shape`   | `participants`              | 参加者の形と席番号                                                                        |
+| `unknown_shape`   | `replay_format`             | 棋譜の形式、版、出来事の総数の形                                                          |
+| `unknown_shape`   | `chunks`                    | チャンク番号、開始位置、件数、総数のつながり                                              |
+| `unknown_shape`   | `seats`                     | ゲームごとの席と色の対応                                                                  |
+| `unknown_shape`   | `settings`                  | ゲームの設定の形                                                                          |
+| `unknown_shape`   | `rated_settings`            | レート情報がある四人リバーシ・四人将棋でレート戦の設定と結果の条件を満たすこと            |
+| `unknown_shape`   | `initial`                   | 最初の局面の形                                                                            |
+| `unknown_shape`   | `result`                    | 最終局面と結果の形                                                                        |
+| `unknown_shape`   | `too_large`                 | `matches` または `match_events` の行が 1,900,000 バイトの変換上限を超える                 |
+| `unknown_shape`   | `event`                     | 旧版の出来事の形                                                                          |
+| `replay_mismatch` | `initial_board`             | 初期の盤と手番の一致                                                                      |
+| `replay_mismatch` | `rejected`                  | `decide` と `forfeit` の受理                                                              |
+| `replay_mismatch` | `auto_events`               | 着手などのあとに自動でできた出来事（自動パスの数と色、五目並べの `blocked` の有無）の一致 |
+| `replay_mismatch` | `auto_events_after_forfeit` | 四人リバーシの脱落（`eliminate`）直後の自動パスの数と色の一致                             |
+| `replay_mismatch` | `not_finished`              | 全部の出来事を通したあとの終局                                                            |
+| `replay_mismatch` | `final_board`               | 最後の盤の一致                                                                            |
+| `replay_mismatch` | `result`                    | 終局の理由、石の数や連、席ごとの順位と理由の一致                                          |
+| `exceptions`      | `mutual_perpetual_check`    | 将棋で両者が王手を続けた千日手を新版の引分として移した局                                  |
+| `exceptions`      | `no_humans`                 | 四人将棋で `legacyEnded` を足し、旧版の順位に合った局                                     |
+| `replay_mismatch` | `replay`                    | 作り直した状態と新版の `replay` で再生した状態の一致                                      |
 
-移す局の人間の席に旧版のアカウントが付くときは、先に変換した `accounts.jsonl` の `id` か `account_merges.jsonl` の `source_account_id` にあることを確かめる。BOT の一覧にあるアカウントは CPU の席にし、照合から外す。人間の席のアカウントが見つからなければ変換を止める。アカウントの欠落、参加者 ID・公開 ID の重なり、順位の欠落で止まったときは、手元の `reports/convert-matches-stopped.json` を見る。このファイルには最後に止めた局の旧版の対局 ID（`id`）、作った `public_id`、理由の名前（`reason`）だけを書く。
+移す局の人間の席に旧版のアカウントが付くときは、先に変換した `accounts.jsonl` の `id` か `account_merges.jsonl` の `source_account_id` にあることを確かめる。BOT の一覧にあるアカウントは CPU の席にし、照合から外す。人間の席のアカウントが見つからなければ変換を止める。アカウントの欠落、参加者 ID・公開 ID の重なり、順位の欠落で止まったときは、手元の `reports/convert-matches-stopped.json` を見る。このファイルには最後に止めた局の旧版の対局 ID（`id`）、作った `public_id`、理由の名前（`reason`）だけを書く。変換が最後まで通ったら、前の停止報告を消す。
 
-レート戦でゲームごとの代わりの手の印がある局は `rated = 1` とし、`rating_exclusion` に `cpu_error` を入れる（ADR 0043）。リバーシの印は `aiFallback` または `rating.usedFallback`、四人リバーシの印は `fourReversiRating.usedFallback` が `true` のときとする。
+変換した局でレートの変化との食い違いがあれば、`reports/convert-matches-rating-mismatch.jsonl` に旧版の対局 ID（`id`）、`public_id`、`game`、`reason`（`ratedWithoutChanges` または `changesWithoutRated`）だけを書く。食い違いのない実行ではこのファイルを残さない。
+
+レート戦でゲームごとの代わりの手の印がある局は `rated = 1` とし、`rating_exclusion` に `cpu_error` を入れる（ADR 0043）。リバーシの印は `aiFallback` または `rating.usedFallback`、四人リバーシの印は `fourReversiRating.usedFallback`、将棋は `rating.usedFallback`、四人将棋は `fourShogiRating.usedFallback` が `true` のときとする。
 
 移す局について、`rated = 1` で `cpu_error` が付かないのにレートの変化がない局と、それ以外で変化がある局を数える。リバーシは `elo_rating_changes`、四人リバーシは `skill_rating_changes` の `match_id` を使う。食い違いがあっても変換を続ける。リハーサルでは `reports/convert-matches.json` のゲームごとの `ratingMismatch.ratedWithoutChanges` と `ratingMismatch.changesWithoutRated` がともに 0 であることを確かめる。
 
@@ -200,7 +206,7 @@
 | ------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | リバーシ     | 着手（色と位置、自動パスした色）、脱落（色と理由）                                     | その色の席の着手と `forfeit`。自動パスは規則が作るので比べる           |
 | 四人リバーシ | 着手（色と位置、自動パスした色）、脱落（色と理由）                                     | その色の席の着手。自動パスは規則が作るので比べるだけ。脱落は `forfeit` |
-| 五目並べ     | 着手（[0024](adr/0024-gomoku-port.md) の旧版の形）                                     | その色の席の着手。`blocked` は規則が作る                               |
+| 五目並べ     | 着手、脱落（[0024](adr/0024-gomoku-port.md)）                                          | その色の席の着手と `forfeit`。`blocked` は規則が作る                   |
 | 四人五目並べ | 着手、脱落（[0025](adr/0025-four-gomoku-port.md)）                                     | 席の着手、`forfeit`                                                    |
 | 将棋         | `action`、`drawProposal`、`declaration`、`eliminate`（[0023](adr/0023-shogi-port.md)） | 指し手、引分の提案、宣言、`forfeit`。`end` は規則が作る                |
 | 四人将棋     | 指し手、引分の提案、脱落                                                               | 指し手、引分の提案、`forfeit`                                          |
@@ -210,6 +216,14 @@
 
 四人リバーシは参加者の `seat` の順に色を並べて `started.colors` にし、設定の `mode` と時計を新版の形に直す。自動パスは着手・脱落ごとに新版が返した順と旧版の `passedColors` を比べる。脱落後にパスを数え直す違い（[ADR 0021](adr/0021-four-reversi-port.md) の決定 4）で合わない局は `replay_mismatch` の `auto_events_after_forfeit` で数える。脱落直後のパスだけが違い、最後の盤・理由・順位が合う局を移すかは、リハーサルの数を見てオーナーと決める。シングルスの結果は `standings` の色ごとの順位と石の数、ダブルスは勝ったチーム、色ごとの石の数とチームの合計を照合する。
 
+五目並べは黒の席を `started.black` に入れ、設定の禁手の有無と時計を新版の形に直す。終局の理由、勝った色、石の数、勝ちを決めた連を照合する。旧版の終局理由が `no_legal_moves` の局は、最後の着手に続いて新版の `decide` が `blocked` を返す。返したかどうかが旧版の終局理由と合わない局は `replay_mismatch` の `auto_events` で数える。
+
+四人五目並べは参加者の色を席順に並べて `started.colors` にし、設定のモードと時計を新版の形に直す。色ごとの最後の着手は再生で作る。`omittedLastMoves` は途中局面に `lastMoves` がなかった手順の番号で、棋譜の作り直しには使わない。番号が 0 から始まる出来事の範囲に収まる整数の配列として読めないときは、`unknown_shape` の `initial` で数える。終局の理由と、シングルスでは `standings` の色ごとの順位と理由、ダブルスでは勝ったチームを照合する。五目並べと四人五目並べはすべて非レート戦として扱う。
+
+将棋・四人将棋は参加者の `side` を席順に並べて `started.sides` にする。旧版の `movePiece` と `dropPiece` は新版の `move` と `drop` に変え、着手や脱落から生じる終局・自動脱落は新版の規則で作る。最後の盤・持ち駒・手数と、終局理由・席ごとの順位を照合する。
+
+旧版の保存と再生が受け付ける規則版は、両ゲームとも `rulesVersion: 1` のみ。千日手、持将棋・入玉宣言、打ち歩詰め、四人将棋の脱落と駒の扱いには、旧版で版による分岐がない。新版と裁定が異なる場合は下の例外を適用し、それ以外は照合で除く。版 1 以外の入力は `unknown_shape` の `replay_format` で数える。
+
 ### 照合の例外
 
 | 場合                               | 扱い                                                             |
@@ -218,6 +232,12 @@
 | 四人将棋の、人間がいなくなった終局 | `legacyEnded` を足し、旧版と同じ順位になることを確かめる         |
 
 これ以外の食い違いは、すべて `replay_mismatch` で除く。
+
+### 大きな棋譜の投入
+
+出力の `match_events.events` は出来事の配列を改行なしの JSON にした文字列で、D1 では 1 局 1 行に収める。変換では行の上限 2 MB に余裕を持たせ、`matches` と `match_events` の各行を検査する。
+
+対局を投入するときは、親の `matches` の行を作った後、`matchEventStatements(matchId, events, location)` の返す文を順に流す。最初の文は `INSERT`、残りは同じ行の `events` に続きを足す `UPDATE`。SQL の引用符のエスケープを含めて各文を 90 KB 以下にし、UTF-8 の文字の途中で切らない。再試行では対局の棋譜を先頭から書き直す。この関数を `load` で呼ぶのは対局の段の投入を実装するときとする。
 
 ## 検算
 

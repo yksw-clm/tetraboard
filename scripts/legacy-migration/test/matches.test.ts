@@ -1,4 +1,14 @@
+import { shogi, type ShogiEvent } from "../../../packages/shogi/src/index.ts";
+import { fourShogi, type FourShogiEvent } from "../../../packages/four-shogi/src/index.ts";
+import { positionKey, recordPosition } from "../../../packages/shogi/src/engine/repetition.ts";
+import { teamForSide } from "../../../packages/four-shogi/src/engine/types.ts";
+import longShogi from "../../../packages/shogi/test/fixtures/cpu-4.json";
+import fourLast from "../../../packages/four-shogi/test/fixtures/last_player.json";
+import { compareShogiResult } from "../src/convert/shogi.ts";
+import { matchEventStatements, matchRowLimit } from "../src/sql.ts";
+import { legacyShogi } from "../src/synth-shogi.ts";
 import { join } from "node:path";
+import { lstatSync } from "node:fs";
 import { expect, test } from "vitest";
 import {
   fourReversi,
@@ -6,6 +16,14 @@ import {
   type FourReversiEvent,
   type FourReversiSettings,
 } from "../../../packages/four-reversi/src/index.ts";
+import {
+  fourGomoku,
+  teamForColor as gomokuTeam,
+  type Color,
+} from "../../../packages/four-gomoku/src/index.ts";
+import { fixtures, markToColor } from "../../../packages/four-gomoku/test/replay-fixtures.ts";
+import { gomoku, SIZE } from "../../../packages/gomoku/src/index.ts";
+import { fixedGames } from "../../../packages/gomoku/test/replay-fixtures.ts";
 import { replay } from "../../../packages/game-core/src/index.ts";
 import {
   reversi,
@@ -16,7 +34,7 @@ import { convertAccounts } from "../src/convert/accounts.ts";
 import { convertMatches } from "../src/convert/matches.ts";
 import { readObject, readRows, writeRows, type Row } from "../src/jsonl.ts";
 import { synth } from "../src/synth.ts";
-import { snapshot, workspace } from "./work.ts";
+import { emptyDatabase, snapshot, workspace } from "./work.ts";
 
 const rows = (dir: string, table: string) => readRows(dir, table + ".jsonl").map(({ row }) => row);
 const fourId = (key: string) => "synthetic-four-reversi-" + key;
@@ -36,6 +54,17 @@ test("分類、棋譜、席とアカウントを変換し、同じファイル�
   const report = readObject(join(work, "reports"), "convert-matches.json");
   expect(report).toMatchObject({
     byGame: {
+      shogi: {
+        moved: 4,
+        unsupported_game: 0,
+        ratingMismatch: { ratedWithoutChanges: 0, changesWithoutRated: 0 },
+      },
+      "four-shogi": {
+        moved: 2,
+        unsupported_game: 0,
+        details: { exceptions: { no_humans: 1 } },
+        ratingMismatch: { ratedWithoutChanges: 0, changesWithoutRated: 0 },
+      },
       reversi: {
         moved: 8,
         unknown_shape: 1,
@@ -55,7 +84,7 @@ test("分類、棋譜、席とアカウントを変換し、同じファイル�
     },
     recordAccounts: 1,
     retiredSeats: 1,
-    maxMatchesPerAccount: 11,
+    maxMatchesPerAccount: 21,
   });
   const matches = rows(output, "matches");
   expect(matches[0]).toMatchObject({ public_id: "tr1dm5jkxc", room_id: null, origin: "legacy" });
@@ -170,7 +199,7 @@ test("形、未対応、CPU 戦、再生の順に分類する", async () => {
   for (const i of [0, 2, 9]) {
     const row = inputs[i]!;
     const record = JSON.parse(String(row.record_json));
-    if (i !== 2) record.settings.game = row.game = "gomoku";
+    if (i !== 2) record.settings.game = row.game = "unknown";
     else record.game.result.winner = record.game.result.winner === "black" ? "white" : "black";
     if (i === 0) Object.assign(record.participants[1], { kind: "cpu", level: 1 });
     row.record_json = JSON.stringify(record);
@@ -185,7 +214,7 @@ test("形、未対応、CPU 戦、再生の順に分類する", async () => {
   await convertMatches(work, bots, false);
   expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
     byGame: {
-      gomoku: { unsupported_game: 1, unknown_shape: 1, details: { unknown_shape: { chunks: 1 } } },
+      unknown: { unsupported_game: 1, unknown_shape: 1, details: { unknown_shape: { chunks: 1 } } },
       reversi: {
         cpu_game: 1,
         unknown_shape: 1,
@@ -203,6 +232,7 @@ test("統合先と重なる記録だけのアカウントの ID を断る", asyn
   const row = inputs[5]!;
   const record = JSON.parse(String(row.record_json));
   record.participants[1].id = merge?.target_account_id;
+  const original = row.record_json;
   row.record_json = JSON.stringify(record);
   writeRows(source, "matches.jsonl", inputs);
   await expect(convertMatches(work, bots, false)).rejects.toThrow("参加者 ID が重ならないこと");
@@ -211,6 +241,12 @@ test("統合先と重なる記録だけのアカウントの ID を断る", asyn
     public_id: expect.any(String),
     reason: "duplicate_participant_id",
   });
+  row.record_json = original;
+  writeRows(source, "matches.jsonl", inputs);
+  await convertMatches(work, bots, false);
+  expect(
+    lstatSync(join(work, "reports", "convert-matches-stopped.json"), { throwIfNoEntry: false }),
+  ).toBeUndefined();
 });
 
 test.each(["設定がダブルス", "結果がダブルス", "持ち時間がレート戦の対象外"])(
@@ -228,7 +264,11 @@ test.each(["設定がダブルス", "結果がダブルス", "持ち時間がレ
     await convertMatches(work, bots, false);
     expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
       byGame: {
-        "four-reversi": { moved: 2, unknown_shape: 1, details: { unknown_shape: { settings: 1 } } },
+        "four-reversi": {
+          moved: 2,
+          unknown_shape: 1,
+          details: { unknown_shape: { rated_settings: 1 } },
+        },
       },
     });
   },
@@ -236,14 +276,14 @@ test.each(["設定がダブルス", "結果がダブルス", "持ち時間がレ
 
 test("レートの変化との食い違いを移す局ごとに数える", async () => {
   const { work, bots, source } = await prepare();
-  for (const [table, fallback, excluded] of [
-    ["elo_rating_changes", matchId(1), matchId(2)],
-    ["skill_rating_changes", fourId("rated"), fourId("old-passes")],
+  for (const [table, game, fallback, excluded] of [
+    ["elo_rating_changes", "reversi", matchId(1), matchId(2)],
+    ["skill_rating_changes", "four-reversi", fourId("rated"), fourId("old-passes")],
   ] as const) {
     const changes = rows(source, table);
     writeRows(source, table + ".jsonl", [
-      ...changes.map((row) => ({ ...row, match_id: fallback })),
-      { ...changes[0], match_id: excluded },
+      ...changes.map((row) => (row.game === game ? { ...row, match_id: fallback } : row)),
+      { ...changes.find((row) => row.game === game), match_id: excluded },
     ]);
   }
   await convertMatches(work, bots, false);
@@ -251,6 +291,22 @@ test("レートの変化との食い違いを移す局ごとに数える", async
   expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
     byGame: { reversi: { ratingMismatch }, "four-reversi": { ratingMismatch } },
   });
+  const reports = join(work, "reports");
+  const details = rows(reports, "convert-matches-rating-mismatch");
+  const moves = rows(join(work, "convert-matches"), "matches");
+  expect(details).toEqual(
+    [
+      [matchId(1), "reversi", "changesWithoutRated"],
+      [matchId(3), "reversi", "ratedWithoutChanges"],
+      [fourId("singles"), "four-reversi", "ratedWithoutChanges"],
+      [fourId("rated"), "four-reversi", "changesWithoutRated"],
+    ].map(([id, game, reason]) => ({
+      id,
+      public_id: moves.find((row) => row.id === id)?.public_id,
+      game,
+      reason,
+    })),
+  );
 });
 
 test.each(["aiFallback", "rating.usedFallback"] as const)(
@@ -446,3 +502,491 @@ test.each(["rejected", "not_finished", "auto_events"] as const)(
     });
   },
 );
+
+const emptyGomokuBoard = () => Array.from({ length: SIZE }, () => Array<null>(SIZE).fill(null));
+
+function gomokuFixtures() {
+  const timeControl = { mainTimeMs: 300_000, byoyomiMs: 30_000 };
+  return [
+    ...fixedGames.map(({ name, moves, forbiddenRules, whiteRow, blackLength }, i) => {
+      const assigned = i === 0 ? ["black", "white"] : ["white", "black"];
+      const board: (string | null)[][] = emptyGomokuBoard();
+      board[0] = Array.from(whiteRow, (mark) => (mark === "W" ? "white" : null));
+      board[7] = Array.from({ length: SIZE }, (_, x) => (x < blackLength ? "black" : null));
+      return {
+        id: "synthetic-gomoku-fixture-" + name,
+        assigned,
+        settings: { game: "gomoku", forbiddenRules, timeControl },
+        initial: { board: emptyGomokuBoard(), forbiddenRules },
+        game: {
+          board,
+          forbiddenRules,
+          result: {
+            reason: "five",
+            winner: "black",
+            stoneCounts: { black: blackLength, white: blackLength - 1 },
+            winningLines: [Array.from({ length: blackLength }, (_, x) => ({ x, y: 7 }))],
+          },
+        },
+        actions: moves.map(([x, y], move) => ({
+          type: "place",
+          color: move % 2 === 0 ? "black" : "white",
+          position: { x, y },
+        })),
+      };
+    }),
+    ...fixtures.map(
+      ({ name, mode, colors, actions, board, reason, standings, winners, lines }) => ({
+        id: "synthetic-four-gomoku-fixture-" + name,
+        assigned: colors,
+        settings: { game: "four-gomoku", mode, timeControl },
+        initial: { board: emptyGomokuBoard(), mode },
+        game: {
+          board: board.map((row) =>
+            Array.from(row, (mark) => markToColor[mark as keyof typeof markToColor] ?? null),
+          ),
+          mode,
+          winningLines: lines,
+          result:
+            mode === "singles"
+              ? {
+                  mode,
+                  reason,
+                  standings: standings
+                    .map(({ seat, ...entry }) => ({ color: colors[seat], ...entry }))
+                    .toReversed(),
+                }
+              : {
+                  mode,
+                  reason,
+                  winner: gomokuTeam[colors[winners[0]!]!] === 0 ? "black-red" : "white-blue",
+                },
+        },
+        actions: actions.map(([mark, x, y]) =>
+          typeof x === "string"
+            ? { type: "eliminate", color: markToColor[mark], reason: x }
+            : { type: "place", color: markToColor[mark], position: { x, y } },
+        ),
+      }),
+    ),
+  ];
+}
+
+test("五目並べと四人五目並べの合成局と旧版の棋譜を変換する", async () => {
+  const { work, bots, source, output } = await prepare();
+  const inputs = rows(source, "matches");
+  const chunks = rows(source, "match_event_chunks");
+  const at = Number(inputs[0]!.started_at_ms);
+  for (const { id, assigned, settings, initial, game, actions } of gomokuFixtures()) {
+    inputs.push({
+      id,
+      game: settings.game,
+      started_at_ms: at,
+      ended_at_ms: at + 1000,
+      record_json: JSON.stringify({
+        id,
+        settings,
+        participants: assigned.map((color, seat) => ({
+          seat,
+          color,
+          id: id + "-" + seat,
+          name: color,
+          kind: "human",
+        })),
+        game: { ...game, status: "finished", turn: null, rulesVersion: 1 },
+        replay: {
+          id,
+          format: "events",
+          version: 1,
+          eventCount: actions.length,
+          initial: { ...initial, status: "playing", turn: "black", result: null, rulesVersion: 1 },
+        },
+      }),
+    });
+    for (let start = 0; start < actions.length; start += 7) {
+      const part = actions.slice(start, start + 7);
+      chunks.push({
+        match_id: id,
+        chunk_index: start / 7,
+        start_index: start,
+        event_count: part.length,
+        events_json: JSON.stringify(part),
+      });
+    }
+  }
+  writeRows(source, "matches.jsonl", inputs);
+  writeRows(source, "match_event_chunks.jsonl", chunks);
+  await convertMatches(work, bots, false);
+  const matches = rows(output, "matches");
+  const seats = rows(output, "match_players");
+  const events = rows(output, "match_events");
+  const records = inputs.filter(({ game }) => game === "gomoku" || game === "four-gomoku");
+  expect(records).toHaveLength(11);
+  for (const input of records) {
+    const match = matches.find(({ id }) => id === input.id);
+    expect(match).toMatchObject({
+      rated: 0,
+      rules_version: 1,
+      game_id: input.game,
+    });
+    const record = JSON.parse(String(input.record_json));
+    const kifu = JSON.parse(String(events.find(({ match_id }) => match_id === input.id)?.events));
+    expect(kifu.every((event: Row) => event.at === input.started_at_ms)).toBe(true);
+    const assigned: Color[] = record.participants.map(({ color }: { color: Color }) => color);
+    const saved = record.game.result;
+    const settings = JSON.parse(String(match!.settings));
+    const common = { rulesVersion: 1, settings, events: kifu };
+    const state =
+      input.game === "gomoku"
+        ? replay(gomoku, { ...common, gameId: "gomoku", seatCount: 2 })
+        : replay(fourGomoku, { ...common, gameId: "four-gomoku", seatCount: 4 });
+    expect(state.board.map((seat) => (seat === null ? null : assigned[seat]))).toEqual(
+      record.game.board.flat(),
+    );
+    expect(state.end?.reason).toBe(saved.reason);
+    const standings = saved.standings as
+      | { color: Color; rank: number; reason: string }[]
+      | undefined;
+    const ranks = assigned.map((color) => {
+      if (standings) return standings.find((entry) => entry.color === color)!.rank;
+      const side =
+        saved.mode === "doubles" ? ["black-red", "white-blue"][gomokuTeam[color]] : color;
+      return saved.winner === null || saved.winner === side ? 1 : 2;
+    });
+    expect(seats.filter(({ match_id }) => match_id === input.id).map(({ rank }) => rank)).toEqual(
+      ranks,
+    );
+    const replayedStandings =
+      "standings" in state
+        ? state.standings.map(({ seat, ...entry }) => ({ color: assigned[seat], ...entry }))
+        : [];
+    expect(replayedStandings).toEqual(expect.arrayContaining(standings ?? []));
+    expect(kifu.at(-1)?.type === "blocked").toBe(saved.reason === "no_legal_moves");
+  }
+});
+
+type GomokuDraft = {
+  settings: { forbiddenRules?: boolean };
+  replay: {
+    eventCount: number;
+    initial: { board: (Color | null)[][] };
+    omittedLastMoves?: number[];
+  };
+  game: { board: (Color | null)[][]; result: { reason: string; standings: { reason: string }[] } };
+};
+
+test.each([
+  [
+    "gomoku-five",
+    "settings",
+    (record) => {
+      delete record.settings.forbiddenRules;
+    },
+  ],
+  [
+    "gomoku-five",
+    "event",
+    (_record, events) => {
+      events[0]!.type = "blocked";
+    },
+  ],
+  [
+    "gomoku-five",
+    "initial_board",
+    (record) => {
+      record.replay.initial.board[0]![0] = "white";
+    },
+  ],
+  [
+    "gomoku-five",
+    "rejected",
+    (_record, events) => {
+      events[0]!.color = "white";
+    },
+  ],
+  [
+    "gomoku-five",
+    "auto_events",
+    (record) => {
+      record.game.result.reason = "no_legal_moves";
+    },
+  ],
+  [
+    "gomoku-blocked",
+    "auto_events",
+    (record) => {
+      record.game.result.reason = "last_player";
+    },
+  ],
+  [
+    "gomoku-five",
+    "not_finished",
+    (_record, events) => {
+      events.splice(1);
+    },
+  ],
+  [
+    "gomoku-five",
+    "final_board",
+    (record) => {
+      record.game.board[0]![0] = null;
+    },
+  ],
+  [
+    "four-gomoku-singles",
+    "initial",
+    (record) => {
+      record.replay.omittedLastMoves = [-1];
+    },
+  ],
+  [
+    "four-gomoku-singles",
+    "result",
+    (record) => {
+      record.game.result.standings[0]!.reason = "timeout";
+    },
+  ],
+] satisfies [string, string, (record: GomokuDraft, events: Row[]) => void][])(
+  "五目並べ系の %s を %s に分類する",
+  async (key, detail, change) => {
+    const { work, bots, source } = await prepare();
+    const id = "synthetic-" + key;
+    const [row] = rows(source, "matches").filter((candidate) => candidate.id === id);
+    const record = JSON.parse(String(row!.record_json));
+    const chunks = rows(source, "match_event_chunks").filter(({ match_id }) => match_id === id);
+    const actions = chunks.flatMap(({ events_json }) => JSON.parse(String(events_json)) as Row[]);
+    change(record, actions);
+    record.replay.eventCount = actions.length;
+    row!.record_json = JSON.stringify(record);
+    writeRows(source, "matches.jsonl", [row!]);
+    writeRows(source, "match_event_chunks.jsonl", [
+      {
+        match_id: id,
+        chunk_index: 0,
+        start_index: 0,
+        event_count: actions.length,
+        events_json: JSON.stringify(actions),
+      },
+    ]);
+    await convertMatches(work, bots, false);
+    const reason = ["settings", "event", "initial"].includes(detail)
+      ? "unknown_shape"
+      : "replay_mismatch";
+    expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
+      byGame: { [String(row!.game)]: { moved: 0, details: { [reason]: { [detail]: 1 } } } },
+    });
+  },
+);
+
+test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持ち駒・順位と照合する", async () => {
+  const { work, bots, source, output } = await prepare();
+  const input = rows(source, "matches");
+  const chunks = rows(source, "match_event_chunks");
+  const shogiFixtures = [
+    {
+      ...legacyShogi(shogi, {
+        ...longShogi.record,
+        events: longShogi.record.events as ShogiEvent[],
+      }),
+      expected: longShogi.expected,
+    },
+    {
+      ...legacyShogi(fourShogi, {
+        ...fourLast.record,
+        settings: fourShogi.parseSettings(fourLast.record.settings)!,
+        events: fourLast.record.events as FourShogiEvent[],
+      }),
+      expected: fourLast.expected,
+    },
+  ];
+  for (const { assigned, rules, game, actions, settings, expected } of shogiFixtures) {
+    const template = input.find((row) => row.game === settings.game)!;
+    const record = JSON.parse(String(template.record_json));
+    const id = "synthetic-fixture-" + settings.game;
+    const participants = record.participants.map((p: Row, seat: number) => ({
+      ...p,
+      side: assigned[seat],
+    }));
+    const players = Object.fromEntries(
+      participants.map(({ side, id: playerId }: Row) => [side, playerId]),
+    );
+    input.push({
+      ...template,
+      id,
+      record_json: JSON.stringify({
+        ...record,
+        id,
+        settings,
+        participants,
+        rating: undefined,
+        game: { ...game, ...expected, players },
+        replay: { rulesVersion: 1, initial: { ...rules, players }, eventCount: actions.length },
+      }),
+    });
+    chunks.push({
+      match_id: id,
+      chunk_index: 0,
+      start_index: 0,
+      event_count: actions.length,
+      events_json: JSON.stringify(actions),
+    });
+  }
+  writeRows(source, "matches.jsonl", input);
+  writeRows(source, "match_event_chunks.jsonl", chunks);
+  await convertMatches(work, bots, false);
+  const events = rows(output, "match_events");
+  const seats = rows(output, "match_players");
+  const matches = rows(output, "matches").filter(
+    ({ game_id }) => game_id === "shogi" || game_id === "four-shogi",
+  );
+  expect(matches).toHaveLength(8);
+  for (const match of matches) {
+    const saved = JSON.parse(String(input.find(({ id }) => id === match.id)?.record_json));
+    const record = {
+      rulesVersion: Number(match.rules_version),
+      seatCount: Number(match.seat_count),
+      settings: JSON.parse(String(match.settings)),
+      events: JSON.parse(String(events.find(({ match_id }) => match_id === match.id)?.events)),
+    };
+    const state =
+      match.game_id === "shogi"
+        ? replay(shogi, { ...record, gameId: "shogi" })
+        : replay(fourShogi, { ...record, gameId: "four-shogi" });
+    expect(record.events.every(({ at }: { at: number }) => at === match.started_at)).toBe(true);
+    expect(state).toMatchObject({
+      board: saved.game.board,
+      hands: saved.game.hands,
+      result: saved.game.result,
+    });
+    expect(seats.filter(({ match_id }) => match_id === match.id).map(({ rank }) => rank)).toEqual(
+      saved.participants.map(({ side }: Row) => {
+        const { mode, standings, winner } = saved.game.result;
+        if (mode === "singles") return standings.find((s: Row) => s.side === side).rank;
+        return winner === null ||
+          winner ===
+            (mode === "doubles" ? teamForSide(side as Parameters<typeof teamForSide>[0]) : side)
+          ? 1
+          : 2;
+      }),
+    );
+  }
+  const noHumans = events.find(({ match_id }) => match_id === "synthetic-four-shogi-no-humans");
+  expect(JSON.parse(String(noHumans?.events)).at(-1)).toMatchObject({
+    type: "legacyEnded",
+    reason: "no_humans",
+  });
+  expect(matches.find(({ id }) => id === "synthetic-shogi-mate")).toMatchObject({
+    rated: 1,
+    rating_exclusion: "cpu_error",
+  });
+});
+
+test("旧版の千日手の先手負けは両者の連続王手を確認できたときだけ引分にする", () => {
+  const state = shogi.initialState(shogi.defaultSettings, 2);
+  const key = positionKey(state);
+  const finished = {
+    ...recordPosition({
+      ...state,
+      repetitions: {
+        [key]: { count: 3, nonChecks: state.nonChecks },
+      },
+    }),
+    sides: null,
+    clock: state.clock,
+  };
+  const legacy = { reason: "perpetual_check", winner: "north" };
+  expect(compareShogiResult(finished, legacy)).toBe("mutual_perpetual_check");
+  expect(compareShogiResult({ ...finished, nonChecks: { north: 1, south: 1 } }, legacy)).toBe(
+    false,
+  );
+  expect(compareShogiResult(finished, { ...legacy, winner: "south" })).toBe(false);
+});
+
+test("将棋の規則版、出来事、大きすぎる棋譜と四人将棋のレート戦の設定を区別する", async () => {
+  const { work, bots, source } = await prepare();
+  const input = rows(source, "matches");
+  const chunks = rows(source, "match_event_chunks");
+  const row = input.find(({ id }) => id === "synthetic-shogi-resigned")!;
+  const record = JSON.parse(String(row.record_json));
+  const validActions = chunks
+    .filter(({ match_id }) => match_id === row.id)
+    .flatMap(({ events_json }) => JSON.parse(String(events_json)) as Row[]);
+  for (const [key, rulesVersion, actions] of [
+    ["version", 2, []],
+    ["event", 1, [{ type: "action", side: "south" }]],
+    [
+      "large",
+      1,
+      [
+        ...Array.from({ length: 35_000 }, () => ({
+          type: "drawProposal",
+          side: "south",
+          proposed: false,
+        })),
+        ...validActions,
+      ],
+    ],
+  ] as const) {
+    const id = "synthetic-invalid-" + key;
+    input.push({
+      ...row,
+      id,
+      record_json: JSON.stringify({
+        ...record,
+        id,
+        rating: undefined,
+        replay: { ...record.replay, rulesVersion, eventCount: actions.length },
+      }),
+    });
+    for (let i = 0; i < actions.length; i += 256) {
+      const part = actions.slice(i, i + 256);
+      chunks.push({
+        match_id: id,
+        chunk_index: i / 256,
+        start_index: i,
+        event_count: part.length,
+        events_json: JSON.stringify(part),
+      });
+    }
+  }
+  const four = input.find(({ id }) => id === "synthetic-four-shogi-no-humans")!;
+  const badSettings = JSON.parse(String(four.record_json));
+  badSettings.settings.threePlayerAttackProhibited = false;
+  four.record_json = JSON.stringify(badSettings);
+  writeRows(source, "matches.jsonl", input);
+  writeRows(source, "match_event_chunks.jsonl", chunks);
+  await convertMatches(work, bots, false);
+  expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
+    byGame: {
+      shogi: {
+        unknown_shape: 3,
+        details: { unknown_shape: { replay_format: 1, event: 1, too_large: 1 } },
+      },
+      "four-shogi": { unknown_shape: 1, details: { unknown_shape: { rated_settings: 1 } } },
+    },
+  });
+});
+
+test.each([300_000, matchRowLimit - 100])("棋譜 %i バイトを分けて SQLite に入れる", (bytes) => {
+  const db = emptyDatabase();
+  const id = "synthetic-'棋譜";
+  const encoder = new TextEncoder();
+  const event = { type: "drawProposal", side: "南𠮷'", proposed: true };
+  const eventBytes = encoder.encode(JSON.stringify(event)).length + 1;
+  const events = JSON.stringify(
+    Array.from({ length: Math.floor((bytes - 1) / eventBytes) }, () => event),
+  );
+  expect(encoder.encode(events).length).toBeGreaterThan(bytes - eventBytes - 1);
+  const location = { file: "match_events.jsonl", line: 1 };
+  db.exec("CREATE TABLE match_events (match_id TEXT PRIMARY KEY, events TEXT NOT NULL)");
+  for (const sql of matchEventStatements(id, events, location)) {
+    expect(encoder.encode(sql).length).toBeLessThanOrEqual(90_000);
+    db.exec(sql);
+  }
+  expect(db.prepare("SELECT events FROM match_events WHERE match_id = ?").get(id)?.events).toBe(
+    events,
+  );
+  expect(() => matchEventStatements(id, "[\n]", location)).toThrow(
+    "SQL の文字列に NUL や改行がないこと",
+  );
+});

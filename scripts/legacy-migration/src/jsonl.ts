@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, readFileSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { violation } from "./errors.ts";
 
@@ -39,6 +39,45 @@ export function readRows(directory: string, file: string): InputRow[] {
     line: index + 1,
     row: parse(value, file, index + 1),
   }));
+}
+
+export type RowRange = { offset: number; size: number; line: number };
+
+export async function* scanRows(directory: string, file: string) {
+  const encoder = new TextEncoder();
+  let offset = 0;
+  let line = 1;
+  let pending = "";
+  for await (const block of createReadStream(join(directory, file), { encoding: "utf8" })) {
+    const lines = (pending + block).split("\n");
+    pending = lines.pop()!;
+    for (const value of lines) {
+      const size = encoder.encode(value).length + 1;
+      yield { file, line, offset, size, row: parse(value, file, line) };
+      offset += size;
+      line++;
+    }
+  }
+  if (pending)
+    yield {
+      file,
+      line,
+      offset,
+      size: encoder.encode(pending).length,
+      row: parse(pending, file, line),
+    };
+}
+
+export function readRange(fd: number, file: string, { offset, size, line }: RowRange): Row[] {
+  const bytes = new Uint8Array(size);
+  for (let n = 0; n < size;) {
+    const read = readSync(fd, bytes, n, size - n, offset + n);
+    if (read === 0) violation(file, line, "書き出しの行を読めること");
+    n += read;
+  }
+  const lines = new TextDecoder().decode(bytes).split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  return lines.map((value, i) => parse(value, file, line + i));
 }
 
 export function invalid(location: Location, rule: string): never {
