@@ -11,7 +11,7 @@ Cloudflare の Workers Logs では、決まった項目のエラーを見ます�
 | Worker の名前、処理の種類、HTTP の状態コード、成功・失敗、かかった時間、CPU 時間（Cloudflare の集計） | 名前、メール、アイコン、プロフィールの文     |
 | 事件の名前（`event`）、入口（`entry`）、ルート ID、メソッド                                           | チャットの本文、フィードバックや通報の本文   |
 | エラーの種類、メッセージ（300 字まで。SyntaxError は出しません）、スタックのフレーム                  | セッション、Cookie、トークン、秘密の値       |
-| ルーム ID、対局 ID、ゲームの種類、席、版、試行回数                                                    | IP、User-Agent、URL とその検索部分、ヘッダー |
+| ルーム ID、対局 ID、ゲームの種類、席、版、試行回数、件数                                              | IP、User-Agent、URL とその検索部分、ヘッダー |
 | D1 のクエリの時間とエラー（集計。SQL 文だけで値は入りません）                                         | アカウントの ID                              |
 
 ログはダッシュボードの **Workers & Pages → 対象の Worker → Observability** で開き、`attributes['event']` で絞ります。
