@@ -56,13 +56,18 @@
 
 ## 版を作る
 
-オーナーは先に本番の画面と realtime の Worker を作ります。初回だけ `apps/gate` で次を実行して門番の Worker を作ります。route とカスタムドメインの設定を空にしたまま作ります。`GATE_OWNER_KEY` は必ず持つ秘密として宣言しているため、`cf` は秘密なしでは Worker を作りません。`GATE_OWNER_KEY=unset` の 1 行だけを書いたファイルを `--secrets-file` で渡します。32 字に満たない値では合言葉の入口が閉じたままなので、この値は秘密ではありません。作ったらファイルは消します。
+オーナーは先に本番の画面と realtime の Worker を作ります。オーナーだけが使う 32 字以上のランダムな合言葉を用意します。初回だけ `apps/gate` で門番の Worker を作ります。route とカスタムドメインの設定を空にしたまま作ります。`GATE_OWNER_KEY` は必ず持つ秘密として宣言しているため、`cf` は秘密なしでは Worker を作りません。[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で、合言葉を初回の `cf deploy` に渡します。
 
 ```sh
-GATE_STAGE=maintenance bun run cf deploy --mode production --secrets-file <仮の値のファイル>
+secrets=$(tb_secrets GATE_OWNER_KEY)
+print -rn -- "$secrets" | GATE_STAGE=maintenance bun run cf deploy --mode production --dry-run --secrets-file /dev/stdin
+print -rn -- "$secrets" | GATE_STAGE=maintenance bun run cf deploy --mode production --secrets-file /dev/stdin
+unset secrets
 ```
 
-オーナーだけが使う 32 字以上のランダムな合言葉を用意し、版を上げる前に Worker の secret に置きます。macOS では、合言葉をクリップボードに入れ、`apps/gate` で次を実行します。使い終えたらクリップボードを消します。合言葉を置き直すと、それまでに渡した Cookie は使えなくなります。
+`--dry-run` の表で `GATE_OWNER_KEY` が `Secret` として出ていて、ほかの名前がないことを確かめてから、2 行目を流します。
+
+合言葉を置き直すときは、合言葉をクリップボードに入れ、`apps/gate` で次を実行します。使い終えたらクリップボードを消します。合言葉を置き直すと、それまでに渡した Cookie は使えなくなります。
 
 ```sh
 pbpaste | bun run cf workers secrets update GATE_OWNER_KEY --worker tetraboard-prod-gate --type secret_text
