@@ -20,6 +20,7 @@ export const detailUser: AdminUser = {
   kind: "user",
   id,
   profile,
+  storedName: null,
   at: 0,
   deleted: false,
   liveDetails: { providers: [], merges: [], handles: [], rooms: [] },

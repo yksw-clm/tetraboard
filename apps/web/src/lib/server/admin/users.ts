@@ -1,4 +1,4 @@
-import type { GameRoomRpc } from "@tetraboard/realtime-api";
+import { textSkeleton, type GameRoomRpc } from "@tetraboard/realtime-api";
 import { isDefaultNameShape } from "#lib/profile/rules.ts";
 import { loadPlayers, ownProfile, type ProfileRow } from "#lib/server/profile/players.ts";
 import { REPORT_RETENTION_MS } from "../report/retention";
@@ -28,13 +28,15 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
   if (!input) return { users: [], limited: false };
   const exact = isInternalId(query);
   const handle = /^[a-z0-9_]+$/i.test(input) ? escapeLike(input.toLowerCase()) + "%" : null;
-  const fallback = isDefaultNameShape(input) ? input.normalize("NFKC") : null;
+  const fallback = isDefaultNameShape(input) ? textSkeleton(input) : null;
+  // 未設定の名前の形での一致。保存された名前が今の決まりを通らない人も未設定として表示するので、
+  // SQL では名前の有無を見ず、あとで表示の名前が未設定の人だけを残す（ADR 0087 決定 6）。
+  const shapeMatch = `(substr(a.id, -4) = ?3
+    AND EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) = ?4)`;
   const live = exact
     ? "a.id = COALESCE((SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1)"
     : String.raw`(p.display_name LIKE ?1 ESCAPE '\' OR p.handle LIKE ?2 ESCAPE '\'
-        OR old.account_id IS NOT NULL
-        OR (p.display_name IS NULL AND substr(a.id, -4) = ?3
-          AND EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) = ?4))`;
+        OR old.account_id IS NOT NULL OR ${shapeMatch})`;
   const deleted = exact ? "d.account_id = ?1" : "old.account_id IS NOT NULL";
   const oldHandles = exact
     ? "SELECT NULL AS account_id, NULL AS handle WHERE 0"
@@ -46,11 +48,17 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
     WITH old_handles AS (${oldHandles}), found AS (
       SELECT a.id, a.created_at AS at, 0 AS deleted, p.display_name, p.handle, p.avatar_preset,
         old.handle AS old_handle,
+        ${
+          exact
+            ? "0"
+            : String.raw`NOT (COALESCE(p.display_name LIKE ?1 ESCAPE '\', 0)
+          OR COALESCE(p.handle LIKE ?2 ESCAPE '\', 0) OR old.account_id IS NOT NULL)`
+        } AS shape_only,
         EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
       FROM accounts a LEFT JOIN profiles p ON p.account_id = a.id
       LEFT JOIN old_handles old ON old.account_id = a.id WHERE ${live}
       UNION ALL
-      SELECT d.account_id, d.deleted_at, 1, NULL, NULL, NULL, old.handle, 0
+      SELECT d.account_id, d.deleted_at, 1, NULL, NULL, NULL, old.handle, 0, 0
       FROM deleted_accounts d LEFT JOIN old_handles old ON old.account_id = d.account_id
       WHERE ${deleted}
       ORDER BY deleted, at DESC, id LIMIT ${userSearchLimit + 1}
@@ -82,12 +90,16 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
         member: number;
         deleted: number;
         old_handle: string | null;
+        shape_only: number;
         match_count: number;
         received_count: number;
       }
     >();
+  const rows = results.filter(
+    (row) => !row.shape_only || !ownProfile(row.id, Boolean(row.member), row).nameSet,
+  );
   return {
-    users: results.slice(0, userSearchLimit).map((row) => ({
+    users: rows.slice(0, userSearchLimit).map((row) => ({
       id: row.id,
       at: row.at,
       deleted: Boolean(row.deleted),
