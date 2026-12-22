@@ -1,14 +1,9 @@
 import { logError } from "@tetraboard/error-log";
 import type { PremiumConfig } from "./config";
-import type { createStripe } from "./stripe";
+import { StripeApiError, type createStripe } from "./stripe";
+import { stripeId, stripeObject as object } from "./stripe-json";
 
-const subscriptionIdPattern = /^sub_[A-Za-z0-9]+$/;
-
-function object(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-}
+export const subscriptionIdPattern = /^sub_[A-Za-z0-9]+$/;
 
 function timestamp(value: unknown): value is number {
   return (
@@ -66,6 +61,7 @@ function parseFields(value: unknown) {
     // 今の期間の終わりまでに止まる予約だけを数える。何期か先の日付は、まだ更新が続く。
     cancelAtPeriodEnd: cancel_at_period_end || (cancel_at != null && cancel_at <= end),
     created,
+    latestInvoice: stripeId(data.latest_invoice, /^in_[A-Za-z0-9]+$/),
   };
 }
 
@@ -79,7 +75,57 @@ export function parseSubscription(value: unknown) {
   return fields && knownPlan(fields);
 }
 
-type Subscription = NonNullable<ReturnType<typeof parseSubscription>>;
+export type Subscription = NonNullable<ReturnType<typeof parseSubscription>>;
+
+export function payingSubscription(status: string): boolean {
+  return status === "active" || status === "trialing";
+}
+
+export function currentSubscription(status: string): boolean {
+  return (
+    payingSubscription(status) ||
+    status === "past_due" ||
+    status === "unpaid" ||
+    status === "paused"
+  );
+}
+
+export async function listSubscriptions(
+  stripe: Pick<ReturnType<typeof createStripe>, "get">,
+  config: Pick<PremiumConfig, "livemode" | "envName">,
+  customer: string,
+): Promise<Subscription[]> {
+  const subscriptions = new Map<string, Subscription>();
+  let startingAfter: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const result = object(
+      await stripe.get("/v1/subscriptions", {
+        customer,
+        status: "all",
+        limit: 100,
+        starting_after: startingAfter,
+      }),
+    );
+    if (!Array.isArray(result?.data) || typeof result.has_more !== "boolean")
+      throw new StripeApiError(502);
+    for (const value of result.data) {
+      const subscription = parseSubscription(value);
+      if (
+        subscription &&
+        subscription.customer === customer &&
+        subscription.livemode === config.livemode &&
+        subscription.metadata.tetraboard_env === config.envName
+      ) {
+        subscriptions.set(subscription.id, subscription);
+      }
+    }
+    if (!result.has_more) return [...subscriptions.values()];
+    const cursor = stripeId(object(result.data.at(-1))?.id, subscriptionIdPattern);
+    if (!cursor || cursor === startingAfter) throw new StripeApiError(502);
+    startingAfter = cursor;
+  }
+  throw new StripeApiError(502);
+}
 
 type SyncResult =
   | { kind: "rejected" | "foreign" }

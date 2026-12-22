@@ -43,6 +43,20 @@ test("版と認証を付け、フォームと問い合わせを組み立てる",
   expect(fake.requests[2]?.headers.has("Idempotency-Key")).toBe(false);
 });
 
+test("待つ時間の合計の上限を過ぎたら送らずに失敗する", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const send = vi.fn<typeof fetch>(async (_input, init) => {
+    init?.signal?.throwIfAborted();
+    return Response.json({});
+  });
+  const stripe = createStripe({
+    secretKey: "sk_test_fake",
+    fetch: send,
+    deadline: AbortSignal.abort(),
+  });
+  await expect(stripe.get("/v1/subscriptions/sub_fake")).rejects.toMatchObject({ status: 0 });
+});
+
 test("Stripe のエラー本文や通信エラーの内容を残さない", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const fake = fakeStripe();
