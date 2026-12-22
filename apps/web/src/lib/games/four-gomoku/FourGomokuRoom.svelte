@@ -62,6 +62,7 @@
 
 {#snippet board()}
   <GoBoard
+    --last-move-mark="var(--c-gomoku-last)"
     {size}
     {stones}
     highlights={game?.lines.flat() ?? []}

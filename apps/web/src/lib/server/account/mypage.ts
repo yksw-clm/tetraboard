@@ -73,7 +73,7 @@ type PlayerRow = {
   publicId: string;
   gameId: string;
   endedAt: number;
-  seatCount: number;
+  rated: number;
   seat: number;
   rank: number;
   team: number | null;
@@ -146,7 +146,7 @@ export async function readRecentMatches(
   const { results: players } = await db
     .prepare(`
     SELECT m.id, m.public_id AS publicId, m.game_id AS gameId, m.ended_at AS endedAt,
-      m.seat_count AS seatCount, p.seat, p.kind, p.cpu_level AS cpuLevel, p.rank, p.team,
+      m.rated, p.seat, p.kind, p.cpu_level AS cpuLevel, p.rank, p.team,
       COALESCE(merges.target_account_id, p.account_id) AS accountId
     FROM matches m
     JOIN match_players p ON p.match_id = m.id
@@ -168,7 +168,7 @@ export async function readRecentMatches(
     const rows = players.filter((row) => row.id === id);
     const first = rows[0];
     if (!first) continue;
-    const { publicId, gameId, endedAt } = first;
+    const { publicId, gameId, endedAt, rated } = first;
     const opponents = rows
       .filter((row) => row.seat !== ownSeat && row.accountId !== accountId)
       .map((row) => {
@@ -191,7 +191,14 @@ export async function readRecentMatches(
           ),
         };
       });
-    matches.push({ publicId, gameId, endedAt, ...matchResult(rows, ownSeat), opponents });
+    matches.push({
+      publicId,
+      gameId,
+      endedAt,
+      rated: Boolean(rated),
+      ...matchResult(rows, ownSeat),
+      opponents,
+    });
   }
   const last = page.at(-1)!;
   return {

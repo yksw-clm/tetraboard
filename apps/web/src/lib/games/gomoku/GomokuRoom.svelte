@@ -88,6 +88,7 @@
 
 {#snippet boardView()}
   <GoBoard
+    --last-move-mark="var(--c-gomoku-last)"
     {size}
     {stones}
     forbidden={forbiddenSquares}

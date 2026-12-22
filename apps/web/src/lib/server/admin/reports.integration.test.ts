@@ -4,7 +4,7 @@ import { actions } from "../../../routes/admin/reports/+page.server";
 import { reportResponse } from "../report/http";
 import { ACTION_RETENTION_MS, REPORT_RETENTION_MS } from "../report/retention";
 import { listReports, moderateReports, openTargetCount, reportDetails } from "./reports";
-import { findAdminAccount } from "./users";
+import { findAdminUser } from "./user-detail";
 
 const roomId = "0000000451";
 const target = { kind: "room_name", id: roomId } as const;
@@ -77,16 +77,17 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
     (await reportDetails(env.DB, "open", target, now))?.reports.map((row) => row.accountId),
   ).toEqual([member, member, guest]);
 
-  const user = await findAdminAccount(env.DB, source, now);
-  expect(user).toMatchObject({ id: member, mergedInto: member, providers: ["google"] });
-  if (!user || user.deleted) throw new Error("統合先のアカウントが見つかりません");
-  expect(user.sent.map((row) => row.id)).toEqual(["newest", "from-source", "from-member"]);
-  expect(user.sent).toMatchObject([
+  const user = await findAdminUser(env.DB, member, "sent", "", now);
+  expect(user).toMatchObject({ id: member, liveDetails: { providers: [{ provider: "google" }] } });
+  if (user.kind !== "user" || user.content.tab !== "sent")
+    throw new Error("統合先のアカウントが見つかりません");
+  expect(user.content.rows.map((row) => row.id)).toEqual(["newest", "from-source", "from-member"]);
+  expect(user.content.rows).toMatchObject([
     { target_kind: "account", room_name: null },
     { target_kind: "room_name", room_name: before },
     { target_kind: "room_name", room_name: before },
   ]);
-  expect(user.sent[0]).not.toHaveProperty("note");
+  expect(user.content.rows[0]).not.toHaveProperty("note");
 
   const memo = " 改名\r\n確認 ";
   const send = () => {

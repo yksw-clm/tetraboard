@@ -83,7 +83,8 @@
     fill: rgb(255 255 255 / 70%);
   }
   .last {
-    fill: #ffd34d;
+    /* 直前の手の印の色は、盤を置くゲームの側が --last-move-mark で渡す（ADR 0082） */
+    fill: var(--last-move-mark, #ffd34d);
     stroke: rgb(0 0 0 / 35%);
     stroke-width: 0.02;
   }

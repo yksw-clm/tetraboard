@@ -37,8 +37,43 @@ export function adminTime(at: number, includeYear = false): string {
   return (includeYear ? fullTime : time).format(at);
 }
 
-export function usersHref(id: string): string {
-  return "/admin/users?" + new URLSearchParams({ q: id });
+export const userTabs = {
+  matches: "対局",
+  received: "受けた通報",
+  actions: "対応の記録",
+  sent: "送った通報",
+};
+export type UserTab = keyof typeof userTabs;
+
+export function usersHref(id: string, from?: string): string {
+  return (
+    "/admin/users/" + encodeURIComponent(id) + (from ? "?" + new URLSearchParams({ from }) : "")
+  );
+}
+
+export function userSearchHref(q?: string): string {
+  return q ? "/admin/users?" + new URLSearchParams({ q }) : "/admin/users";
+}
+
+const date = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const clock = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+export function adminDate(at: number): string {
+  return date.format(at);
+}
+
+export function adminClock(at: number): string {
+  return clock.format(at);
 }
 
 export function reportsHref(status: ReportStatus, kind?: ReportTargetKind, id?: string): string {

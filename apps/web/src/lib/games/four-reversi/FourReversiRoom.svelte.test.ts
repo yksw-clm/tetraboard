@@ -153,6 +153,15 @@ test("パスと脱落を札に出し、脱落しても石の見た目と数を�
   await expect.element(screen.getByRole("button", { name: "投了" })).not.toBeInTheDocument();
 });
 
+test("直前の手の点を四人リバーシの色で描く", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const game = fourReversi.view(start("singles"), { kind: "spectator" });
+  receive(playing({ ...game, lastMove: { x: 3, y: 3 } }, 0));
+  await expect.element(screen.getByRole("group", { name: "盤" })).toBeInTheDocument();
+  const last = screen.container.querySelector<SVGCircleElement>("[data-room-board] .last")!;
+  expect(getComputedStyle(last).fill).toBe("rgb(139, 224, 78)");
+});
+
 test("チームが脱落した結果にチームと投了を表示し、石数を省く", async () => {
   const screen = await render(RoomView, { roomId: "abc" });
   const now = Date.now();

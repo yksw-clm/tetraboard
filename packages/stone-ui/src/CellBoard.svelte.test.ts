@@ -39,3 +39,10 @@ test("石と目印を描き、押したマスの座標を渡す", async () => {
   await screen.rerender({ label: undefined });
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
 });
+
+test("直前の手の点は、呼ぶ側が渡した --last-move-mark の色で描く", async () => {
+  const screen = await render(CellBoard, { size: 8, lastMove: { x: 3, y: 2 } });
+  screen.container.style.setProperty("--last-move-mark", "rgb(1, 2, 3)");
+  const last = screen.container.querySelector<SVGCircleElement>("circle.last")!;
+  expect(getComputedStyle(last).fill).toBe("rgb(1, 2, 3)");
+});

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { DELETE } from "../../../routes/api/account/+server";
 import { isAdmin } from "../admin/auth";
-import { findAdminAccount } from "../admin/users";
+import { findAdminUser } from "../admin/user-detail";
 import { completeLogin } from "../auth/login";
 import { loadOwnProfile, loadPlayers } from "../profile/players";
 import { createGuest, resolveSession } from "./session";
@@ -164,13 +164,13 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     handle: null,
     nameSet: false,
   });
-  expect(await findAdminAccount(env.DB, source, Date.now())).toMatchObject({
+  expect(await findAdminUser(env.DB, source, "matches", "", Date.now())).toMatchObject({
     deleted: true,
     id: source,
     profile: { name: "退会したプレイヤー" },
   });
-  expect(await findAdminAccount(env.DB, other, 0)).toMatchObject({
-    sent: [{ name: "退会したプレイヤー" }],
+  expect(await findAdminUser(env.DB, other, "sent", "", 0)).toMatchObject({
+    content: { rows: [{ targetName: "退会したプレイヤー" }] },
   });
   expect(await sessionFor(cookie)).toBeNull();
   expect((await remove(cookie)).status).toBe(401);
