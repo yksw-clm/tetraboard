@@ -164,7 +164,7 @@
 | `matches.record_json` の参加者                           | `match_players`                                   | 人間の席は内部 ID をそのまま（統合したゲストも書き換えない。空なら記録だけのアカウント）。CPU と BOT の席は `kind = 'cpu'`、`cpu_level` は `{"legacy": "<旧版の強さ>"}`。`rank`、`team` は新版で再生した結果から                        |
 | `match_event_chunks`                                     | `match_events`                                    | 作り直した出来事                                                                                                                                                                                                                        |
 | `match_participant_accounts`（`applied`）                | `match_players.account_id`                        | あとで席に結び付けたアカウントがあれば、それを使う                                                                                                                                                                                      |
-| `elo_rating_changes`、`skill_rating_changes`             | `rating_changes`、`ratings`                       | 除いた局の行も履歴に。内部 ID と対局 ID は書き換えず、対局 ID は `matches` への外部キーにしない。今のレートは、アカウント（統合元は統合先に引き直す）ごとの最新の行から。BOT の行は移さない                                             |
+| `elo_rating_changes`、`skill_rating_changes`             | `rating_changes`、`ratings`                       | 除いた局の行も履歴に。内部 ID と対局 ID は書き換えず、対局 ID は `matches` への外部キーにしない。今のレートは、アカウント自身の最新の行から（統合元の行は統合先に足さない）。BOT の行は移さない                                         |
 | `tournaments`、`tournament_entries`、`tournament_scores` | `legacy_tournaments`、`legacy_tournament_results` | 確定した大会と、退会しておらず対局したアカウントの順位を移す。最終順位が 1 位の行が「大会優勝」。得点は旧版と同じ単位（12 で 1 点）                                                                                                     |
 
 移さない表: `match_uploads`（途中の状態）、`account_match_history`（`match_players` から作れる）、`four_shogi_formation_usages`、`elo_rating_pending`、`skill_rating_pending`（切り替えの前に空にする）、`room_match_sequences`、大会の進行の表（`tournament_matches`、`tournament_match_players`、`tournament_point_events`、`tournament_wait_reservations`）。
@@ -185,9 +185,9 @@
 
 同じ内部 ID・ゲーム・局数の履歴が複数あれば、終局時刻が分かる行を優先し、その中で終局時刻が最も遅い行を残す。同時刻かいずれも時刻が分からないときは対局 ID が辞書順で先の行を残す。局数が飛んでいても値は補わない。
 
-`ratings` はアカウントの段で移したアカウントを対象にする。統合元の履歴は今のレートを選ぶときに統合先へ引き直す。ゲームごとに局数が最大の履歴の後の値を `rating` と `sigma` に、局数を `games` に、履歴の `created_at` を `updated_at` にする。同じ局数なら統合先本人の履歴を優先し、さらに重なれば履歴の重なりと同じ順で選ぶ。BOT の履歴と今のレート、退会した人と記録だけのアカウントの今のレートは作らない。対局を除いた場合や、両者が王手を続けた千日手で新版の結果を使った場合も、レートは旧版の値を移し、計算し直さない。
+`ratings` はアカウントの段で移したアカウントを対象にする。ゲームごとに、そのアカウント自身の局数が最大の履歴の後の値を `rating` と `sigma` に、局数を `games` に、履歴の `created_at` を `updated_at` にする。旧版はゲストを統合してもレートの行を移さず、今のレートとランキングをアカウント自身の行だけから読むので、それに合わせて統合元の履歴は統合先の今のレートに使わない（統合元の履歴は `rating_changes` に残る）。BOT の履歴と今のレート、退会した人と記録だけのアカウントの今のレートは作らない。対局を除いた場合や、両者が王手を続けた千日手で新版の結果を使った場合も、レートは旧版の値を移し、計算し直さない。
 
-レポートの `ratings` には `ratings` の総行数を、`ratings.byGame` にはゲームごとの `changes`（移した履歴）、`ratings`（今のレート）、`bot`（除いた履歴）、`missingMatch`（書き出しに対局がない履歴）、`duplicateGames`（同じ局数で除いた履歴）、`gaps`（内部 ID とゲームごとに、最初が 1 でない箇所と局数が連続しない箇所）を書く。
+レポートの `ratings` には `ratings` の総行数を、`ratings.byGame` にはゲームごとの `changes`（移した履歴）、`ratings`（今のレート）、`bot`（除いた履歴）、`missingMatch`（書き出しに対局がない履歴）、`duplicateGames`（同じ局数で除いた履歴）、`gaps`（内部 ID とゲームごとに、最初が 1 でない箇所と局数が連続しない箇所）、`mergedSources`（履歴がある統合元。今のレートには使わない）を書く。
 
 ### そのほか（移さない）
 

@@ -48,7 +48,7 @@ async function prepare() {
   return { work, bots, source: join(work, "export"), output: join(work, "convert-matches") };
 }
 
-test("履歴の内部 ID を残し、今のレートは統合先に付ける", async () => {
+test("履歴の内部 ID を残し、今のレートはアカウント自身の最新の行から作る", async () => {
   const { work, bots, source, output } = await prepare();
   const [merge] = rows(join(work, "convert"), "account_merges");
   const guest = merge?.source_account_id;
@@ -61,11 +61,37 @@ test("履歴の内部 ID を残し、今のレートは統合先に付ける", a
     { ...base, account_id: guest, match_id: matchId(2), rated_games: 3, rating_after: 1575 },
     { ...base, account_id: guest, match_id: "missing", rated_games: 3 },
     { ...base, account_id: "retired", match_id: "missing" },
+    {
+      ...base,
+      game: "shogi",
+      account_id: owner,
+      match_id: "missing",
+      rated_games: 2,
+      rating_after: 1510,
+    },
+    {
+      ...base,
+      game: "shogi",
+      account_id: guest,
+      match_id: "missing",
+      rated_games: 3,
+      rating_after: 1620,
+    },
+    {
+      ...base,
+      game: "shogi",
+      account_id: guest,
+      match_id: "missing",
+      rated_games: 4,
+      rating_after: 1640,
+    },
   ]);
   await convertMatches(work, bots, false);
   expect(rows(output, "matches").some(({ id }) => id === matchId(2))).toBe(false);
   const changes = rows(output, "rating_changes");
-  expect(changes.filter(({ account_id }) => account_id === guest)).toEqual([
+  expect(
+    changes.filter(({ account_id, game_id }) => account_id === guest && game_id === "reversi"),
+  ).toEqual([
     {
       account_id: guest,
       game_id: "reversi",
@@ -82,16 +108,21 @@ test("履歴の内部 ID を残し、今のレートは統合先に付ける", a
   expect(changes.find(({ account_id }) => account_id === "retired")?.created_at).toBe(exportedAt);
   expect(changes.some(({ account_id }) => account_id === bot)).toBe(false);
   const current = rows(output, "ratings");
+  // 旧版は統合でレートの行を移さないので、統合先の今のレートは統合先自身の行だけから決まる。
   expect(
-    current.find(({ account_id, game_id }) => account_id === owner && game_id === "reversi"),
+    current.find(({ account_id, game_id }) => account_id === owner && game_id === "shogi"),
   ).toEqual({
     account_id: owner,
-    game_id: "reversi",
-    rating: 1575,
+    game_id: "shogi",
+    rating: 1510,
     sigma: null,
-    games: 3,
-    updated_at: excludedMatch.ended_at_ms,
+    games: 2,
+    updated_at: exportedAt,
   });
+  // 統合元にしかないリバーシの行からは、統合先の今のレートを作らない。
+  expect(
+    current.some(({ account_id, game_id }) => account_id === owner && game_id === "reversi"),
+  ).toBe(false);
   expect(current.some(({ account_id }) => [guest, bot, "retired"].includes(account_id))).toBe(
     false,
   );
@@ -112,7 +143,10 @@ test("履歴の内部 ID を残し、今のレートは統合先に付ける", a
   expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
     ratings: {
       ratings: current.length,
-      byGame: { reversi: { duplicateGames: 1, gaps: 1, missingMatch: 2, bot: 1 } },
+      byGame: {
+        reversi: { duplicateGames: 1, gaps: 1, missingMatch: 2, bot: 1, mergedSources: 1 },
+        shogi: { mergedSources: 1 },
+      },
     },
   });
 });

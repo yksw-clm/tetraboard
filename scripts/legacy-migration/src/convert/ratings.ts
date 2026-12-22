@@ -41,6 +41,7 @@ export function convertRatings(
           duplicateGames: 0,
           gaps: 0,
           bot: 0,
+          mergedSources: 0,
         };
         return [game, counts] as const;
       }),
@@ -92,6 +93,7 @@ export function convertRatings(
   );
   const rating_changes: Change[] = [];
   const latest = new Map<string, (typeof candidates)[number]>();
+  const mergedSources = new Set<string>();
   let previous: Change | undefined;
   for (const candidate of candidates) {
     const { missing: _, ...change } = candidate;
@@ -109,23 +111,22 @@ export function convertRatings(
     previous = change;
     rating_changes.push(change);
     counts.changes++;
-    const target = merges.get(account_id) ?? account_id;
-    if (!ids.has(target) || bots.has(target)) continue;
-    const key = JSON.stringify([target, game_id]);
-    const saved = latest.get(key);
-    if (
-      !saved ||
-      (saved.games - games ||
-        Number(saved.account_id === target) - Number(account_id === target) ||
-        latestEnd(candidate, saved)) < 0
-    )
-      latest.set(key, candidate);
+    // 旧版は統合でレートの行を移さず、今のレートをそのアカウント自身の最新の行から読む
+    // （apps/worker/src/adapters/rating/tables.ts）。統合元の行は履歴にだけ残す。
+    if (merges.has(account_id)) {
+      const key = JSON.stringify([account_id, game_id]);
+      if (!mergedSources.has(key)) counts.mergedSources++;
+      mergedSources.add(key);
+    }
+    if (!ids.has(account_id) || bots.has(account_id)) continue;
+    // 局数の昇順に並べてあるので、最後に残る行がそのアカウントの最新の行。
+    latest.set(JSON.stringify([account_id, game_id]), candidate);
   }
   const ratings = [...latest.values()]
     .map(({ account_id, game_id, rating_after, sigma_after, games, created_at }) => {
       byGame.get(game_id)!.ratings++;
       return {
-        account_id: merges.get(account_id) ?? account_id,
+        account_id,
         game_id,
         rating: rating_after,
         sigma: sigma_after,
