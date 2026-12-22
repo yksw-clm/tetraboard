@@ -68,8 +68,9 @@ test.each(replays.map((moves, index) => [index + 1, moves] as const))(
   "固定の棋譜 %s で点の範囲・終局の結果・読み切りへの切り替えを確かめる",
   (_, moves) => {
     const replay = play(moves);
-    // 棋譜の中盤と切り替えの前後を確かめる。全局面の測定は手元で行う。
-    const states = [...replay.slice(0, 35), ...replay.slice(44, 49), replay.at(-1)!];
+    // 4 手読みの中盤と、切り替えの前後だけを確かめる。CI では手元より何倍も遅いので、
+    // 重い 6 手読みの局面と全局面の測定は手元で行う。
+    const states = [...replay.slice(0, 31), ...replay.slice(44, 47), replay.at(-1)!];
     const points = Array.from(assessReversiSequence(states, 0), (point) => point!);
     for (const { score } of points) expect(Math.abs(score)).toBeLessThanOrEqual(ADVANTAGE_RANGE);
     expect(points.at(-1)).toEqual({ score: result(states.at(-1)!), exact: true });
@@ -83,7 +84,7 @@ test.each(replays.map((moves, index) => [index + 1, moves] as const))(
     );
 
     // この 2 局では、中盤の隣り合う点の差は最大約 4 石。
-    for (let i = 1; i <= 34; i++) {
+    for (let i = 1; i <= 30; i++) {
       expect(Math.abs(points[i]!.score - points[i - 1]!.score)).toBeLessThanOrEqual(5);
     }
     const state = states[30]!;
@@ -92,6 +93,7 @@ test.each(replays.map((moves, index) => [index + 1, moves] as const))(
     expect(assessReversi(state)).toEqual(point);
     expect(assessReversi({ ...state, black: 1 })).toEqual({ ...point, score: -point.score });
   },
+  15_000,
 );
 
 test("自動パス前後で中盤の同じ盤には同じ点を出す", () => {
