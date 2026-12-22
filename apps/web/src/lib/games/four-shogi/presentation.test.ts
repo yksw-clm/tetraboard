@@ -1,6 +1,7 @@
 import { assert, expect, test } from "vitest";
 import { fourShogi, type Side } from "@tetraboard/four-shogi";
 import {
+  describeResult,
   describeStep,
   orderSeats,
   pieceAngle,
@@ -36,8 +37,23 @@ test("自陣の王が手前に来て、座標と駒の向きが対応する", ()
 });
 
 test("規則が自動で追加する出来事を判定する", () => {
-  const types = ["started", "played", "drawProposal", "forfeited"];
+  const types = ["started", "played", "drawProposal", "forfeited", "legacyEnded"];
   expect(types.filter((type) => isAutomaticEvent({ type }))).toEqual([]);
+});
+
+test("旧版の終局理由を結果と手の一覧に表示し、同率 1 位を引き分けにしない", () => {
+  const initial = fourShogi.initialState(fourShogi.defaultSettings, 4);
+  const state = fourShogi.apply(initial, { type: "started", at: 0, sides });
+  const event = { type: "legacyEnded", at: 1, reason: "no_humans" } as const;
+  const outcome = fourShogi.outcome(fourShogi.apply(state, event));
+  assert(outcome !== null);
+  const result = describeResult(outcome);
+  const text = "人間のプレイヤーがいなくなったため終局しました。";
+  expect(result.reason(() => undefined)).toBe(text);
+  expect(result.draw).toBe(false);
+  expect(
+    describeStep({ before: fourShogi.view(state, { kind: "spectator" }), events: [event] }),
+  ).toEqual({ mark: "", text, move: false });
 });
 
 test("南の着手に自動の脱落を添え、西の引き分け提案を表示する", () => {

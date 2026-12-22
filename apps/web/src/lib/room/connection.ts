@@ -31,6 +31,7 @@ const errorMessages: Record<string, string> = {
   seat_taken: "その席は埋まっています。",
   already_seated: "すでに席に着いています。",
   account_deleted: "退会したアカウントでは席に着けません。",
+  match_start_paused: "メンテナンスのため、いまは対局を始められません。",
   rate_limited: "操作が多すぎます。少し待ってから操作してください。",
 };
 const chatErrors: Record<string, string> = {

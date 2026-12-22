@@ -17,6 +17,7 @@ import {
   getActionAvailability,
   setDrawProposal,
 } from "./engine/game.ts";
+import { finishWithoutHumans } from "./engine/progression.ts";
 import {
   handPieceKinds,
   sides,
@@ -68,7 +69,8 @@ export type FourShogiEvent =
       seat: Seat;
       reason: ForfeitReason;
       eliminated: readonly AutomaticElimination[];
-    }>;
+    }>
+  | Readonly<{ type: "legacyEnded"; at: number; reason: "no_humans" }>;
 
 export type FourShogiRejection = MoveError | "invalid_proposal" | "not_started" | "time_expired";
 
@@ -152,8 +154,19 @@ function apply(state: FourShogiState, event: FourShogiEvent): FourShogiState {
   }
 
   const assigned = state.sides;
-  const side = assigned?.[event.seat];
   if (assigned === null) invalid(event, "まだ始まっていない");
+  if (event.type === "legacyEnded") {
+    if (event.reason !== "no_humans") invalid(event, "旧版の終局の理由が不正");
+    const next = finishWithoutHumans(state);
+    if (next === null) invalid(event, "対局中のシングルスではない");
+    return {
+      ...next,
+      sides: assigned,
+      clock: stopClock(state.clock, event.at),
+    };
+  }
+
+  const side = assigned[event.seat];
   if (!Number.isInteger(event.seat) || side === undefined) invalid(event, "席が不正");
 
   let next: EngineState;

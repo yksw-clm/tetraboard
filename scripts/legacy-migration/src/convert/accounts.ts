@@ -40,6 +40,8 @@ export async function convertAccounts(
       bot: 0,
       merged_guest: 0,
       bot_identity: 0,
+      profile_id_of_bot: 0,
+      profile_id_null: 0,
       session_registered: 0,
       session_expired: 0,
       session_of_excluded_account: 0,
@@ -62,13 +64,24 @@ export async function convertAccounts(
       };
     });
 
+    const profileIds = new Map<string, string>();
     const accounts = readRows(source, "user.jsonl").flatMap((input) => {
       const id = stringField(input, "id");
       if (users.has(id)) invalid(input, "id は一意");
       users.add(id);
       if (bots.has(id)) {
         excluded.bot++;
+        if (input.row.publicProfileId !== null) excluded.profile_id_of_bot++;
         return [];
+      }
+      if (input.row.publicProfileId === null) {
+        excluded.profile_id_null++;
+      } else {
+        const publicId = stringField(input, "publicProfileId").toLowerCase();
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(publicId))
+          invalid(input, "publicProfileId は UUID");
+        if (profileIds.has(publicId)) invalid(input, "publicProfileId は小文字にそろえて一意");
+        profileIds.set(publicId, id);
       }
       if (merged.has(id)) {
         excluded.merged_guest++;
@@ -139,6 +152,9 @@ export async function convertAccounts(
         .map(({ row }) => row)
         .toSorted((a, b) => compare(a.source_account_id, b.source_account_id)),
       sessions: sessions.toSorted((a, b) => compare(a.token_hash, b.token_hash)),
+      legacy_profile_ids: [...profileIds]
+        .toSorted(([a], [b]) => compare(a, b))
+        .map(([public_profile_id, account_id]) => ({ public_profile_id, account_id })),
     };
     const tables: Record<string, number> = {};
     for (const [table, values] of Object.entries(rows)) {

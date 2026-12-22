@@ -75,6 +75,7 @@ export function selectedActions(actions: readonly Play[], selection: Selection |
 const reasons: Record<FourShogiOutcomeDetail["reason"], string> = {
   last_player: "最後の 1 人が決まりました。",
   no_survivors: "全員が脱落しました。",
+  no_humans: "人間のプレイヤーがいなくなったため終局しました。",
   repetition: "千日手で引き分けです。",
   agreement: "合意により引き分けです。",
   team_eliminated: "相手チームが脱落しました。",
@@ -119,6 +120,7 @@ export const describeStep: DescribeStep<FourShogiEvent, FourShogiView> = ({
   before,
 }) => {
   if (!event || event.type === "started") throw new Error("手の出来事が正しくありません");
+  if (event.type === "legacyEnded") return { mark: "", text: reasons[event.reason], move: false };
   const side = before.sides?.[event.seat];
   if (!side) throw new Error("席に方角が割り当てられていません");
   const mark = directions[side];

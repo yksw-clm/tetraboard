@@ -67,6 +67,11 @@ function finish(state: FourShogiState, reason: GameResult["reason"]): FourShogiS
   return { ...state, status: "finished", turn: null, result };
 }
 
+// 旧版の棋譜を再生するときだけ使います。
+export function finishWithoutHumans(state: FourShogiState): FourShogiState | null {
+  return state.status === "playing" && state.mode === "singles" ? finish(state, "no_humans") : null;
+}
+
 export function finishIfDrawAgreed(state: FourShogiState): FourShogiState {
   if (state.status === "finished") return state;
   return getActiveSides(state).every((side) => state.drawProposals.includes(side))

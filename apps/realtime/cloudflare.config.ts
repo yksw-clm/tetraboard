@@ -17,6 +17,11 @@ export default defineConfig(({ mode }) => {
       ],
       env: {
         DB: bindings.d1(config.database),
+        START_SWITCH_KEY: bindings.secret(),
+        START_SWITCH_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.startSwitch,
+          simple: { limit: 5, period: 60 },
+        }),
         WS_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.ws,
           simple: { limit: 60, period: 60 },
@@ -24,6 +29,7 @@ export default defineConfig(({ mode }) => {
       },
       exports: {
         GameRoom: exports.durableObject({ storage: "sqlite" }),
+        StartSwitch: exports.durableObject({ storage: "sqlite" }),
       },
     },
   };
