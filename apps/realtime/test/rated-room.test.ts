@@ -124,6 +124,7 @@ test("控えは公開値だけを出し、席の手動操作を断る", async ()
   expect(created.rated).toEqual({
     startDeadline: now + 30_000,
     aborted: false,
+    saved: false,
     seats: [
       { rating: publicSkillRating(human.rating), games: human.games },
       ...Array.from({ length: 3 }, () => ({ rating: publicSkillRating(tier.rating), games: null })),
@@ -239,7 +240,7 @@ test("退室で取りやめ、印の削除は追い出し後も再試行する",
     await evictDurableObject(room);
     expect(await snapshot(room)).toMatchObject({
       startsAt: null,
-      rated: { startDeadline: null, aborted: true },
+      rated: { startDeadline: null, aborted: true, saved: false },
     });
     vi.setSystemTime(now + 10_000);
     await runAlarmLikeProduction(room);

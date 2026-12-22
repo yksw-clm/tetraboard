@@ -163,9 +163,29 @@
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
   const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
-  let hideElimination = $state(false);
+  const eliminationKey = $derived(
+    snapshot?.rated && ownSeat !== null ? `rated-elimination:${roomId}:${ownSeat}` : null,
+  );
+  let eliminationDismissed = $state<string | null>(null);
+  $effect(() => {
+    if (eliminationKey === null) return;
+    try {
+      if (sessionStorage.getItem(eliminationKey) === "1") eliminationDismissed = eliminationKey;
+    } catch {
+      // 保存できない環境でもこの画面では閉じられる。
+    }
+  });
+  function dismissElimination() {
+    if (eliminationKey === null) return;
+    eliminationDismissed = eliminationKey;
+    try {
+      sessionStorage.setItem(eliminationKey, "1");
+    } catch {
+      // 画面内の状態は更新済み。
+    }
+  }
   const eliminationOpen = $derived(
-    !hideElimination &&
+    eliminationDismissed !== eliminationKey &&
       !practice &&
       !closed &&
       seatCount === 4 &&
@@ -494,7 +514,7 @@
     gameName={rulesGame?.name ?? view.header.title}
     rank={eliminationRank}
     remaining={remainingPlayers}
-    close={() => (hideElimination = true)}
+    close={dismissElimination}
   />
 {/if}
 

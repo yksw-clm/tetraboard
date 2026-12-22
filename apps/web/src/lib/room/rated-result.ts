@@ -26,7 +26,7 @@ export function resultStanding(
   result: NonNullable<ReturnType<typeof ratedSeatResult>>,
   standing: RatedStanding,
 ) {
-  if (standing.games < result.games || result.remaining > 0 || standing.rank === null) return null;
+  if (!standing.saved || result.remaining > 0 || standing.rank === null) return null;
   return {
     before: result.placement ? null : standing.beforeRank,
     after: standing.rank,

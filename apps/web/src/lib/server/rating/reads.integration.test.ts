@@ -131,46 +131,66 @@ test.each([
 test.each([
   ["shogi", "elo"],
   ["four-shogi", "skill"],
-] as const)(
-  "対局後の順位を %s の公開レートで読み、対局前の順位では本人を数えない",
-  async (gameId, system) => {
-    const raw = (value: number) => minRawForPublic(system, value);
-    await seedRatings(gameId, [
-      ["viewer", raw(1501), 6, true],
-      ["current-tie", raw(1501), 5, true],
-      ["previous-tie", raw(1500), 5, true],
-      ["higher", raw(1502), 5, true],
-      ["placing", raw(1502), 4, true],
-      ["guest", raw(1502), 5, false],
-      ["suspended", raw(1502), 5, true],
-    ]);
-    await db
-      .prepare("INSERT INTO account_suspensions VALUES ('suspended', 'spam', 100, 200, 'admin')")
-      .run();
-    expect(await readRatedStanding(db, gameId, "viewer", 1500, 199)).toEqual({
-      games: 6,
-      rank: 2,
-      beforeRank: 3,
-    });
-    expect(await readRatedStanding(db, gameId, "viewer", null, 200)).toEqual({
-      games: 6,
-      rank: 3,
+] as const)("保存された局の順位を %s の公開レートで数える", async (gameId, system) => {
+  const raw = (value: number) => minRawForPublic(system, value);
+  await seedRatings(gameId, [
+    ["viewer", raw(1520), 7, true],
+    ["opponent", raw(1490), 6, true],
+    ["current-tie", raw(1510), 5, true],
+    ["previous-tie", raw(1500), 5, true],
+    ["between", raw(1515), 5, true],
+    ["placing", raw(1600), 4, true],
+    ["guest", raw(1600), 5, false],
+    ["suspended", raw(1600), 5, true],
+  ]);
+  await db
+    .prepare("INSERT INTO account_suspensions VALUES ('suspended', 'spam', 100, 200, 'admin')")
+    .run();
+
+  expect(await readRatedStanding(db, gameId, "viewer", 6, 199)).toEqual({ saved: false });
+  await db.batch(
+    (
+      [
+        ["viewer", 6, 1500, 1510],
+        ["opponent", 6, 1505, 1490],
+        ["current-tie", 5, 1600, 1510],
+        ["placing", 4, 1600, 1600],
+        ["guest", 5, 1600, 1600],
+        ["suspended", 5, 1600, 1600],
+      ] as const
+    ).map(([accountId, games, before, after]) =>
+      db
+        .prepare("INSERT INTO rating_changes VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 0)")
+        .bind(`standing-${gameId}`, accountId, gameId, games, raw(before), raw(after)),
+    ),
+  );
+  expect(await readRatedStanding(db, gameId, "viewer", 6, 199)).toEqual({
+    saved: true,
+    rank: 2,
+    beforeRank: 3,
+  });
+  expect(await readRatedStanding(db, gameId, "current-tie", 5, 199)).toEqual({
+    saved: true,
+    rank: 3,
+    beforeRank: null,
+  });
+  for (const [accountId, games] of [
+    ["placing", 4],
+    ["guest", 5],
+    ["suspended", 5],
+  ] as const) {
+    expect(await readRatedStanding(db, gameId, accountId, games, 199)).toEqual({
+      saved: true,
+      rank: null,
       beforeRank: null,
     });
-    for (const [accountId, games] of [
-      ["placing", 4],
-      ["guest", 5],
-      ["suspended", 5],
-      ["missing", 0],
-    ] as const) {
-      expect(await readRatedStanding(db, gameId, accountId, 1500, 199)).toEqual({
-        games,
-        rank: null,
-        beforeRank: null,
-      });
-    }
-  },
-);
+  }
+  expect(await readRatedStanding(db, gameId, "between", 5, 199)).toEqual({ saved: false });
+  await db
+    .prepare("DELETE FROM rating_changes WHERE match_id = ?")
+    .bind(`standing-${gameId}`)
+    .run();
+});
 
 test("レートと履歴は開いたゲームだけを読み、履歴はゲームごとに最近の 30 局を古い順で返す", async () => {
   await seedRatings("shogi", [["viewer", 1534.1, 34, true]]);

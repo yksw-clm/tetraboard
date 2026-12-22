@@ -20,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.removeItem(settingsKey);
+  sessionStorage.removeItem("rated-elimination:abc:0");
   window.dispatchEvent(
     new StorageEvent("storage", { key: settingsKey, storageArea: localStorage }),
   );
@@ -344,7 +345,7 @@ test("レート戦の脱落シートは一度だけ開き、狭い席札の名�
       { kind: "cpu", level: { rated: "tier" } },
       { kind: "cpu", level: 1 },
     ],
-    rated: { aborted: false, startDeadline: null, seats: [], result: null },
+    rated: { aborted: false, saved: false, startDeadline: null, seats: [], result: null },
   };
   const screen = await render(RoomFrame, {
     ...props,
@@ -389,21 +390,25 @@ test("レート戦の脱落シートは一度だけ開き、狭い席札の名�
   await dialog.getByRole("button", { name: "観戦を続ける" }).click();
   await screen.rerender({ snapshot: { ...live, pendingSeats: [2], version: "next" } });
   await expect.element(dialog).not.toBeInTheDocument();
+  await screen.unmount();
+  const reconnected = await render(RoomFrame, { ...props, view: eliminated, snapshot: live });
+  await expect
+    .element(reconnected.getByRole("dialog", { name: "脱落しました" }))
+    .not.toBeInTheDocument();
 });
 
 test("レート戦の結果は保存を待って本人の順位を出し、除外に変わればレートを消す", async () => {
   await page.viewport(375, 548);
-  const url = "/api/rated/reversi/standing?before=1500";
+  const url = "/api/rated/reversi/standing?games=6";
   let reads = 0;
   vi.mocked(fetch).mockImplementation(async (input) => {
     if (input !== url) return Response.json({});
     reads++;
-    return Response.json(
-      reads === 1 ? { games: 5, rank: 8, beforeRank: 8 } : { games: 6, rank: 4, beforeRank: 8 },
-    );
+    return Response.json({ saved: true, rank: 4, beforeRank: 8 });
   });
   const rated: NonNullable<RoomSnapshot["rated"]> = {
     aborted: false,
+    saved: false,
     startDeadline: null,
     seats: [
       { rating: 1500, games: 5 },
@@ -443,15 +448,30 @@ test("レート戦の結果は保存を待って本人の順位を出し、除�
   await expect
     .element(dialog.getByRole("link", { name: "もう一度マッチング" }))
     .toHaveAttribute("href", "/games/reversi?rated=1");
-  await expect
-    .poll(() => dialog.element().textContent, { timeout: 4000 })
-    .toContain("ランキング 8位 → 4位");
-  expect(reads).toBe(2);
+  expect(reads).toBe(0);
   await screen.rerender({
-    snapshot: { ...ratedFinish, rated: { ...rated, result: { excluded: true } } },
+    snapshot: { ...ratedFinish, rated: { ...rated, saved: true } },
+  });
+  await expect.element(dialog.getByRole("status")).toHaveTextContent("ランキング 8位 → 4位");
+  await screen.rerender({
+    snapshot: { ...ratedFinish, rated: { ...rated, saved: true }, version: "next" },
+  });
+  expect(reads).toBe(1);
+  await screen.rerender({
+    snapshot: { ...ratedFinish, rated: { ...rated, saved: true, result: { excluded: true } } },
   });
   await expect.element(dialog.getByText("1510", { exact: true })).not.toBeInTheDocument();
   await expect.element(dialog.getByText("+10", { exact: true })).not.toBeInTheDocument();
+
+  vi.mocked(fetch).mockImplementation(async (input) =>
+    input === url ? new Response(null, { status: 503 }) : Response.json({}),
+  );
+  await screen.rerender({
+    snapshot: { ...ratedFinish, rated: { ...rated, saved: true } },
+  });
+  await expect
+    .element(dialog.getByRole("link", { name: "順位はランキングのページで確かめられます" }))
+    .toHaveAttribute("href", "/games/reversi/ranking");
 });
 
 test("自分の発言とチャットを見ている間はトーストを出さない", async () => {

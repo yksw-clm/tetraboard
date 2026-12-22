@@ -7,58 +7,44 @@
   let {
     gameId,
     result,
+    saved,
   }: {
     gameId: string;
+    saved: boolean;
     result: NonNullable<ReturnType<typeof ratedSeatResult>>;
   } = $props();
 
   const games = $derived(result.games);
   const remaining = $derived(result.remaining);
   const before = $derived(result.placement ? null : result.before);
-  const attempts = 4;
-  const retryMs = 2000;
+  const standingUrl = $derived(
+    saved && remaining === 0
+      ? `/api/rated/${encodeURIComponent(gameId)}/standing?games=${games}`
+      : null,
+  );
   let standing = $state<RatedStanding>();
-  let saving = $state(false);
   const rank = $derived(standing && resultStanding(result, standing));
 
   $effect(() => {
+    const url = standingUrl;
     standing = undefined;
-    saving = false;
-    if (remaining > 0) return;
-    const expectedGames = games;
-    const query = before === null ? "" : `?before=${before}`;
-    const url = `/api/rated/${encodeURIComponent(gameId)}/standing${query}`;
+    if (url === null) return;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    saving = true;
 
-    async function check(attempt: number) {
+    async function readStanding(endpoint: string) {
       try {
-        const response = await fetch(url, {
+        const response = await fetch(endpoint, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
         });
-        if (response.ok) {
-          const value: RatedStanding = await response.json();
-          if (controller.signal.aborted) return;
-          if (value.games >= expectedGames) {
-            standing = value;
-            saving = false;
-            return;
-          }
-        }
+        const value: RatedStanding = response.ok ? await response.json() : { saved: false };
+        if (!controller.signal.aborted) standing = value;
       } catch {
-        // 一時的につながらないときも、残りの回数で読み直す。
+        if (!controller.signal.aborted) standing = { saved: false };
       }
-      if (controller.signal.aborted) return;
-      if (attempt < attempts) timer = setTimeout(() => void check(attempt + 1), retryMs);
-      else saving = false;
     }
 
-    void check(1);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
+    void readStanding(url);
+    return () => controller.abort();
   });
 </script>
 
@@ -81,15 +67,23 @@
         <span class="delta" class:up={result.delta > 0}>{signedDelta(result.delta)}</span>
       {/if}
     </div>
-    {#if result.placement}
-      <span>
-        <strong>レートが決まりました</strong>{#if rank}・ランキング {rank.after}位に載りました{/if}
-      </span>
-    {:else if rank && rank.before !== null}
-      <span>ランキング {rank.before}位 → <strong>{rank.after}位</strong></span>
-    {/if}
-    {#if saving}<span role="status">結果を保存しています…</span>{/if}
   {/if}
+  <div role="status">
+    {#if !saved}
+      結果を保存しています…
+    {:else if remaining === 0}
+      {#if result.placement}
+        <strong>レートが決まりました</strong>{#if rank}・ランキング {rank.after}位に載りました{/if}
+      {:else if rank && rank.before !== null}
+        ランキング {rank.before}位 → <strong>{rank.after}位</strong>
+      {/if}
+      {#if standing?.saved === false}
+        <a href={`/games/${encodeURIComponent(gameId)}/ranking`}>
+          順位はランキングのページで確かめられます
+        </a>
+      {/if}
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -101,6 +95,9 @@
     background: var(--c-row);
     color: var(--c-muted);
     font-size: var(--fs-note);
+  }
+  [role="status"]:empty {
+    position: absolute;
   }
   strong {
     color: var(--c-text);

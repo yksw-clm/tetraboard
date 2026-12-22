@@ -1,5 +1,3 @@
-export type RatedStanding = {
-  games: number;
-  rank: number | null;
-  beforeRank: number | null;
-};
+export type RatedStanding =
+  | { saved: false }
+  | { saved: true; rank: number | null; beforeRank: number | null };

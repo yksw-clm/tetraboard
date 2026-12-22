@@ -101,11 +101,7 @@
         </Avatar>
       </div>
       <div class="player-name">
-        <FitText
-          text={rated && chair.kind === "cpu" ? "CPU" : chairName(chair)}
-          wrap={!!rated}
-          maxLines={2}
-        />
+        <FitText text={chairName(chair)} wrap={!!rated} maxLines={2} />
         {#if seat !== ownSeat && playerLinks && (chair.kind === "self" || chair.kind === "other") && chair.accountId && !chair.deleted && !chair.recordOnly}
           <PlayerMenu
             accountId={chair.accountId}
@@ -153,7 +149,7 @@
       </div>
     {/if}
     {#if rated && ownRating}
-      <RatedResult gameId={rated.gameId} result={ownRating} />
+      <RatedResult gameId={rated.gameId} result={ownRating} saved={rated.info.saved} />
     {/if}
     <p>{reason}</p>
     {#each groups as [team, members] (team)}
