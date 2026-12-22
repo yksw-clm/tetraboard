@@ -7,13 +7,17 @@
     close,
     focusTarget,
     modal,
+    dismissOnBackdrop,
   }: {
     label: string;
     children: Snippet;
     close: () => void;
     focusTarget?: string;
     modal?: boolean;
+    dismissOnBackdrop?: boolean;
   } = $props();
 </script>
 
-<Dialog {label} {close} {focusTarget} {modal} placement="bottom">{@render children()}</Dialog>
+<Dialog {label} {close} {focusTarget} {modal} {dismissOnBackdrop} placement="bottom">
+  {@render children()}
+</Dialog>

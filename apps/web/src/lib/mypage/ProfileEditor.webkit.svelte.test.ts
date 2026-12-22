@@ -12,6 +12,24 @@ import { supportsAvatarResize } from "#lib/profile/avatar-source.ts";
 import { avatarTestCanvas, selectAvatarFile, selectTestImage } from "./avatar-test-image";
 import ProfileEditor from "./ProfileEditor.svelte";
 
+test("タッチ端末では名前と ID の入力欄の文字が 16px 以上になる", async () => {
+  await page.viewport(390, 664);
+  const screen = await render(ProfileEditor, {
+    account: {
+      state: "member",
+      id: "member",
+      providers: ["google"],
+      profile: testProfile("member", true),
+    },
+    close: () => {},
+  });
+  expect(matchMedia("(pointer: coarse)").matches).toBe(true);
+  for (const name of ["名前", "ID"]) {
+    const input = screen.getByRole("textbox", { name }).element();
+    expect(parseFloat(getComputedStyle(input).fontSize)).toBeGreaterThanOrEqual(16);
+  }
+});
+
 test("375×548 で 20 字の過去の ID が 9 回分あっても保存ボタンを押せる", async () => {
   await page.viewport(375, 548);
   await render(ProfileEditor, {

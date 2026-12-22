@@ -52,19 +52,46 @@ test("変更を確認し、編集に戻ると入力が残り、閉じると変�
   expect(close).toHaveBeenCalledOnce();
 });
 
-test("ほかのシートと同じく、背景を押しても閉じない", async () => {
+function pressBackdrop(dialog: Element) {
+  // 幕を押すと、ネイティブダイアログにポインターイベントが届く。
+  for (const type of ["pointerdown", "pointerup"]) {
+    dialog.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1 }));
+  }
+  dialog.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+}
+
+test("変更したまま幕を押すと、閉じる前に確認を出す", async () => {
   await page.viewport(375, 548);
   const close = vi.fn<() => void>();
   await render(ProfileEditor, { account, close });
   await page.getByRole("textbox", { name: "名前" }).fill("ねこ棋士");
   const dialog = page.getByRole("dialog", { name: "プロフィールの編集" }).element();
   expect(dialog.getBoundingClientRect().top).toBeGreaterThan(0);
-  dialog.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 1, clientY: 0 }));
-  await expect.element(page.getByRole("textbox", { name: "名前" })).toHaveValue("ねこ棋士");
+  pressBackdrop(dialog);
   await expect
     .element(page.getByRole("dialog", { name: "変更を保存せずに閉じますか？" }))
-    .not.toBeInTheDocument();
+    .toBeVisible();
   expect(close).not.toHaveBeenCalled();
+});
+
+test("プロフィールの保存中は幕を押しても閉じない", async () => {
+  await page.viewport(375, 548);
+  const pending = Promise.withResolvers<Response>();
+  const fetch = vi.spyOn(globalThis, "fetch").mockReturnValue(pending.promise);
+  const close = vi.fn<() => void>();
+  try {
+    await render(ProfileEditor, { account, close });
+    await page.getByRole("textbox", { name: "名前" }).fill("ねこ棋士");
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    expect(fetch).toHaveBeenCalledOnce();
+    const dialog = page.getByRole("dialog", { name: "プロフィールの編集" });
+    pressBackdrop(dialog.element());
+    await expect.element(dialog).toBeVisible();
+    expect(close).not.toHaveBeenCalled();
+  } finally {
+    pending.resolve(new Response(null, { status: 500 }));
+    fetch.mockRestore();
+  }
 });
 
 test("切り抜きを閉じると編集に戻り、確認は出ない", async () => {

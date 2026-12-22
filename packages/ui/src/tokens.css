@@ -193,3 +193,12 @@ button {
   font: inherit;
   color: inherit;
 }
+
+/* iPhone の Safari で入力欄に焦点を置いたときの自動拡大を防ぐ。 */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em) !important;
+  }
+}

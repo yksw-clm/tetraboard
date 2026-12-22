@@ -29,8 +29,10 @@ test("本体と幕が現れ、呼ぶ側が外しても消える動きが終わ�
   flushSync(() => toggle.click());
   expect(dialog.isConnected).toBe(true);
   expect(dialog.matches(":modal")).toBe(true);
+  expect(getComputedStyle(document.body).position).toBe("fixed");
   await expect.poll(() => partiallyVisible(dialog), { interval: 10 }).toBe(true);
   await expect.poll(() => dialog.isConnected).toBe(false);
+  expect(getComputedStyle(document.body).position).not.toBe("fixed");
 });
 
 test("動きの時間が 0 なら呼ぶ側が外した直後に消える", async () => {
