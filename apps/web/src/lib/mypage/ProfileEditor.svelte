@@ -12,6 +12,7 @@
   import { handleLimit, newHandle, type HandleChange } from "#lib/profile/handle-quota.ts";
   import { nameLength } from "#lib/profile/rules.ts";
   import type { CropResult } from "#lib/profile/image-bytes.ts";
+  import { openAvatarSource } from "#lib/profile/avatar-source.ts";
   import AvatarCrop from "./AvatarCrop.svelte";
   import HandleField from "./HandleField.svelte";
   import ProfileEditorBar from "./ProfileEditorBar.svelte";
@@ -37,6 +38,7 @@
 
   const uid = $props.id();
   const label = "プロフィールの編集";
+  const confirmLabel = "変更を保存せずに閉じますか？";
   const uploadError = "画像を保存できませんでした。もう一度お試しください。";
   const clock = new Intl.DateTimeFormat("ja-JP", {
     timeZone: "Asia/Tokyo",
@@ -56,6 +58,8 @@
   let picker = $state(false);
   let saving = $state(false);
   let reading = $state(false);
+  let confirming = $state(false);
+  let initial: { name: string; handle: string; selected: typeof selected };
   let error = $state("");
   let alert = $state<HTMLParagraphElement>();
   $effect(() => {
@@ -81,6 +85,7 @@
   );
   const bandImage = $derived(selected === "image" && ownImage ? ownImage : presetImage);
   const displayHandle = $derived(handle.trim().replace(/^@/, "").toLowerCase());
+  const dialogLabel = $derived(bitmap ? "画像の切り抜き" : confirming ? confirmLabel : label);
   const messages: Record<string, string> = {
     invalid_name: "名前は URL や改行を含まない 1〜10 文字で入力してください。",
     reserved_name: "未設定の名前と同じ形の名前や「退会したプレイヤー」は使えません。",
@@ -127,6 +132,7 @@
     preset = avatar.kind === "preset" ? avatar.id : avatar.fallback;
     if (account.state === "member" && avatar.kind === "image") own = { id: avatar.id };
     selected = own ? "image" : preset;
+    initial = { name, handle, selected };
 
     const media = matchMedia("(min-width: 1024px)");
     const update = () => (desktop = media.matches);
@@ -154,15 +160,17 @@
     event.currentTarget.value = "";
     if (!file || !canUpload || reading || saving) return;
     error = "";
-    if (file.size > 20 * 1024 * 1024) {
-      error = messages.too_large!;
-      return;
-    }
-
     reading = true;
     try {
-      const decoded = await createImageBitmap(file, { imageOrientation: "from-image" });
-      if (!active) {
+      const decoded = await openAvatarSource(file);
+      if (typeof decoded === "string") {
+        error =
+          decoded === "file_size"
+            ? "画像のファイルが大きすぎます。小さいファイルを選んでください。"
+            : "画像の寸法が大きすぎます。小さくしてから選んでください。";
+        return;
+      }
+      if (!active || confirming) {
         decoded.close();
         return;
       }
@@ -203,10 +211,31 @@
     void focusSelected();
   }
 
+  // 変えたまま × や Esc で閉じるときは、同じシートの中で確かめる（ADR 0115）。
   function dismiss() {
     if (saving) return;
     if (bitmap) void back();
+    else if (confirming) void resumeEditing();
+    else if (
+      name !== initial.name ||
+      handle !== initial.handle ||
+      selected !== initial.selected ||
+      (selected === "image" && own && "blob" in own)
+    )
+      void confirmDismiss();
     else close();
+  }
+
+  async function confirmDismiss() {
+    confirming = true;
+    await tick();
+    editor?.querySelector<HTMLButtonElement>(".keep-editing")?.focus();
+  }
+
+  async function resumeEditing() {
+    confirming = false;
+    await tick();
+    editor?.querySelector("h2")?.focus();
   }
 
   async function save(event: SubmitEvent) {
@@ -279,6 +308,19 @@
   <div class="editor" bind:this={editor}>
     {#if bitmap}
       <AvatarCrop {bitmap} {back} done={useCrop} />
+    {:else if confirming}
+      <h2 class="confirm-title" id="{uid}-confirm">{confirmLabel}</h2>
+      <div class="confirm-actions">
+        <Button
+          class="keep-editing"
+          variant="primary"
+          aria-describedby="{uid}-confirm"
+          onclick={resumeEditing}
+        >
+          編集に戻る
+        </Button>
+        <Button onclick={close}>閉じる</Button>
+      </div>
     {:else}
       <form onsubmit={save}>
         <ProfileEditorBar title={label} {dismiss} busy={saving}>
@@ -436,16 +478,25 @@
 {/snippet}
 
 {#if desktop}
-  <Dialog label={bitmap ? "画像の切り抜き" : label} close={dismiss} focusTarget="h2">
+  <Dialog label={dialogLabel} close={dismiss} focusTarget={confirming ? ".keep-editing" : "h2"}>
     {@render content()}
   </Dialog>
 {:else if desktop === false}
-  <Sheet label={bitmap ? "画像の切り抜き" : label} close={dismiss} focusTarget="h2">
+  <Sheet label={dialogLabel} close={dismiss} focusTarget={confirming ? ".keep-editing" : "h2"}>
     {@render content()}
   </Sheet>
 {/if}
 
 <style>
+  .confirm-title {
+    margin: 0 0 var(--s4);
+    font-size: var(--fs-body);
+  }
+  .confirm-actions {
+    display: flex;
+    justify-content: end;
+    gap: var(--s2);
+  }
   :global(dialog):has(> .editor) {
     scroll-padding-top: calc(var(--control) + var(--s4));
   }

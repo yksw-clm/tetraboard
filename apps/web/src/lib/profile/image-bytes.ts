@@ -1,5 +1,6 @@
 import { checkImage } from "#lib/images/check.ts";
 import { avatarMaxBytes, avatarSize } from "./avatars";
+import { encodeAvatarPng } from "./avatar-png";
 
 const pngChunks = ["IHDR", "PLTE", "tRNS", "IDAT", "IEND"];
 const webpChunks = ["VP8X", "ALPH", "VP8 ", "VP8L"];
@@ -47,15 +48,20 @@ function encode(canvas: HTMLCanvasElement, type: string, quality?: number) {
 }
 
 export async function encodeAvatar(canvas: HTMLCanvasElement): Promise<CropResult> {
+  if (canvas.width !== avatarSize.width || canvas.height !== avatarSize.height)
+    return "invalid_image";
   for (const quality of [0.9, 0.8, 0.7]) {
     const webp = await encode(canvas, "image/webp", quality);
-    const blob = webp?.type === "image/webp" ? webp : await encode(canvas, "image/png");
-    if (!blob) return "invalid_image";
+    const context = webp?.type === "image/webp" ? null : canvas.getContext("2d");
+    const blob = context
+      ? await encodeAvatarPng(context.getImageData(0, 0, canvas.width, canvas.height))
+      : webp;
+    if (!blob || (!context && blob.type !== "image/webp")) return "invalid_image";
     const bytes = normalizeImageBytes(new Uint8Array(await blob.arrayBuffer()));
     const checked = bytes && checkImage(bytes, avatarSize);
     if (!bytes || !checked) return "invalid_image";
     if (bytes.length > avatarMaxBytes) {
-      if (checked.format === "png") return "too_large";
+      if (context) return "invalid_image";
       continue;
     }
     return {
