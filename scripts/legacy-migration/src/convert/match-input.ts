@@ -1,3 +1,4 @@
+import type { ForfeitReason } from "../../../../packages/game-core/src/index.ts";
 import { compare, object, type Row } from "../jsonl.ts";
 
 export function parseJson(value: unknown): unknown {
@@ -61,7 +62,10 @@ export function participants(value: unknown): Participant[] | null {
     : null;
 }
 
-export function chunkEvents(replay: Row, chunks: Row[]): Row[] | null {
+export function chunkEvents(
+  replay: Row,
+  chunks: Row[],
+): Row[] | "replay_format" | "chunks" | "event" {
   const { eventCount } = replay;
   if (
     replay.format !== "events" ||
@@ -70,7 +74,7 @@ export function chunkEvents(replay: Row, chunks: Row[]): Row[] | null {
     !Number.isSafeInteger(eventCount) ||
     eventCount < 0
   )
-    return null;
+    return "replay_format";
   const events: Row[] = [];
   const sorted = chunks.toSorted((a, b) => Number(a.chunk_index) - Number(b.chunk_index));
   for (const [index, chunk] of sorted.entries()) {
@@ -80,11 +84,55 @@ export function chunkEvents(replay: Row, chunks: Row[]): Row[] | null {
       chunk.start_index !== events.length ||
       !Array.isArray(part) ||
       part.length === 0 ||
-      part.length !== chunk.event_count ||
-      !part.every((event) => object(event) && typeof event.type === "string")
+      part.length !== chunk.event_count
     )
-      return null;
+      return "chunks";
+    if (!part.every((event) => object(event) && typeof event.type === "string")) return "event";
     for (const event of part) events.push(event);
   }
-  return events.length === eventCount ? events : null;
+  return events.length === eventCount ? events : "chunks";
+}
+
+export function readBoard(value: unknown, size: number, isColor: (cell: unknown) => boolean) {
+  if (
+    !Array.isArray(value) ||
+    value.length !== size ||
+    !value.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === size &&
+        row.every((cell) => cell === null || isColor(cell)),
+    )
+  )
+    return null;
+  return value.flat() as unknown[];
+}
+
+export function readReversiEvent<Color>(
+  value: Row,
+  isColor: (color: unknown) => color is Color,
+  size: number,
+  seatCount: number,
+) {
+  const { type, color, passedColors, position, reason } = value;
+  if (
+    !isColor(color) ||
+    !Array.isArray(passedColors) ||
+    passedColors.length > seatCount ||
+    !passedColors.every(isColor)
+  )
+    return null;
+  const coordinate = (n: unknown): n is number =>
+    typeof n === "number" && Number.isInteger(n) && n >= 0 && n < size;
+  if (type === "place" && object(position) && coordinate(position.x) && coordinate(position.y))
+    return { type, side: color, passedColors, x: position.x, y: position.y } as const;
+  if (
+    type === "eliminate" &&
+    (reason === "resigned" ||
+      reason === "left" ||
+      reason === "timeout" ||
+      reason === "disconnected")
+  )
+    return { type, side: color, passedColors, reason: reason satisfies ForfeitReason } as const;
+  return null;
 }
