@@ -67,33 +67,70 @@ test("自分の札にはボタンがなく、押してもメニューは開か�
 });
 
 // 焦点と読み上げの順は DOM の順で決まる。見た目の順（上の行から、同じ行では左から）と合わせる（TB-87）。
-test.each([
-  [390, 664, ["左", "上", "左の駒台", "上の駒台", "盤", "自分の駒台", "右の駒台", "自分", "右"]],
-  [1280, 800, ["上", "上の駒台", "左の駒台", "左", "盤", "右", "右の駒台", "自分の駒台", "自分"]],
-])("%ix%i で 4 席の札と駒台を見た目の順に置く", async (width, height, expected) => {
-  await page.viewport(width, height);
-  const names = ["自分", "左", "上", "右"];
+const names = ["自分", "左", "上", "右"];
+const stand = { 0: "自分", 90: "左", 180: "上", 270: "右" } as const;
+function renderFourSeats() {
   const status = createRawSnippet(() => ({ render: () => "<span></span>" }));
-  const stand = { 0: "自分", 90: "左", 180: "上", 270: "右" } as const;
   const panel = createRawSnippet((angle: () => 0 | 90 | 180 | 270) => ({
-    render: () => `<span data-name="${stand[angle()]}の駒台"></span>`,
+    render: () => `<button type="button">${stand[angle()]}の歩</button>`,
   }));
-  const board = createRawSnippet(() => ({ render: () => `<span data-name="盤"></span>` }));
-  const screen = await render(RoomStage, {
+  const board = createRawSnippet(() => ({ render: () => "<span></span>" }));
+  const lobby = createRawSnippet(() => ({ render: () => "<span></span>" }));
+  return render(RoomStage, {
     view: { ...view, board: { render: board, panel } },
     chairs: names.map((name) => ({ ...player, kind: "other" as const, name })),
     serverTime: 0,
     status,
+    lobby,
   });
+}
+
+test.each([
+  [
+    390,
+    664,
+    ["左", "上", "左の駒台", "上の駒台", "盤", "板", "自分の駒台", "右の駒台", "自分", "右"],
+  ],
+  [
+    1280,
+    800,
+    ["上", "上の駒台", "左の駒台", "左", "盤", "板", "右", "右の駒台", "自分の駒台", "自分"],
+  ],
+])("%ix%i で 4 席の札・駒台・盤・待合せの板を見た目の順に置く", async (width, height, expected) => {
+  await page.viewport(width, height);
+  const screen = await renderFourSeats();
   await expect.element(screen.getByText("右", { exact: true })).toBeVisible();
-  const order = [
-    ...screen.container.querySelectorAll(
-      ".stage > [data-room-card], .stage > [data-room-panel], .stage > .board",
-    ),
-  ].map((element) =>
+  const order = [...screen.container.querySelectorAll(".stage > :not(span)")].map((element) =>
     element.matches("[data-room-card]")
       ? names.find((name) => element.textContent?.includes(name))
-      : element.querySelector("[data-name]")?.getAttribute("data-name"),
+      : element.matches("[data-room-panel]")
+        ? element.getAttribute("aria-label")
+        : element.matches(".board")
+          ? "盤"
+          : "板",
   );
   expect(order).toEqual(expected);
+  // 駒台の駒は、持ち主の名前の付いた組の中で読み上げる。
+  await expect
+    .element(
+      screen.getByRole("group", { name: "左の駒台" }).getByRole("button", { name: "左の歩" }),
+    )
+    .toBeInTheDocument();
+});
+
+test("幅 1024px をまたいで順を切り替えても、動いた駒台の駒から焦点を外さない", async () => {
+  await page.viewport(390, 664);
+  const screen = await renderFourSeats();
+  const button = screen.getByRole("button", { name: "左の歩" });
+  (button.element() as HTMLElement).focus();
+  await page.viewport(1280, 800);
+  await expect
+    .poll(() => screen.container.querySelector(".stage > *")?.className)
+    .toContain("top-card");
+  await expect.element(button).toHaveFocus();
+  await page.viewport(390, 664);
+  await expect
+    .poll(() => screen.container.querySelector(".stage > *")?.className)
+    .toContain("left-card");
+  await expect.element(button).toHaveFocus();
 });

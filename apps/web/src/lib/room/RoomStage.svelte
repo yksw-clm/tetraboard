@@ -5,7 +5,7 @@
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import PlayerMenu from "#lib/players/PlayerMenu.svelte";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { GameView } from "./game-view";
   import { chairName, cpuLabel, formatTime, remainingTime, type Chair } from "./presentation";
@@ -41,9 +41,12 @@
   const desktop = new MediaQuery("min-width: 1024px");
   const top = $derived(twoSeats ? 1 : 2);
   /*
-   * 札と駒台は、見た目の順（グリッドの上の行から、同じ行では左から）で DOM に置き、焦点と読み上げの順を
-   * 見た目に合わせる。並べる場所は CSS の grid-area で決まるので、この順は見た目を変えない。
-   * スマホと PC で並びが違うので順も変える。サーバーの描画とそろえるため、取り付けるまではスマホの順にする。
+   * 焦点と読み上げの順は DOM の順で決まるので、札・駒台・盤・待合せの板は見た目の順（グリッドの上の行から、
+   * 同じ行では左から）で DOM に置く。置く場所は CSS の grid-area が決めるので、この順は見た目を変えない。
+   * スマホ（札が盤の上下に 2 段）と PC（盤の四辺）では見た目の順が違い、CSS の order やグリッドの配置では
+   * 焦点の順を変えられない（reading-flow は WebKit にない）ので、幅 1024px で順を切り替える。
+   * サーバーは幅を知らないので、hydration とそろえるため、取り付けるまではスマホの順にする。
+   * グリッドの領域（CSS）を変えるときは、下の順の配列もそろえる。
    */
   type Side = "top" | "right" | "left" | "bottom";
   type Slot = `${Side}-card` | `${Side}-stand` | "board";
@@ -91,6 +94,25 @@
       used,
     ),
   );
+  /*
+   * 順を切り替えると、ブラウザは動かした要素の中の焦点を外す。幅 1024px をまたいだときに、駒台の駒や
+   * 札のメニューのボタンから焦点が外れないよう、切り替えの前の焦点を控え、どこにも焦点がなければ戻す。
+   */
+  $effect.pre(() => {
+    void slots;
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLElement) || focused === document.body) return;
+    void tick().then(() => {
+      const current = document.activeElement;
+      if (focused.isConnected && (current === null || current === document.body)) {
+        focused.focus({ preventScroll: true });
+      }
+    });
+  });
+  const standLabel = (side: Side) => {
+    const chair = chairs[seats.order[position[side]] ?? position[side]];
+    return chair ? `${chairName(chair)}の駒台` : undefined;
+  };
 </script>
 
 {#snippet card(position: number)}
@@ -156,13 +178,15 @@
         >
           {@render render?.()}
         </div>
+        {#if lobby}<div class="lobby">{@render lobby()}</div>{/if}
       {:else if slot.endsWith("-card")}
         <div class={slot} data-room-card>{@render card(position[sideOf(slot)])}</div>
       {:else if panel}
-        <div class={slot} data-room-panel>{@render panel(standAngle[sideOf(slot)])}</div>
+        <div class={slot} data-room-panel role="group" aria-label={standLabel(sideOf(slot))}>
+          {@render panel(standAngle[sideOf(slot)])}
+        </div>
       {/if}
     {/each}
-    {#if lobby}<div class="lobby">{@render lobby()}</div>{/if}
     {@render status()}
   </div>
 </main>
