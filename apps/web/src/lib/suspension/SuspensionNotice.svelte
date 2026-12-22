@@ -8,19 +8,17 @@
   let { suspension, children }: { suspension: Suspension | null; children: Snippet } = $props();
   let title = $state<string>();
   let now = $state(Date.now());
-  let expired = $state<number>();
-  const current = $derived(suspension && suspension.endsAt !== expired ? suspension : null);
+  let checkedEnd = $state<number>();
 
   $effect(() => {
     const end = suspension?.endsAt;
-    if (end == null || end === expired) return;
+    if (end == null || end === checkedEnd) return;
     let timer: ReturnType<typeof setTimeout>;
     function check(at: number) {
       const remaining = at - Date.now();
       if (remaining <= 0) {
-        expired = at;
-        title = undefined;
-        void invalidateAll().catch(() => {});
+        checkedEnd = at;
+        void refresh();
       } else {
         timer = setTimeout(() => check(at), Math.min(remaining, 2_147_483_647));
       }
@@ -29,6 +27,16 @@
     return () => clearTimeout(timer);
   });
 
+  async function refresh() {
+    try {
+      await invalidateAll();
+      if (!suspension) title = undefined;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function show(heading = "いまは対局できません") {
     now = Date.now();
     title = heading;
@@ -36,17 +44,17 @@
 
   setSuspensionNotice({
     get current() {
-      return current;
+      return suspension;
     },
     show,
-    block(heading) {
-      if (!current || (current.endsAt !== null && current.endsAt <= Date.now())) return false;
+    async block(heading) {
+      if (!suspension || !(await refresh()) || !suspension) return false;
       show(heading);
       return true;
     },
     rejected(heading) {
       show(heading);
-      void invalidateAll().catch(() => {});
+      void refresh();
     },
   });
 
@@ -56,9 +64,4 @@
 </script>
 
 {@render children()}
-{#if title}<SuspensionSheet
-    {title}
-    suspension={current}
-    {now}
-    close={() => (title = undefined)}
-  />{/if}
+{#if title}<SuspensionSheet {title} {suspension} {now} close={() => (title = undefined)} />{/if}

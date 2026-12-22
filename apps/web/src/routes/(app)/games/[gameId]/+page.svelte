@@ -42,16 +42,17 @@
         (filter === "playing" && room.status === "playing"),
     ),
   );
-  function open(event: MouseEvent) {
-    if (suspensionNotice?.block("いまはルームを作れません")) return;
-    creation = { keyboard: openedByKeyboard(event) };
+  async function open(event: MouseEvent) {
+    const keyboard = openedByKeyboard(event);
+    if (await suspensionNotice?.block("いまはルームを作れません")) return;
+    creation = { keyboard };
   }
 
   async function create(settings: ReturnType<typeof lobbySettings>, name: string) {
     if (busy) return;
     busy = true;
     try {
-      if (suspensionNotice?.block("いまはルームを作れません")) {
+      if (await suspensionNotice?.block("いまはルームを作れません")) {
         creation = undefined;
         return;
       }

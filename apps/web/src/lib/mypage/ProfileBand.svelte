@@ -52,8 +52,9 @@
         <div class="actions">
           <button
             type="button"
-            onclick={() => {
-              if (!suspensionNotice?.block("いまはプロフィールを変えられません")) editing = true;
+            onclick={async () => {
+              if (!(await suspensionNotice?.block("いまはプロフィールを変えられません")))
+                editing = true;
             }}
           >
             {account.profile.nameSet ? "プロフィールを編集" : "名前とアイコンを決める"}

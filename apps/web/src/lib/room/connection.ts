@@ -227,13 +227,13 @@ export function connectRoom(roomId: string, events: Events) {
           const chat = message.requestId !== null && pendingChat.delete(message.requestId);
           if (message.result.ok) return;
           const code: string = message.result.error.code;
-          if (chat || (message.requestId === null && code === "message_too_large")) {
+          if (code === "account_suspended") events.suspended?.();
+          else if (chat || (message.requestId === null && code === "message_too_large")) {
             events.chatError(chatErrors[code] ?? "送れませんでした。");
           } else if (code === "room_not_found") {
             close();
             events.notFound();
-          } else if (code === "account_suspended") events.suspended?.();
-          else if (code === "stale") events.stale();
+          } else if (code === "stale") events.stale();
           else events.error(errorMessages[code] ?? "操作できませんでした。");
         }
       });

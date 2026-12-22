@@ -42,9 +42,10 @@
     if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return;
     event.preventDefault();
-    if (joining || suspensionNotice?.block()) return;
+    if (joining) return;
     joining = true;
     try {
+      if (await suspensionNotice?.block()) return;
       if ((await joinRoom(account, room.roomId)) === "account_suspended")
         suspensionNotice?.rejected();
     } finally {

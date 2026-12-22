@@ -28,10 +28,10 @@
     event.preventDefault();
     if (sending || confirmation !== "退会する") return;
 
-    if (notice?.block("いまは退会できません")) return;
     sending = true;
     error = "";
     try {
+      if (await notice?.block("いまは退会できません")) return;
       const response = await fetch("/api/account", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },

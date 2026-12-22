@@ -248,14 +248,14 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (saving || reading) return;
-    if (suspensionNotice?.block("いまはプロフィールを変えられません")) {
-      close();
-      return;
-    }
     saving = true;
     error = "";
     let failure = "プロフィールを保存できませんでした。";
     try {
+      if (await suspensionNotice?.block("いまはプロフィールを変えられません")) {
+        close();
+        return;
+      }
       const image = selected === "image" ? own : undefined;
       if (image && "blob" in image && !image.id) {
         failure = uploadError;

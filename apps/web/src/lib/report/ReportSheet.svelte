@@ -74,10 +74,6 @@
     event.preventDefault();
     if (!subject || !reason || sending || length > REPORT_NOTE_MAX || parsedNote === undefined)
       return;
-    if (suspensionNotice?.block("いまは通報できません")) {
-      close();
-      return;
-    }
     sending = true;
     error = "";
     const target =
@@ -87,6 +83,10 @@
           ? { kind: subject.kind, roomId, messageId: subject.messageId }
           : { kind: subject.kind, roomId };
     try {
+      if (await suspensionNotice?.block("いまは通報できません")) {
+        close();
+        return;
+      }
       const response = await fetch("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

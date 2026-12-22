@@ -105,10 +105,11 @@
   async function repeat(previous: PreviousMatch, withCpus: boolean) {
     if (previous.kind === "rated") return;
     const game = lobbyGame(previous.gameId);
-    if (busy || !game || suspensionNotice?.block("いまはルームを作れません")) return;
+    if (busy || !game) return;
     busy = true;
     previousError = "";
     try {
+      if (await suspensionNotice?.block("いまはルームを作れません")) return;
       const cpuCount = withCpus ? previous.cpus.length : 0;
       const result = await createRoom(
         data.account,

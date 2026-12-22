@@ -37,8 +37,8 @@
     seated: boolean;
     chatError?: string;
     cooldown?: boolean;
-    chat?: (text: string) => boolean;
-    stamp?: (id: ChatStampId) => boolean;
+    chat?: (text: string) => boolean | Promise<boolean>;
+    stamp?: (id: ChatStampId) => boolean | Promise<boolean>;
     report: (message: ChatMessage) => void;
   } = $props();
   const clock = new Intl.DateTimeFormat("ja", {
@@ -67,14 +67,15 @@
     return observeResize(log, scrollToLatest);
   });
 
-  function sendText() {
+  async function sendText() {
     if (cooldown) return;
-    const text = parseChatText(draft);
+    const original = draft;
+    const text = parseChatText(original);
     if (text === null) {
       validation = "100 字までの、URL を含まない文を送れます。";
       return;
     }
-    if (chat?.(text)) draft = "";
+    if ((await chat?.(text)) && draft === original) draft = "";
   }
 </script>
 
@@ -134,8 +135,8 @@
           aria-label={label}
           title={label}
           disabled={cooldown}
-          onclick={() => {
-            if (stamp?.(id)) validation = "";
+          onclick={async () => {
+            if (await stamp?.(id)) validation = "";
           }}
         >
           {emoji}

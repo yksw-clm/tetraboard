@@ -9,7 +9,7 @@ export const deletionBlocked = "利用を止めている間は退会できませ
 type SuspensionNotice = {
   readonly current: Suspension | null;
   show: (title?: string) => void;
-  block: (title?: string) => boolean;
+  block: (title?: string) => Promise<boolean>;
   rejected: (title?: string) => void;
 };
 

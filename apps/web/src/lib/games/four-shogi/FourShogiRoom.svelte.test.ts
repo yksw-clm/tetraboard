@@ -289,3 +289,17 @@ test("ルームのメタデータはサーバーで読んだゲームを使い�
     "noindex",
   );
 });
+
+test("利用停止中のルームでも帯を出さず、ヘッダーの高さを変えない", async () => {
+  await page.viewport(390, 664);
+  const data = { suspension: null, shape: shogiShape, players: new Map() };
+  const screen = await render(RoomPage, { data, params: { roomId: "abc" }, form: undefined });
+  const header = screen.getByRole("banner");
+  await expect.element(header).toBeVisible();
+  const height = getComputedStyle(header.element()).getPropertyValue("--top-height").trim();
+  await screen.rerender({ data: { ...data, suspension: { reason: "spam", endsAt: null } } });
+  await expect
+    .element(screen.getByText("利用を止めています", { exact: true }))
+    .not.toBeInTheDocument();
+  expect(getComputedStyle(header.element()).getPropertyValue("--top-height").trim()).toBe(height);
+});

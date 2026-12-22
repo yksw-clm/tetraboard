@@ -51,6 +51,7 @@
     {#if suspension && suspension.endsAt !== null}
       <p class="note">期間が終わると、自動でまた使えるようになります。</p>
     {/if}
+    <p class="note">まちがいだと思うときは、運営に伝えてください。</p>
   </div>
   <SheetActions>
     <Button href={suspensionFeedbackHref} variant="primary" onclick={close}>運営に伝える</Button>

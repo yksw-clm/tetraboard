@@ -137,7 +137,8 @@
     };
   });
 
-  function sendChat(sendMessage: () => boolean | undefined): boolean {
+  async function sendChat(sendMessage: () => boolean | undefined): Promise<boolean> {
+    if (cooldown || (await suspensionNotice?.block("いまはチャットを送れません"))) return false;
     if (cooldown || !sendMessage()) return false;
     chatError = "";
     cooldown = true;
@@ -165,8 +166,8 @@
     }
   }
 
-  function join(seat: number) {
-    if (suspensionNotice?.block()) return;
+  async function join(seat: number) {
+    if (await suspensionNotice?.block()) return;
     error = "";
     void connection?.join(seat);
   }
