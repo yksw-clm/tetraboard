@@ -1,10 +1,14 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import Page from "./+page.svelte";
+
+vi.mock("$app/state", () => ({
+  page: { url: new URL("/games/four-shogi/rules", location.origin) },
+}));
 
 test("見出し・目次・遊ぶリンクを表示し、指定の画面幅に収まる", async () => {
   const screen = await render(Page, {
@@ -33,4 +37,22 @@ test("見出し・目次・遊ぶリンクを表示し、指定の画面幅に�
     const gap = width < 1024 ? second.top - first.bottom : second.left - first.right;
     expect(gap).toBeGreaterThan(0);
   }
+});
+
+test("画面のパンくずと同じ構造化データを出す", async () => {
+  const screen = await render(Page, {
+    data: { game: lobbyGames[0], account: { state: "none" }, availableProviders: [] },
+  });
+  const nav = screen.getByRole("navigation", { name: "パンくず" }).element();
+  const game = nav.querySelector("a")!;
+  const current = nav.querySelector('[aria-current="page"]')!;
+  const script = document.head.querySelector('script[type="application/ld+json"]');
+  expect(JSON.parse(script!.textContent!)).toEqual({
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: game.textContent, item: game.href },
+      { "@type": "ListItem", position: 2, name: current.textContent, item: game.href + "/rules" },
+    ],
+  });
 });

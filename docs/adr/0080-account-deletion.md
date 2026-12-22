@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0081](0081-public-player-page.md) で変更: 決定 7 の、@ID がすぐ空くのをやめ、退会した人の @ID はほかの人に空けない。決定 10 の表に @ID の履歴（`handle_history`、残す）を足す
+- 一部を [0088](0088-search-and-legacy-urls.md) で変更: 決定 10 の表に旧版の公開プロフィール ID の対応（`legacy_profile_ids`、残す）を足す
 - 日付: 2026-12-21
 
 ## 状況
