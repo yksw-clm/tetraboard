@@ -34,6 +34,7 @@
               ? "ログイン"
               : "ゲスト"}
       </span>
+      {#if user.suspended}<span class="admin-chip danger">利用停止中</span>{/if}
       {#if user.receivedCount > 0}
         <span class="admin-chip danger">受けた通報 {user.receivedCount}</span>
       {/if}

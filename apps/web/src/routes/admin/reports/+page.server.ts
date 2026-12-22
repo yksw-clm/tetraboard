@@ -12,6 +12,14 @@ import {
   parseReportTarget,
   reportDetails,
 } from "#lib/server/admin/reports.ts";
+import { adminAccountIds } from "#lib/server/admin/auth.ts";
+import {
+  moderateSuspension,
+  readAdminSuspension,
+  readSuspensionSeats,
+  reportSuspensionAccount,
+} from "#lib/server/admin/suspensions.ts";
+import { loadPlayers } from "#lib/server/profile/players.ts";
 import type { Actions, PageServerLoad, RequestEvent } from "./$types";
 
 export const load: PageServerLoad = async ({ url, locals }) => {
@@ -23,7 +31,29 @@ export const load: PageServerLoad = async ({ url, locals }) => {
     listReports(env.DB, status, now),
     target ? reportDetails(env.DB, status, target, now) : null,
   ]);
-  return { status, list, selected };
+  const id =
+    selected && target && status !== "dismissed"
+      ? await reportSuspensionAccount(env.DB, target, now, status === "open")
+      : null;
+  const state = id
+    ? await readAdminSuspension(env.DB, id, now, {
+        adminId: locals.admin,
+        admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
+      })
+    : null;
+  const player =
+    id && state && !state.blocked ? (await loadPlayers(env.DB, [id])).get(id) : undefined;
+  const suspension =
+    id && state && player
+      ? {
+          id,
+          state,
+          name: player.name,
+          handle: player.handle,
+          seats: await readSuspensionSeats(env.DB, id),
+        }
+      : null;
+  return { status, list, selected, suspension };
 };
 
 function handleAction(action: Action) {
@@ -74,7 +104,35 @@ function handleAction(action: Action) {
   };
 }
 
+function handleSuspension(action: "suspend" | "unsuspend") {
+  return async ({ request, locals }: RequestEvent) => {
+    if (!locals.admin) error(404, "Not Found");
+    const form = await request.formData();
+    const value = form.get("target");
+    const target = parseReportTarget(typeof value === "string" ? value : null);
+    if (!target || (target.kind !== "chat_message" && target.kind !== "account"))
+      return fail(400, { message: "通報の対象を選んでください。" });
+    const now = Date.now();
+    const id = await reportSuspensionAccount(env.DB, target, now, action === "suspend");
+    if (!id || form.get("accountId") !== id)
+      return fail(409, { message: "通報の対象をもう一度確かめてください。" });
+    const result = await moderateSuspension(env.DB, {
+      id,
+      adminId: locals.admin,
+      admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
+      action,
+      form,
+      now,
+      report: target,
+    });
+    if (result) return result;
+    redirect(303, reportsHref("resolved", target.kind, target.id));
+  };
+}
+
 export const actions = {
+  suspend: handleSuspension("suspend"),
+  unsuspend: handleSuspension("unsuspend"),
   resolve: handleAction("resolve"),
   dismiss: handleAction("dismiss"),
   resetPlayer: handleAction("reset_display_name"),

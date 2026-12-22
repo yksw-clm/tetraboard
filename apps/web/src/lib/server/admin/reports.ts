@@ -122,7 +122,7 @@ export type Action =
 interface ActionRow {
   id: string;
   admin_id: string;
-  action: Action;
+  action: Action | "suspend" | "unsuspend";
   memo: string | null;
   detail: string | null;
   created_at: number;
@@ -168,9 +168,15 @@ export async function reportDetails(
       : await db
           .prepare(`
     SELECT actions.id, actions.admin_id, actions.action, actions.memo, actions.created_at,
-      CASE WHEN actions.created_at >= ?5 THEN actions.detail END AS detail
+      CASE WHEN actions.action = 'suspend' OR actions.created_at >= ?5 THEN actions.detail END AS detail
     FROM moderation_actions AS actions
-    WHERE actions.target_kind = ?1 AND actions.target_id = ?2 AND actions.created_at >= ?3
+    WHERE (
+      (actions.target_kind = ?1 AND actions.target_id = ?2)
+      OR (actions.action IN ('suspend', 'unsuspend') AND actions.id IN (
+        SELECT action_id FROM reports WHERE target_kind = ?1 AND target_id = ?2
+          AND status = ?4 AND created_at >= ?5 AND action_id IS NOT NULL
+      ))
+    ) AND actions.created_at >= ?3
       AND (actions.action = 'dismiss') = (?4 = 'dismissed')
     ORDER BY actions.created_at DESC, actions.id DESC
   `)

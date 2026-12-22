@@ -27,6 +27,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     status: "open",
     list: [item],
     selected: null,
+    suspension: null,
   };
   const screen = await render(Reports, { data, params: {}, form: null });
   await expect

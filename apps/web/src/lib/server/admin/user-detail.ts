@@ -10,7 +10,7 @@ import {
 import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
 import { ACTION_RETENTION_MS, REPORT_RETENTION_MS } from "../report/retention";
 
-const accountIds =
+export const accountIds =
   "SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1";
 const pageSize = 20;
 
@@ -130,7 +130,7 @@ export async function findAdminUser(
       const { results } = await db
         .prepare(`
         SELECT id, admin_id, action, target_kind, report_count, memo, created_at,
-          CASE WHEN created_at >= ?5 THEN detail END AS detail
+          CASE WHEN action = 'suspend' OR created_at >= ?5 THEN detail END AS detail
         FROM moderation_actions WHERE created_at >= ?2 AND ${actionTargets} ${pageClause}
       `)
         .bind(id, actionCutoff, ...pageBindings, reportCutoff)
@@ -214,12 +214,7 @@ async function readLiveDetails(db: D1Database, id: string) {
       WHERE h.account_id = ? AND h.handle IS NOT p.handle ORDER BY h.claimed_at DESC, h.handle`)
       .bind(id)
       .all<{ handle: string }>(),
-    db
-      .prepare(`SELECT DISTINCT r.room_id, r.game_id, r.status
-      FROM open_room_seats s JOIN open_rooms r ON r.room_id = s.room_id
-      WHERE s.account_id IN (${accountIds}) ORDER BY r.room_id`)
-      .bind(id)
-      .all<{ room_id: string; game_id: string; status: "waiting" | "playing" }>(),
+    readAdminSeats(db, id),
   ]);
   return {
     providers: providers.results,
@@ -246,4 +241,13 @@ export function revealStoredName(name: string | null): string | null {
     )
     .join("");
   return characters.length > storedNameMax ? shown + "…" : shown;
+}
+
+export function readAdminSeats(db: D1Database, id: string) {
+  return db
+    .prepare(`SELECT DISTINCT r.room_id, r.game_id, r.status
+      FROM open_room_seats s JOIN open_rooms r ON r.room_id = s.room_id
+      WHERE s.account_id IN (${accountIds}) ORDER BY r.room_id`)
+    .bind(id)
+    .all<{ room_id: string; game_id: string; status: "waiting" | "playing" }>();
 }

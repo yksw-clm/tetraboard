@@ -121,9 +121,11 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
     ...saveMatch("history-spectating", 51, [person(other, 1), cpu(2)], "shogi"),
   ]);
   await expect(get(null)).rejects.toMatchObject({ status: 401 });
-  await expect(get({ accountId: own }, "invalid")).rejects.toMatchObject({ status: 400 });
+  await expect(get({ accountId: own, suspension: null }, "invalid")).rejects.toMatchObject({
+    status: 400,
+  });
 
-  const first = (await (await get({ accountId: own })).json()) as MatchPage;
+  const first = (await (await get({ accountId: own, suspension: null })).json()) as MatchPage;
   expect(first.matches.map(({ publicId }) => publicId)).toEqual(
     ids
       .slice(2)
@@ -142,7 +144,9 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
     { seat: 3, kind: "cpu", name: "CPU（ふつう）" },
   ]);
   expect(first.before).toBe("50.history.02");
-  const second = (await (await get({ accountId: own }, first.before!)).json()) as MatchPage;
+  const second = (await (
+    await get({ accountId: own, suspension: null }, first.before!)
+  ).json()) as MatchPage;
   expect(second.matches.map(({ publicId }) => publicId)).toEqual([
     "public-history.01",
     "public-history.00",
@@ -154,7 +158,7 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
   await env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(own).run();
   await expect(publicMatches(own)).rejects.toMatchObject({ status: 404 });
   await env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(other).run();
-  const retired = (await (await get({ accountId: own })).json()) as MatchPage;
+  const retired = (await (await get({ accountId: own, suspension: null })).json()) as MatchPage;
   expect(retired.matches[0]?.opponents[1]).toEqual({
     seat: 2,
     kind: "human",

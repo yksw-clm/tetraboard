@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { reportResponse } from "./http";
 
 const reporterId = "viewer";
-const session = { accountId: reporterId };
+const session = { accountId: reporterId, suspension: null };
 const roomId = "0000000001";
 const anotherRoomId = "0000000002";
 const name = "待ち合わせ";
@@ -172,7 +172,7 @@ test("接続元ごとの上限を超えたら、ルームを読まずに 429 を
 
 test("発言の写しを保存し、重複、自分の発言、消えた発言を見分ける", async () => {
   const options = deps("chat-report");
-  const chatSession = { accountId: "chat-viewer" };
+  const chatSession = { accountId: "chat-viewer", suspension: null };
   await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(chatSession.accountId).run();
   const chatRoomId = "0000000003";
   const room = env.GAME_ROOM.getByName(chatRoomId);
@@ -257,7 +257,7 @@ test("名前が変わった着席者は別の名前の通報として保存す�
   const send = () =>
     reportResponse(
       post({ target: account(player, id), reason: "other" }),
-      { accountId: "changed-profile-reporter" },
+      { accountId: "changed-profile-reporter", suspension: null },
       options,
     );
   await expectResponse(await send(), 201);
@@ -300,7 +300,7 @@ test("統合先の画像を通報の写しと重複の鍵に残し、隠した�
   const send = () =>
     reportResponse(
       post({ target: account(player, id), reason: "inappropriate_avatar" }),
-      { accountId: sender },
+      { accountId: sender, suspension: null },
       options,
     );
   await expectResponse(await send(), 201);

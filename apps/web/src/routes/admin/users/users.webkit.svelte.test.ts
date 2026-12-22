@@ -14,6 +14,8 @@ test("375px では基本情報のラベルが値の上に来て、一覧行が�
       user: { ...detailUser, storedName: "a".repeat(100) + "…" },
       from: "",
       merged: null,
+      suspension: null,
+      seats: [],
       openCount: 0,
       newFeedbackCount: 0,
       testErrorEnabled: false,

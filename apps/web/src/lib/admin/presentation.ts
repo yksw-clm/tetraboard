@@ -1,3 +1,4 @@
+import { suspensionReasons, type Suspension } from "#lib/suspension/options.ts";
 import { parseRoomName } from "@tetraboard/realtime-api";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import type { ReportTargetKind } from "#lib/report/reasons.ts";
@@ -17,6 +18,8 @@ export const actionLabels = {
   reset_avatar_image: "アイコンを戻す",
   set_image_switch: "画像の全体設定を切り替える",
   reset_room_name: "ルーム名を戻す",
+  suspend: "利用を止める",
+  unsuspend: "利用停止を解除する",
 };
 
 const time = new Intl.DateTimeFormat("ja-JP", {
@@ -91,4 +94,20 @@ export function gameName(gameId: string): string {
 export function resetName(gameId: string): string {
   const game = lobbyGame(gameId);
   return (game && parseRoomName(`${game.name}の部屋`)) || "ルーム";
+}
+
+export function suspensionActionDetail(detail: string | null): string | null {
+  if (!detail) return null;
+  try {
+    const { reason, endsAt, changed } = JSON.parse(detail) as Suspension & { changed?: boolean };
+    if (!Object.hasOwn(suspensionReasons, reason)) return null;
+    return (
+      (changed ? "期間を変更・" : "") +
+      suspensionReasons[reason] +
+      "・" +
+      (endsAt === null ? "期限なし" : adminTime(endsAt, true) + " まで")
+    );
+  } catch {
+    return null;
+  }
 }

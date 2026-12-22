@@ -14,7 +14,7 @@ declare global {
     }
     interface Locals {
       admin?: string;
-      session: { accountId: string } | null;
+      session: import("#lib/server/account/session.ts").Session | null;
     }
     // interface PageData {}
     // interface PageState {}

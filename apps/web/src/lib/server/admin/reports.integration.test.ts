@@ -99,7 +99,7 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
         method: "POST",
         body: form,
       }),
-      locals: { session: { accountId: adminId }, admin: adminId },
+      locals: { session: { accountId: adminId, suspension: null }, admin: adminId },
     } as Parameters<typeof actions.reset>[0]);
   };
   await expect(send()).rejects.toMatchObject({ status: 303 });
@@ -191,7 +191,7 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ target: { kind: "room_name", roomId }, reason: "other" }),
     }),
-    { accountId: "test-new-reporter" },
+    { accountId: "test-new-reporter", suspension: null },
     {
       db: env.DB,
       rooms: env.GAME_ROOM,

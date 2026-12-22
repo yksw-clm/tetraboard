@@ -1,3 +1,4 @@
+import { activeSuspension } from "../account/suspension";
 import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
 import { textSkeleton, type GameRoomRpc } from "@tetraboard/realtime-api";
 import { isDefaultNameShape } from "#lib/profile/rules.ts";
@@ -76,18 +77,21 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
       ) AND ended_at IS NOT NULL) AS match_count,
       (SELECT COUNT(*) FROM reports WHERE target_account_id IN (
         SELECT found.id UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = found.id
-      ) AND created_at >= ${exact ? "?2" : "?5"}) AS received_count
-    FROM found ORDER BY deleted, at DESC, id
+      ) AND created_at >= ${exact ? "?2" : "?5"}) AS received_count, suspension.account_id IS NOT NULL AS suspended
+    FROM found LEFT JOIN account_suspensions suspension
+      ON suspension.account_id = found.id AND ${activeSuspension("suspension.ends_at", exact ? "?3" : "?6")}
+    ORDER BY deleted, at DESC, id
   `)
     .bind(
       ...(exact
-        ? [query, now - REPORT_RETENTION_MS]
+        ? [query, now - REPORT_RETENTION_MS, now]
         : [
             "%" + escapeLike(input) + "%",
             handle,
             fallback?.slice(-4) ?? null,
             Number(fallback?.startsWith("プレイヤー") ?? false),
             now - REPORT_RETENTION_MS,
+            now,
           ]),
     )
     .all<
@@ -100,6 +104,7 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
         shape_only: number;
         match_count: number;
         received_count: number;
+        suspended: number;
       }
     >();
   const rows = results.filter(
@@ -116,6 +121,7 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
       oldHandle: row.old_handle,
       matchCount: row.match_count,
       receivedCount: row.received_count,
+      suspended: Boolean(row.suspended),
     })),
     limited: results.length > userSearchLimit,
   };
