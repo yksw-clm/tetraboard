@@ -77,4 +77,5 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 - 作業の決まり（文書の置き場所、ブランチと PR）: [CLAUDE.md](CLAUDE.md)
 - 技術上の判断: [docs/adr/](docs/adr/)
 - ステージングへのデプロイ: [docs/deploy.md](docs/deploy.md)
+- tetraboard.net の切り替え: [docs/cutover.md](docs/cutover.md)
 - ゲームの規則: [docs/rules/](docs/rules/)
