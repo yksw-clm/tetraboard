@@ -8,7 +8,7 @@
 - 配布元: Shogi Images（https://sunfish-shogi.github.io/shogi-images/）
 - ライセンス: CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）
 
-駒のスプライトを作り直すときは、このディレクトリで次を実行します。
+駒のスプライトは cwebp 1.6.0（libsharpyuv 0.4.2）で生成しました。作り直すときは、このディレクトリで次を実行します。
 
 ```sh
 cwebp -q 90 -alpha_q 100 -m 6 source/pieces.png -o pieces.webp
