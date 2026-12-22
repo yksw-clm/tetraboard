@@ -9,22 +9,19 @@ CI とステージングのデプロイでは、GitHub Actions の外部 action 
 
 ## 決定
 
-1. 外部 action はコミット SHA で指し、同じ行のコメントに版を書く。`check:static` の `scripts/ci/check-action-pins.ts` で確かめる。
-2. Dependabot で月に1回、外部 action と依存パッケージ（minor・patch）の更新をそれぞれ1つの PR にまとめる。版の公開から7日待って更新対象にする。依存パッケージのメジャー更新は手で行い、Dependabot の自動リベースは止める。
-3. インストール時のスクリプトは `trustedDependencies` に書いた依存だけに許す。CI では `bun install --frozen-lockfile` を使う。
+1. 外部 action はコミット SHA で指し、同じ行のコメントに版を書く。`check:static` の `scripts/ci/check-action-pins.ts` で書き方を確かめる。版のコメントとコミットが合っているかは確かめない。
+2. 更新の PR は自動で作らない。弱い所の知らせは Dependabot alerts で受け取り、人または頼まれた作業者が修正の PR を作る。
+3. ふだんの更新は月に 1 回、まとめて手で行う。公開から 7 日たっていない版は使わない。Bun の依存には `bunfig.toml` の `minimumReleaseAge` を使う。手順は [依存の更新](../dependency-updates.md) に書く。
+4. インストール時のスクリプトは `trustedDependencies` に書いた依存だけに許す。CI では `bun install --frozen-lockfile` を使う。
 
 ## 理由
 
 - タグは書き換えられる。コミット SHA で実行する版を固定し、コメントで版を読めるようにする。
-- 更新をまとめると PR の数を抑えられ、CI を回す回数も減る。
-- Dependabot の PR で動く CI は秘密を使わない。ステージングの自動デプロイは `main` への push の CI が成功したときだけ実行するため、Dependabot の PR からは動かない。
+- 自動の PR は CI の枠を使い、確認する手間も増える。
+- 出たばかりの版には、乗っ取られたことがまだ見つかっていない版が混じることがある。
 
 ## 却下した案
 
+- **Dependabot の version updates と security updates で PR を自動で作る。** PR と CI の実行が増えるため、オーナーは手動で更新することにした。
 - **pinact や zizmor などを足す。** 道具が増える。
-- **週に1回、依存ごとに PR を出す。** PR と CI の実行が増える。
 - **Renovate を使う。** 設定と GitHub App が増える。
-
-## まだ決めていないこと
-
-- mise で入れる Bun と Node.js の版の更新と、`mise.lock` によるハッシュの固定は Dependabot の対象外で、扱いはまだ決めていない。
