@@ -1,9 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { assertSelect, redactedDetail } from "../src/export.ts";
 import { precheck } from "../src/precheck.ts";
 import { emptyDatabase, fakeLegacyD1, legacyEnv, workspace } from "./work.ts";
+
+const exists = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 
 test("旧版には SELECT だけを送り、待てば消える数とリハーサルで確かめる数を別に知らせる", async () => {
   const db = emptyDatabase();
@@ -197,7 +199,7 @@ test("D1 が失敗した文の番号と伏せた文面を reports にだけ残�
   const error = await precheck(work, fetcher, legacyEnv, () => {}).catch((e: unknown) => e);
   expect(String(error)).toMatch(/precheck:19: Cloudflare: 7500$/u);
   expect(String(error)).not.toContain("fictional-secret");
-  expect(existsSync(join(reports, "precheck.json"))).toBe(false);
+  expect(exists(join(reports, "precheck.json"))).toBe(false);
   expect(JSON.parse(readFileSync(join(reports, "precheck-error.json"), "utf8"))).toEqual({
     step: 19,
     name: "wait:elo_rating_pending",
@@ -212,8 +214,8 @@ test("D1 が失敗した文の番号と伏せた文面を reports にだけ残�
   // 通った 18 文は送らず、失敗した文から先だけを送る。
   expect(queries.slice(sent)[0]?.sql).toContain("FROM elo_rating_pending");
   const resumed = queries.length - sent;
-  expect(existsSync(join(reports, "precheck-progress.json"))).toBe(false);
-  expect(existsSync(join(reports, "precheck-error.json"))).toBe(false);
+  expect(exists(join(reports, "precheck-progress.json"))).toBe(false);
+  expect(exists(join(reports, "precheck-error.json"))).toBe(false);
   const report = readFileSync(join(reports, "precheck.json"), "utf8");
 
   // 初めから流したときと同じレポートになり、送る文の数は通った分だけ少ない。
@@ -230,7 +232,7 @@ test("検査の違反で止まったときは控えを残さず、初めから�
   const { fetcher, queries } = fakeLegacyD1(db);
   const work = workspace();
   await expect(precheck(work, fetcher, legacyEnv)).rejects.toThrow("account:1: 列 userId が必要");
-  expect(existsSync(join(work, "reports/precheck-progress.json"))).toBe(false);
+  expect(exists(join(work, "reports/precheck-progress.json"))).toBe(false);
   db.exec("ALTER TABLE account RENAME COLUMN other TO userId");
   const before = queries.length;
   expect(await precheck(work, fetcher, legacyEnv, () => {})).toBe(0);
