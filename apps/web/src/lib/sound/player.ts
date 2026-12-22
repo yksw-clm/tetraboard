@@ -3,12 +3,14 @@ import { settings } from "#lib/settings/settings.svelte.ts";
 import { soundUrls, type SoundName } from "./assets";
 
 const unlockEvents = ["pointerdown", "pointerup", "click", "keydown"];
-const previewWaitMs = 1500;
+const soundWaitMs = 1500;
+const idleTimeoutMs = 3000;
+const deferredSounds = ["join", "cpu", "start", "end", "clock"] as const;
 const volumes = { low: 0.25, medium: 0.55, high: 1 };
 
-async function fetchFile(url: string) {
+async function fetchFile(url: string, options?: RequestInit) {
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, options);
     if (response.ok) return await response.arrayBuffer();
   } catch {
     // 読み込めなかった音は鳴らさない。
@@ -21,6 +23,7 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
   const active = new Map<AudioBufferSourceNode, SoundName>();
 
   const files = new Map<SoundName, Promise<ArrayBuffer | undefined>>();
+  let pendingMove: { until: number; names: readonly SoundName[] } | undefined;
   let pendingPreview: { level: Exclude<SoundLevel, "off">; until: number } | undefined;
 
   async function decode(
@@ -35,7 +38,7 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
       // デコードできなかった音は鳴らさない。
     } finally {
       files.delete(name);
-      if (name === "move") flushPreview();
+      if (name === "move") flushPending();
     }
   }
 
@@ -43,14 +46,44 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
     for (const [name, file] of files) void decode(audio, name, file);
   }
 
+  function load(name: SoundName, options?: RequestInit) {
+    const file = fetchFile(soundUrls[name], options);
+    files.set(name, file);
+    if (context) void decode(context, name, file);
+  }
+
   let prepared = false;
+  let loadedDeferred = false;
+  let cancelDeferred: (() => void) | undefined;
+
+  // 音を切っている人には残りを読まない。音を入れたあとの試し聞きか操作で読む。
+  function loadDeferred(level: SoundLevel | undefined = settings.sound) {
+    if (!prepared || loadedDeferred || level === "off") return;
+    loadedDeferred = true;
+    cancelDeferred?.();
+    cancelDeferred = undefined;
+    for (const name of deferredSounds) load(name, { priority: "low" });
+  }
+
+  function waitForIdle() {
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(() => loadDeferred(), { timeout: idleTimeoutMs });
+      cancelDeferred = () => window.cancelIdleCallback(id);
+    } else {
+      const id = window.setTimeout(() => loadDeferred(), idleTimeoutMs);
+      cancelDeferred = () => window.clearTimeout(id);
+    }
+  }
+
   function prepare() {
     if (prepared) return;
     prepared = true;
-    for (const [name, url] of Object.entries(soundUrls)) {
-      files.set(name as SoundName, fetchFile(url));
+    load("move");
+    if (document.readyState === "complete") waitForIdle();
+    else {
+      window.addEventListener("load", waitForIdle, { once: true });
+      cancelDeferred = () => window.removeEventListener("load", waitForIdle);
     }
-    if (context) decodeFiles(context);
   }
 
   function stop(clockOnly = false) {
@@ -66,6 +99,7 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
   }
 
   function unlock() {
+    loadDeferred();
     try {
       if (!context) {
         const { audioSession } = navigator as Navigator & {
@@ -80,15 +114,30 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
         context.addEventListener("statechange", stateChanged);
         decodeFiles(context);
       }
-      if (context.state !== "running") void context.resume().then(flushPreview, () => {});
+      if (context.state !== "running") void context.resume().then(flushPending, () => {});
     } catch {
       // 音を使えない環境でも操作を続ける。
     }
   }
 
   function stateChanged() {
-    if (context?.state === "running") flushPreview();
+    if (context?.state === "running") flushPending();
     else stop();
+  }
+
+  function flushPending() {
+    flushPreview();
+    const audio = context;
+    if (!pendingMove) return;
+    if (performance.now() >= pendingMove.until || document.visibilityState !== "visible") {
+      pendingMove = undefined;
+      return;
+    }
+    if (audio?.state !== "running" || files.has("move")) return;
+    const { names } = pendingMove;
+    pendingMove = undefined;
+    const level = settings.sound;
+    if (level && level !== "off") playSounds(audio, level, names);
   }
 
   function cancelPreview() {
@@ -110,7 +159,8 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
   function preview(level: SoundLevel) {
     cancelPreview();
     if (level === "off" || document.visibilityState !== "visible") return;
-    pendingPreview = { level, until: performance.now() + previewWaitMs };
+    loadDeferred(level);
+    pendingPreview = { level, until: performance.now() + soundWaitMs };
     flushPreview();
   }
 
@@ -118,14 +168,18 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
     if (names.length === 0) return;
     const audio = context;
     const level = settings.sound;
+    if (!audio || !level || level === "off" || document.visibilityState !== "visible") return;
     if (
-      audio?.state !== "running" ||
-      !level ||
-      level === "off" ||
-      document.visibilityState !== "visible"
-    )
-      return;
-    playSounds(audio, level, names, clockMs);
+      names.includes("move") &&
+      (files.has("move") || (audio.state !== "running" && buffers.has("move")))
+    ) {
+      pendingMove = {
+        until: performance.now() + soundWaitMs,
+        names: names.filter((name) => name === "move" || (name === "end" && buffers.has(name))),
+      };
+      names = names.filter((name) => name !== "move" && name !== "end");
+    }
+    if (audio.state === "running") playSounds(audio, level, names, clockMs);
   }
 
   function playSounds(
@@ -167,6 +221,7 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
   }
 
   function mute() {
+    pendingMove = undefined;
     cancelPreview();
     stop();
   }

@@ -5,6 +5,7 @@ import { env } from "cloudflare:workers";
 import { isLegacyGone, legacyRedirect } from "#lib/seo/legacy-urls.ts";
 import { resolveSession } from "#lib/server/account/session.ts";
 import { adminAccountIds, isAdmin } from "#lib/server/admin/auth.ts";
+import { withoutTransform } from "#lib/server/no-transform.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
 import { securityHeaders, strictTransportSecurity } from "#lib/server/security-headers.ts";
 
@@ -124,6 +125,13 @@ export const handle: Handle = async (options) => {
   if (options.event.url.protocol === "https:" && !headers.has("Strict-Transport-Security")) {
     headers.set("Strict-Transport-Security", strictTransportSecurity);
   }
+  const deployed = env.DEPLOY_ENV === "staging" || env.DEPLOY_ENV === "production";
+  const hasBody =
+    response.body !== null &&
+    options.event.request.method !== "HEAD" &&
+    response.status !== 204 &&
+    response.status !== 304;
+  withoutTransform(options.event.request, headers, deployed && hasBody);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

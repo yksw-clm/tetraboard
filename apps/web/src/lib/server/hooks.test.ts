@@ -436,3 +436,45 @@ test("利用状況の受け口は、セッションを読まず D1 に触れな�
   expect((await send("https://example.com").response).status).toBe(403);
   expect(prepare).not.toHaveBeenCalled();
 });
+
+test("ページの HTML は no-transform を付けて返す（ADR 0110）", async () => {
+  const response = await runHandle({
+    event: requestEvent("/", { headers: { "Accept-Encoding": "gzip" } }),
+    resolve: async () =>
+      new Response("<!doctype html><html><body></body></html>", {
+        headers: { "Content-Type": "text/html", "Cache-Control": "no-store" },
+      }),
+  });
+  expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
+  expect(response.headers.get("Content-Encoding")).toBe("gzip");
+});
+
+test.each([
+  ["HEAD", 200],
+  ["GET", 304],
+  ["GET", 204],
+])("本文のない HTML の応答（%s %i）には圧縮を頼まない（ADR 0110）", async (method, status) => {
+  const response = await runHandle({
+    event: requestEvent("/", { method, headers: { "Accept-Encoding": "gzip" } }),
+    resolve: async () =>
+      new Response(status === 200 ? "<!doctype html>" : null, {
+        status,
+        headers: { "Content-Type": "text/html" },
+      }),
+  });
+  expect(response.headers.get("Cache-Control")).toBe("no-transform");
+  expect(response.headers.get("Content-Encoding")).toBeNull();
+});
+
+test("手元の環境では圧縮を頼まない（ADR 0110）", async () => {
+  const response = await runHandle(
+    {
+      event: requestEvent("/", { headers: { "Accept-Encoding": "gzip" } }),
+      resolve: async () =>
+        new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
+    },
+    "local",
+  );
+  expect(response.headers.get("Cache-Control")).toBe("no-transform");
+  expect(response.headers.get("Content-Encoding")).toBeNull();
+});

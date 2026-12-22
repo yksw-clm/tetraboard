@@ -79,7 +79,7 @@
           },
           (notice) => (error = notice),
         );
-        await progress.start();
+        progress.start();
       } catch {
         if (!disposed && !leaving) error = "練習対局を始められませんでした。";
       }

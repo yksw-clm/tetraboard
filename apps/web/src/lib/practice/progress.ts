@@ -161,9 +161,9 @@ export function practiceProgress(
   }
 
   return {
-    async start() {
-      await cpu.prepare();
+    start() {
       if (closed) return;
+      void cpu.prepare();
       const saved = readPractice(game, lobby);
       if ("match" in saved) {
         const ctx = context();
