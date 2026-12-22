@@ -77,8 +77,17 @@ export function parseSubscription(value: unknown) {
 
 export type Subscription = NonNullable<ReturnType<typeof parseSubscription>>;
 
-export function activeSubscription(status: string): boolean {
-  return status === "active" || status === "trialing" || status === "past_due";
+export function payingSubscription(status: string): boolean {
+  return status === "active" || status === "trialing";
+}
+
+export function currentSubscription(status: string): boolean {
+  return (
+    payingSubscription(status) ||
+    status === "past_due" ||
+    status === "unpaid" ||
+    status === "paused"
+  );
 }
 
 export async function listSubscriptions(
@@ -86,18 +95,36 @@ export async function listSubscriptions(
   config: Pick<PremiumConfig, "livemode" | "envName">,
   customer: string,
 ): Promise<Subscription[]> {
-  const payload = await stripe.get("/v1/subscriptions", { customer, status: "all", limit: 20 });
-  const data = object(payload)?.data;
-  if (!Array.isArray(data)) throw new StripeApiError(502);
-  return data
-    .map(parseSubscription)
-    .filter(
-      (subscription): subscription is Subscription =>
-        subscription !== null &&
+  const subscriptions = new Map<string, Subscription>();
+  let startingAfter: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const result = object(
+      await stripe.get("/v1/subscriptions", {
+        customer,
+        status: "all",
+        limit: 100,
+        starting_after: startingAfter,
+      }),
+    );
+    if (!Array.isArray(result?.data) || typeof result.has_more !== "boolean")
+      throw new StripeApiError(502);
+    for (const value of result.data) {
+      const subscription = parseSubscription(value);
+      if (
+        subscription &&
         subscription.customer === customer &&
         subscription.livemode === config.livemode &&
-        subscription.metadata.tetraboard_env === config.envName,
-    );
+        subscription.metadata.tetraboard_env === config.envName
+      ) {
+        subscriptions.set(subscription.id, subscription);
+      }
+    }
+    if (!result.has_more) return [...subscriptions.values()];
+    const cursor = stripeId(object(result.data.at(-1))?.id, subscriptionIdPattern);
+    if (!cursor || cursor === startingAfter) throw new StripeApiError(502);
+    startingAfter = cursor;
+  }
+  throw new StripeApiError(502);
 }
 
 type SyncResult =

@@ -4,9 +4,10 @@ import { premiumConfig, type PremiumConfig } from "./config";
 import { createStripe, StripeApiError } from "./stripe";
 import { stripeId, stripeObject } from "./stripe-json";
 import {
-  activeSubscription,
+  currentSubscription,
   listSubscriptions,
   parseSubscription,
+  payingSubscription,
   subscriptionIdPattern,
   syncSubscription,
   type Subscription,
@@ -92,9 +93,10 @@ async function refundInvoice(stripe: Stripe, invoiceId: string) {
   if (!invoice || typeof invoice.amount_paid !== "number" || typeof invoice.status !== "string") {
     throw new StripeApiError(502);
   }
-  if (invoice.status !== "paid" || invoice.amount_paid <= 0) return;
+  if (invoice.status !== "paid" || invoice.amount_paid <= 0) return 0;
   const payments = stripeObject(invoice.payments)?.data;
   if (!Array.isArray(payments)) throw new StripeApiError(502);
+  let count = 0;
   for (const entry of payments) {
     const payment = stripeObject(entry);
     const source = stripeObject(payment?.payment);
@@ -109,6 +111,7 @@ async function refundInvoice(stripe: Stripe, invoiceId: string) {
           idempotencyKey: `tb-refund-${invoiceId}-${intent}`,
         },
       );
+      count++;
     } catch (error) {
       if (!(
         error instanceof StripeApiError &&
@@ -118,6 +121,7 @@ async function refundInvoice(stripe: Stripe, invoiceId: string) {
         throw error;
     }
   }
+  return count;
 }
 
 async function cancelSubscription(stripe: Stripe, subscriptionId: string) {
@@ -132,9 +136,13 @@ async function cancelSubscription(stripe: Stripe, subscriptionId: string) {
   }
 }
 
-async function refundAndCancel(stripe: Stripe, subscription: Subscription) {
-  if (subscription.latestInvoice) await refundInvoice(stripe, subscription.latestInvoice);
+async function cancelWithRefund(stripe: Stripe, subscription: Subscription, refund: boolean) {
+  const count =
+    refund && subscription.latestInvoice
+      ? await refundInvoice(stripe, subscription.latestInvoice)
+      : 0;
   await cancelSubscription(stripe, subscription.id);
+  return count;
 }
 
 async function processSubscription(context: Context, subscriptionId: string) {
@@ -143,6 +151,8 @@ async function processSubscription(context: Context, subscriptionId: string) {
   if (!("subscription" in result)) return;
   const { subscription } = result;
   if (result.kind === "no_owner") {
+    // 手元の開発では、本人のいない契約を片付けない。
+    if (config.envName === "local") return;
     const accountId = subscription.metadata.account_id;
     if (
       accountId &&
@@ -150,27 +160,32 @@ async function processSubscription(context: Context, subscriptionId: string) {
       subscription.status !== "incomplete_expired"
     ) {
       const owner = await db.prepare("SELECT 1 FROM accounts WHERE id = ?").bind(accountId).first();
-      if (owner) logError("premium_owner_missing");
+      if (owner) logError("premium_owner_missing", { subscription: subscription.id });
       else {
-        await refundAndCancel(stripe, subscription);
-        logError("premium_orphan_cancelled");
+        const count = await cancelWithRefund(stripe, subscription, true);
+        logError("premium_orphan_cancelled", { subscription: subscription.id, count });
       }
     }
-  } else if (activeSubscription(subscription.status)) {
-    const active = (await listSubscriptions(stripe, config, subscription.customer))
-      .filter(({ status }) => activeSubscription(status))
-      .toSorted((a, b) => a.created - b.created || (a.id < b.id ? -1 : Number(a.id > b.id)));
-    for (const duplicate of active.slice(1)) {
-      await refundAndCancel(stripe, duplicate);
+  } else if (currentSubscription(subscription.status)) {
+    const current = (await listSubscriptions(stripe, config, subscription.customer))
+      .filter(({ status }) => currentSubscription(status))
+      .toSorted(
+        (a, b) =>
+          Number(payingSubscription(b.status)) - Number(payingSubscription(a.status)) ||
+          a.created - b.created ||
+          (a.id < b.id ? -1 : Number(a.id > b.id)),
+      );
+    for (const duplicate of current.slice(1)) {
+      const count = await cancelWithRefund(stripe, duplicate, payingSubscription(duplicate.status));
       const synced = await syncSubscription({ ...context, subscriptionId: duplicate.id });
       if (synced.kind === "foreign" || synced.kind === "rejected") throw new StripeApiError(502);
-      logError("premium_duplicate_cancelled");
+      logError("premium_duplicate_cancelled", { subscription: duplicate.id, count });
     }
   }
 }
 
 // Stripe の待ち時間より短く切り上げて 500 を返し、やり直してもらう。
-const WEBHOOK_STRIPE_BUDGET_MS = 15_000;
+const WEBHOOK_STRIPE_BUDGET_MS = 8_000;
 
 const received = () => Response.json({ received: true });
 

@@ -76,9 +76,9 @@ function event(
   return JSON.stringify({ type, livemode, data: { object } });
 }
 
-function setup() {
+function setup(envName: "local" | "staging" = "local") {
   const fake = fakeStripe();
-  fake.subscriptions.set(subscriptionId, subscription());
+  fake.subscriptions.set(subscriptionId, subscription({ envName }));
   fake.invoices.set("in_webhook", {
     status: "paid",
     amount_paid: 100,
@@ -110,7 +110,12 @@ function setup() {
     });
     return handleStripeWebhook({
       request,
-      env: options.missing ? { DB: env.DB } : bindings,
+      env: options.missing
+        ? { DB: env.DB }
+        : {
+            ...bindings,
+            DEPLOY_ENV: envName === "staging" ? envName : undefined,
+          },
       fetch: fake.fetch,
       now: () => options.stamp ?? now,
     });
@@ -256,22 +261,112 @@ test("返金後に解約が失敗しても、再送で二重に返金せず重�
     ["tb-refund-in_webhook-pi_webhook", "payment_intent=pi_webhook"],
   ]);
   expect(fake.refunds.size).toBe(1);
-  expect(log).toHaveBeenCalledWith({ event: "premium_duplicate_cancelled" });
+  expect(log).toHaveBeenCalledWith({
+    event: "premium_duplicate_cancelled",
+    subscription: subscriptionId,
+    count: 1,
+  });
 });
 
-test("顧客の行がなければ、退会した本人の契約だけを止めて返金する", async () => {
+test.each([
+  ["past_due", "active", "sub_new", subscriptionId],
+  ["unpaid", "paused", subscriptionId, "sub_new"],
+] as const)(
+  "古い %s と新しい %s から残す契約を選ぶ",
+  async (oldStatus, newStatus, kept, cancelled) => {
+    const { fake, send } = setup();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await owner();
+    fake.subscriptions.set(subscriptionId, subscription({ status: oldStatus }));
+    fake.subscriptions.set(
+      "sub_new",
+      subscription({ id: "sub_new", status: newStatus, created: 2 }),
+    );
+    expect((await send()).status).toBe(200);
+    expect(fake.subscriptions.get(kept)).toMatchObject({
+      status: kept === subscriptionId ? oldStatus : newStatus,
+    });
+    expect(fake.subscriptions.get(cancelled)).toMatchObject({ status: "canceled" });
+    expect(await row(cancelled)).toMatchObject({ status: "canceled" });
+    expect(
+      fake.requests.some(({ path }) => path.startsWith("/v1/invoices/") || path === "/v1/refunds"),
+    ).toBe(false);
+    expect(log).toHaveBeenCalledWith({
+      event: "premium_duplicate_cancelled",
+      subscription: cancelled,
+      count: 0,
+    });
+  },
+);
+
+test("一覧の 2 ページ目にある支払い済みの契約を残す", async () => {
+  const { fake, send } = setup();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await owner();
+  fake.subscriptions.set(subscriptionId, subscription({ status: "past_due" }));
+  for (let index = 1; index < 100; index++) {
+    const id = `sub_old${index}`;
+    fake.subscriptions.set(id, subscription({ id, status: "canceled" }));
+  }
+  fake.subscriptions.set("sub_new", subscription({ id: "sub_new", created: 2 }));
+  expect((await send()).status).toBe(200);
+  expect(
+    fake.requests
+      .filter(({ path }) => path.startsWith("/v1/subscriptions?"))
+      .map(({ path }) => path),
+  ).toEqual([
+    "/v1/subscriptions?customer=cus_webhook&status=all&limit=100",
+    "/v1/subscriptions?customer=cus_webhook&status=all&limit=100&starting_after=sub_old99",
+  ]);
+  expect(fake.subscriptions.get("sub_new")).toMatchObject({ status: "active" });
+  expect(await row()).toMatchObject({ status: "canceled" });
+});
+
+test("一覧が 5 ページで読み切れなければ契約を解約しない", async () => {
   const { fake, send } = setup();
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   await owner();
+  for (let index = 1; index <= 500; index++) {
+    const id = `sub_old${index}`;
+    fake.subscriptions.set(id, subscription({ id, status: "canceled" }));
+  }
+  expect((await send()).status).toBe(500);
+  expect(fake.requests.filter(({ path }) => path.startsWith("/v1/subscriptions?"))).toHaveLength(5);
+  expect(fake.requests.every(({ method }) => method === "GET")).toBe(true);
+  expect(log).toHaveBeenCalledWith({
+    event: "premium_webhook_failed",
+    code: "customer.subscription.updated",
+    status: 502,
+  });
+});
+
+test("手元の開発では顧客の行がなくても本人の有無を調べず、契約を片付けない", async () => {
+  const { fake, send } = setup();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await owner(false);
+  expect((await send()).status).toBe(200);
   await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
-  fake.subscriptions.set(subscriptionId, subscription({ envName: "staging" }));
+  expect((await send()).status).toBe(200);
+  expect(fake.requests.map(({ method }) => method)).toEqual(["GET", "GET"]);
+  expect(log).not.toHaveBeenCalled();
+});
+
+test("顧客の行がなければ、退会した本人の契約だけを止めて返金する", async () => {
+  const { fake, send } = setup("staging");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await owner();
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
+  fake.subscriptions.set(subscriptionId, subscription());
   expect((await send()).status).toBe(200);
   expect(fake.requests.map(({ method }) => method)).toEqual(["GET"]);
   await owner(false);
-  fake.subscriptions.set(subscriptionId, subscription());
+  fake.subscriptions.set(subscriptionId, subscription({ envName: "staging" }));
   expect((await send()).status).toBe(200);
   expect(fake.requests.map(({ method }) => method)).toEqual(["GET", "GET"]);
-  expect(log).toHaveBeenCalledWith({ event: "premium_owner_missing" });
+  expect(log).toHaveBeenCalledWith({
+    event: "premium_owner_missing",
+    subscription: subscriptionId,
+  });
 
   await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
   fake.respondNext(Response.json({ error: { type: "api_error" } }, { status: 500 }), "/v1/refunds");
@@ -283,6 +378,10 @@ test("顧客の行がなければ、退会した本人の契約だけを止め�
   expect((await send()).status).toBe(200);
   expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "canceled" });
   expect([...fake.refunds]).toEqual(["tb-refund-in_webhook-pi_webhook"]);
-  expect(log).toHaveBeenCalledWith({ event: "premium_orphan_cancelled" });
+  expect(log).toHaveBeenCalledWith({
+    event: "premium_orphan_cancelled",
+    subscription: subscriptionId,
+    count: 1,
+  });
   expect(await row()).toBeNull();
 });

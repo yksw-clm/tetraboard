@@ -71,6 +71,8 @@ X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます�
 
 Stripe ダッシュボードから API の鍵（`STRIPE_SECRET_KEY`）、署名の秘密（`STRIPE_WEBHOOK_SECRET`）、月と年の Price の ID（`STRIPE_PRICE_MONTH`、`STRIPE_PRICE_YEAR`）を取ります。ステージングでは試験モード、本番では本番モードの値を使います。
 
+ダッシュボードの「制限付きキー」を作ります。キーの作成画面の項目名で、Customers、Checkout Sessions、Subscriptions、Refunds、Customer portal は Write、Invoices は Read、ほかはすべて None にします。
+
 値を一つずつコピーして、対応するコマンドを実行します。本番では Worker 名を `tetraboard-prod-web` に変えます。
 
 ```sh
@@ -82,11 +84,13 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 
 この 4 つは Worker の設定で宣言していません。値が足りないときは決済だけが閉じます。4 つのうち一部だけを置いたとき、API の鍵のモードを取り違えたときも決済が閉じ、ログに `premium_config_invalid` が出ます。
 
-Stripe の Billing の支払いの再試行（Smart Retries）の設定で、やり直しがすべて失敗したあとの扱いを「サブスクリプションをキャンセルする」にします。解約された人は、もう一度申し込めます（[ADR 0128](adr/0128-premium-billing.md) の決定 9）。
+オーナーの決定に従い、Stripe の Billing の支払いの再試行（Smart Retries）で、やり直しがすべて失敗したあとの扱いを「サブスクリプションをキャンセルする」にします。解約された人は、もう一度申し込めます（[ADR 0128](adr/0128-premium-billing.md) の決定 9）。
 
 申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。
 
-Stripe ダッシュボードで Webhook の送り先に各環境の `/api/stripe/webhook` を登録し、API の版を `2026-12-16.endive` にします。出来事は `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid`、`invoice.payment_failed` を選びます。カスタマーポータルでは期間の終わりでの解約と、月と年の Price の切り替えを許可します。
+Stripe ダッシュボードで Webhook の送り先に各環境の `/api/stripe/webhook` を登録し、API の版を `2026-12-16.endive` にします。出来事は `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid`、`invoice.payment_failed` を選びます。
+
+カスタマーポータルでは「期間の終わりに解約」を選び、月と年の Price の切り替えと請求書の履歴を有効にします。年に切り替えるときは日割りで計算してすぐに請求します（`always_invoice`）。月に切り替えるときは「ダウングレードを管理」で「期間の終わり」を選び、間隔が短くなるときに適用します。
 
 ## 新しい Worker に秘密を渡す
 

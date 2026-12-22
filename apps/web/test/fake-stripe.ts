@@ -22,10 +22,16 @@ export function fakeStripe() {
     if (method === "GET") {
       if (path === "/v1/subscriptions") {
         const customer = url.searchParams.get("customer");
+        const rows = [...subscriptions.entries()].filter(
+          ([, row]) => (row as { customer?: string }).customer === customer,
+        );
+        const after = url.searchParams.get("starting_after");
+        const start =
+          after === null ? 0 : rows.findIndex(([subscriptionId]) => subscriptionId === after) + 1;
+        const end = start + Number(url.searchParams.get("limit") ?? 10);
         return Response.json({
-          data: [...subscriptions.values()].filter(
-            (row) => (row as { customer?: string }).customer === customer,
-          ),
+          data: rows.slice(start, end).map(([, row]) => row),
+          has_more: rows.length > end,
         });
       }
       const records = path.startsWith("/v1/subscriptions/")

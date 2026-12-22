@@ -4,7 +4,7 @@ import { isPremium, readPremiumUntil } from "./entitlement";
 import { StripeApiError, type createStripe } from "./stripe";
 import { stripeId, stripeObject } from "./stripe-json";
 import {
-  activeSubscription,
+  currentSubscription,
   listSubscriptions,
   subscriptionIdPattern,
   syncSubscription,
@@ -88,8 +88,8 @@ export async function startCheckout({
   const metadata = { account_id: accountId, tetraboard_env: config.envName };
   let customer = await customerFor(db, accountId);
   if (customer) {
-    const subscriptions = (await listSubscriptions(stripe, config, customer)).filter(
-      ({ status }) => activeSubscription(status) || status === "unpaid" || status === "paused",
+    const subscriptions = (await listSubscriptions(stripe, config, customer)).filter(({ status }) =>
+      currentSubscription(status),
     );
     for (const { id } of subscriptions) {
       await syncSubscription({ stripe, db, config, subscriptionId: id, now });
