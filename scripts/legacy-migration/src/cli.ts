@@ -8,11 +8,13 @@ import { MigrationError, violation } from "./errors.ts";
 import { exportAccounts } from "./export.ts";
 import { load } from "./load.ts";
 import { workPath } from "./paths.ts";
+import { precheck } from "./precheck.ts";
 import { synth } from "./synth.ts";
 import { verifyAccounts } from "./verify/accounts.ts";
 
 const targets = ["--local", "--remote", "--database", "--database-name"];
 const options = {
+  precheck: [],
   export: ["--exported-at"],
   synth: ["--seed", "--accounts"],
   convert: ["--bots"],
@@ -78,6 +80,8 @@ async function run(): Promise<number> {
   const work = workPath(required(flags, "--work"));
   const force = flags.has("--force");
   switch (command) {
+    case "precheck":
+      return precheck(work);
     case "export":
       await exportAccounts(work, force, flags.get("--exported-at"));
       break;

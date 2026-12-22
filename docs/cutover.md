@@ -42,15 +42,15 @@
 ### 本番の Worker
 
 1. 【オーナー】手元の環境変数 `D1_DATABASE_ID` に本番の D1 の ID を設定する。リポジトリのルートから `apps/web/node_modules/.bin/cf d1 migrations apply "$D1_DATABASE_ID" --dir apps/web/migrations` を流す。
-2. 【オーナー】`apps/realtime` で `bun run cf deploy --mode production --dry-run` を流す。Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --mode production` で realtime を上げ、`GameRoom` と `StartSwitch` を作る。初めて作るときは、[対局の開始を止める](deploy.md#対局の開始を止める)の手順で仮の `START_SWITCH_KEY` を `--secrets-file` で渡し、作ったあとで本当の合言葉を置く。
-3. 【オーナー】R2 バケット `tetraboard-prod-images` があることを確かめる。`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。
+2. 【オーナー】`apps/realtime` で `bun run cf deploy --mode production --dry-run` を流す。Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --mode production` で realtime を上げ、`GameRoom` と `StartSwitch` を作る。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で `START_SWITCH_KEY` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
+3. 【オーナー】R2 バケット `tetraboard-prod-images` があることを確かめる。`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で、ログインの秘密と `ADMIN_ACCOUNT_IDS` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
 4. 【オーナー】dry run の表示に出ない設定は、[ステージングの初回の準備](deploy.md#初回の準備オーナー)と同じように Build Output を開いて確かめる。ダッシュボードで `tetraboard.net` の DNS と Workers Routes が変わっていないことも確かめる。
 5. 【オーナー】ログの設定と見張り。手順 2・3 の `cf deploy` で `observability` が当たる（CI の `versions create` では当たらない）。Build Output の `worker.config.json` の `observability` で、自動の記録が切れていることを確かめる。【作業者】見張りはここでは付け替えない。ステージングに残してリハーサルも見張り、[当日の手順](#手順)の 1 の前に付け替える。
 
 ### ログイン
 
 1. 【オーナー】新版の OAuth アプリに `https://tetraboard.net/api/auth/callback/google`、`https://tetraboard.net/api/auth/callback/x`、`https://tetraboard.net/api/auth/callback/discord` を足す。旧版のアプリと callback は切り戻しに使うため残す。X は呼ぶたびに費用がかかるため、残高を確かめる。
-2. 【オーナー】[ログインの設定](deploy.md#ログインの設定)と同じように、リポジトリのルートから `pbpaste | apps/web/node_modules/.bin/cf workers secrets update <名前> --worker tetraboard-prod-web --type secret_text` を流す。置く秘密は `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`X_CLIENT_ID`、`X_CLIENT_SECRET`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`ADMIN_ACCOUNT_IDS`。
+2. 【オーナー】ログインの秘密は、[本番の Worker](#本番の-worker) の手順 3 で画面を初めて作るときに渡してある。値を変えるときは、[ログインの設定](deploy.md#ログインの設定)と同じように、リポジトリのルートから `pbpaste | apps/web/node_modules/.bin/cf workers secrets update <名前> --worker tetraboard-prod-web --type secret_text` を流す。秘密は `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`X_CLIENT_ID`、`X_CLIENT_SECRET`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`ADMIN_ACCOUNT_IDS`。
 
 ### 守りの確認
 
@@ -89,14 +89,17 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 前日か当日、手順 1 の前に、【作業者】[本番への付け替え](monitoring.md#本番への付け替え)の手順で見張りを本番へ付け替える（見張りはアカウントで 5 つまでで、ステージングと共有する）。このあとに D1 を作り直したとき（手順 7、[戻し方](#戻し方)の A・B）は、見張り 6 の D1 の ID も替える。
 
 1. 【オーナー】T の 2 時間前に、門番を段階 1 で上げて `tetraboard.net/*` に張る（操作は 10 分）。新しいルームの作成、ルームへの参加、レート戦の待機、ログインの開始、退会の確定が断られることを確かめる。旧版のトップに[お知らせの帯](gatekeeper.md#段階と応答)が出ていることも確かめる。本物の旧版の応答に圧縮の印が残ると帯は付かない。帯が出ていなくても旧版はそのまま動くので、切り替えは止めず、前もって出しておいた旧版のお知らせだけで進める。進行中の対局が終わり、旧版の定期処理（毎時 0 分 UTC）が退会の外部の解除を終えるのを待つ。
-2. 【作業者】T の 15 分前に、旧版の D1 の読み取りトークンで次を SELECT で確かめる。対象の表と列は旧リポジトリの `docs/inventory/data.md` にあり、SQL は TB-94 の道具が持つ。
-   - `room_index` に、閉じていない対局中のルーム（人間がいるもの）がない。`account_room_seats` に席が残っていない。
+2. 【作業者】T の 15 分前に、旧版の D1 の読み取りトークンを使い、`bun run legacy-migration precheck --work <dir>` で次を確かめる。接続先と環境変数は [移行の道具](legacy-migration.md#アカウントの移行の道具)を参照する。件数は `reports/precheck.json` に出る。
+   - `room_index` に、閉じておらず、人間がいるルームのうち `status = 'playing'` のものがない。旧版の状態は `waiting` と `playing` の 2 つ。待機中（`waiting`）のルームは対局が始まっておらず移すものがないので待たない。`account_room_seats` に席が残っていない。
    - 保存待ち（`match_participant_accounts` の `pending`、`elo_rating_pending`、`skill_rating_pending`）と退会の未完了がない。
    - 残っていれば待つ。予定の T になっても対局中のルームが残っていれば、そのまま T に進み、その対局は移さない（告知のとおり）。保存待ちや退会の未完了が残っていれば、T を遅らせる。
+   - 待っても消えない数（`review`）は「リハーサルで確かめる（変換で止まるか除かれる見込み）」で知らせる。0 でない項目はリハーサルで確かめた数と比べ、違えばオーナーに知らせる。
 3. 【オーナー】T を、書き出し（手順 5）が次の毎時 0 分 UTC より前に終わる時刻に置く（例: 毎時 5 分）。門番を段階 2 に上げる（5 分）。時刻 T を控える。
    - 【作業者】断る入口の代表（`POST` の API、`GET /api/auth/callback/google`、`/api/rooms/<番号>/ws` への WebSocket の昇格）に要求を送り、門番が 503 を返すことを確かめる。トップページの GET は旧版の画面が返る。
 4. 【作業者】T から 1 分待つ（DO の保存待ちが D1 に入りきるのを待つ）。[D1 のバックアップ](#d1-のバックアップ)に沿って、新版の D1 の Time Travel のブックマークを控え、書き出しを取る。
-5. 【作業者】書き出しをする。`bun run legacy-migration export --exported-at <T の ISO 8601> --work <dir A>`。接続先と環境変数は [アカウントの移行の道具](legacy-migration.md#アカウントの移行の道具)を参照する。戦績・棋譜・レートの書き出しは TB-94 で作る道具を使う。
+5. 【作業者】書き出しをする。`bun run legacy-migration export --exported-at <T の ISO 8601> --work <dir A>`。接続先と環境変数は [アカウントの移行の道具](legacy-migration.md#アカウントの移行の道具)を参照する。アカウント、対局、レート、大会の表をまとめて書き出す。
+   - 【オーナー】作業ディレクトリ（`--work`）は、Mac のパスワード付きの暗号化したディスクイメージの中に置く。リポジトリ、クラウドの共有の置き場所、チャットには置かない。中身を PR、チャット、課題に貼らない。
+   - 【オーナー】本番の分は、切り替えのあとの比べ合わせ（30 日後の比べ合わせを含む）が済んだら、切り替えから 30 日以内に消す。本番のデータを使ったリハーサルの分は、確かめが終わったその日に消す。作り物だけの作業ディレクトリはこの決まりの外とする。
 6. 【作業者】すぐに、同じ `--exported-at` で別の作業ディレクトリ（`<dir B>`）にもう一度書き出し、`export/` の表ごとのファイルが同じことを `diff` で確かめる。違いがあれば、違う行を控える。
    - 違いが「[許す違い](#比べ合わせで許す違い)」だけなら、そのまま進む。
    - それ以外の違いは、DO などが書き出しのあとに書いたものである。時間に余裕があれば、少し待って手順 5 から新しい作業ディレクトリでやり直し、その書き出しを `<dir A>` とする（`--exported-at` は T のまま）。やり直しは 2 回までとし、なお違いが出れば `<dir A>` で進め、違う行をオーナーに渡す。

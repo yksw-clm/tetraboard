@@ -3,8 +3,10 @@ import { join } from "node:path";
 import { accountTables } from "./account-tables.ts";
 import type { AccountTable } from "./account-tables.ts";
 import type { D1 } from "./d1.ts";
-import { integer, json, readObject } from "./jsonl.ts";
+import { violation } from "./errors.ts";
+import { integer, json, object, readObject } from "./jsonl.ts";
 import { publishFile, stagePath } from "./paths.ts";
+import { accountsStage, migrationStages } from "./stages.ts";
 
 type Counts = Record<AccountTable["table"], number>;
 
@@ -20,17 +22,42 @@ export function tableCounts(d1: D1): Counts {
     "D1",
   );
 }
-function filename(d1: D1): string {
-  return `baseline-${encodeURIComponent(d1.remoteName ?? "local")}.json`;
+function filename(d1: D1, stage: string = accountsStage): string {
+  return `baseline-${stage}-${encodeURIComponent(d1.remoteName ?? "local")}.json`;
+}
+
+function exists(directory: string, file: string): boolean {
+  return !!lstatSync(join(directory, file), { throwIfNoEntry: false });
+}
+
+export function checkStageOrder(work: string, d1: D1): void {
+  const directory = stagePath(work, "reports");
+  for (const stage of migrationStages.slice(migrationStages.indexOf(accountsStage) + 1)) {
+    const file = filename(d1, stage);
+    if (exists(directory, file)) violation(file, 1, "後ろの段を先に後片付けする");
+  }
 }
 export function readBaseline(work: string, d1: D1): Counts | undefined {
   const directory = stagePath(work, "reports");
   const file = filename(d1);
-  if (!lstatSync(join(directory, file), { throwIfNoEntry: false })) return undefined;
-  return counts(readObject(directory, file), file);
+  const old = `baseline-${encodeURIComponent(d1.remoteName ?? "local")}.json`;
+  if (exists(directory, old)) violation(old, 1, "古い形の控え");
+  if (!exists(directory, file)) return undefined;
+  const row = readObject(directory, file);
+  if (row.format !== 2) violation(file, 1, "format は 2");
+  if (row.stage !== accountsStage) violation(file, 1, `stage は ${accountsStage}`);
+  if (!object(row.counts)) violation(file, 1, "counts は表ごとの件数");
+  return counts(row.counts, file);
 }
 export function saveBaseline(work: string, d1: D1, before: Counts): void {
-  if (!readBaseline(work, d1)) publishFile(work, "reports", filename(d1), json(before), false);
+  if (!readBaseline(work, d1))
+    publishFile(
+      work,
+      "reports",
+      filename(d1),
+      json({ format: 2, stage: accountsStage, counts: before }),
+      false,
+    );
 }
 export function finishCleanup(work: string, d1: D1, before: Counts): boolean {
   const after = tableCounts(d1);

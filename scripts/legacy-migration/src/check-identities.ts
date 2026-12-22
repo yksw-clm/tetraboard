@@ -5,7 +5,7 @@ import { publishFile, stagePath } from "./paths.ts";
 
 export function checkIdentities(work: string, force: boolean, d1: D1): string[] {
   const directory = stagePath(work, "export");
-  manifest(directory);
+  manifest(directory, 2);
   const exported = new Set(
     readRows(directory, "account.jsonl").map((input) => {
       const { provider, subject } = identity(input);

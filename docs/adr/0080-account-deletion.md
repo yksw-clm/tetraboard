@@ -5,6 +5,7 @@
 - 一部を [0097](0097-legacy-match-records.md) で変更: 決定 10 の一覧に、アカウントの削除で連鎖する `legacy_record_accounts` を足す
 - 一部を [0081](0081-public-player-page.md) で変更: 決定 7 の、@ID がすぐ空くのをやめ、退会した人の @ID はほかの人に空けない。決定 10 の表に @ID の履歴（`handle_history`、残す）を足す
 - 一部を [0088](0088-search-and-legacy-urls.md) で変更: 決定 10 の表に旧版の公開プロフィール ID の対応（`legacy_profile_ids`、残す）を足す
+- 一部を [0100](0100-legacy-migration-stages.md) で変更: 決定 10 の一覧に、アカウントの削除で連鎖する旧版の大会の結果（`legacy_tournament_results`）を足す
 - 日付: 2026-12-21
 
 ## 状況

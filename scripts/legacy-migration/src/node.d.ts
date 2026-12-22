@@ -60,7 +60,7 @@ declare module "node:sqlite" {
     constructor(path: string, options?: { enableForeignKeyConstraints?: boolean });
     exec(sql: string): void;
     prepare(sql: string): {
-      all(...params: string[]): Record<string, unknown>[];
+      all(...params: (string | number)[]): Record<string, unknown>[];
       get(...params: string[]): Record<string, unknown> | undefined;
       run(...params: (string | number)[]): void;
     };

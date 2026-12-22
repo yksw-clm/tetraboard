@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { accountTables, tableColumns, tableRows } from "./account-tables.ts";
+import { checkStageOrder } from "./baseline.ts";
 import { checkWriteTarget } from "./guards.ts";
 import { manifest } from "./jsonl.ts";
 import { preflight } from "./preflight.ts";
@@ -17,7 +18,10 @@ export async function load(
   const source = stagePath(work, "convert");
   const { synthetic } = manifest(source);
   const d1 = connect?.();
-  if (d1) checkWriteTarget(synthetic, d1.remoteName);
+  if (d1) {
+    checkWriteTarget(synthetic, d1.remoteName);
+    checkStageOrder(work, d1);
+  }
   const rows = new Map(accountTables.map((schema) => [schema.table, tableRows(source, schema)]));
   const files: { name: string; sql: string }[] = [];
   await publishStage(work, "load", force, (directory) => {

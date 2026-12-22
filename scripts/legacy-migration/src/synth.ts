@@ -1,5 +1,5 @@
 import { avatarPresets } from "../../../apps/web/src/lib/profile/avatars.ts";
-import { legacyTables, writeLegacy } from "./legacy.ts";
+import { accountExportTables, writeLegacy } from "./legacy.ts";
 import type { LegacyData } from "./legacy.ts";
 import { compare } from "./jsonl.ts";
 import { checkOutputFile, publishFile, publishStage } from "./paths.ts";
@@ -71,6 +71,8 @@ export async function synth(
         name: names[role] ?? null,
         username: usernames[role] ?? null,
         avatarPresetId: role === 3 ? "synthetic-unknown-avatar" : role < 8 ? preset.id : null,
+        isAnonymous: role >= 3 && role < 9 ? 1 : 0,
+        guestNameCustomized: role === 4 ? 1 : 0,
         updatedAt: new Date(timestamp - (index + 1)).toISOString(),
       });
     }
@@ -102,7 +104,7 @@ export async function synth(
     }
   }
 
-  for (const { table, key } of legacyTables) {
+  for (const { table, key } of accountExportTables) {
     data[table] = data[table].toSorted((a, b) => compare(String(a[key]), String(b[key])));
   }
   await publishStage(work, "export", force, (directory) => {
