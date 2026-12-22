@@ -54,31 +54,27 @@ export async function mergeGuest(
 
   const { sourceId, targetId, guestHash, memberHash } = candidate;
   // 有効の境目は mergeCandidate と同じ（expires_at > 今）。
-  const [insert] = await db.batch([
+  const eligible = `
+    NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = ?1)
+    AND EXISTS (SELECT 1 FROM accounts WHERE id = ?1)
+    AND NOT EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = ?1)
+    AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?4 AND account_id = ?1 AND expires_at > ?3)
+    AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?5 AND account_id = ?2 AND expires_at > ?3)
+    AND EXISTS (SELECT 1 FROM account_identities WHERE account_id = ?2)
+  `;
+  const args = [sourceId, targetId, now, guestHash, memberHash] as const;
+  // 同じ batch 内で同じ条件を使う。削除の changes() は直前の統合記録の追加だけを数える。
+  const [, insert] = await db.batch([
+    db
+      .prepare(`INSERT INTO account_favorite_games (account_id, game_id, created_at)
+        SELECT ?2, game_id, created_at FROM account_favorite_games
+        WHERE account_id = ?1 AND ${eligible}
+        ON CONFLICT (account_id, game_id) DO NOTHING`)
+      .bind(...args),
     db
       .prepare(`INSERT INTO account_merges (source_account_id, target_account_id, merged_at)
-      SELECT ?, ?, ?
-      WHERE NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = ?)
-        AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)
-        AND NOT EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = ?)
-        AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND account_id = ? AND expires_at > ?)
-        AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND account_id = ? AND expires_at > ?)
-        AND EXISTS (SELECT 1 FROM account_identities WHERE account_id = ?)`)
-      .bind(
-        sourceId,
-        targetId,
-        now,
-        sourceId,
-        sourceId,
-        sourceId,
-        guestHash,
-        sourceId,
-        now,
-        memberHash,
-        targetId,
-        now,
-        targetId,
-      ),
+        SELECT ?1, ?2, ?3 WHERE ${eligible}`)
+      .bind(...args),
     db
       .prepare(`DELETE FROM accounts WHERE id = ? AND changes() = 1
       AND EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = ?)`)

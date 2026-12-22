@@ -17,6 +17,9 @@ export default defineConfig(({ mode }) => {
       ],
       env: {
         DB: bindings.d1(config.database),
+        ...(config.usageDataset
+          ? { USAGE_EVENTS: bindings.analyticsEngineDataset({ name: config.usageDataset }) }
+          : {}),
         START_SWITCH_KEY: bindings.secret(),
         START_SWITCH_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.startSwitch,

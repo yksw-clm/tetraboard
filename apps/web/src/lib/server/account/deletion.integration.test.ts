@@ -101,6 +101,7 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
   await env.DB.prepare("INSERT INTO legacy_profile_ids VALUES (?, ?)")
     .bind("00000000-0000-4000-8000-0000000000aa", source)
     .run();
+  await env.DB.prepare("INSERT INTO account_favorite_games VALUES (?, 'shogi', 0)").bind(id).run();
   const response = await remove(cookie);
   expect(response.status).toBe(204);
   expect(response.headers.getSetCookie()).toEqual([
@@ -108,7 +109,14 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     "__Host-guest-merge=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
   ]);
 
-  const relatedTables = ["sessions", "account_identities", "profiles", "ratings", "feedback"];
+  const relatedTables = [
+    "sessions",
+    "account_identities",
+    "profiles",
+    "ratings",
+    "feedback",
+    "account_favorite_games",
+  ];
   const deletedRows = await env.DB.batch([
     env.DB.prepare("SELECT id FROM accounts WHERE id IN (?, ?)").bind(id, source),
     env.DB.prepare("SELECT * FROM account_merges WHERE target_account_id = ?").bind(id),
@@ -126,7 +134,7 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
       .bind("00000000-0000-4000-8000-0000000000aa")
       .first("account_id"),
   ).toBe(source);
-  expect(deletedRows.map(({ results }) => results.length)).toEqual(Array(7).fill(0));
+  expect(deletedRows.map(({ results }) => results.length)).toEqual(Array(8).fill(0));
 
   const [reports, matches, players, events, changes, feedback, markers] = await env.DB.batch([
     env.DB.prepare(`
@@ -358,6 +366,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     ORDER BY field
   `).all<{ field: string }>();
   expect(results.map(({ field }) => field)).toEqual([
+    "account_favorite_games.account_id", // アカウントの削除で連鎖して消す。
     "account_identities.account_id",
     "account_merges.source_account_id",
     "account_merges.target_account_id",

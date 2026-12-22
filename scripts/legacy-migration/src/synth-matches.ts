@@ -8,6 +8,7 @@ import { legalMoves, reversi } from "../../../packages/reversi/src/index.ts";
 import type { ReversiState } from "../../../packages/reversi/src/index.ts";
 import type { Row } from "./jsonl.ts";
 import type { LegacyData } from "./legacy.ts";
+import { synthShogi } from "./synth-shogi.ts";
 import { synthGomoku } from "./synth-gomoku.ts";
 
 const human = (key: string, accountId: string | null, name = "合成の名前") => ({
@@ -396,6 +397,88 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
       },
     };
     append(record, actions);
+  }
+  for (const { key, assigned, actions, rules, settings, game } of synthShogi(
+    startedAtMs + 100,
+    () => next() / 2 ** 32,
+  )) {
+    const id = "synthetic-" + settings.game + "-" + key;
+    const participants = [
+      human("shogi-first", second),
+      key === "mate" ? cpu : human("shogi-second", first),
+      cpu,
+      { ...cpu, id: "synthetic-cpu-2" },
+    ]
+      .slice(0, assigned.length)
+      .map((p, seat) => ({ ...p, seat, side: assigned[seat]! }));
+    const ratingAccounts = first !== null && second !== null ? [first, second] : [];
+    const rated = ratingAccounts.length > 0;
+    const sidePlayers = Object.fromEntries(
+      participants.map(({ side, id: playerId }) => [side, playerId]),
+    );
+    const record = {
+      id,
+      roomId: "synthetic-room",
+      startedAtMs: startedAtMs + 100,
+      endedAtMs: startedAtMs + 30_100,
+      settings,
+      participants,
+      game: { ...game, players: sidePlayers },
+      replay: {
+        rulesVersion: 1,
+        initial: { ...rules, players: sidePlayers },
+        eventCount: actions.length,
+      },
+      ...(key === "mate" && {
+        rating: {
+          kind: "cpu",
+          profileId: "synthetic-profile",
+          referenceRating: 1200,
+          usedFallback: true,
+        },
+      }),
+      ...(key === "resigned" && rated && { rating: { kind: "human" } }),
+      ...(key === "no-humans" &&
+        rated && {
+          fourShogiRating: {
+            method: "openskill-5.0.1-plackett-luce",
+            calibrationVersion: "synthetic",
+            cpu: Object.fromEntries(
+              assigned.slice(2).map((side) => [
+                side,
+                {
+                  mu: 25,
+                  sigma: 25 / 3,
+                  profileId: "synthetic-four-shogi-profile",
+                },
+              ]),
+            ),
+          },
+        }),
+    };
+    append(record, actions);
+    for (const account_id of ratingAccounts) {
+      if (key === "resigned")
+        elo_rating_changes.push({
+          game: settings.game,
+          match_id: id,
+          account_id,
+          rating_before: 1500,
+          rating_after: 1500,
+          rated_games: 1,
+        });
+      if (key === "no-humans")
+        skill_rating_changes.push({
+          game: settings.game,
+          match_id: id,
+          account_id,
+          mu_before: 25,
+          sigma_before: 25 / 3,
+          mu_after: 25,
+          sigma_after: 25 / 3,
+          rated_games: 1,
+        });
+    }
   }
   return {
     matches,

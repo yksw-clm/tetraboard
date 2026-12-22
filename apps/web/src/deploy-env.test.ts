@@ -51,12 +51,16 @@ test.each([
     expect(name).not.toMatch(/^tetraboard-ai-/);
   }
   expect(worker.env.GAME_ROOM.worker).toBe(config.realtimeName);
+  // 本番は、プライバシーポリシーの改定が出るまで計測のデータセットを持たない（ADR の利用状況の計測）。
+  const usageDataset = environment === "prod" ? undefined : `tetraboard_${environment}_events`;
+  expect(config.usageDataset).toBe(usageDataset);
+  expect(worker.env.USAGE_EVENTS?.name).toBe(usageDataset);
   expect(worker.env.DEPLOY_ENV?.value).toBe(environment === "local" ? undefined : mode);
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
   expect(Object.values(config.rateLimit)).toEqual(
-    Array.from({ length: 13 }, (_, i) => String((staging ? 2001 : 1001) + i)),
+    Array.from({ length: 14 }, (_, i) => String((staging ? 2001 : 1001) + i)),
   );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);
@@ -98,6 +102,7 @@ test("画面の Worker の接続元の上限", async () => {
     PLAYERS_RATE_LIMITER: perMinute(60),
     FEEDBACK_RATE_LIMITER: perMinute(5),
     PROFILE_RATE_LIMITER: perMinute(20),
+    FAVORITE_RATE_LIMITER: perMinute(30),
     IMAGE_UPLOAD_RATE_LIMITER: perMinute(10),
   });
 });
