@@ -43,7 +43,6 @@ const props = {
 
 // calc() と round() の結果を描いた盤の大きさで確かめる（ADR 0019）。
 test.each([
-  [375, 548, 352],
   [390, 664, 378],
   [1440, 900, 632],
   [1280, 800, 504],
@@ -51,6 +50,16 @@ test.each([
   await page.viewport(width, height);
   const screen = await render(RoomFrame, { ...props, view });
   expect(screen.container.querySelector(".board")?.getBoundingClientRect().width).toBe(boardSize);
+});
+
+test("375x548 で箱のない 4 席の盤を 352px にし、上下に 4px の余白を置く", async () => {
+  await page.viewport(375, 548);
+  const screen = await render(RoomFrame, { ...props, view });
+  const rect = (selector: string) =>
+    screen.container.querySelector(selector)!.getBoundingClientRect();
+  expect(rect(".board").width).toBe(352);
+  expect(rect(".top-card").top - rect("header").bottom).toBe(4);
+  expect(rect(".status").top - rect(".bottom-card").bottom).toBe(4);
 });
 
 test.each([
@@ -83,6 +92,64 @@ test("390x664 で 2 席の札と盤を上下の帯の中央に置く", async () 
     rect(".status").top - rect(".bottom-card").bottom,
     0,
   );
+});
+
+test.each([
+  { height: 664, stand: "駒台なし", panel: undefined },
+  { height: 844, stand: "駒台なし", panel: undefined },
+  {
+    height: 844,
+    stand: "駒台あり",
+    panel: createRawSnippet(() => ({ render: () => "<div></div>" })),
+  },
+])("390x$height で 4 席（$stand）の舞台を上下の帯の中央に置く", async ({ height, panel }) => {
+  await page.viewport(390, height);
+  const screen = await render(RoomFrame, {
+    ...props,
+    view: panel ? { ...view, board: { panel } } : view,
+  });
+  const rect = (selector: string) =>
+    screen.container.querySelector(selector)!.getBoundingClientRect();
+  const topGap = rect(".top-card").top - rect("header").bottom;
+  expect(topGap).toBeCloseTo(rect(".status").top - rect(".bottom-card").bottom, 0);
+  expect(topGap).toBeGreaterThan(0);
+});
+
+test("390x664 で駒台のない 4 席の舞台を中央に置き、待合せの板を盤に重ねる", async () => {
+  await page.viewport(390, 664);
+  const screen = await render(RoomFrame, {
+    ...props,
+    ready: true,
+    view,
+    snapshot: {
+      name: "ルーム",
+      gameId: "four-reversi",
+      settings: null,
+      status: "waiting",
+      seatCount: 4,
+      seats: [{ kind: "human", playerId: "host" }, null, null, null],
+      hostId: "host",
+      yourSeat: 0,
+      leftSeats: [],
+      readySeats: [],
+      startsAt: null,
+      disconnectedSeats: [],
+      pendingSeats: [],
+      game: null,
+      version: "waiting",
+      outcome: null,
+    },
+  });
+  const rect = (selector: string) =>
+    screen.container.querySelector(selector)!.getBoundingClientRect();
+  expect(rect(".top-card").top - rect("header").bottom).toBeCloseTo(
+    rect(".status").top - rect(".bottom-card").bottom,
+    0,
+  );
+  const board = rect(".board");
+  const lobby = rect(".lobby");
+  expect(lobby.top + lobby.height / 2).toBeCloseTo(board.top + board.height / 2, 0);
+  expect(lobby.left + lobby.width / 2).toBeCloseTo(board.left + board.width / 2, 0);
 });
 
 test.each([
