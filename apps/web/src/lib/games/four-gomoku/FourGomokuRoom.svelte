@@ -20,8 +20,8 @@
   const notes: (SeatNote | undefined)[] = $derived(
     Array.from({ length: snapshot.seatCount }, (_, seat) => {
       const out = game?.eliminated.find((entry) => entry.seat === seat);
-      if (out) return { kind: "out", ...forfeitCopy[out.reason] };
       const ranked = game?.standings.find((entry) => entry.seat === seat);
+      if (out) return { kind: "out", ...forfeitCopy[out.reason], rank: ranked?.rank };
       if (ranked?.reason === "five" && game?.end === null)
         return { kind: "info", label: `${ranked.rank}位` };
       return undefined;
@@ -85,7 +85,13 @@
     ready: "全員が準備完了になると、石の色を決めて対局が始まります",
     startingTime: settings.timeControl.mainMs,
   },
-  seats: { order, notes, badge, clock: game?.clock },
+  seats: {
+    order,
+    notes,
+    badge,
+    activeCount: game ? snapshot.seatCount - game.standings.length : undefined,
+    clock: game?.clock,
+  },
   seatCount: snapshot.seatCount,
   moves: game?.moveCount ?? null,
   cpuOptions,

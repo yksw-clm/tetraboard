@@ -40,7 +40,9 @@
   const notes: readonly (SeatNote | undefined)[] = $derived(
     game?.sides?.map((side) => {
       const entry = game?.eliminations.find((item) => item.side === side);
-      return entry ? { kind: "out", ...eliminationCopy[entry.reason] } : undefined;
+      return entry
+        ? { kind: "out", ...eliminationCopy[entry.reason], rank: entry.rank ?? undefined }
+        : undefined;
     }) ?? [],
   );
   let allowResign = $derived(ownSide !== undefined && seat !== null && !notes[seat]);

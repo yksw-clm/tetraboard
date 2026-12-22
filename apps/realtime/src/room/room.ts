@@ -58,6 +58,7 @@ export interface RatedRoom {
 }
 
 export interface LoadedRoom {
+  readonly ratedSaved: boolean;
   readonly rated: RatedRoom | null;
   readonly values: RoomValues;
   readonly game: AnyGame;
@@ -205,6 +206,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
         : {
             startDeadline: started || rated.abortedAt !== null ? null : rated.deadlineAt,
             aborted: rated.abortedAt !== null,
+            saved: room.ratedSaved,
             seats: rated.seats.map(({ rating, games }) => ({
               rating: publicRating(rating),
               games,
@@ -377,6 +379,7 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
         cpuMoveDelayMs,
       },
       game,
+      ratedSaved: false,
       rated: null,
       seats: Array.from({ length: seatCount }, () => null),
       seatJoinedAt: Array.from({ length: seatCount }, () => null),
@@ -468,6 +471,7 @@ export function createRatedRoom(
         cpuMoveDelayMs: 1000,
       },
       game,
+      ratedSaved: false,
       rated: {
         deadlineAt: now + RATED_DEADLINE_MS,
         startedAt: null,

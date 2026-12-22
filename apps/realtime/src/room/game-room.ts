@@ -180,11 +180,13 @@ function loadRoom(sql: SqlStorage): LoadedRoom | null {
   const seats = readSeats(sql, values.seatCount);
   const matchPlayers = readMatchPlayers(sql);
   const droppedSeats = readDroppedSeats(sql);
+  const rated = readRatedRoom(sql);
   return {
     values,
     game,
     ...seats,
-    rated: readRatedRoom(sql),
+    rated,
+    ratedSaved: rated !== null && readMatch(sql)?.archived_at != null,
     startsAt: readStartsAt(sql),
     droppedSeats,
     matchPlayers,
@@ -1104,8 +1106,17 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     });
     this.#recordUsage(matchEnded(room, match.started_at, match.ended_at));
     if (room.rated === null) this.#returnToWaiting(archivedAt);
-    else if (rated?.exclusion === "rating_conflict" && this.#room?.rated != null) {
-      this.#room = { ...this.#room, rated: { ...this.#room.rated, exclusion: rated.exclusion } };
+    else {
+      const current = this.#room;
+      if (current?.rated == null) return;
+      this.#room = {
+        ...current,
+        ratedSaved: true,
+        rated:
+          rated?.exclusion === "rating_conflict"
+            ? { ...current.rated, exclusion: rated.exclusion }
+            : current.rated,
+      };
       this.#broadcast();
     }
   }

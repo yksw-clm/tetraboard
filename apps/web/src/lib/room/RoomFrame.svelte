@@ -23,6 +23,7 @@
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
   import ResultSheet from "./ResultSheet.svelte";
+  import RatedEliminationSheet from "./RatedEliminationSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand, StopReason } from "./connection";
   import {
@@ -162,6 +163,43 @@
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
   const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
+  const eliminationKey = $derived(
+    snapshot?.rated && ownSeat !== null ? `rated-elimination:${roomId}:${ownSeat}` : null,
+  );
+  let eliminationDismissed = $state<string | null>(null);
+  $effect(() => {
+    if (eliminationKey === null) return;
+    try {
+      if (sessionStorage.getItem(eliminationKey) === "1") eliminationDismissed = eliminationKey;
+    } catch {
+      // 保存できない環境でもこの画面では閉じられる。
+    }
+  });
+  function dismissElimination() {
+    if (eliminationKey === null) return;
+    eliminationDismissed = eliminationKey;
+    try {
+      sessionStorage.setItem(eliminationKey, "1");
+    } catch {
+      // 画面内の状態は更新済み。
+    }
+  }
+  const eliminationOpen = $derived(
+    eliminationDismissed !== eliminationKey &&
+      !practice &&
+      !closed &&
+      seatCount === 4 &&
+      !!snapshot?.rated &&
+      snapshot.status === "playing" &&
+      ownNote?.kind === "out",
+  );
+  const eliminationRank = $derived(
+    snapshot?.outcome?.placements.find(({ seat }) => seat === ownSeat)?.rank ??
+      (ownNote?.kind === "out" ? ownNote.rank : undefined),
+  );
+  const remainingPlayers = $derived(
+    seats.activeCount ?? seatCount - seats.notes.filter((note) => note?.kind === "out").length,
+  );
   $effect(() => {
     if (!finished) hideResult = false;
   });
@@ -462,6 +500,7 @@
       {chairs}
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
+      rated={snapshot.rated ? { gameId: snapshot.gameId, info: snapshot.rated } : undefined}
       close={() => {
         hideResult = true;
         resultClosed?.();
@@ -469,6 +508,15 @@
     />
   {/if}
 </div>
+
+{#if eliminationOpen}
+  <RatedEliminationSheet
+    gameName={rulesGame?.name ?? view.header.title}
+    rank={eliminationRank}
+    remaining={remainingPlayers}
+    close={dismissElimination}
+  />
+{/if}
 
 {#if shareOpen && canInvite && snapshot}
   <ShareSheet

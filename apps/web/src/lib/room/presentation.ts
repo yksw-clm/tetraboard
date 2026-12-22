@@ -67,25 +67,23 @@ export function cpuLabel(options: readonly CpuOption[], level: unknown) {
 }
 export function chairName(chair: Chair) {
   if (chair.kind === "empty") return "空き席";
-  if (chair.kind === "cpu") {
-    const { level } = chair;
-    if (
-      typeof level === "object" &&
-      level !== null &&
-      "rated" in level &&
-      typeof level.rated === "string"
-    ) {
-      return "CPU（レート戦）";
-    }
-    return "CPU";
-  }
+  if (chair.kind === "cpu") return "CPU";
   return chair.name;
 }
 
 export function matchName(chair: Chair, options: readonly CpuOption[]) {
-  const level = chair.kind === "cpu" ? cpuLabel(options, chair.level) : undefined;
-  const name = chairName(chair);
-  return level ? `${name}（${level}）` : name;
+  if (chair.kind !== "cpu") return chairName(chair);
+  const { level } = chair;
+  if (
+    typeof level === "object" &&
+    level !== null &&
+    "rated" in level &&
+    typeof level.rated === "string"
+  ) {
+    return "CPU（レート戦）";
+  }
+  const label = cpuLabel(options, level);
+  return label ? `CPU（${label}）` : "CPU";
 }
 
 /** ルームが閉じたあと（接続が `room_closed` で閉じたあと）に出す文。 */

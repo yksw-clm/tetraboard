@@ -29,8 +29,14 @@
   const order = $derived(orderSeats(colors, ownSeat));
   const notes: (SeatNote | undefined)[] = $derived(
     Array.from({ length: snapshot.seatCount }, (_, seat) => {
-      const out = game?.eliminated.find((entry) => entry.seat === seat);
-      if (out) return { kind: "out", ...forfeitCopy[out.reason] };
+      const outIndex = game?.eliminated.findIndex((entry) => entry.seat === seat) ?? -1;
+      const out = game?.eliminated[outIndex];
+      if (out)
+        return {
+          kind: "out",
+          ...forfeitCopy[out.reason],
+          rank: game?.mode === "singles" ? snapshot.seatCount - outIndex : undefined,
+        };
       if (game?.passed.includes(seat)) return { kind: "info", label: "パス" };
       return undefined;
     }),

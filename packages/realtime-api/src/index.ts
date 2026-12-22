@@ -169,6 +169,8 @@ export interface RatedRoomInfo {
   readonly startDeadline: number | null;
   /** 始まる前に取りやめた。印の削除と片付けを待つ間につないだ画面も、これで知る。 */
   readonly aborted: boolean;
+  /** D1 に対局を保存した。除外でも保存後は真、開始前の取りやめは偽。 */
+  readonly saved: boolean;
   readonly seats: readonly ({ readonly rating: number; readonly games: number | null } | null)[];
   readonly result:
     | null
