@@ -3,7 +3,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { avatarKey } from "../../../../apps/web/src/lib/profile/avatars.ts";
 import type { BatchD1 } from "../d1.ts";
-import { checkWriteTarget, databaseFingerprint } from "../guards.ts";
+import { checkWriteTarget, databaseFingerprint, isLocalD1 } from "../guards.ts";
 import { manifest } from "../jsonl.ts";
 import { stagePath } from "../paths.ts";
 import type { Bucket } from "./bucket.ts";
@@ -20,7 +20,7 @@ export function reconcileImages(
   apply: boolean,
   now = Date.now(),
 ) {
-  if (apply && d1.remoteName !== undefined) {
+  if (apply && !isLocalD1(d1)) {
     const source = stagePath(work, "export");
     const legacyId = process.env.LEGACY_D1_DATABASE_ID;
     const meta = lstatSync(join(source, "manifest.json"), { throwIfNoEntry: false })

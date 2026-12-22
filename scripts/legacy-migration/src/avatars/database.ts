@@ -9,7 +9,7 @@ import {
 } from "../baseline.ts";
 import type { BatchD1, D1 } from "../d1.ts";
 import { violation } from "../errors.ts";
-import { checkCleanup, checkWriteTarget } from "../guards.ts";
+import { checkCleanup, checkWriteTarget, isLocalD1 } from "../guards.ts";
 import { json, readObject, readRows, stringField } from "../jsonl.ts";
 import { publishFile, stagePath } from "../paths.ts";
 import { literal } from "../sql.ts";
@@ -174,7 +174,7 @@ export function loadAvatars(work: string, force: boolean, d1?: BatchD1) {
   const groups = loadSql(copy);
   outputSql(work, "load.sql", groups, force || d1 !== undefined);
   if (!d1) return true;
-  if (copy.target.local !== (d1.remoteName === undefined))
+  if (copy.target.local !== isLocalD1(d1))
     violation("load-avatars", 1, "D1 とバケットの local または remote をそろえる");
   checkStageOrder(work, d1, avatarsStage);
   const actualImages = images(d1);

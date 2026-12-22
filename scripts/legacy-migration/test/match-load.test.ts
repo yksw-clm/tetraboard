@@ -73,7 +73,13 @@ test("分割した棋譜の途中で止まっても、流し直して検算し�
     d1.execute(sql);
   };
   await expect(
-    load(work, false, () => ({ query: d1.query, execute: interrupted }), true, stage),
+    load(
+      work,
+      false,
+      () => ({ local: true as const, query: d1.query, execute: interrupted }),
+      true,
+      stage,
+    ),
   ).rejects.toThrow("SQL の実行に失敗");
   expect(readBaseline(work, d1, stage, tables)).toEqual(before);
   const firstEvents = db
@@ -87,7 +93,15 @@ test("分割した棋譜の途中で止まっても、流し直して検算し�
     d1.execute(sql);
     if (sql.startsWith("UPDATE match_events")) d1.execute(sql);
   };
-  expect(await load(work, true, () => ({ query: d1.query, execute }), false, stage)).toBe("ok");
+  expect(
+    await load(
+      work,
+      true,
+      () => ({ local: true as const, query: d1.query, execute }),
+      false,
+      stage,
+    ),
+  ).toBe("ok");
   for (const sql of Object.values(snapshot(join(work, "load-matches"))))
     expect(new TextEncoder().encode(sql).length).toBeLessThanOrEqual(90_000);
   expect(verify(work, true, d1, stage)).toBe(true);

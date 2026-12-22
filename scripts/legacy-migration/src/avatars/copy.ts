@@ -131,7 +131,9 @@ export async function copyAvatars(
   fetcher = fetch,
 ) {
   const meta = avatarManifest(work, "convert-avatars");
-  checkBucketTarget(meta.synthetic, bucket.target);
+  checkBucketTarget(meta.synthetic, bucket.target, env.LEGACY_R2_BUCKET);
+  if (!meta.synthetic && !bucket.target.local && !env.AVATAR_R2_WRITE_TOKEN)
+    violation("copy-avatars", 1, "実データのリモートへのコピーには AVATAR_R2_WRITE_TOKEN を渡す");
   if (meta.synthetic !== (fromDir !== undefined))
     violation("--from-dir", 1, "作り物だけに --from-dir を指定する");
   const read =

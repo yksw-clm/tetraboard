@@ -45,9 +45,9 @@ test("synth から検算まで通る。出力は決定的で、途中から流�
     .mockImplementation(() => {
       throw new Error("synthetic interruption");
     });
-  await expect(load(work, true, () => ({ query: d1.query, execute: interrupted }))).rejects.toThrow(
-    "SQL の実行に失敗",
-  );
+  await expect(
+    load(work, true, () => ({ local: true as const, query: d1.query, execute: interrupted })),
+  ).rejects.toThrow("SQL の実行に失敗");
   expect(readBaseline(work, d1)?.accounts).toBe(0);
   expect(verifyAccounts(work, false, d1)).toBe(false);
   await load(work, true, () => d1);
