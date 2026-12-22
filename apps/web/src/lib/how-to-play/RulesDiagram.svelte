@@ -4,9 +4,13 @@
   import GoBoard from "@tetraboard/stone-ui/GoBoard";
   import DirectionBadge from "@tetraboard/ui/DirectionBadge";
   import { sides } from "#lib/games/four-shogi/presentation.ts";
+  import { lastMoveMark, type StoneGameId } from "#lib/games/shared/last-move-mark.ts";
   import type { Diagram } from "./diagrams.ts";
+  import type { RulesGameId } from "./pages.ts";
 
-  let { diagram }: { diagram: Diagram } = $props();
+  let { diagram, gameId }: { diagram: Diagram; gameId: RulesGameId } = $props();
+  // 石の盤の最後の手の色は、ルームの画面と同じ値を渡す（ADR 0082）。
+  const mark = $derived(gameId in lastMoveMark ? lastMoveMark[gameId as StoneGameId] : undefined);
   const directions = { south: "南", west: "西", north: "北", east: "東" };
   const crop = $derived(diagram.type === "shogi" && diagram.crop);
   const compass = $derived(diagram.type === "shogi" && diagram.compass);
@@ -34,6 +38,7 @@
           />
         {:else if diagram.type === "reversi"}
           <CellBoard
+            --last-move-mark={mark}
             size={8}
             stones={diagram.stones}
             marks={diagram.marks}
@@ -41,10 +46,12 @@
           />
         {:else}
           <GoBoard
+            --last-move-mark={mark}
             size={15}
             stones={diagram.stones}
             highlights={diagram.highlights}
             forbidden={diagram.forbidden}
+            lastMove={diagram.lastMove}
           />
         {/if}
       </div>

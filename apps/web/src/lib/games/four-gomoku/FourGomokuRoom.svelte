@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-gomoku/settings";
   import type { FourGomokuView, Square } from "@tetraboard/four-gomoku";
@@ -62,7 +63,7 @@
 
 {#snippet board()}
   <GoBoard
-    --last-move-mark="var(--c-gomoku-last)"
+    --last-move-mark={lastMoveMark["four-gomoku"]}
     {size}
     {stones}
     highlights={game?.lines.flat() ?? []}

@@ -29,6 +29,7 @@ export type Diagram =
       stones: readonly BoardStone[];
       highlights?: Square[];
       forbidden?: Square[];
+      lastMove?: Square;
     };
 
 type Kind = "king" | "rook" | "gold" | "silver" | "pawn" | "bishop" | "knight" | "lance";
@@ -243,18 +244,21 @@ export const gomokuFive: Diagram = {
   type: "gomoku",
   stones: [...five, ...whiteStones.slice(0, 4)],
   highlights: five,
-  caption: "黒の石が横にちょうど 5 つつながった例",
+  lastMove: five[4],
+  caption: "黒が右端に置いて、横にちょうど 5 つつながった例",
 };
 export const fourGomokuSix: Diagram = {
   type: "gomoku",
   stones: [...six, ...whiteStones.slice(0, 5), ...redStones, ...blueStones],
   highlights: six,
+  lastMove: six[5],
   caption: "黒の石が横に 6 つつながって完成した例",
 };
 export const fourGomokuTeamFive: Diagram = {
   type: "gomoku",
   stones: [...teamFive, ...whiteStones.slice(0, 2), ...blueStones.slice(0, 2)],
   highlights: teamFive,
+  lastMove: teamFive[4],
   caption: "黒と赤の石が横に 5 つつながってチームの勝ち",
 };
 const forbidden = [{ x: 7, y: 7 }];

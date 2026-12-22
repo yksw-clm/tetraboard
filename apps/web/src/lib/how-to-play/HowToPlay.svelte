@@ -36,7 +36,7 @@
       {/snippet}
       {#if diagrams.length === 1}
         <div class="split">
-          <RulesDiagram diagram={diagrams[0]!} />
+          <RulesDiagram diagram={diagrams[0]!} {gameId} />
           {@render copy()}
         </div>
       {:else}
@@ -47,7 +47,7 @@
             class:minis={diagrams.every((diagram) => diagram.type === "shogi" && diagram.crop)}
           >
             {#each diagrams as diagram (diagram.caption)}
-              <RulesDiagram {diagram} />
+              <RulesDiagram {diagram} {gameId} />
             {/each}
           </div>
         {/if}
