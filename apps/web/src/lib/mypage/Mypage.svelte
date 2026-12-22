@@ -10,16 +10,25 @@
     mypage,
     now,
     handleChange,
+    avatarUploads,
   }: {
     account: Account;
     mypage: { createdAt: number | null; total: number; standings: Standing[]; recent: MatchPage };
     now: number;
     handleChange?: HandleChange;
+    avatarUploads?: "open" | "closed";
   } = $props();
 </script>
 
 <main>
-  <ProfileBand {account} createdAt={mypage.createdAt} total={mypage.total} {handleChange} {now} />
+  <ProfileBand
+    {account}
+    createdAt={mypage.createdAt}
+    total={mypage.total}
+    {handleChange}
+    {avatarUploads}
+    {now}
+  />
   <PlayerRecords
     {mypage}
     {now}

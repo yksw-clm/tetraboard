@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { avatarContentType, avatarIdPattern, avatarKey } from "#lib/server/images/avatars.ts";
-import type { ImageFormat } from "#lib/server/images/check.ts";
+import type { ImageFormat } from "#lib/images/check.ts";
 import type { RequestHandler } from "./$types";
 
 const headers = { "Cache-Control": "no-store" };

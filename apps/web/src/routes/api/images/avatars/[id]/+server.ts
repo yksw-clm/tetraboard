@@ -1,12 +1,8 @@
 import { env, waitUntil } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
-import {
-  avatarContentType,
-  avatarIdPattern,
-  avatarKey,
-  avatarsVisible,
-} from "#lib/server/images/avatars.ts";
-import type { ImageFormat } from "#lib/server/images/check.ts";
+import { avatarContentType, avatarIdPattern, avatarKey } from "#lib/server/images/avatars.ts";
+import { imagesVisible } from "#lib/server/images/switch.ts";
+import type { ImageFormat } from "#lib/images/check.ts";
 import type { RequestHandler } from "./$types";
 
 const workerMaxAge = 300;
@@ -56,7 +52,7 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
   const date = new Date();
   const image = await env.DB.prepare(`
     SELECT format FROM avatar_images image
-    WHERE id = ? AND state = 'active' AND ${avatarsVisible}
+    WHERE id = ? AND state = 'active' AND ${imagesVisible}
       AND NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
   `)
     .bind(id)

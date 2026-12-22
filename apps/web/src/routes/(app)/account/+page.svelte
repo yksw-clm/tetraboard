@@ -14,5 +14,6 @@
     mypage={data.mypage}
     now={data.now}
     handleChange={data.handleChange}
+    avatarUploads={data.avatarUploads}
   />
 {/key}

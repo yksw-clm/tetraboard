@@ -8,9 +8,9 @@ import {
   avatarSize,
   avatarUploadLimit,
   avatarUploadWindow,
-  avatarUploadsOpen,
 } from "#lib/server/images/avatars.ts";
-import { checkImage } from "#lib/server/images/check.ts";
+import { imageUploadsOpen } from "#lib/server/images/switch.ts";
+import { checkImage } from "#lib/images/check.ts";
 import { sweepAvatarImages } from "#lib/server/images/sweep.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
 import { readBodyBytes } from "#lib/server/read-body.ts";
@@ -36,7 +36,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
   const { DB: db, IMAGE_BUCKET: bucket } = env;
   const account = await db
     .prepare(`
-    SELECT a.id, ${avatarUploadsOpen} AS uploads_open, EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
+    SELECT a.id, ${imageUploadsOpen} AS uploads_open, EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
     FROM accounts a
     WHERE a.id = COALESCE(
       (SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1
@@ -68,7 +68,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
     INSERT INTO avatar_images (id, account_id, format, state, created_at)
     SELECT ?1, ?2, ?3, 'pending', ?4
     WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?2)
-      AND ${avatarUploadsOpen}
+      AND ${imageUploadsOpen}
       AND (SELECT COUNT(*) FROM avatar_images WHERE account_id = ?2 AND created_at > ?5) < ?6
   `)
     .bind(id, account.id, format, now, windowStart, avatarUploadLimit)
@@ -76,7 +76,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
   if (!inserted.meta.changes) {
     const row = await db
       .prepare(`
-      SELECT MIN(created_at) AS oldest, ${avatarUploadsOpen} AS uploads_open,
+      SELECT MIN(created_at) AS oldest, ${imageUploadsOpen} AS uploads_open,
         EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?1) AS deleted
       FROM avatar_images WHERE account_id = ?1 AND created_at > ?2
     `)
