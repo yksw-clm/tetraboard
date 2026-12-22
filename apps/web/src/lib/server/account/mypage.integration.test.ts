@@ -1,5 +1,5 @@
 import { autoAvatar } from "#lib/profile/avatars.ts";
-import { env } from "cloudflare:workers";
+import { env, withEnv } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import type { MatchPage } from "#lib/mypage/records.ts";
 import { GET } from "../../../routes/api/account/matches/+server";
@@ -163,12 +163,21 @@ function publicMatches(id: string, before?: string, address = "192.0.2.31") {
   } as Parameters<typeof getPublicMatches>[0]);
 }
 
+// 本物の binding は壁時計の分にそろえた窓で数え、埋める途中で分をまたぐと数が戻る。
+// 上限を超えた応答だけを確かめるため、断る limiter に差し替える。
 test("公開対局 API は接続元の制限を超えると再試行までの時間を返す", async () => {
   const address = "192.0.2.32";
-  for (let i = 0; i < 60; i++) {
-    await env.PLAYERS_RATE_LIMITER.limit({ key: `user-matches:${address}` });
-  }
-  const response = await publicMatches("unknown-user", undefined, address);
+  const keys: string[] = [];
+  const PLAYERS_RATE_LIMITER = {
+    async limit({ key }: { key: string }) {
+      keys.push(key);
+      return { success: false };
+    },
+  };
+  const response = await (withEnv({ ...env, PLAYERS_RATE_LIMITER }, () =>
+    publicMatches("unknown-user", undefined, address),
+  ) as Promise<Response>);
+  expect(keys).toEqual([`user-matches:${address}`]);
   expect(response.status).toBe(429);
   expect(response.headers.get("Retry-After")).toBe("60");
   expect(response.headers.get("Cache-Control")).toBe("no-store");

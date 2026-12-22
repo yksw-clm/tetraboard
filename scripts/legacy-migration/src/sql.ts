@@ -5,6 +5,7 @@ import type { Location } from "./jsonl.ts";
 import type { SqlValue } from "./account-tables.ts";
 
 export function literal(value: SqlValue, location: Location): string {
+  if (value === null) return "NULL";
   if (typeof value === "number") return String(value);
   if (value.includes("\0") || value.includes("\n") || value.includes("\r")) {
     invalid(location, "SQL の文字列に NUL や改行がないこと");

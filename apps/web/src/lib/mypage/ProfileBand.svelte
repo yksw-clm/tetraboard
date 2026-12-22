@@ -6,15 +6,20 @@
   import GreenBand from "@tetraboard/ui/GreenBand";
   import ProviderLogo from "#lib/shell/ProviderLogo.svelte";
   import { joinedMonth } from "./records";
+  import type { HandleChange } from "#lib/profile/handle-quota.ts";
 
   let {
     account,
     createdAt,
     total,
+    handleChange,
+    now,
   }: {
     account: Account;
     createdAt: number | null;
     total: number;
+    handleChange?: HandleChange;
+    now?: number;
   } = $props();
   let editing = $state(false);
 </script>
@@ -52,7 +57,7 @@
     </div>
   </div>
   {#if editing && account.state !== "none"}
-    <ProfileEditor {account} close={() => (editing = false)} />
+    <ProfileEditor {account} {handleChange} {now} close={() => (editing = false)} />
   {/if}
 </GreenBand>
 

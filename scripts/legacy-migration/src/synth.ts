@@ -1,3 +1,4 @@
+import { avatarPresets } from "../../../apps/web/src/lib/profile/avatars.ts";
 import { legacyTables, writeLegacy } from "./legacy.ts";
 import type { LegacyData } from "./legacy.ts";
 import { compare } from "./jsonl.ts";
@@ -37,8 +38,42 @@ export async function synth(
       index % 3
     ];
     const role = index % 10;
-    if (role !== 6)
-      data.user.push({ id: userId, createdAt, publicProfileId: role === 4 ? null : id(true) });
+    if (role !== 6) {
+      const names = [
+        "合成の名前",
+        "長".repeat(11),
+        "",
+        "ゲストＡＢ１２",
+        "合成ゲスト",
+        null,
+        null,
+        null,
+        null,
+        "合成BOT",
+      ];
+      const usernames = [
+        `Synthetic_${index}`,
+        "ADMIN",
+        "短い",
+        "guest_ab12",
+        `guest_${index}`,
+        null,
+        null,
+        null,
+        null,
+        null,
+      ];
+      const preset = avatarPresets[index % avatarPresets.length]!;
+      data.user.push({
+        id: userId,
+        createdAt,
+        publicProfileId: role === 4 ? null : id(true),
+        name: names[role] ?? null,
+        username: usernames[role] ?? null,
+        avatarPresetId: role === 3 ? "synthetic-unknown-avatar" : role < 8 ? preset.id : null,
+        updatedAt: new Date(timestamp - (index + 1)).toISOString(),
+      });
+    }
     if (role < 3 || role === 9) {
       if (role === 0) target = userId;
       if (role === 9) bots.push(userId);
