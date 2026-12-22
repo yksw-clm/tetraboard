@@ -113,7 +113,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
      2. `load --apply --database <ID> --database-name tetraboard-prod --remote --yes --require-empty`
      3. `verify --database <ID> --database-name tetraboard-prod --remote`
    - 投入先は 3 回目のリハーサルの後に作り直した空の D1 とする。リハーサルのログイン確認にはステージングを使う。本番で投入前に試した行があれば消すか D1 を作り直す。
-   - 戦績・棋譜・レートの段には TB-94 で作る道具を使う。詳しい手順と所要時間は TB-94 のリハーサルで埋める。
+   - 対局の段では `bun run legacy-migration convert-matches --work <dir A> --bots <file>` で変換する。大会の重なりについてオーナーが選んだ内容は `--tournament-choices <file>` で渡す。入力の書き方は [対局とレート](legacy-migration.md#対局とレート) を参照する。投入と検算の手順、所要時間は TB-94 のリハーサルで埋める。
 8. 【作業者】付け替えの直前に、手順 6 と同じように `<dir C>` へ書き出し、`<dir A>` と比べる。「[許す違い](#比べ合わせで許す違い)」のほかの違う行を控えてオーナーに渡す。付け替えは遅らせない。
    - 【オーナー】検算が通ったら、[合言葉のフォーム](gatekeeper.md#オーナーが付け替え前に新版を確かめる)で新版に入る。「[切り替えのあとに確かめること](#切り替えのあとに確かめること)」のログインと表示を、付け替え前に確認する。Google・Discord・X の各手段で `GET /api/session` の `account.id` を旧版と照合する。新しいアカウントができたら消し、照合の結果を付け替えの判断に使う。確認後は `/_gate/owner/leave` を開いて確認を終え、門番の Cookie を消す。
 9. 【オーナー】検算がすべて通ったら付け替える（5 分）。realtime の `tetraboard.net/ws/*` の route がまだなければ当てる。Workers Routes で `tetraboard.net/*` の Worker を門番から `tetraboard-prod-web` に変える。付け替えた時刻を S として控える。画面の Worker の「戻す判断の期間の終わり」に S + 2 時間 30 分を入れる（ADR 0086 の決定 5。戻すと決める期限 S + 2 時間より 30 分あとにする）。
@@ -142,10 +142,11 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】本番の見張り A・B・4・6・7 が有効で、しきい値を緩めた SQL で本番の件数を数えていることを確かめた（[本番への付け替え](monitoring.md#本番への付け替え)の 4）。切り替えのあとに鳴り続けていない。
 - [ ] 【オーナー】realtime の定期処理（毎時 23 分）が 1 回成功したことを Workers のログで確かめる。
 - [ ] 【オーナー】`/admin` を開ける。
-- [ ] 【作業者】Chromium と Safari の開発者ツールの console を開いたまま、トップ、ロビー、ルーム、練習、ログイン、設定、プレイヤーページ、`/admin` を開き、CSP の違反が出ないことを確かめる。ゾーンで Web Analytics の自動の埋め込みや Zaraz を有効にすると CSP で止まる（計測は TB-93 で決め、使うなら CSP に足す）。
+- [ ] 【作業者】Chromium と Safari の開発者ツールの console を開いたまま、トップ、ロビー、ルーム、練習、ログイン、設定、プレイヤーページ、`/admin` を開き、CSP の違反が出ないことを確かめる。Cloudflare が差し込むスクリプトは CSP の nonce を付けてくるので、CSP では止まらない（Web Analytics は次の行で確かめる。[ADR 0110](adr/0110-no-transform-html.md)）。門番（[ADR 0096](adr/0096-gatekeeper.md)）が自分で返す画面には nonce がないので、Cloudflare が差し込んだスクリプトが CSP で止まり、違反が出ることがある。門番の画面で出る違反は問題ない。
 - [ ] 【作業者】プライバシーポリシーの改定（TB-78）が出たら、`packages/deploy-env` の本番の `usageDataset` に `tetraboard_prod_events` を入れる PR を出し、本番で利用状況の計測を始める（[ADR 0107](adr/0107-usage-measurement.md)）。改定の前には入れない。
 - [ ] 【作業者】切り替えから 2 週間後、戻し方 C で直した問題が HTTPS に関わらないことを確かめ、別の PR で HSTS を `max-age=31536000` に延ばす（ADR 0094 の決定 3）。
 - [ ] 【作業者】ステージングの `next.tetraboard.net` が動く。
+- [ ] 【作業者】ブラウザーの開発者ツールで、新版のページに `beacon.min.js` の読み込みと `/cdn-cgi/rum` への送信がないことを確かめる。あれば、HTML の応答の `Cache-Control` に `no-transform` が付いているかを見る（[ADR 0110](adr/0110-no-transform-html.md)）。ゾーンの Web Analytics の設定は変えない。
 
 ## 戻し方
 

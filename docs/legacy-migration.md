@@ -37,7 +37,7 @@
 | `export --exported-at <ISO 8601>`           | 旧版の D1。環境変数 `LEGACY_CF_ACCOUNT_ID`、`LEGACY_D1_DATABASE_ID`、`LEGACY_D1_TOKEN` を渡す。時刻は旧版を読み取り専用にした時刻を指定する。省くと開始時刻になる | `export/` の `user.jsonl`（`publicProfileId`、`name`、`username`、`avatarPresetId`、`updatedAt`、`isAnonymous`、`guestNameCustomized` を含む）、`account.jsonl`、`guest_sessions.jsonl`、`guest_account_merges.jsonl`、`matches.jsonl`、`match_event_chunks.jsonl`、`match_participant_accounts.jsonl`、`elo_rating_changes.jsonl`、`skill_rating_changes.jsonl`、`tournaments.jsonl`、`tournament_entries.jsonl`、`tournament_scores.jsonl`、`manifest.json` |
 | `synth --seed <整数> --accounts <整数>`     | 作り物のデータを作るための種とアカウントの数                                                                                                                      | `export` と同じ出力と `bots.txt`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `convert --bots <file>`                     | `export/` と BOT の一覧。内部 ID を 1 行ずつ書く。空行と `#` で始まる行は読み飛ばす                                                                               | `convert/` の `accounts.jsonl`、`account_identities.jsonl`、`account_merges.jsonl`、`sessions.jsonl`、`legacy_profile_ids.jsonl`、`profiles.jsonl`、`handle_history.jsonl`、`manifest.json` と `reports/convert.json`                                                                                                                                                                                                                                         |
-| `convert-matches --bots <file>`             | format 2 の `export/`、`convert/`、`convert` と同じ BOT の一覧                                                                                                    | `convert-matches/` と `reports/convert-matches.json`                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `convert-matches --bots <file>`             | format 2 の `export/`、`convert/`、`convert` と同じ BOT の一覧。大会の選択は `--tournament-choices <file>`（省略可）                                              | `convert-matches/` と `reports/convert-matches.json`                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `load [--apply <接続先> [--require-empty]]` | `convert/` の行。投入する D1 にはマイグレーションを先に当てる                                                                                                     | `load/0001-accounts.sql` から始まる連番の SQL。1 ファイルに 1 文                                                                                                                                                                                                                                                                                                                                                                                              |
 | `verify <接続先>`                           | `convert/` と投入先の D1                                                                                                                                          | `reports/verify.json` に検算項目ごとの一致と不一致の数                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `cleanup [--apply <接続先>]`                | `convert/` の行                                                                                                                                                   | `load/cleanup.sql`                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -100,7 +100,7 @@
 3. `cpu_game` は人間が 2 人以上おらず、人間が 1 人以上のレート戦にも当たらない対局。BOT は人間に数えない。同じ人の席は 1 人と数え、統合元は数えるときだけ統合先に読み替える。将棋とリバーシのレート戦は `rating.kind` が `human` か `cpu`。四人リバーシのレート戦は `fourReversiRating` があり、設定と結果がシングルスで、持ち時間が 0 秒・秒読み 30 秒か、持ち時間が 3 分・秒読みなしの局。四人将棋は `fourShogiRating` があり、同じ設定・結果・持ち時間の条件に加えて三人攻撃禁止が有効な局。
 4. `replay_mismatch` は新版の規則で手順が通らないか、自動でできた出来事、最後の盤、順位の照合が合わない対局。
 
-`convert-matches/` には `matches.jsonl`、`match_players.jsonl`、`match_events.jsonl`、`legacy_record_accounts.jsonl`、記録だけの `accounts.jsonl`、`deleted_accounts.jsonl`、`manifest.json` を書く。対局とチャンクの書き出しはファイル上の位置を索引にし、開始時刻と ID の順に 1 局ずつ読んで棋譜を 1 行ずつ書く。大きな棋譜が重なっても、棋譜の本文はまとめてメモリに持たない。レポートにはゲームごとの移した数と理由ごとの除いた数、記録だけのアカウント数、退会した席数、同一アカウント ID に付いた移行局数の最大と道具の版を書く。
+`convert-matches/` には `matches.jsonl`、`match_players.jsonl`、`match_events.jsonl`、`legacy_record_accounts.jsonl`、記録だけの `accounts.jsonl`、`deleted_accounts.jsonl`、`rating_changes.jsonl`、`ratings.jsonl`、`legacy_tournaments.jsonl`、`legacy_tournament_results.jsonl`、`manifest.json` を書く。各表の行数は manifest の `tables` に入る。`convert` と `convert-matches` を `--force` で流し直して変換が途中で止まった場合は、前の変換結果と成功時のレポートが残る。対局とチャンクの書き出しはファイル上の位置を索引にし、開始時刻と ID の順に 1 局ずつ読んで棋譜を 1 行ずつ書く。大きな棋譜が重なっても、棋譜の本文はまとめてメモリに持たない。レポートにはゲームごとの移した数と理由ごとの除いた数、記録だけのアカウント数、退会した席数、同一アカウント ID に付いた移行局数の最大と道具の版を書く。
 
 `byGame[game].details` には、次の下位の理由のうち 0 でない数を書く（[ADR 0106](adr/0106-legacy-match-conversion-checks.md)）。
 
@@ -164,14 +164,30 @@
 | `matches.record_json` の参加者                           | `match_players`                                   | 人間の席は内部 ID をそのまま（統合したゲストも書き換えない。空なら記録だけのアカウント）。CPU と BOT の席は `kind = 'cpu'`、`cpu_level` は `{"legacy": "<旧版の強さ>"}`。`rank`、`team` は新版で再生した結果から                        |
 | `match_event_chunks`                                     | `match_events`                                    | 作り直した出来事                                                                                                                                                                                                                        |
 | `match_participant_accounts`（`applied`）                | `match_players.account_id`                        | あとで席に結び付けたアカウントがあれば、それを使う                                                                                                                                                                                      |
-| `elo_rating_changes`、`skill_rating_changes`             | レートの表（レートのタスク）                      | 全部の行を履歴に。内部 ID と対局 ID は書き換えず、対局 ID は `matches` への外部キーにしない。今のレートは、アカウント（統合元は統合先に引き直す）ごとの最新の行から。BOT の行は移さない                                                 |
+| `elo_rating_changes`、`skill_rating_changes`             | `rating_changes`、`ratings`                       | 除いた局の行も履歴に。内部 ID と対局 ID は書き換えず、対局 ID は `matches` への外部キーにしない。今のレートは、アカウント自身の最新の行から（統合元の行は統合先に足さない）。BOT の行は移さない                                         |
 | `tournaments`、`tournament_entries`、`tournament_scores` | `legacy_tournaments`、`legacy_tournament_results` | 確定した大会と、退会しておらず対局したアカウントの順位を移す。最終順位が 1 位の行が「大会優勝」。得点は旧版と同じ単位（12 で 1 点）                                                                                                     |
 
 移さない表: `match_uploads`（途中の状態）、`account_match_history`（`match_players` から作れる）、`four_shogi_formation_usages`、`elo_rating_pending`、`skill_rating_pending`（切り替えの前に空にする）、`room_match_sequences`、大会の進行の表（`tournament_matches`、`tournament_match_players`、`tournament_point_events`、`tournament_wait_reservations`）。
 
-大会で移す対象は、`deleted = 0` かつ `account_id` が NULL でなく、確定した大会で `games >= 1` かつ `final_rank` が NULL でない得点の行があるエントリーとする。アカウントは BOT を除いた旧版の `user` にある人とし、統合したゲストは `accounts` に入る統合先に読み替える。ゲストと統合先の両方が同じ大会で対象なら、下の段落の選択に従う（変換は止めない）。片方だけが対象なら、そのエントリーを移す。
+大会で移す対象は、`deleted = 0` かつ `account_id` が NULL でなく、確定した大会で `games >= 1` かつ `final_rank` が NULL でない得点の行があるエントリーとする。アカウントは BOT を除いた旧版の `user` とアカウントの段の `accounts` にある人とする。統合したゲストは旧版の `user` にあることを確かめ、`accounts` に入る統合先に読み替える。ゲストと統合先の両方が同じ大会で対象なら、下の段落の選択に従う（変換は止めない）。片方だけが対象なら、そのエントリーを移す。
 
-重なりは precheck の `tournament_merged_collision` でリハーサルの時点に見つける。作業者はその大会の重なりの件数だけをオーナーに見せる。オーナーは「統合先を残す」か「その大会を移さない」かを選び、大会のキーと選択だけを道具の入力ファイルに書く。当日初めて見つかった重なりも含め、入力にない大会は統合先のエントリーを残し、ゲストのエントリーを除く。レポートには `merged_duplicate` と移さなかった大会の数を書く。大会の変換は対局の段の投入を入れる PR で実装する（[ADR 0106](adr/0106-legacy-match-conversion-checks.md)）。
+重なりはリハーサルで precheck の `tournament_merged_collision` と変換レポートの `tournaments.overlaps` を使って確かめる。作業者はその大会の重なりの件数だけをオーナーに見せる。オーナーが選んだ扱いを、`convert-matches --tournament-choices <file>` に渡す。ファイルは 1 行に `<大会のキー> keep-target` か `<大会のキー> skip` を書く。空行と `#` で始まる行は読み飛ばす。書き出しにないキー、同じキーの 2 行目、書き方の違う行があれば止める。
+
+大会のキーは旧版の `tournaments.key` をそのまま `legacy_tournaments.id` にする。旧版の大会作成では下書きを作る時に `crypto.randomUUID()` でキーを発行し、公開や日時の変更でも同じキーを使う。同じ書き出しからは同じキーになる。`name` はそのまま、`game` は `game_id` に、`starts_at_ms`・`ends_at_ms`・`finalized_at_ms` は対応する新版の時刻の列に入れる。結果の `rank` は `final_rank`、`points_units` と `games` は旧版の値を使う。
+
+当日初めて見つかった重なりも含め、入力のない大会と `keep-target` の大会では統合先のエントリーを残す。統合先に移す対象のエントリーがなく、複数の統合元が重なったときは旧版のエントリー ID が辞書順で先の行を残す。`skip` では大会ごと移さない（[ADR 0106](adr/0106-legacy-match-conversion-checks.md)）。
+
+`reports/convert-matches.json` の `tournaments` には移した大会数と結果の行数（`tournaments`・`results`）、大会のキーごとの重なりの数（`overlaps`）、`skip` で移さなかった大会数（`skippedTournaments`）、選択があり重なりがなかった大会数（`choicesWithoutOverlap`）を書く。`excluded` には、残さなかったエントリーを理由ごとに数える。未確定・対象外のゲーム・不明な大会は `unfinalized_tournament`・`unsupported_game`・`unknown_tournament`、対象の大会で条件を満たさない行は `not_eligible`、アカウントが見つからない行は `unknown_account`、BOT は `bot` とする。対象の行のうち、重なりで除いた行は `merged_duplicate`、`skip` で除いた行は `skipped_tournament` に数える。
+
+#### レートの列と食い違い
+
+`rating_changes` は `match_id`、`account_id` をそのまま、`game` を `game_id` に、`rated_games` を `games` に入れる。Elo の `rating_before`・`rating_after` はそのままで、`sigma_before`・`sigma_after` は NULL。OpenSkill は μ を `rating_before`・`rating_after` に、σ を `sigma_before`・`sigma_after` に入れる。`created_at` は `matches.ended_at_ms` を使う。対局が書き出しになければ、書き出しの時刻（`exportedAt`）を使う。
+
+同じ内部 ID・ゲーム・局数の履歴が複数あれば、終局時刻が分かる行を優先し、その中で終局時刻が最も遅い行を残す。同時刻かいずれも時刻が分からないときは対局 ID が辞書順で先の行を残す。局数が飛んでいても値は補わない。
+
+`ratings` はアカウントの段で移したアカウントを対象にする。ゲームごとに、そのアカウント自身の局数が最大の履歴の後の値を `rating` と `sigma` に、局数を `games` に、履歴の `created_at` を `updated_at` にする。旧版はゲストを統合してもレートの行を移さず、今のレートとランキングをアカウント自身の行だけから読むので、それに合わせて統合元の履歴は統合先の今のレートに使わない（統合元の履歴は `rating_changes` に残る）。BOT の履歴と今のレート、退会した人と記録だけのアカウントの今のレートは作らない。対局を除いた場合や、両者が王手を続けた千日手で新版の結果を使った場合も、レートは旧版の値を移し、計算し直さない。
+
+レポートの `ratings` には `ratings` の総行数を、`ratings.byGame` にはゲームごとの `changes`（移した履歴）、`ratings`（今のレート）、`bot`（除いた履歴）、`missingMatch`（書き出しに対局がない履歴）、`duplicateGames`（同じ局数で除いた履歴）、`gaps`（内部 ID とゲームごとに、最初が 1 でない箇所と局数が連続しない箇所）、`mergedSources`（履歴がある統合元。今のレートには使わない）を書く。
 
 ### そのほか（移さない）
 
@@ -235,7 +251,7 @@
 
 ### 大きな棋譜の投入
 
-出力の `match_events.events` は出来事の配列を改行なしの JSON にした文字列で、D1 では 1 局 1 行に収める。変換では行の上限 2 MB に余裕を持たせ、`matches` と `match_events` の各行を検査する。
+出力の `match_events.events` は出来事の配列を改行なしの JSON にした文字列で、D1 では 1 局 1 行に収める。変換では行の上限 2 MB に余裕を持たせ、`matches` と `match_events` の各行を検査する。`too_large` で除いた局は、変換が最後まで通ったときに手元の `reports/convert-matches-too-large.jsonl` に書く。各行には旧版の対局 ID（`id`）、`public_id`、`game`、`matches` と `match_events` の行の大きさ（`matchBytes`・`eventBytes`、バイト数）だけを入れる。該当する局がなければ前の実行のファイルを消す。
 
 対局を投入するときは、親の `matches` の行を作った後、`matchEventStatements(matchId, events, location)` の返す文を順に流す。最初の文は `INSERT`、残りは同じ行の `events` に続きを足す `UPDATE`。SQL の引用符のエスケープを含めて各文を 90 KB 以下にし、UTF-8 の文字の途中で切らない。再試行では対局の棋譜を先頭から書き直す。この関数を `load` で呼ぶのは対局の段の投入を実装するときとする。
 
@@ -263,6 +279,8 @@
 | 1   | 道具ができたとき         | 分類と棋譜の作り直しを確かめる。除く局の数を理由ごとに出し、オーナーに見せる                                                           |
 | 2   | 移す先の表がそろったとき | 全部の表を通しで移し、検算を通す。旧版の開発の D1 のデータで、旧版の Cookie の付け替え（戻す判断の期間の内と外の両方）を画面で確かめる |
 | 3   | 切り替えの 2 週間前      | [当日と同じ手順書](cutover.md)で、新版の本番の D1（まだ公開していない空の D1）に入れ、時間を測る。終わったら D1 を作り直す             |
+
+最初のリハーサルでは、変換レポートから将棋の `byGame.shogi.details.exceptions.mutual_perpetual_check` の数を出し、1 件でもあれば PM がオーナーに扱いを聞く。
 
 合格の条件は、検算がすべて通り、除く局の数が 1 回目に見せた範囲から増えておらず、手順が読み取り専用の時間（3 時間）に収まること。
 

@@ -1,11 +1,12 @@
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { env, withEnv } from "cloudflare:workers";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { countD1Trips } from "../../../../test/d1-trips.ts";
 import type { MatchPage } from "#lib/mypage/records.ts";
 import { GET } from "../../../routes/api/account/matches/+server";
 import { GET as getPublicMatches } from "../../../routes/api/users/[id]/matches/+server";
 import type { Session } from "./session";
-import { readMypage } from "./mypage";
+import { readMypage, readRecentMatches } from "./mypage";
 
 type Player = { rank: number; team?: number } & (
   | { account: string }
@@ -209,4 +210,23 @@ test("最近の対局では記録だけの相手にリンクを付けず、旧�
     { seat: 2, kind: "cpu", name: "CPU" },
     { seat: 3, kind: "cpu", name: "CPU（ふつう）" },
   ]);
+});
+
+test("最近の対局は、統合元・本人の席・席とプロフィールの 3 回の往復で読む", async () => {
+  const own = "trips-own";
+  const other = "trips-other";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0), (?, 0)").bind(own, other),
+    ...saveMatch("trips-match", 10, [person(own, 1), person(other, 2)], "shogi"),
+  ]);
+  const trips = countD1Trips();
+  try {
+    const page = await readRecentMatches(env.DB, own);
+    expect(trips()).toBe(3);
+    expect(page.matches[0]?.opponents).toEqual([
+      expect.objectContaining({ seat: 1, kind: "human", accountId: other }),
+    ]);
+  } finally {
+    vi.restoreAllMocks();
+  }
 });

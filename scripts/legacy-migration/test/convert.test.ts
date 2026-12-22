@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { convertAccounts } from "../src/convert/accounts.ts";
 import { readRows, writeRows } from "../src/jsonl.ts";
 import type { Row } from "../src/jsonl.ts";
-import { workspace } from "./work.ts";
+import { snapshot, workspace } from "./work.ts";
 
 const timestamp = 1_700_000_000_000;
 const guest = "synthetic-guest";
@@ -157,6 +157,19 @@ test("古い書き出しの manifest は変換しない", async () => {
     JSON.stringify({ format: 1, exportedAt: timestamp, synthetic: true }),
   );
   await expect(convertAccounts(work, bots, false)).rejects.toThrow("format は 2");
+});
+
+test("アカウントの変換を --force で流し直して止まっても前の出力を残す", async () => {
+  const { work, bots } = fixture();
+  await convertAccounts(work, bots, false);
+  const output = join(work, "convert");
+  const reports = join(work, "reports");
+  const saved = snapshot(output);
+  const savedReports = snapshot(reports);
+  writeRows(join(work, "export"), "user.jsonl", [user(owner), user(owner)]);
+  await expect(convertAccounts(work, bots, true)).rejects.toThrow("id は一意");
+  expect(snapshot(output)).toEqual(saved);
+  expect(snapshot(reports)).toEqual(savedReports);
 });
 
 test("小文字にそろえた @ID が重なると、値を出さずに変換を止める", async () => {
