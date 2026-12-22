@@ -12,11 +12,19 @@ export type RoomCommand = Exclude<
   WithoutId<ClientMessage>,
   { type: "join" | "act" | "chat" | "stamp" }
 >;
+/** `replaced`: 同じ人がほかの画面で開いた。`full`: ルームの接続が多い。 */
+export type StopReason = "replaced" | "full";
+const stopReasons = new Map<string, StopReason>([
+  ["replaced", "replaced"],
+  ["room_full", "full"],
+]);
 type Events = {
   snapshot: (snapshot: RoomSnapshot, offset: number) => void;
   connected: (value: boolean) => void;
   error: (message: string) => void;
   closed: () => void;
+  /** 接続の数の上限で止まった（ADR 0117）。自動ではつなぎ直さず、`reopen` を待つ。 */
+  stopped: (reason: StopReason) => void;
   notFound: () => void;
   stale: () => void;
   chat: (messages: readonly ChatMessage[], replace: boolean) => void;
@@ -109,6 +117,7 @@ export function connectRoom(roomId: string, events: Events) {
   let generation = 0;
   let ready = false;
   let closed = false;
+  let stopped = false;
   let joining = false;
   const pendingChat = new Set<string>();
 
@@ -146,7 +155,7 @@ export function connectRoom(roomId: string, events: Events) {
   }
 
   function checkConnection() {
-    if (closed) return;
+    if (closed || stopped) return;
     if (socket?.readyState !== WebSocket.OPEN) {
       reconnectNow();
     } else if (resume === undefined) {
@@ -185,9 +194,14 @@ export function connectRoom(roomId: string, events: Events) {
       });
       socket.addEventListener("close", (event) => {
         if (attempt !== generation) return;
+        const stop = stopReasons.get(event.reason);
         if (event.reason === "room_closed") {
           close();
           events.closed();
+        } else if (stop !== undefined) {
+          stopped = true;
+          disconnect();
+          events.stopped(stop);
         } else {
           retry(event.reason === "rate_limited" ? RATE_LIMIT_RECONNECT_MS : delay);
         }
@@ -244,6 +258,12 @@ export function connectRoom(roomId: string, events: Events) {
   void open();
   return {
     close,
+    /** 上限で止まった接続を、利用者の操作でつなぎ直す。 */
+    reopen() {
+      if (closed || !stopped) return;
+      stopped = false;
+      reconnectNow();
+    },
     async leave(): Promise<boolean> {
       try {
         const response = await post(`${url}/leave`);

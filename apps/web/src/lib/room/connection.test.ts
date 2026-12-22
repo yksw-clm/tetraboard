@@ -54,6 +54,7 @@ function setup() {
     connected: vi.fn<(value: boolean) => void>(),
     error: vi.fn<(message: string) => void>(),
     closed: vi.fn<() => void>(),
+    stopped: vi.fn<(reason: "replaced" | "full") => void>(),
     notFound: vi.fn<() => void>(),
     stale: vi.fn<() => void>(),
     chat: vi.fn<(messages: readonly ChatMessage[], replace: boolean) => void>(),
@@ -175,6 +176,36 @@ test("ルームの削除で閉じた接続はつなぎ直さない", async () =>
   await vi.advanceTimersByTimeAsync(10_000);
   expect(request).toHaveBeenCalledOnce();
 });
+
+test.each([
+  ["replaced", "replaced"],
+  ["room_full", "full"],
+] as const)(
+  "接続の数の上限（%s）で閉じた接続は、操作があるまでつなぎ直さない",
+  async (reason, stop) => {
+    const events = setup();
+    let issued = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ticket: String(++issued) })),
+    );
+    const room = connectRoom("abc", events);
+    await vi.advanceTimersByTimeAsync(0);
+    Socket.instances[0]!.close(reason);
+    expect(events.stopped).toHaveBeenCalledExactlyOnceWith(stop);
+    expect(events.connected).toHaveBeenLastCalledWith(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(issued).toBe(1);
+
+    room.reopen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(issued).toBe(2);
+    expect(Socket.instances[1]!.url.searchParams.get("ticket")).toBe("2");
+    room.close();
+  },
+);
 
 test("操作数の上限で閉じた接続は 10 秒後に新しい券でつなぎ直す", async () => {
   const events = setup();

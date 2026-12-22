@@ -1,6 +1,7 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { AvatarRef } from "#lib/profile/avatars.ts";
 import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
+import type { StopReason } from "./connection";
 import type { SeatNote } from "./game-view";
 export type Chair =
   | { kind: "empty" }
@@ -79,8 +80,19 @@ export function matchName(chair: Chair, options: readonly CpuOption[]) {
 /** ルームが閉じたあと（接続が `room_closed` で閉じたあと）に出す文。 */
 export const ROOM_CLOSED_TEXT = "このルームは閉じました。";
 
+/** 接続の数の上限で止まったときの文と、つなぎ直すボタンの文（ADR 0117）。 */
+export const STOPPED_TEXT: Record<StopReason, { readonly text: string; readonly action: string }> =
+  {
+    replaced: {
+      text: "ほかの画面でこのルームを開いたため、ここでは止めました。",
+      action: "ここで開く",
+    },
+    full: { text: "見ている人が多いため、いまは入れません。", action: "もう一度試す" },
+  };
+
 export function statusText({
   closed = false,
+  stopped,
   error,
   ready,
   snapshotStatus,
@@ -100,6 +112,8 @@ export function statusText({
 }: {
   /** ルームが閉じたか。ほかのどの文よりも先に出す。 */
   closed?: boolean;
+  /** 接続の数の上限で止まった理由。閉じた文の次に出す。 */
+  stopped?: StopReason;
   error: string;
   ready: boolean;
   spectator: boolean;
@@ -119,6 +133,7 @@ export function statusText({
   currentName?: string;
 }): string {
   if (closed) return ROOM_CLOSED_TEXT;
+  if (stopped) return STOPPED_TEXT[stopped].text;
   if (error) return error;
   if (!ready) return snapshotStatus ? "つなぎ直しています…" : "";
   const prefix = spectator ? "観戦中・" : "";
