@@ -2,6 +2,7 @@ import process from "node:process";
 import { checkIdentities } from "./check-identities.ts";
 import { cleanup } from "./cleanup.ts";
 import { convertAccounts } from "./convert/accounts.ts";
+import { convertMatches } from "./convert/matches.ts";
 import { connectCf } from "./d1.ts";
 import type { Destination } from "./d1.ts";
 import { MigrationError, violation } from "./errors.ts";
@@ -18,6 +19,7 @@ const options = {
   export: ["--exported-at"],
   synth: ["--seed", "--accounts"],
   convert: ["--bots"],
+  "convert-matches": ["--bots"],
   load: [...targets, "--apply", "--yes", "--require-empty"],
   cleanup: [...targets, "--apply", "--yes"],
   verify: targets,
@@ -90,6 +92,9 @@ async function run(): Promise<number> {
       break;
     case "convert":
       await convertAccounts(work, required(flags, "--bots"), force);
+      break;
+    case "convert-matches":
+      await convertMatches(work, required(flags, "--bots"), force);
       break;
     case "load":
     case "cleanup": {

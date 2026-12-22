@@ -403,7 +403,7 @@ test.each([
   const local = connectSqlite(database());
   const call = vi.fn<(args: string[]) => string>(() => JSON.stringify({ name }));
   const remote = connectCf({ local: false, database: "fictional-db-id", name }, call);
-  const simulated = { ...local, remoteName: remote.remoteName! };
+  const simulated = { ...local, remoteName: remote.remoteName!, remoteId: remote.remoteId! };
   const result = await load(work, false, () => simulated).catch((error: unknown) => error);
   expect(result instanceof Error ? result.message : result).toBe(
     allowed

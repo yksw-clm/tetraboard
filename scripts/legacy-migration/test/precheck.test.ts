@@ -17,7 +17,10 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
     CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId);
     CREATE TABLE account (userId);
     CREATE TABLE tournaments (key, game, finalized_at_ms);
-    CREATE TABLE tournament_entries (tournament_key, account_id, deleted);
+    CREATE TABLE tournament_entries (id, tournament_key, account_id, deleted);
+    CREATE TABLE tournament_scores (entry_id, tournament_key, games, final_rank);
+    CREATE TABLE matches (record_json);
+    CREATE TABLE match_event_chunks (events_json);
     CREATE TABLE guest_account_merges (guest_id, account_id);
   `);
   const { fetcher, queries } = fakeLegacyD1(db);
@@ -38,6 +41,7 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
     wait: { room_index: 0, ...pending },
     review: {
       room_index: {},
+      size: { matches_record_json: 0, match_event_chunks_events_json: 0 },
       tournaments: {
         tournament_merged_collision: 0,
         tournament_unknown_account: 0,
@@ -65,10 +69,19 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
       ('final', 'four-shogi', 1), ('other', 'four-reversi', 1), ('third', 'four-gomoku', 1),
       ('bad', 'unsupported-game', 1), ('unfinished', 'unsupported-game', NULL);
     INSERT INTO tournament_entries VALUES
-      ('final', 'guest', 0), ('final', 'member', 0),
-      ('final', 'missing', 0), ('final', 'deleted', 1), ('final', NULL, 0),
-      ('other', 'guest', 0),
-      ('unfinished', 'guest', 0), ('unfinished', 'member', 0), ('unfinished', 'missing', 0);
+      ('final-guest', 'final', 'guest', 0), ('final-member', 'final', 'member', 0),
+      ('final-missing', 'final', 'missing', 0), ('final-deleted', 'final', 'deleted', 1), ('final-null', 'final', NULL, 0),
+      ('other-guest', 'other', 'guest', 0), ('other-member', 'other', 'member', 1),
+      ('third-guest', 'third', 'guest', 0), ('third-member', 'third', 'member', 0),
+      ('unfinished-guest', 'unfinished', 'guest', 0), ('unfinished-member', 'unfinished', 'member', 0),
+      ('unfinished-missing', 'unfinished', 'missing', 0);
+    INSERT INTO tournament_scores VALUES
+      ('final-guest', 'final', 2, 1), ('final-member', 'final', 1, 2),
+      ('other-guest', 'other', 1, 1), ('other-member', 'other', 1, 2),
+      ('third-guest', 'third', 0, 1), ('third-member', 'third', 1, NULL),
+      ('unfinished-guest', 'unfinished', 1, 1), ('unfinished-member', 'unfinished', 1, 2);
+    INSERT INTO matches VALUES ('12345'), ('日本');
+    INSERT INTO match_event_chunks VALUES ('12345678'), ('日本語'), (NULL);
     INSERT INTO guest_account_merges VALUES ('guest', 'member');
   `);
   print.mockClear();
@@ -79,7 +92,8 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
   expect(report()).toMatchObject({
     wait: { room_index: 0, ...pending },
     review: {
-      room_index: { waiting: 1 },
+      room_index: { waiting: 2 },
+      size: { matches_record_json: 6, match_event_chunks_events_json: 9 },
       tournaments: {
         tournament_merged_collision: 1,
         tournament_unknown_account: 1,
@@ -114,14 +128,14 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
   ]);
   expect(report()).toMatchObject({
     wait: {
-      room_index: 2,
+      room_index: 3,
       account_room_seats: 1,
       match_participant_accounts: 1,
       elo_rating_pending: 1,
       skill_rating_pending: 1,
       deleted_accounts: 1,
     },
-    review: { room_index: { waiting: 1 } },
+    review: { room_index: { waiting: 2 } },
   });
   expect(queries.length).toBeGreaterThan(0);
   for (const { sql } of queries) expect(() => assertSelect(sql)).not.toThrow();
@@ -129,10 +143,10 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
 
 test("列がなければ件数を数える前に止まる", async () => {
   const db = emptyDatabase();
-  db.exec("CREATE TABLE room_index (status, closed)");
+  db.exec("CREATE TABLE room_index (closed)");
   const { fetcher, queries } = fakeLegacyD1(db);
   await expect(precheck(workspace(), fetcher, legacyEnv)).rejects.toThrow(
-    "room_index:1: 列 human_count が必要",
+    "room_index:1: 列 status が必要",
   );
   expect(queries).toEqual([
     { sql: "SELECT name FROM pragma_table_info(?)", params: ["room_index"] },

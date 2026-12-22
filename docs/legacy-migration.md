@@ -25,9 +25,9 @@
 
 本番のデータを使うときは、[D1 のバックアップと同じ置き方](d1-backup.md#2-危ない作業の前に書き出す)で、作業ディレクトリ（`--work`）をオーナーの Mac のパスワード付きの暗号化したディスクイメージの中に置く。リポジトリ、クラウドの共有の置き場所、チャットには置かない。中身を PR、チャット、課題に貼らない。
 
-本番の分は、切り替えのあとの比べ合わせ（30 日後の比べ合わせを含む）が済んだら、切り替えから 30 日以内に消す。本番のデータを使ったリハーサルの分は、確かめが終わったその日に消す。作り物だけの作業ディレクトリはこの決まりの外とする。
+本番の分は、切り替えから 30 日後の比べ合わせが済んだその日に消す。本番のデータを使ったリハーサルの分は、確かめが終わったその日に消す。作り物だけの作業ディレクトリはこの決まりの外とする。
 
-## アカウントの移行の道具
+## 移行の道具
 
 `bun run legacy-migration` にコマンドとオプションを続ける。すべてのコマンドで `--work <dir>` にリポジトリの外の作業ディレクトリを指定する。作り直す段の出力や同名のレポートが既にあるときは `--force` を付ける。`--force` で投入の段を作り直すと、`load/` の中を入れ替える。行の値をログに出さず、件数はレポートに書く。[ADR 0046](adr/0046-legacy-account-migration-tool.md)
 
@@ -37,6 +37,7 @@
 | `export --exported-at <ISO 8601>`           | 旧版の D1。環境変数 `LEGACY_CF_ACCOUNT_ID`、`LEGACY_D1_DATABASE_ID`、`LEGACY_D1_TOKEN` を渡す。時刻は旧版を読み取り専用にした時刻を指定する。省くと開始時刻になる | `export/` の `user.jsonl`（`publicProfileId`、`name`、`username`、`avatarPresetId`、`updatedAt`、`isAnonymous`、`guestNameCustomized` を含む）、`account.jsonl`、`guest_sessions.jsonl`、`guest_account_merges.jsonl`、`matches.jsonl`、`match_event_chunks.jsonl`、`match_participant_accounts.jsonl`、`elo_rating_changes.jsonl`、`skill_rating_changes.jsonl`、`tournaments.jsonl`、`tournament_entries.jsonl`、`tournament_scores.jsonl`、`manifest.json` |
 | `synth --seed <整数> --accounts <整数>`     | 作り物のデータを作るための種とアカウントの数                                                                                                                      | `export` と同じ出力と `bots.txt`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `convert --bots <file>`                     | `export/` と BOT の一覧。内部 ID を 1 行ずつ書く。空行と `#` で始まる行は読み飛ばす                                                                               | `convert/` の `accounts.jsonl`、`account_identities.jsonl`、`account_merges.jsonl`、`sessions.jsonl`、`legacy_profile_ids.jsonl`、`profiles.jsonl`、`handle_history.jsonl`、`manifest.json` と `reports/convert.json`                                                                                                                                                                                                                                         |
+| `convert-matches --bots <file>`             | format 2 の `export/`、`convert/`、`convert` と同じ BOT の一覧                                                                                                    | `convert-matches/` と `reports/convert-matches.json`                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `load [--apply <接続先> [--require-empty]]` | `convert/` の行。投入する D1 にはマイグレーションを先に当てる                                                                                                     | `load/0001-accounts.sql` から始まる連番の SQL。1 ファイルに 1 文                                                                                                                                                                                                                                                                                                                                                                                              |
 | `verify <接続先>`                           | `convert/` と投入先の D1                                                                                                                                          | `reports/verify.json` に検算項目ごとの一致と不一致の数                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `cleanup [--apply <接続先>]`                | `convert/` の行                                                                                                                                                   | `load/cleanup.sql`                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -48,15 +49,17 @@
 
 移行はアカウントの段（`accounts`、`handle_history`、`profiles`、`account_identities`、`account_merges`、`sessions`、`legacy_profile_ids`）から始め、次に対局の段を流す。今の道具で投入・検算・後片付けができるのはアカウントの段。後片付けは投入の逆順に行う。アカウントの段を投入し直す、検算し直す、または後片付けするときは、先に対局の段を後片付けする。同じ D1 に後ろの段の控えが残っている間は、前の段の `load --apply`、`verify`、`cleanup --apply` を断る。
 
-`precheck` は待てば消える数を `reports/precheck.json` の `wait` に書く。人間がいて閉じていない対局中（`status = 'playing'`）のルーム、席、参加者の `pending`、Elo と OpenSkill の保存待ち、未完了の退会を数える。この数がすべて 0 なら終了コード 0、それ以外は 1 を返す。
+`precheck` は待てば消える数を `reports/precheck.json` の `wait` に書く。閉じていない対局中（`closed = 0 AND status = 'playing'`）のルーム、席、参加者の `pending`、Elo と OpenSkill の保存待ち、未完了の退会を数える。この数がすべて 0 なら終了コード 0、それ以外は 1 を返す。
 
-待っても消えない数は `review` に書く。人間がいて閉じていない対局中以外のルームの状態ごとの数、プロフィールの 5 項目と確定した大会の 3 項目を数える。プロフィールは変換の決まりを SQL で近似し、確かな判断は変換で行う。大会では統合先とのエントリーの重なり、退会済みを除いた旧版の `user` にないアカウントのエントリー、対象外のゲームの大会を数える。BOT の一覧は `precheck` では持たないので、BOT は変換で数える。端末には判断と 0 でない項目名だけを出し、同じ作業ディレクトリで流すとレポートを更新する。
+待っても消えない数は `review` に書く。閉じていない対局中以外（`closed = 0 AND status <> 'playing'`）のルームの状態ごとの数、プロフィールの 5 項目と確定した大会の 3 項目を数える。プロフィールは変換の決まりを SQL で近似し、確かな判断は変換で行う。大会ではゲストと統合先の両方のエントリーが移す対象のときの重なり（`tournament_merged_collision`）、退会済みを除いた旧版の `user` にないアカウントのエントリー、対象外のゲームの大会を数える。BOT の一覧は `precheck` では持たないので、BOT かどうかは見ない。BOT は変換で除いて数える。端末には判断と 0 でない項目名だけを出し、同じ作業ディレクトリで流すとレポートを更新する。
+
+`review.size` には `matches.record_json` と `match_event_chunks.events_json` の最大の長さをバイト数で書く。NULL 以外の値がなければ 0 とする。大きさの目安なので、端末の「リハーサルで確かめる」には入れない。書き出しでは、この 2 表を 1 ページ 5 行ずつ読む。precheck の最大 × 5 が数 MB を超えるなら、該当する表の 1 ページの行数をさらに減らす。
 
 書き出しの `manifest.json` は `format` が 2 で、`tables` に全表の行数を持つ。変換はこの形の書き出しを読む。`reports/convert.json` には、道具のコミットと作業ツリーの変更の有無も出す。Git からコミットを取れないときは `commit` が NULL になる。
 
 `load` と `cleanup` は、`--apply` を付けたときだけ SQL を流す。`load --apply` は投入前に同じ鍵を持つ行を読み、全列が一致するときに限って流し直せる。ログイン手段は本人 ID とアカウントごとのログイン手段の両方で照合する。@ID は `profiles` と `handle_history` の両方で照合する。衝突の数は `reports/preflight.json` に出す。`--require-empty` を付けると、アカウント関係の 7 表がすべて空のときだけ投入する。
 
-最初の投入前に、両方の段が書く `accounts` も含めて表全体の行数（`COUNT(*)`）を取り、`reports/baseline-<段>-<D1 の名前か local>.json` に控える。検算と後片付けで値を比べるのは、その段の変換の出力にある行とする。アカウントの段では `{ "format": 2, "stage": "accounts", "counts": { <表>: <件数> } }` の形で 7 表を控える。古い名前の控え、`format` が 2 でない控え、段が違う控えがあれば止まる。途中で止まったら、`--require-empty` を外して `--force` を付け、最初の控えを使って流し直す。変換をやり直した場合も控えはそのまま使う。`cleanup --apply` には投入前の控えが要る。作り物の変換結果と全列が一致する行だけを消す。`profiles` の NULL も列の値として比べる。`profiles` を消してから `handle_history` を消す。残ったプロフィールが使う @ID の履歴は残す。控えとの差を `reports/cleanup.json` に書き、一致すれば控えを消す。
+最初の投入前に、両方の段が書く `accounts` も含めて表全体の行数（`COUNT(*)`）を取り、`reports/baseline-<段>-<D1 の名前>-<D1 の ID>.json` に控える。手元では名前と ID をともに `local` とする。検算と後片付けで値を比べるのは、その段の変換の出力にある行とする。アカウントの段では `{ "format": 2, "stage": "accounts", "counts": { <表>: <件数> } }` の形で 7 表を控える。ID がない控え、段も ID もない控え、`format` が 2 でない控え、段が違う控えがあれば止まる。途中で止まったら、`--require-empty` を外して `--force` を付け、最初の控えを使って流し直す。変換をやり直した場合も控えはそのまま使う。`cleanup --apply` には投入前の控えが要る。作り物の変換結果と全列が一致する行だけを消す。`profiles` の NULL も列の値として比べる。`profiles` を消してから `handle_history` を消す。残ったプロフィールが使う @ID の履歴は残す。控えとの差を `reports/cleanup.json` に書き、一致すれば控えを消す。
 
 ### アカウントの検算
 
@@ -92,13 +95,14 @@
 
 対局ごとに、上から順に当てはめる。
 
-1. 旧版の `matches` にあり、`match_event_chunks` の出来事の数が `record_json` と合う → 次へ。合わなければ除く（`unknown_shape`）。
-2. 人間の席を数える。人間の席とは、参加者の `kind` が `human` で、内部 ID が BOT の一覧にない席。統合したゲストは、数えるときだけ統合先に読み替える（記録の ID は書き換えない）。
-3. 人間の席が 2 つ以上 → 移す。人間の席が 1 つで、レート戦 → 移す。それ以外 → 除く（`cpu_game`）。レート戦は `record_json` で決める。
-   - 将棋とリバーシ: `rating.kind` が `human` か `cpu`。
-   - 四人将棋: `fourShogiRating` が値を持つ。
-   - 四人リバーシ: `fourReversiRating` が値を持つ。
-4. 棋譜を作り直し、旧版が保存した `game` と照合する（下の「棋譜の作り直し」）。通らなければ除く（`replay_mismatch`）。
+1. `unknown_shape` は JSON、必要な欄、棋譜の形式・版、チャンクのつながり、出来事の形を読めない対局。
+2. `unsupported_game` は変換を登録していないゲームの対局。今はリバーシだけを変換する。この理由が残っている間は投入しない。対局の段の検算で 0 件を確かめる。
+3. `cpu_game` は人間が 2 人以上おらず、人間が 1 人以上のレート戦にも当たらない対局。BOT は人間に数えない。同じ人の席は 1 人と数え、統合元は数えるときだけ統合先に読み替える。将棋とリバーシのレート戦は `rating.kind` が `human` か `cpu`。四人将棋と四人リバーシは、それぞれ `fourShogiRating` と `fourReversiRating` に値がある局。
+4. `replay_mismatch` は新版の規則で手順が通らないか、自動パス、最後の盤、順位の照合が合わない対局。
+
+`convert-matches/` には `matches.jsonl`、`match_players.jsonl`、`match_events.jsonl`、`legacy_record_accounts.jsonl`、記録だけの `accounts.jsonl`、`deleted_accounts.jsonl`、`manifest.json` を書く。棋譜は 1 局 1 行にし、D1 に入れるときに分ける。レポートにはゲームごとの移した数と理由ごとの除いた数、記録だけのアカウント数、退会した席数、同一アカウント ID に付いた移行局数の最大と道具の版を書く。
+
+記録だけのアカウントの作成時刻は最も早い局の開始時刻、名前は `(started_at, id)` 順で最後の局の名前にする。退会した席の `deleted_at` は、ADR 0080 の「移行した時刻」とし、同じ入力から同じ出力になるよう書き出しの時刻（`exportedAt`）を使う。
 
 ## 表の対応
 
@@ -131,6 +135,10 @@
 
 移さない表: `match_uploads`（途中の状態）、`account_match_history`（`match_players` から作れる）、`four_shogi_formation_usages`、`elo_rating_pending`、`skill_rating_pending`（切り替えの前に空にする）、`room_match_sequences`、大会の進行の表（`tournament_matches`、`tournament_match_players`、`tournament_point_events`、`tournament_wait_reservations`）。
 
+大会で移す対象は、`deleted = 0` かつ `account_id` が NULL でなく、確定した大会で `games >= 1` かつ `final_rank` が NULL でない得点の行があるエントリーとする。アカウントは BOT を除いた旧版の `user` にある人とし、統合したゲストは `accounts` に入る統合先に読み替える。ゲストと統合先の両方が同じ大会で対象なら変換を止める。片方だけが対象なら、そのエントリーを移す。
+
+重なりは precheck でリハーサルの時点に見つける。作業者は、その大会の重なりの件数だけをオーナーに見せる。オーナーは「統合先のエントリーを残し、ゲストのエントリーを除く（除いた数は `merged_duplicate` で数える）」か「その大会を移さない」かを選ぶ。既定の案は前者とする。選んだ結果は切り替え前に道具の変更として入れる。当日は道具を変えない。大会の変換は対局の段の投入を入れる PR で実装する。
+
 ### そのほか（移さない）
 
 | 旧版の表                                                                      | 理由                                                                          |
@@ -162,7 +170,7 @@
 
 | ゲーム       | 旧版の出来事                                                                           | 新版の操作                                                             |
 | ------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| リバーシ     | 着手（色と位置）                                                                       | その色の席の着手                                                       |
+| リバーシ     | 着手（色と位置、自動パスした色）、脱落（色と理由）                                     | その色の席の着手と `forfeit`。自動パスは規則が作るので比べる           |
 | 四人リバーシ | 着手（色と位置、自動パスした色）、脱落（色と理由）                                     | その色の席の着手。自動パスは規則が作るので比べるだけ。脱落は `forfeit` |
 | 五目並べ     | 着手（[0024](adr/0024-gomoku-port.md) の旧版の形）                                     | その色の席の着手。`blocked` は規則が作る                               |
 | 四人五目並べ | 着手、脱落（[0025](adr/0025-four-gomoku-port.md)）                                     | 席の着手、`forfeit`                                                    |
