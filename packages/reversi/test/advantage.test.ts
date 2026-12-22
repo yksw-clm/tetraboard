@@ -1,6 +1,5 @@
-import { seededRandom } from "@tetraboard/game-core";
 import { expect, test } from "vitest";
-import { ADVANTAGE_RANGE, assessReversi } from "../src/cpu/assess.ts";
+import { ADVANTAGE_RANGE, assessReversi, assessReversiSequence } from "../src/cpu/assess.ts";
 import { reversi, type ReversiState } from "../src/index.ts";
 
 const initial = reversi.initialState(reversi.defaultSettings, 2);
@@ -40,16 +39,24 @@ test("自動パスの前からでも、最後の一手を読み切る", () => {
   });
 });
 
-function play(seed: number): ReversiState[] {
-  const random = seededRandom(seed);
+const replays = [
+  "f5 d6 c3 f4 e6 f3 e3 f7 g5 f6 g6 g4 g7 d2 e2 d1 c1 h6 h5 h4 f8 d3 e7 h8 h7 e8 d8 g8 d7 c8 c4 b1 c2 b5 c5 b6 c6 b4 c7 b3 a6 a5 a4 a3 a2 b7 f1 f2 e1 g1 a8 a7 b8 a1 b2 g2 h2 h3 g3 h1",
+  "f5 f4 e3 f6 c4 d3 e6 f3 g5 g6 g4 h5 f7 e7 d6 h4 h6 h7 f8 e8 g3 g8 d7 c3 f2 d8 c8 b8 c7 h3 c5 e2 c2 c6 b6 e1 d2 d1 c1 a6 f1 g2 g1 h2 b7 b5 g7 a8 b4 h1 a4 a5 a7 a3 b3 b2 a1 b1 a2 h8",
+];
+const withPass =
+  "e6 f4 e3 d6 c6 d7 c8 f2 d3 c5 g3 f3 c4 g5 g4 f5 g2 e7 f8 h1 h5 f6 f7 h2 g7 h3 f1 g1 e2 e1 h4 h6";
+
+function play(moves: string): ReversiState[] {
   let state = started;
   const states = [state];
-  while (state.turn !== null) {
-    const seat = state.turn;
-    const view = reversi.view(state, { kind: "seat", seat });
-    const action = reversi.cpu!.choose(view, seat, 1, random);
-    if (!action) throw new Error("CPU が着手できなかった");
-    const decision = reversi.decide(state, seat, action, { now: 0, random });
+  for (const square of moves.split(" ")) {
+    if (state.turn === null) throw new Error("棋譜が終局を過ぎている");
+    const action = {
+      type: "place" as const,
+      x: square.charCodeAt(0) - 97,
+      y: Number(square[1]) - 1,
+    };
+    const decision = reversi.decide(state, state.turn, action, { now: 0, random: () => 0 });
     if (!decision.ok) throw new Error(decision.reason);
     state = decision.events.reduce(reversi.apply, state);
     states.push(state);
@@ -57,22 +64,28 @@ function play(seed: number): ReversiState[] {
   return states;
 }
 
-test.each([1, 2, 3])(
-  "固定の棋譜（種 %s）で点の範囲・終局の結果・読み切りへの切り替えを確かめる",
-  (seed) => {
-    const states = play(seed);
-    const points = states.map((state) => assessReversi(state)!);
+test.each(replays.map((moves, index) => [index + 1, moves] as const))(
+  "固定の棋譜 %s で点の範囲・終局の結果・読み切りへの切り替えを確かめる",
+  (_, moves) => {
+    const replay = play(moves);
+    // 棋譜の中盤と切り替えの前後を確かめる。全局面の測定は手元で行う。
+    const states = [...replay.slice(0, 35), ...replay.slice(44, 49), replay.at(-1)!];
+    const points = Array.from(assessReversiSequence(states, 0), (point) => point!);
     for (const { score } of points) expect(Math.abs(score)).toBeLessThanOrEqual(ADVANTAGE_RANGE);
     expect(points.at(-1)).toEqual({ score: result(states.at(-1)!), exact: true });
 
     const transition = points.findIndex(({ exact }) => exact);
     expect(transition).toBeGreaterThan(0);
     expect(transition).toBeLessThan(points.length - 1);
-    // 3 局の切り替えでの最大は約 18 石。少し余裕を持って 20 石までとする。
+    expect(points.slice(transition).every(({ exact }) => exact)).toBe(true);
     expect(Math.abs(points[transition]!.score - points[transition - 1]!.score)).toBeLessThanOrEqual(
-      20,
+      8,
     );
 
+    // この 2 局では、中盤の隣り合う点の差は最大約 4 石。
+    for (let i = 1; i <= 34; i++) {
+      expect(Math.abs(points[i]!.score - points[i - 1]!.score)).toBeLessThanOrEqual(5);
+    }
     const state = states[30]!;
     const point = points[30]!;
     expect(point.exact).toBe(false);
@@ -80,3 +93,28 @@ test.each([1, 2, 3])(
     expect(assessReversi({ ...state, black: 1 })).toEqual({ ...point, score: -point.score });
   },
 );
+
+test("自動パス前後で中盤の同じ盤には同じ点を出す", () => {
+  const states = play(withPass);
+  const after = states.at(-1)!;
+  const previous = states.at(-2)!;
+  const before = reversi.apply(previous, {
+    type: "placed",
+    at: 0,
+    seat: previous.turn!,
+    ...after.lastMove!,
+  });
+  expect(before.turn).not.toBe(after.turn);
+  expect(after.passes).toBe(1);
+  const point = assessReversi(after);
+  expect(point?.exact).toBe(false);
+  expect(assessReversi(before)).toEqual(point);
+});
+
+test("後に見込みが残る点の読み切りの印は外し、再開しても同じ点を返す", () => {
+  const end = { ...started, turn: null, end: { reason: "all_passed" as const } };
+  const states = [end, started, end];
+  const points = Array.from(assessReversiSequence(states, 0));
+  expect(points.map((point) => point?.exact)).toEqual([false, false, true]);
+  expect(Array.from(assessReversiSequence(states, 1))).toEqual(points.slice(1));
+});

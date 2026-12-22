@@ -1,9 +1,7 @@
-import type { Advantage } from "@tetraboard/reversi/advantage";
+import type { Advantage } from "./protocol";
 
 interface AdvantageGame {
-  version: number;
-  range: number;
-  assess(state: unknown): Advantage | null;
+  assess(states: readonly unknown[], from: number): Iterable<Advantage | null>;
 }
 
 const loaders: ReadonlyMap<string, () => Promise<AdvantageGame>> = new Map([
@@ -12,9 +10,11 @@ const loaders: ReadonlyMap<string, () => Promise<AdvantageGame>> = new Map([
     async () => {
       const game = await import("@tetraboard/reversi/advantage");
       return {
-        version: game.ADVANTAGE_VERSION,
-        range: game.ADVANTAGE_RANGE,
-        assess: (state) => game.assessReversi(state as Parameters<typeof game.assessReversi>[0]),
+        assess: (states, from) =>
+          game.assessReversiSequence(
+            states as Parameters<typeof game.assessReversiSequence>[0],
+            from,
+          ),
       };
     },
   ],

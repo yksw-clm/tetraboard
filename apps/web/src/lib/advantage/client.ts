@@ -1,5 +1,4 @@
-import type { Advantage } from "@tetraboard/reversi/advantage";
-import type { AdvantageRequest, AdvantageResponse } from "./protocol";
+import type { Advantage, AdvantageRequest, AdvantageResponse } from "./protocol";
 
 interface StartOptions {
   gameId: string;

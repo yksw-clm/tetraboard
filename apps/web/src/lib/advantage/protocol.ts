@@ -1,4 +1,7 @@
-import type { Advantage } from "@tetraboard/reversi/advantage";
+export interface Advantage {
+  score: number;
+  exact: boolean;
+}
 
 export interface AdvantageRequest {
   gameId: string;

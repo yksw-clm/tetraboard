@@ -14,8 +14,9 @@ self.addEventListener("message", async ({ data }: MessageEvent<AdvantageRequest>
     }
     const game = await loadAdvantageGame(gameId);
     if (!game) throw new Error("形勢を計算できないゲームです。");
-    for (let index = from; index < states.length; index++) {
-      send({ index, advantage: game.assess(states[index]) });
+    let index = from;
+    for (const advantage of game.assess(states, from)) {
+      send({ index: index++, advantage });
     }
     send({ done: true });
   } catch {
