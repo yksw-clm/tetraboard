@@ -38,10 +38,13 @@ Binary::apt-get::APT::Keep-Downloaded-Packages "true";
 APT::Get::Fix-Broken "true";
 APT::Update::Pre-Invoke { "date +%s > /run/playwright-apt-update-start"; };
 APT::Update::Post-Invoke { "date +%s > /run/playwright-apt-update-end; echo apt-get update: $(( $(cat /run/playwright-apt-update-end) - $(cat /run/playwright-apt-update-start) ))s"; };
+// cache の中身を取り寄せの直後に確定させる。dpkg に渡す前の .deb の sha256 を root だけが書ける所に残す。
+DPkg::Pre-Install-Pkgs { "install -d -m 700 /var/lib/playwright-ci && grep '[.]deb$' | xargs -r sha256sum > /var/lib/playwright-ci/debs.sha256"; };
 APT
 
 # 先に空にして、この実行で取得した .deb だけをキャッシュに入れる。
 sudo apt-get clean
+sudo rm -f /var/lib/playwright-ci/debs.sha256
 started=$(date +%s)
 status=0
 bunx playwright install-deps "$browser" || status=$?

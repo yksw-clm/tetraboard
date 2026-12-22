@@ -41,10 +41,10 @@ jobs:
         id: playwright-deps
         run: |
           version=$(bun -p 'require(require.resolve("playwright-core/package.json", { paths: [require.resolve("playwright/package.json")] })).version')
-          echo "key=playwright-debs-v1-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH:?}-chromium-only-shell-${version}-deb" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright OS dependencies
+          echo "key=playwright-debs-v2-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH:?}-chromium-only-shell-${version}-deb" >> "$GITHUB_OUTPUT"
+      - name: Restore Playwright OS dependencies
         id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/playwright-debs
           key: ${{ steps.playwright-deps.outputs.key }}
@@ -55,6 +55,19 @@ jobs:
         run: bash scripts/ci/playwright-start.sh chromium --only-shell
       - name: Wait for Playwright setup
         run: bash scripts/ci/playwright-wait.sh
+      # cache の中身を取り寄せの直後に確定させ、テストより前に保存する。
+      - name: Check Playwright OS dependencies to save
+        id: playwright-cache-check
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        env:
+          PLAYWRIGHT_DEB_CACHE: ${{ runner.temp }}/playwright-debs
+        run: bash scripts/ci/playwright-deps-check.sh
+      - name: Save Playwright OS dependencies
+        if: steps.playwright-cache-check.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/playwright-debs
+          key: ${{ steps.playwright-deps.outputs.key }}
       - run: bun run test:browser
   # ルールセットの必須チェック名を保つため、3 ジョブの結果をまとめる。
   # テストのジョブを足したら、needs と下の env・判定の両方に足す。足し忘れると、そのジョブは必須から漏れる。
@@ -86,10 +99,10 @@ jobs:
         id: playwright-deps
         run: |
           version=$(bun -p 'require(require.resolve("playwright-core/package.json", { paths: [require.resolve("playwright/package.json")] })).version')
-          echo "key=playwright-debs-v1-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH:?}-webkit-${version}-deb" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright OS dependencies
+          echo "key=playwright-debs-v2-${ImageOS:?}-${ImageVersion:?}-${RUNNER_ARCH:?}-webkit-${version}-deb" >> "$GITHUB_OUTPUT"
+      - name: Restore Playwright OS dependencies
         id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/playwright-debs
           key: ${{ steps.playwright-deps.outputs.key }}
@@ -101,4 +114,17 @@ jobs:
       # 両方のインストールが終わってからテストに進む。
       - name: Wait for Playwright setup
         run: bash scripts/ci/playwright-wait.sh
+      # cache の中身を取り寄せの直後に確定させ、テストより前に保存する。
+      - name: Check Playwright OS dependencies to save
+        id: playwright-cache-check
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        env:
+          PLAYWRIGHT_DEB_CACHE: ${{ runner.temp }}/playwright-debs
+        run: bash scripts/ci/playwright-deps-check.sh
+      - name: Save Playwright OS dependencies
+        if: steps.playwright-cache-check.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/playwright-debs
+          key: ${{ steps.playwright-deps.outputs.key }}
       - run: bun run test:webkit
