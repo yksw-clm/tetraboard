@@ -58,7 +58,8 @@ function parseFields(value: unknown) {
     plan,
     currentPeriodStart: start * 1000,
     currentPeriodEnd: end * 1000,
-    cancelAtPeriodEnd: cancel_at_period_end || cancel_at != null,
+    // 今の期間の終わりまでに止まる予約だけを数える。何期か先の日付は、まだ更新が続く。
+    cancelAtPeriodEnd: cancel_at_period_end || (cancel_at != null && cancel_at <= end),
     created,
     latestInvoice: stripeId(data.latest_invoice, /^in_[A-Za-z0-9]+$/),
   };

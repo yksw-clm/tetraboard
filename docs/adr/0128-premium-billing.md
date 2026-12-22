@@ -42,6 +42,7 @@ Stripe の公式の文書で次のことを確かめた（2026-12-23）。
 
 - この 4 つは `cloudflare.config.ts` で `bindings.secret()` として宣言しない。`cf workers secrets update` で置いた秘密は、宣言していなくても版の更新で消えない。型は `app.d.ts` で「なくてもよい」として足す。
 - 4 つのどれかがない、または形が合わないときは、決済の全部（申し込み、戻り、ポータル、Webhook）を「使えない」として扱う。ほかのページは今までどおり動く。資格は D1 の写しから読むので、入っている人の特典も続く。
+- 4 つともないのは、まだ準備していない環境なのでログを出さない。一部だけがないとき、または受付が `open` なのに値がないときは、置き忘れとしてログに `premium_config_invalid` を出す。
 - 申し込みの受付の開け閉めは、`deploy-env` の値 `PREMIUM_CHECKOUT`（`open`／`closed`）にする。初めはどの環境も `closed`。閉じている間も、戻り、ポータル、Webhook は動く。
 
 ### 3. 本番と試験モードの取り違えは、鍵の頭と `livemode` の 2 か所で止める
@@ -71,7 +72,7 @@ migration `0026_premium.sql` で次の 2 つの表を足す。`STRICT`。時刻�
 
 - `current_period_start` を足す。更新の請求に失敗すると、Stripe は期間を次へ進めたまま `past_due` にする。支払った期間の終わりは、そのときの `current_period_start` になる。
 - `plan` は、契約の項目の Price の `recurring.interval` から決める。ポータルで月と年を切り替えても、そのまま正しく入る。
-- `cancel_at_period_end` は、Stripe の `cancel_at_period_end` か `cancel_at` があれば 1 にする。
+- `cancel_at_period_end` は、Stripe の `cancel_at_period_end` が真か、`cancel_at` が今の期間の終わりまでにあれば 1 にする。何期か先の `cancel_at` は、まだ更新が続くので 0 にする。
 - 退会では、2 つの表は `accounts` の削除で連鎖して消える。統合元はいつもゲストで、ゲストは申し込めないので、統合では何もしない（0124 の決定 6）。
 
 ### 7. 支払いの失敗の猶予は 7 日にする
@@ -90,7 +91,7 @@ migration `0026_premium.sql` で次の 2 つの表を足す。`STRICT`。時刻�
 
 - 署名を確かめる前に、D1 にも Stripe にも触れない。本文は 256 KiB まで。時刻の幅は前後 5 分。`v1` が複数あれば、どれか 1 つが合えばよい。
 - 受ける出来事は、`checkout.session.completed`、`customer.subscription.created`／`updated`／`deleted`／`paused`／`resumed`、`invoice.paid`、`invoice.payment_failed` だけ。本文からは契約の ID だけを取り、契約は Stripe から取り直す。ほかの出来事は何もせずに 200 を返す。
-- Stripe か D1 で失敗したら 500 を返し、Stripe のやり直しに任せる。決済が使えない環境では 503 を返す。
+- Stripe か D1 で失敗したら 500 を返し、Stripe のやり直しに任せる。1 回の配信で Stripe を待つのは合わせて 15 秒までにし、超えたら打ち切って 500 を返す。決済が使えない環境では 503 を返す。
 - Stripe は `Origin` を付けず、Cookie も持たない。この道だけ、`Origin` の確かめとセッションの読み込みを飛ばす。本文は JSON なので、SvelteKit のフォームの CSRF の確かめには当たらない。回数の上限は置かない。
 - 有効な契約を、同じ本人がほかにも持っていたら、Stripe の一覧で古いほうを残し、新しいほうの最後の請求を全額返金してから、その契約を止める（0124 の決定 5）。
 - 印が自分の環境と同じで、内部 ID の本人がもういない契約は、最後の請求を全額返金してから止める（0124 の決定 6）。
@@ -98,6 +99,7 @@ migration `0026_premium.sql` で次の 2 つの表を足す。`STRICT`。時刻�
 ### 9. 申し込み、戻り、ポータルの関数は、ページから呼ぶ形で置く
 
 - 申し込み: 受付が閉じている、決済が使えない、ゲストのときは作らない。D1 の写しか Stripe の一覧に、有効か支払い待ちの契約（`active`、`trialing`、`past_due`、`unpaid`、`paused`）があれば、Checkout を作らずに契約の管理へ送る。顧客がなければ作り、Checkout の Session は 31 分後を期限にする。
+- 支払いのやり直しが尽きたあとは、Stripe の設定で契約を解約にする。`canceled` になれば、もう一度申し込める。それまでの間（`past_due`、`unpaid`、`paused`）は、Checkout を作らずに契約の管理へ送る。
 - 戻り: Session を Stripe から取り直し、本人の Session で、支払いが済んでいれば契約を取り直して書く。戻りの URL だけでは資格を与えない。
 - ポータル: 顧客の行がある人にだけ、ポータルの Session を作る。受付が閉じていても作る。
 

@@ -38,9 +38,12 @@ function encode(params: FormParams) {
 export function createStripe({
   secretKey,
   fetch: send = fetch,
+  deadline,
 }: {
   secretKey: string;
   fetch?: typeof fetch;
+  // 何回か続けて呼ぶときの、待つ時間の合計の上限。
+  deadline?: AbortSignal;
 }) {
   async function request(
     method: string,
@@ -71,7 +74,9 @@ export function createStripe({
         headers,
         body,
         redirect: "manual",
-        signal: AbortSignal.timeout(10_000),
+        signal: deadline
+          ? AbortSignal.any([deadline, AbortSignal.timeout(10_000)])
+          : AbortSignal.timeout(10_000),
       });
     } catch {
       logError("premium_stripe_failed", { status: 0 });
@@ -101,7 +106,7 @@ export function createStripe({
     get: (path: string, query?: FormParams) => request("GET", path, query),
     post: (path: string, params: FormParams, options?: WriteOptions) =>
       request("POST", path, params, options),
-    del: (path: string, params?: FormParams, options?: WriteOptions) =>
-      request("DELETE", path, params, options),
+    // Stripe は DELETE の Idempotency-Key を使わないので、受けない。
+    del: (path: string, params?: FormParams) => request("DELETE", path, params),
   };
 }

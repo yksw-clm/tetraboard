@@ -169,6 +169,9 @@ async function processSubscription(context: Context, subscriptionId: string) {
   }
 }
 
+// Stripe の待ち時間より短く切り上げて 500 を返し、やり直してもらう。
+const WEBHOOK_STRIPE_BUDGET_MS = 15_000;
+
 const received = () => Response.json({ received: true });
 
 export async function handleStripeWebhook({
@@ -212,7 +215,12 @@ export async function handleStripeWebhook({
   const subscriptionId = eventSubscriptionId(type, event.data);
   if (!subscriptionId) return received();
   try {
-    const stripe = createStripe({ secretKey: config.secretKey, fetch });
+    // 取り直して上書きする形なので、途中で打ち切っても Stripe のやり直しで同じ結果になる。
+    const stripe = createStripe({
+      secretKey: config.secretKey,
+      fetch,
+      deadline: AbortSignal.timeout(WEBHOOK_STRIPE_BUDGET_MS),
+    });
     await processSubscription({ stripe, db: env.DB, config, now }, subscriptionId);
     return received();
   } catch (error) {
