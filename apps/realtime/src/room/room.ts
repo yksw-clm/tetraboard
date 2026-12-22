@@ -24,6 +24,8 @@ export interface RoomValues {
   readonly cpuMoveDelayMs: number;
 }
 
+/** 全員がそろってから対局を始めるまでの秒読みの長さ（ADR 0085 の決定 2）。 */
+export const COUNTDOWN_MS = 3000;
 const PLAYING_DISCONNECT_MS = 60_000;
 const OUTSIDE_PLAY_DISCONNECT_MS = 180_000;
 
@@ -132,7 +134,7 @@ function canStart(room: LoadedRoom): boolean {
 }
 
 export function updateCountdown(room: LoadedRoom, now: number): LoadedRoom {
-  const startsAt = canStart(room) ? (room.startsAt ?? now + 3000) : null;
+  const startsAt = canStart(room) ? (room.startsAt ?? now + COUNTDOWN_MS) : null;
   return startsAt === room.startsAt ? room : { ...room, startsAt };
 }
 

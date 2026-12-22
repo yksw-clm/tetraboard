@@ -2,6 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 
 import type { GameRoomRpc, RoomSnapshot } from "@tetraboard/realtime-api";
 import { assert, vi } from "vitest";
+import { COUNTDOWN_MS } from "../src/room/room.ts";
 
 export function readAlarm(stub: DurableObjectStub): Promise<number | null> {
   return runInDurableObject(stub, (_, { storage }) => storage.getAlarm());
@@ -32,7 +33,7 @@ export async function startReadyMatch(
   const now = Date.now();
   const wasFake = vi.isFakeTimers();
   if (!wasFake) vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(now - 3000);
+  vi.setSystemTime(now - COUNTDOWN_MS);
   try {
     if (prepare) await prepare();
     else {
