@@ -45,6 +45,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       feedback: staging ? "2009" : "1009",
       startSwitch: staging ? "2010" : "1010",
       gateOwner: staging ? "2011" : "1011",
+      profile: staging ? "2012" : "1012",
     },
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,

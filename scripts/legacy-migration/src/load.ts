@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { accountTables, tableRows } from "./account-tables.ts";
+import { accountTables, tableColumns, tableRows } from "./account-tables.ts";
 import { checkWriteTarget } from "./guards.ts";
 import { manifest } from "./jsonl.ts";
 import { preflight } from "./preflight.ts";
@@ -22,8 +22,8 @@ export async function load(
   const files: { name: string; sql: string }[] = [];
   await publishStage(work, "load", force, (directory) => {
     for (const schema of accountTables) {
-      const { table, strings, integers } = schema;
-      const columns = [...strings, ...integers].join(", ");
+      const { table } = schema;
+      const columns = tableColumns(schema).join(", ");
       const tuples = (rows.get(table) ?? []).map((input) => ({
         ...input,
         sql: "(" + input.values.map((value) => literal(value, input)).join(", ") + ")",

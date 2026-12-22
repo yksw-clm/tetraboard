@@ -1,4 +1,4 @@
-import { accountTables, tableRows } from "../account-tables.ts";
+import { accountTables, tableColumns, tableRows } from "../account-tables.ts";
 import type { AccountTable } from "../account-tables.ts";
 import type { D1 } from "../d1.ts";
 import { readBaseline, tableCounts } from "../baseline.ts";
@@ -9,6 +9,10 @@ import { publishFile, stagePath } from "../paths.ts";
 
 const constraints = {
   accounts: [],
+  handle_history: [
+    ["history_account_exists", "EXISTS (SELECT 1 FROM accounts WHERE id = t.account_id)"],
+  ],
+  profiles: [["profile_account_exists", "EXISTS (SELECT 1 FROM accounts WHERE id = t.account_id)"]],
   account_identities: [
     ["identity_account_exists", "EXISTS (SELECT 1 FROM accounts WHERE id = t.account_id)"],
   ],
@@ -52,8 +56,8 @@ export function verifyAccounts(work: string, force: boolean, d1: D1): boolean {
     expected: ReturnType<typeof tableRows>,
     provider?: string,
   ) {
-    const { table, key, strings, integers } = schema;
-    const columns = [...strings, ...integers];
+    const { table, key } = schema;
+    const columns = tableColumns(schema);
     const checks = constraints[table];
     const selected = [
       ...columns.map((column) => `t.${column}`),
@@ -77,6 +81,13 @@ export function verifyAccounts(work: string, force: boolean, d1: D1): boolean {
             columns.every((column, index) => actual[column] === input.values[index]),
         );
         for (const [name] of checks) record(name, actual?.[name] === 1);
+        if (table === "handle_history")
+          record(
+            "handle_claimed_at",
+            actual !== undefined &&
+              actual.claimed_at === input.row.claimed_at &&
+              actual.claimed_at !== timestamp,
+          );
         if (table === "sessions")
           record(
             "session_unexpired",
@@ -91,6 +102,7 @@ export function verifyAccounts(work: string, force: boolean, d1: D1): boolean {
     report[table] = { matched: 0, different: 0 };
     for (const [name] of constraints[table]) report[name] = { matched: 0, different: 0 };
     if (table === "sessions") report.session_unexpired = { matched: 0, different: 0 };
+    if (table === "handle_history") report.handle_claimed_at = { matched: 0, different: 0 };
     const rows = tableRows(directory, schema);
     if (baseline && current)
       record(table + "_count", baseline[table] + rows.length === current[table]);

@@ -45,6 +45,7 @@ export function rate(count: number, total: number) {
 const japanTime = { timeZone: "Asia/Tokyo" } as const;
 const year = new Intl.DateTimeFormat("ja-JP", { ...japanTime, year: "numeric" });
 const month = new Intl.DateTimeFormat("ja-JP", { ...japanTime, year: "numeric", month: "long" });
+const monthDay = new Intl.DateTimeFormat("ja-JP", { ...japanTime, month: "long", day: "numeric" });
 const day = new Intl.DateTimeFormat("ja-JP", {
   ...japanTime,
   month: "long",
@@ -56,6 +57,10 @@ const day = new Intl.DateTimeFormat("ja-JP", {
 
 export function joinedMonth(createdAt: number) {
   return `${month.format(createdAt)}から`;
+}
+
+export function dateWithoutYear(timestamp: number) {
+  return monthDay.format(timestamp).replace("月", " 月 ").replace("日", " 日");
 }
 
 export function endedDate(endedAt: number, now: number) {
