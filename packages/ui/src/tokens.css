@@ -106,6 +106,9 @@
   --app-auth-width: 640px;
   --app-settings-width: 640px;
   --app-lobby-width: 1040px;
+  --legal-width: 720px;
+  --fs-legal-title: 22px;
+  --lh-legal: 1.8;
   --c-lobby-green: #23703a;
   --c-lobby-green-dark: #164a24;
   --c-lobby-dots: rgb(255 255 255 / 9%);
