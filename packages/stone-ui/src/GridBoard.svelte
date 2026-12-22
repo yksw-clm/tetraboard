@@ -1,10 +1,15 @@
 <script lang="ts">
   // oxlint-disable-next-line import/no-unassigned-import -- 石の盤で使う色。
   import "./stone.css";
+  import { setStoneShade } from "./shade";
   import Stone from "./Stone.svelte";
+  import StoneDefs from "./StoneDefs.svelte";
   import type { BoardStone } from "./types";
 
   let { size, stones = [] }: { size: number; stones?: readonly BoardStone[] } = $props();
+
+  const shade = $props.id();
+  setStoneShade(shade);
 
   const padding = 0.7;
   const edge = $derived(size - 1);
@@ -14,6 +19,7 @@
 </script>
 
 <svg class="grid-board" viewBox={`0 0 ${extent} ${extent}`} aria-hidden="true">
+  <StoneDefs id={shade} />
   <g transform={`translate(${padding} ${padding})`}>
     {#each lines as i (i)}
       <path d={`M${i} 0v${edge}M0 ${i}h${edge}`} />

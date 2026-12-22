@@ -23,6 +23,11 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DEPLOY_ENV?: string;
+      PREMIUM_CHECKOUT?: string;
+      STRIPE_SECRET_KEY?: string;
+      STRIPE_WEBHOOK_SECRET?: string;
+      STRIPE_PRICE_MONTH?: string;
+      STRIPE_PRICE_YEAR?: string;
       ADMIN_ACCOUNT_IDS?: string;
       GOOGLE_CLIENT_ID?: string;
       GOOGLE_CLIENT_SECRET?: string;
