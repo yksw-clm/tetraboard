@@ -27,7 +27,7 @@
 
 本番の分は、切り替えのあとの比べ合わせ（30 日後の比べ合わせを含む）が済んだら、切り替えから 30 日以内に消す。本番のデータを使ったリハーサルの分は、確かめが終わったその日に消す。作り物だけの作業ディレクトリはこの決まりの外とする。
 
-## アカウントの移行の道具
+## 移行の道具
 
 `bun run legacy-migration` にコマンドとオプションを続ける。すべてのコマンドで `--work <dir>` にリポジトリの外の作業ディレクトリを指定する。作り直す段の出力や同名のレポートが既にあるときは `--force` を付ける。`--force` で投入の段を作り直すと、`load/` の中を入れ替える。行の値をログに出さず、件数はレポートに書く。[ADR 0046](adr/0046-legacy-account-migration-tool.md)
 
@@ -37,6 +37,7 @@
 | `export --exported-at <ISO 8601>`           | 旧版の D1。環境変数 `LEGACY_CF_ACCOUNT_ID`、`LEGACY_D1_DATABASE_ID`、`LEGACY_D1_TOKEN` を渡す。時刻は旧版を読み取り専用にした時刻を指定する。省くと開始時刻になる | `export/` の `user.jsonl`（`publicProfileId`、`name`、`username`、`avatarPresetId`、`updatedAt`、`isAnonymous`、`guestNameCustomized` を含む）、`account.jsonl`、`guest_sessions.jsonl`、`guest_account_merges.jsonl`、`matches.jsonl`、`match_event_chunks.jsonl`、`match_participant_accounts.jsonl`、`elo_rating_changes.jsonl`、`skill_rating_changes.jsonl`、`tournaments.jsonl`、`tournament_entries.jsonl`、`tournament_scores.jsonl`、`manifest.json` |
 | `synth --seed <整数> --accounts <整数>`     | 作り物のデータを作るための種とアカウントの数                                                                                                                      | `export` と同じ出力と `bots.txt`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `convert --bots <file>`                     | `export/` と BOT の一覧。内部 ID を 1 行ずつ書く。空行と `#` で始まる行は読み飛ばす                                                                               | `convert/` の `accounts.jsonl`、`account_identities.jsonl`、`account_merges.jsonl`、`sessions.jsonl`、`legacy_profile_ids.jsonl`、`profiles.jsonl`、`handle_history.jsonl`、`manifest.json` と `reports/convert.json`                                                                                                                                                                                                                                         |
+| `convert-matches --bots <file>`             | format 2 の `export/`、`convert/`、`convert` と同じ BOT の一覧                                                                                                    | `convert-matches/` と `reports/convert-matches.json`                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `load [--apply <接続先> [--require-empty]]` | `convert/` の行。投入する D1 にはマイグレーションを先に当てる                                                                                                     | `load/0001-accounts.sql` から始まる連番の SQL。1 ファイルに 1 文                                                                                                                                                                                                                                                                                                                                                                                              |
 | `verify <接続先>`                           | `convert/` と投入先の D1                                                                                                                                          | `reports/verify.json` に検算項目ごとの一致と不一致の数                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `cleanup [--apply <接続先>]`                | `convert/` の行                                                                                                                                                   | `load/cleanup.sql`                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -92,13 +93,14 @@
 
 対局ごとに、上から順に当てはめる。
 
-1. 旧版の `matches` にあり、`match_event_chunks` の出来事の数が `record_json` と合う → 次へ。合わなければ除く（`unknown_shape`）。
-2. 人間の席を数える。人間の席とは、参加者の `kind` が `human` で、内部 ID が BOT の一覧にない席。統合したゲストは、数えるときだけ統合先に読み替える（記録の ID は書き換えない）。
-3. 人間の席が 2 つ以上 → 移す。人間の席が 1 つで、レート戦 → 移す。それ以外 → 除く（`cpu_game`）。レート戦は `record_json` で決める。
-   - 将棋とリバーシ: `rating.kind` が `human` か `cpu`。
-   - 四人将棋: `fourShogiRating` が値を持つ。
-   - 四人リバーシ: `fourReversiRating` が値を持つ。
-4. 棋譜を作り直し、旧版が保存した `game` と照合する（下の「棋譜の作り直し」）。通らなければ除く（`replay_mismatch`）。
+1. `unknown_shape` は JSON、必要な欄、棋譜の形式・版、チャンクのつながり、出来事の形を読めない対局。
+2. `unsupported_game` は変換を登録していないゲームの対局。今はリバーシだけを変換する。この理由が残っている間は投入しない。対局の段の検算で 0 件を確かめる。
+3. `cpu_game` は人間が 2 人以上おらず、人間が 1 人以上のレート戦にも当たらない対局。BOT は人間に数えない。同じ人の席は 1 人と数え、統合元は数えるときだけ統合先に読み替える。将棋とリバーシのレート戦は `rating.kind` が `human` か `cpu`。四人将棋と四人リバーシは、それぞれ `fourShogiRating` と `fourReversiRating` に値がある局。
+4. `replay_mismatch` は新版の規則で手順が通らないか、自動パス、最後の盤、順位の照合が合わない対局。
+
+`convert-matches/` には `matches.jsonl`、`match_players.jsonl`、`match_events.jsonl`、`legacy_record_accounts.jsonl`、記録だけの `accounts.jsonl`、`deleted_accounts.jsonl`、`manifest.json` を書く。棋譜は 1 局 1 行にし、D1 に入れるときに分ける。レポートにはゲームごとの移した数と理由ごとの除いた数、記録だけのアカウント数、退会した席数、同一アカウント ID に付いた移行局数の最大と道具の版を書く。
+
+記録だけのアカウントの作成時刻は最も早い局の開始時刻、名前は `(started_at, id)` 順で最後の局の名前にする。退会した席の `deleted_at` は、ADR 0080 の「移行した時刻」とし、同じ入力から同じ出力になるよう書き出しの時刻（`exportedAt`）を使う。
 
 ## 表の対応
 
@@ -162,7 +164,7 @@
 
 | ゲーム       | 旧版の出来事                                                                           | 新版の操作                                                             |
 | ------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| リバーシ     | 着手（色と位置）                                                                       | その色の席の着手                                                       |
+| リバーシ     | 着手（色と位置、自動パスした色）、脱落（色と理由）                                     | その色の席の着手と `forfeit`。自動パスは規則が作るので比べる           |
 | 四人リバーシ | 着手（色と位置、自動パスした色）、脱落（色と理由）                                     | その色の席の着手。自動パスは規則が作るので比べるだけ。脱落は `forfeit` |
 | 五目並べ     | 着手（[0024](adr/0024-gomoku-port.md) の旧版の形）                                     | その色の席の着手。`blocked` は規則が作る                               |
 | 四人五目並べ | 着手、脱落（[0025](adr/0025-four-gomoku-port.md)）                                     | 席の着手、`forfeit`                                                    |

@@ -168,7 +168,7 @@ export function writeLegacyManifest(
 export function writeLegacy(
   directory: string,
   timestamp: number,
-  data: LegacyData,
+  data: LegacyData & Partial<Record<string, Row[]>>,
   synthetic: boolean,
 ): void {
   const tables: Record<string, number> = {};

@@ -4,6 +4,8 @@ import type { LegacyData } from "./legacy.ts";
 import { compare } from "./jsonl.ts";
 import { checkOutputFile, publishFile, publishStage } from "./paths.ts";
 
+import { synthMatches } from "./synth-matches.ts";
+
 function generator(seed: number) {
   let state = seed >>> 0;
   return () => {
@@ -108,7 +110,12 @@ export async function synth(
     data[table] = data[table].toSorted((a, b) => compare(String(a[key]), String(b[key])));
   }
   await publishStage(work, "export", force, (directory) => {
-    writeLegacy(directory, timestamp, data, true);
+    writeLegacy(
+      directory,
+      timestamp,
+      { ...data, ...synthMatches(data, bots, timestamp, next) },
+      true,
+    );
   });
   publishFile(
     work,
