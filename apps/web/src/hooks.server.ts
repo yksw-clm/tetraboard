@@ -6,6 +6,7 @@ import { isLegacyGone, legacyRedirect } from "#lib/seo/legacy-urls.ts";
 import { resolveSession } from "#lib/server/account/session.ts";
 import { adminAccountIds, isAdmin } from "#lib/server/admin/auth.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
+import { securityHeaders, strictTransportSecurity } from "#lib/server/security-headers.ts";
 
 export const handleError: HandleServerError = ({ kind, event, error }) => {
   if (kind !== "unknown") return;
@@ -36,19 +37,32 @@ async function resolveHidden(event: RequestEvent, resolve: Parameters<Handle>[0]
   return resolve({ ...event, request });
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
+async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
+  const deployEnv = env.DEPLOY_ENV;
+  const staging = deployEnv === "staging";
+
+  // 旧 URL は先に https へ 308 で送り、次の要求で行き先へ 301 で送る（ADR 0088）。
+  if (event.url.protocol === "http:" && (staging || deployEnv === "production")) {
+    const target = new URL(event.request.url);
+    target.protocol = "https:";
+    return new Response(null, {
+      status: 308,
+      headers: {
+        Location: target.href,
+        ...(staging ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
+      },
+    });
+  }
+
   // ルートのグループに移しても判定が外れないよう、ルートの ID ではなく URL のパスで見る。
   const { pathname } = event.url;
   const adminPath = pathname === "/admin" || pathname.startsWith("/admin/");
-  const staging = env.DEPLOY_ENV === "staging";
   if (!allowsOrigin(event.request, event.url)) {
     const response = new Response(null, { status: 403 });
     if (staging) response.headers.set("X-Robots-Tag", "noindex, nofollow");
     return response;
   }
 
-  // TB-109 で入れる http から https への 308 は、この旧版の URL の転送より前に置く（ADR 0088 の決定 3）。
-  // http の旧 URL は 2 回の転送になるが、旧版も http を https へ送っていたので、検索と共有に残るのは https の URL である。
   const { method } = event.request;
   if (method === "GET" || method === "HEAD") {
     const response = legacyRedirect(event.url);
@@ -81,6 +95,22 @@ export const handle: Handle = async ({ event, resolve }) => {
     headers.delete("Set-Cookie");
     headers.append("Set-Cookie", setCookie);
     for (const cookie of routeCookies) headers.append("Set-Cookie", cookie);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+export const handle: Handle = async (options) => {
+  const response = await handleRequest(options);
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(securityHeaders)) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  if (options.event.url.protocol === "https:" && !headers.has("Strict-Transport-Security")) {
+    headers.set("Strict-Transport-Security", strictTransportSecurity);
   }
   return new Response(response.body, {
     status: response.status,

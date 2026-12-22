@@ -1,4 +1,12 @@
-# ステージングの検索よけ（ADR 0063）
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# ステージングの検索よけ（ADR 0063）と HSTS（ADR 0094）。ホスト名の規則は http にも当たる。
 https://next.tetraboard.net/*
   ! X-Robots-Tag
   X-Robots-Tag: noindex, nofollow
+  Strict-Transport-Security: max-age=86400
+
+https://tetraboard.net/*
+  Strict-Transport-Security: max-age=86400
