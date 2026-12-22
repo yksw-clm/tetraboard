@@ -18,21 +18,8 @@ if [[ ${PLAYWRIGHT_DEB_CACHE_HIT:-} == true ]]; then
   fi
 
   printf '\n--- Playwright dependency dry run ---\n'
-  # Playwright は apt の標準エラーを取り込むので、キャッシュの診断と計時を別に残す。
-  dry_run_dir=$(mktemp -d)
-  trap 'rm -rf -- "$dry_run_dir"' EXIT
-  cat > "$dry_run_dir/apt-get" <<'APT_GET'
-#!/usr/bin/env bash
-TIMEFORMAT='apt-get simulation: %3Rs'
-{ time /usr/bin/apt-get -o Debug::pkgCacheGen=true "$@"; } 2> "${0%/*}/apt.log"
-APT_GET
-  chmod +x "$dry_run_dir/apt-get"
   dry_run_status=0
-  TIMEFORMAT='Playwright dry run (including apt-get): %3Rs'
-  time PATH="$dry_run_dir:$PATH" bunx playwright install-deps --dry-run "$browser" || dry_run_status=$?
-  if [[ -f "$dry_run_dir/apt.log" ]]; then
-    cat "$dry_run_dir/apt.log"
-  fi
+  time bunx playwright install-deps --dry-run "$browser" || dry_run_status=$?
   if ((dry_run_status == 0 && dpkg_status == 0)); then
     exit 0
   fi
