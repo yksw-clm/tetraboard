@@ -14,14 +14,14 @@ export function isoTime(value: string, location: Location, rule: string): number
   return timestamp;
 }
 
-export function createdAt(value: unknown, location: Location): number {
+export function createdAt(value: unknown, location: Location, field = "createdAt"): number {
   const numeric = typeof value === "string" && /^[+-]?\d+$/u.test(value) ? Number(value) : value;
   if (typeof numeric === "number") {
     if (!Number.isSafeInteger(numeric) || numeric < 1e11 || numeric >= 1e14)
-      invalid(location, "createdAt はミリ秒の整数（秒の疑い）");
+      invalid(location, field + " はミリ秒の整数（秒の疑い）");
     return numeric;
   }
   if (typeof numeric !== "string")
-    invalid(location, "createdAt はミリ秒またはタイムゾーン付き ISO 8601");
-  return isoTime(numeric, location, "createdAt はタイムゾーン付き ISO 8601");
+    invalid(location, field + " はミリ秒またはタイムゾーン付き ISO 8601");
+  return isoTime(numeric, location, field + " はタイムゾーン付き ISO 8601");
 }
