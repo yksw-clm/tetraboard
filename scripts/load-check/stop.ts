@@ -1,6 +1,10 @@
 import { mkdirSync, unlinkSync } from "node:fs";
 import { cache, controlPath, pidPath, processIdentity, readJson, writeJson } from "./files.ts";
 
+const args = process.argv.slice(2);
+if (args.some((arg) => arg !== "--finish")) throw new Error("引数は --finish だけです。");
+const finish = args.includes("--finish");
+
 async function stop() {
   mkdirSync(cache, { recursive: true, mode: 0o700 });
   const owner = readJson(pidPath) as { pid?: number; identity?: string } | undefined;
@@ -27,6 +31,20 @@ async function stop() {
       if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
     }
   };
+  if (finish) {
+    // 片付けて終える: 投了・退室を待つ。シグナルは送らない。
+    writeJson(controlPath, { command: "finish" });
+    const deadline = performance.now() + 13 * 60_000;
+    while (sameOwner() && sameProcess() && performance.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (sameOwner() && sameProcess())
+      console.log("片付けが終わりません。stop.ts を引数なしで実行して止めます。");
+    else {
+      console.log("負荷確認を片付けて終えました。");
+      return;
+    }
+  }
   writeJson(controlPath, { command: "stop" });
   if (sameProcess()) {
     signalProcess("SIGTERM");

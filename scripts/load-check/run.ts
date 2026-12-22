@@ -12,6 +12,11 @@ import { Peer, Room, type Guest } from "./room.ts";
 
 type Plan = ReturnType<typeof options>;
 const cleanupMs = 60_000;
+// 片付けて終えるとき（finish）は、席のある人の退室を access の速さで通すので長めに取る。
+const finishMs = 12 * 60_000;
+// 退室の API を呼ぶ終わり方。ほかの止め方（stop・シグナル・自動の停止）は投了して閉じるだけにし、
+// 問題が起きているときに要求を増やさない。席の人は切断の猶予のあと、ルームが片付ける（ADR 0044）。
+const finishReasons = new Set(["control_finish", "time_limit"]);
 
 class Run {
   private readonly normal = new AbortController();
@@ -228,7 +233,7 @@ class Run {
 
   private tick() {
     const now = performance.now();
-    if (now >= this.deadline - cleanupMs) {
+    if (now >= this.deadline - finishMs) {
       this.stop("time_limit");
       return;
     }
@@ -251,6 +256,10 @@ class Run {
       const command = typeof control === "string" ? control : control?.command;
       if (command === "stop") {
         this.stop("control_stop");
+        return;
+      }
+      if (command === "finish") {
+        this.stop("control_finish");
         return;
       }
       if (command === "advance" && !this.provision) {
@@ -296,7 +305,13 @@ class Run {
         this.cleanup.abort();
         this.finish(1, "cleanup_timeout");
       },
-      Math.max(0, Math.min(cleanupMs, this.deadline - performance.now())),
+      Math.max(
+        0,
+        Math.min(
+          finishReasons.has(reason) ? finishMs : cleanupMs,
+          this.deadline - performance.now(),
+        ),
+      ),
     );
     void this.drain()
       .then(() => {
@@ -319,20 +334,28 @@ class Run {
     for (const peer of peers) {
       if (peer.seated && peer.snapshot?.status === "playing") peer.send({ type: "resign" });
     }
-    // 席の退室を先に通す。同じ access bucket を使い、止めるときも上限を守る。
-    const order = peers.toSorted((a, b) => Number(b.seated) - Number(a.seated));
-    for (const peer of order) {
-      const left = await this.network.request(
-        "leave",
-        this.cleanup.signal,
-        peer.room.id,
-        peer.guest.cookie,
-      );
-      const value = left?.value as { snapshot?: RoomSnapshot } | null;
-      if (left?.status === 404 || (left?.status === 200 && value?.snapshot?.yourSeat === null)) {
-        this.cleanupLeft++;
-      } else this.cleanupFailed++;
-      peer.close();
+    if (!finishReasons.has(this.stopReason!)) {
+      for (const peer of peers) peer.close();
+    } else {
+      // 投了が届くのを少し待ってから、席のある人だけ、ゲストとルームの組ごとに 1 回退室する。
+      await new Promise((done) => setTimeout(done, 3000));
+      const seen = new Set<string>();
+      for (const peer of peers.filter((candidate) => candidate.seated)) {
+        const key = `${peer.room.id}:${this.guests.indexOf(peer.guest)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const left = await this.network.request(
+          "leave",
+          this.cleanup.signal,
+          peer.room.id,
+          peer.guest.cookie,
+        );
+        const value = left?.value as { snapshot?: RoomSnapshot } | null;
+        if (left?.status === 404 || (left?.status === 200 && value?.snapshot?.yourSeat === null)) {
+          this.cleanupLeft++;
+        } else this.cleanupFailed++;
+      }
+      for (const peer of peers) peer.close();
     }
     while (peers.some((peer) => !peer.closed)) await new Promise((done) => setTimeout(done, 50));
   }
