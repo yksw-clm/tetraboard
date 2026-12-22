@@ -2,14 +2,14 @@ import type { GomokuEvent, GomokuView } from "@tetraboard/gomoku";
 import { colorNames } from "@tetraboard/stone-ui/colors";
 import type { DescribeStep } from "#lib/replay/moves.ts";
 import { stoneMoveLabel } from "../shared/move-label";
-import type { CpuLevels, EndReason, GomokuEnd, GomokuOutcomeDetail } from "@tetraboard/gomoku";
+import type { CpuLevels, EndReason, GomokuOutcomeDetail } from "@tetraboard/gomoku";
 import type { ForbiddenReason } from "@tetraboard/gomoku/forbidden";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
 import {
   waitingSeats,
   cpuOptions as optionsForLevels,
-  forfeitCopy,
+  forfeitNotes,
   forfeitWinText,
 } from "../shared/presentation";
 
@@ -50,20 +50,20 @@ const reasons: Record<EndReason, string> = {
 
 export function describeResult(
   outcome: NonNullable<RoomSnapshot["outcome"]>,
-  end: GomokuEnd | null,
 ): NonNullable<GameView["result"]> {
-  const { reason } = outcome.detail as GomokuOutcomeDetail;
+  const { reason, eliminations } = outcome.detail as GomokuOutcomeDetail;
   const winner = outcome.placements.find(({ rank }) => rank === 1);
-  const notes = new Map<number, string>();
-  if (end?.reason === "five") notes.set(end.winner, "五連");
-  if (end?.reason === "last_player") notes.set(end.loser, forfeitCopy[end.forfeit].label);
-  if (end?.reason === "no_legal_moves") notes.set(end.loser, "打てる点なし");
+  const notes = forfeitNotes(eliminations);
+  if (reason === "five" && winner) notes.set(winner.seat, "五連");
+  if (reason === "no_legal_moves") {
+    const loser = outcome.placements.find(({ rank }) => rank === 2);
+    if (loser) notes.set(loser.seat, "打てる点なし");
+  }
   return {
     reason: (seatName) => {
       const name = winner && reason !== "board_full" ? seatName(winner.seat) : undefined;
       if (reason === "five" && name) return `5 つ並びました。${name}さんの勝ちです。`;
-      if (reason === "last_player" && name)
-        return forfeitWinText(end?.reason === "last_player" ? end.forfeit : undefined, name);
+      if (reason === "last_player" && name) return forfeitWinText(eliminations?.[0]?.reason, name);
       return reasons[reason];
     },
     notes,
