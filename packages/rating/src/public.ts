@@ -1,3 +1,9 @@
+export const eloPolicy = {
+  initialRating: 1500,
+  scale: 400,
+  k: { human: { placement: 64, rated: 32 }, cpu: { placement: 48, rated: 16 } },
+} as const;
+
 export const skillPolicy = {
   mu: 25,
   sigma: 25 / 3,
