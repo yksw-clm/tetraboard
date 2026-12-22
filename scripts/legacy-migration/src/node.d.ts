@@ -1,4 +1,7 @@
 // 移行と復元の道具が使う Node 標準 API の型。
+declare module "node:buffer" {
+  export const Buffer: { byteLength(value: string): number };
+}
 declare module "node:fs" {
   export function createReadStream(
     path: string,
@@ -50,6 +53,7 @@ declare module "node:process" {
   const process: {
     argv: string[];
     env: Record<string, string | undefined>;
+    platform: string;
     exitCode?: number;
   };
   export default process;
@@ -67,8 +71,9 @@ declare module "node:child_process" {
       encoding: "utf8" | "latin1";
       stdio?: ["ignore", "pipe", "pipe"];
       maxBuffer?: number;
+      timeout?: number;
     },
-  ): { status: number | null; stdout: string; stderr: string; error?: Error };
+  ): { status: number | null; stdout: string; stderr: string; error?: Error & { code?: string } };
 }
 declare module "node:sqlite" {
   export class DatabaseSync {
@@ -85,4 +90,5 @@ declare module "node:sqlite" {
 
 declare module "node:util" {
   export function isDeepStrictEqual(left: unknown, right: unknown): boolean;
+  export function stripVTControlCharacters(value: string): string;
 }

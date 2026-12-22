@@ -7,7 +7,7 @@ import { synthAvatars } from "./avatars/synth.ts";
 import { checkIdentities } from "./check-identities.ts";
 import { convertAccounts } from "./convert/accounts.ts";
 import { convertMatches } from "./convert/matches.ts";
-import { connectCf } from "./d1.ts";
+import { connectCf as openCf } from "./d1.ts";
 import type { Destination } from "./d1.ts";
 import { MigrationError, violation } from "./errors.ts";
 import { exportAccounts } from "./export.ts";
@@ -201,9 +201,18 @@ async function run(): Promise<number> {
   return 0;
 }
 
+let retries = 0;
+let usedCf = false;
+function connectCf(target: Destination) {
+  usedCf = true;
+  return openCf(target, undefined, { onRetry: () => retries++ });
+}
+
 try {
   process.exitCode = await run();
 } catch (error) {
   console.error(error instanceof MigrationError ? error.message : "CLI:1: 処理に失敗");
   process.exitCode = 1;
+} finally {
+  if (usedCf) console.error(`cf のやり直し: ${retries} 回`);
 }

@@ -2,7 +2,7 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { readBaseline } from "../src/baseline.ts";
-import { accountTables, tableColumns } from "../src/account-tables.ts";
+import { accountTables, primaryKey, tableColumns } from "../src/account-tables.ts";
 import { checkIdentities } from "../src/check-identities.ts";
 import { cleanup } from "../src/cleanup.ts";
 import { convertAccounts } from "../src/convert/accounts.ts";
@@ -282,12 +282,12 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
   cleanup(work, false, () => d1);
   const deletes = batch.mock.calls.flatMap(([sql]) => sql);
 
-  // node:sqlite does not expose sqlite3_limit. Check the SQL structure even for full batches.
+  // node:sqlite は sqlite3_limit を公開しないので、最大の束を作って SQL の形を確かめる。
   const selectOperators: Record<string, string[]> = {
     legacy_profile_ids: ["OR"],
   };
   for (const schema of accountTables) {
-    const { table, key } = schema;
+    const { table } = schema;
     const columns = tableColumns(schema).join(", ");
     const tableInserts = inserts.filter((sql) => sql.startsWith(`INSERT INTO ${table} `));
     const tableDeletes = deletes.filter((sql) => sql.startsWith(`DELETE FROM ${table} `));
@@ -308,11 +308,19 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
       );
       expect(new TextEncoder().encode(sql + "\n").length).toBeLessThanOrEqual(90_000);
     }
-    const tableSelects = selects.filter(([sql]) => sql.includes(`FROM ${table} t WHERE `));
+    const tableSelects = selects.filter(([sql]) => sql.includes(`JOIN ${table} t ON `));
     expect(Math.max(...tableSelects.map(([, params]) => params.length))).toBe(100);
     for (const [sql, params] of tableSelects) {
-      expect(sql).toContain(`WHERE t.${key} IN (${params.map(() => "?").join(", ")})`);
-      expect(logicalOperators(sql)).toEqual(selectOperators[table] ?? []);
+      const key = primaryKey(schema);
+      expect(sql).toContain(
+        key.map((col, i) => `t.${col} = expected.column${i + 1}`).join(" AND "),
+      );
+      expect(sql.match(/\?/gu)).toHaveLength(params.length);
+      expect(new TextEncoder().encode(sql).length).toBeLessThanOrEqual(90_000);
+      expect(logicalOperators(sql)).toEqual([
+        ...(selectOperators[table] ?? []),
+        ...key.slice(1).map(() => "AND"),
+      ]);
     }
   }
 });
