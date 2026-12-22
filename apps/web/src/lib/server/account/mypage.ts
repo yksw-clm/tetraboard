@@ -6,7 +6,7 @@ import { cpuOptions as reversi } from "#lib/games/reversi/presentation.ts";
 import { cpuOptions as shogi } from "#lib/games/shogi/presentation.ts";
 import type { LobbyMode } from "#lib/lobby/catalog.ts";
 import type { MatchPage, MatchResult, RecentMatch, Standing } from "#lib/mypage/records.ts";
-import { matchPlayersStatement, readPlayers } from "#lib/server/profile/players.ts";
+import { matchesPlayersStatement, readPlayers } from "#lib/server/profile/players.ts";
 import { playerProfile } from "#lib/profile/players.ts";
 import { matchName, type CpuOption } from "#lib/room/presentation.ts";
 
@@ -144,7 +144,7 @@ export async function readRecentMatches(
   if (page.length === 0) return { matches: [], before: null };
 
   // 席とプロフィールを 1 回の往復で読む。
-  const matchIds = JSON.stringify(page.map(({ match_id }) => match_id));
+  const matchIds = page.map(({ match_id }) => match_id);
   const [seatRows, profileRows] = await db.batch<unknown>([
     db
       .prepare(`
@@ -157,8 +157,8 @@ export async function readRecentMatches(
     WHERE m.id IN (SELECT value FROM json_each(?1))
     ORDER BY p.seat
   `)
-      .bind(matchIds),
-    matchPlayersStatement(db, "matches.id IN (SELECT value FROM json_each(?1))", matchIds),
+      .bind(JSON.stringify(matchIds)),
+    matchesPlayersStatement(db, matchIds),
   ]);
   const players = seatRows!.results as PlayerRow[];
   const profiles = readPlayers(profileRows!.results);

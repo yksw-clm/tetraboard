@@ -71,23 +71,29 @@ async function loadRows(db: D1Database, ids: readonly string[]) {
   return results;
 }
 
-/**
- * 対局の人の席（統合先の内部 ID）のプロフィールを読む文。`where` は `matches` の行を選ぶ条件で、`?1` を使う。
- * 席を読む文と同じ batch に入れて、D1 への往復を 1 回にする（docs/performance.md）。
- * 結果は `readPlayers` で読む。
- */
-export function matchPlayersStatement(db: D1Database, where: string, value: string) {
-  return profileRows(
-    db,
-    `SELECT DISTINCT COALESCE(merges.target_account_id, seat.account_id) AS source_id
+const matchPlayerIds = (where: string) => `
+    SELECT DISTINCT COALESCE(merges.target_account_id, seat.account_id) AS source_id
     FROM match_players seat
     JOIN matches ON matches.id = seat.match_id
     LEFT JOIN account_merges merges ON merges.source_account_id = seat.account_id
-    WHERE seat.kind = 'human' AND ${where}`,
-  ).bind(value);
+    WHERE seat.kind = 'human' AND ${where}`;
+
+/**
+ * 公開 ID の対局の、人の席（統合先の内部 ID）のプロフィールを読む文。席を読む文と同じ batch に入れて、
+ * D1 への往復を 1 回にする（docs/performance.md）。結果は `readPlayers` で読む。
+ */
+export function publicMatchPlayersStatement(db: D1Database, publicId: string) {
+  return profileRows(db, matchPlayerIds("matches.public_id = ?1")).bind(publicId);
 }
 
-/** `matchPlayersStatement` の結果を、内部 ID ごとのプロフィールにする。 */
+/** 内部 ID で選んだ対局の、人の席のプロフィールを読む文。使い方は `publicMatchPlayersStatement` と同じ。 */
+export function matchesPlayersStatement(db: D1Database, matchIds: readonly string[]) {
+  return profileRows(db, matchPlayerIds("matches.id IN (SELECT value FROM json_each(?1))")).bind(
+    JSON.stringify(matchIds),
+  );
+}
+
+/** 対局の席のプロフィールを読む文の結果を、内部 ID ごとのプロフィールにする。 */
 export function readPlayers(rows: readonly unknown[]): Map<string, PlayerProfile> {
   return new Map(
     (rows as LoadedRow[]).map((row) => {

@@ -74,10 +74,14 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
   // 棋譜と席とプロフィールを、D1 への 1 回の往復で読む（docs/performance.md）。
   const trips = countD1Trips();
   const page = loadPage(publicId, member);
+  let record: Awaited<typeof page.data>;
+  try {
+    record = await page.data;
+    expect(trips()).toBe(1);
+  } finally {
+    vi.restoreAllMocks();
+  }
   expect(page.headers.get("X-Robots-Tag")).toBe("noindex");
-  const record = await page.data;
-  expect(trips()).toBe(1);
-  vi.restoreAllMocks();
   expect(record).toEqual({
     publicId,
     origin: "room",

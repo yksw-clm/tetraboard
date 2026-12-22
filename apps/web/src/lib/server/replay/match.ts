@@ -3,7 +3,7 @@ import type { SeatOccupant } from "@tetraboard/realtime-api";
 import { isShortId } from "@tetraboard/short-id";
 import type { ReplayRecord } from "#lib/replay/record.ts";
 
-import { matchPlayersStatement, readPlayers } from "#lib/server/profile/players.ts";
+import { publicMatchPlayersStatement, readPlayers } from "#lib/server/profile/players.ts";
 
 interface MatchRow {
   public_id: string;
@@ -69,7 +69,7 @@ async function readMatch(
       SELECT events FROM match_events JOIN matches ON match_id = id WHERE public_id = ?
     `)
       .bind(publicId),
-    matchPlayersStatement(db, "matches.public_id = ?1", publicId),
+    publicMatchPlayersStatement(db, publicId),
   ]);
   const match = matches?.results[0] as unknown as MatchRow | undefined;
   if (!match) return null;
