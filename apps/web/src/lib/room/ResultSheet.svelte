@@ -117,6 +117,7 @@
 {/snippet}
 
 <Overlay
+  dismissOnBackdrop={false}
   label="対局終了"
   {close}
   {modal}

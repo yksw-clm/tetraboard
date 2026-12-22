@@ -82,7 +82,7 @@
     width: 24rem;
     height: var(--control);
     font: inherit;
-    font-size: var(--fs-body);
+    font-size: max(var(--input-font-size-min, 0px), var(--fs-body));
     min-width: 0;
     padding: var(--s2) var(--s3);
     border: var(--bw) solid var(--c-border);

@@ -1,6 +1,6 @@
 import { flushSync } from "svelte";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "../src/tokens.css";
@@ -29,8 +29,10 @@ test("本体と幕が現れ、呼ぶ側が外しても消える動きが終わ�
   flushSync(() => toggle.click());
   expect(dialog.isConnected).toBe(true);
   expect(dialog.matches(":modal")).toBe(true);
+  expect(getComputedStyle(document.body).position).toBe("fixed");
   await expect.poll(() => partiallyVisible(dialog), { interval: 10 }).toBe(true);
   await expect.poll(() => dialog.isConnected).toBe(false);
+  expect(getComputedStyle(document.body).position).not.toBe("fixed");
 });
 
 test("動きの時間が 0 なら呼ぶ側が外した直後に消える", async () => {
@@ -97,4 +99,122 @@ test("左のダイアログは幕を押すと閉じる", async () => {
     .click({ position: { x: Math.ceil(right) + 1, y: 5 }, force: true });
   await expect.element(drawer).not.toBeInTheDocument();
   await expect.element(screen.getByRole("status")).toHaveTextContent("1");
+});
+
+test.each([true, false])("busy のときは幕や Esc で閉じない（modal: %s）", async (modal) => {
+  const screen = await render(DialogHarness, { duration: "0ms", modal, busy: true });
+  await screen.getByRole("button", { name: "表示を切り替える" }).click();
+  const panel = screen.getByRole("dialog");
+  const backdrop = modal ? panel.element() : screen.container.querySelector(".scrim")!;
+  await page.elementLocator(backdrop).click({ position: { x: 1, y: modal ? -5 : 1 }, force: true });
+  await expect.element(screen.getByRole("status")).toHaveTextContent("0");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(panel).toBeVisible();
+  await expect.element(screen.getByRole("status")).toHaveTextContent("0");
+});
+
+test("入力中はマウスで幕を一度押すと焦点が外れ、もう一度押すと閉じる", async () => {
+  const screen = await render(DialogHarness, {
+    duration: "0ms",
+    placement: "bottom",
+    tall: true,
+  });
+  await screen.getByRole("button", { name: "表示を切り替える" }).click();
+  const panel = screen.getByRole("dialog");
+  const input = screen.getByRole("textbox");
+  const dialog = panel.element();
+  await input.fill("書きかけ");
+  await expect.element(input).toHaveFocus();
+  const pressBackdrop = () =>
+    page.elementLocator(dialog).click({
+      position: { x: 2, y: -5 },
+      force: true,
+    });
+  await pressBackdrop();
+  await expect.element(input).not.toHaveFocus();
+  await expect.element(input).toHaveValue("書きかけ");
+  await expect.element(panel).toBeVisible();
+  await pressBackdrop();
+  await expect.element(panel).not.toBeInTheDocument();
+});
+
+test("履歴を移動するとドロワーの閉じる動きを待たずに固定を解く", async () => {
+  const spacer = document.createElement("div");
+  spacer.style.height = "300vh";
+  document.body.append(spacer);
+  const screen = await render(DialogHarness, { placement: "left" });
+  const toggle = screen.getByRole("button", { name: "表示を切り替える" });
+  const scrollRestoration = history.scrollRestoration;
+  history.scrollRestoration = "manual";
+  try {
+    history.pushState(history.state, "", "#dialog-history-test");
+    window.scrollTo(0, 120);
+    flushSync(() => (toggle.element() as HTMLElement).click());
+    expect(getComputedStyle(document.body).position).toBe("fixed");
+
+    const sourcePosition = new Promise<number>((resolve) => {
+      window.addEventListener(
+        "popstate",
+        () => {
+          const position = window.scrollY;
+          // ルーターと同じ順序で、移動元を読み取ってから移動先の位置を適用する。
+          window.scrollTo(0, 240);
+          resolve(position);
+        },
+        { once: true },
+      );
+    });
+    history.back();
+    expect(await sourcePosition).toBe(120);
+    expect(getComputedStyle(document.body).position).not.toBe("fixed");
+    await expect.element(screen.getByRole("dialog")).toBeVisible();
+    flushSync(() => (toggle.element() as HTMLElement).click());
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    expect(window.scrollY).toBe(240);
+  } finally {
+    history.scrollRestoration = scrollRestoration;
+    spacer.remove();
+    window.scrollTo(0, 0);
+  }
+});
+
+test("ドロワーのリンクを押すとナビゲーションのリスナーより先に固定を解く", async () => {
+  const screen = await render(DialogHarness, { placement: "left", href: "#移動先" });
+  const toggle = screen.getByRole("button", { name: "表示を切り替える" });
+  flushSync(() => (toggle.element() as HTMLElement).click());
+  expect(getComputedStyle(document.body).position).toBe("fixed");
+  const link = screen.getByRole("link", { name: "移動" }).element();
+  link.addEventListener(
+    "click",
+    (event) => {
+      expect(getComputedStyle(document.body).position).not.toBe("fixed");
+      event.preventDefault();
+    },
+    { once: true },
+  );
+  (link as HTMLElement).click();
+
+  expect(getComputedStyle(document.body).position).not.toBe("fixed");
+  await expect.element(screen.getByRole("dialog")).toBeVisible();
+});
+
+test("モーダルでルートのスクロールバーが消えてもページの幅は変わらない", async () => {
+  const style = document.createElement("style");
+  style.textContent = "html::-webkit-scrollbar { width: 23px; }";
+  document.head.append(style);
+  const spacer = document.createElement("div");
+  spacer.style.height = "300vh";
+  document.body.append(spacer);
+  const screen = await render(DialogHarness, { duration: "0ms" });
+  try {
+    const width = document.body.getBoundingClientRect().width;
+    await screen.getByRole("button", { name: "表示を切り替える" }).click();
+    expect(getComputedStyle(document.body).position).toBe("fixed");
+    expect(document.body.getBoundingClientRect().width).toBe(width);
+    await screen.getByRole("button", { name: "閉じる" }).click();
+    expect(document.body.getBoundingClientRect().width).toBe(width);
+  } finally {
+    style.remove();
+    spacer.remove();
+  }
 });

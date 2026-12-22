@@ -30,6 +30,7 @@
   const xUrl = $derived(`https://x.com/intent/post?${new URLSearchParams({ text, url })}`);
   let mounted = $state(false);
   let copying = $state(false);
+  let sharing = $state(false);
   let copied = $state(false);
   let failed = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -44,7 +45,7 @@
   });
 
   async function copy() {
-    if (copying) return;
+    if (copying || sharing) return;
     copying = true;
     failed = false;
     copied = false;
@@ -62,11 +63,15 @@
   }
 
   async function share() {
+    if (copying || sharing) return;
+    sharing = true;
     failed = false;
     try {
       await navigator.share({ text, url });
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) failed = true;
+    } finally {
+      sharing = false;
     }
   }
 </script>
@@ -85,7 +90,7 @@
       class="share-copy"
       size="large"
       variant="primary"
-      aria-disabled={copying}
+      aria-disabled={copying || sharing}
       onclick={copy}
     >
       {copied ? "コピーしました" : "URL をコピー"}
@@ -101,7 +106,7 @@
     {/if}
     <div class="apps" class:two-columns={canShare}>
       {#if canShare}
-        <Button onclick={share}>
+        <Button onclick={share} disabled={copying || sharing}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 11v9h12v-9M12 16V3m0 0-4 4m4-4 4 4" />
           </svg>
@@ -117,6 +122,7 @@
         {xLabel}
       </Button>
     </div>
+    <!-- 共有とコピーは途中で閉じても困らない。iOS では共有の画面を閉じても Promise が返らないことがあるので、閉じる道はいつも残す。 -->
     <SheetActions><Button size="large" onclick={close}>閉じる</Button></SheetActions>
   </section>
 </Overlay>
@@ -179,6 +185,7 @@
     border: var(--bw) solid var(--c-border);
     border-radius: var(--r-button);
     font: inherit;
+    font-size: max(var(--input-font-size-min, 0px), 1em);
     color: var(--c-text);
     background: var(--c-surface);
   }

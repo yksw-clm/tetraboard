@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onNavigate } from "$app/navigation";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import Button from "@tetraboard/ui/Button";
   import type { Account } from "#lib/auth.ts";
@@ -11,6 +12,10 @@
   let drawer = $state(false);
   let keyboard = $state(false);
 
+  onNavigate(() => {
+    drawer = false;
+  });
+
   $effect(() => {
     const desktop = matchMedia("(min-width: 1024px)");
     function closeOnDesktop() {
@@ -20,6 +25,8 @@
     return () => desktop.removeEventListener("change", closeOnDesktop);
   });
 </script>
+
+<svelte:window onpopstate={() => (drawer = false)} />
 
 <header>
   <div class="toggle">

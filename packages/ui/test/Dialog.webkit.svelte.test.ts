@@ -1,5 +1,6 @@
 import { flushSync } from "svelte";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "../src/tokens.css";
@@ -50,3 +51,103 @@ test("WebKit でも、閉じきると開く前の要素へ焦点を戻す", asyn
   await expect.poll(() => panel.query()).toBeNull();
   await expect.element(toggle).toHaveFocus();
 });
+
+test.each(["bottom", "center", "left"] as const)(
+  "%s の高さと位置は visualViewport の resize と scroll に追う",
+  async (placement) => {
+    await page.viewport(390, 664);
+    const visual = Object.assign(new EventTarget(), { height: 664, offsetTop: 0, scale: 1 });
+    vi.stubGlobal("visualViewport", visual);
+    try {
+      const screen = await render(DialogHarness, { duration: "0ms", placement, tall: true });
+      await screen.getByRole("button", { name: "表示を切り替える" }).click();
+      const dialog = screen.getByRole("dialog").element();
+      const input = screen.getByRole("textbox").element() as HTMLInputElement;
+      input.focus({ preventScroll: true });
+      visual.height = 310;
+      visual.dispatchEvent(new Event("resize"));
+      await expect.poll(() => dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(310);
+      expect(dialog.getBoundingClientRect().height).toBeLessThanOrEqual(310);
+      expect(input.getBoundingClientRect().bottom).toBeLessThan(311);
+
+      visual.offsetTop = 75;
+      visual.dispatchEvent(new Event("scroll"));
+      await expect.poll(() => dialog.getBoundingClientRect().top).toBeGreaterThanOrEqual(75);
+      const box = dialog.getBoundingClientRect();
+      expect(box.bottom).toBeLessThanOrEqual(385);
+      expect(placement === "center" || Math.abs(box.bottom - 385) < 1).toBe(true);
+      expect(getComputedStyle(dialog, "::backdrop").backgroundSize).toContain(
+        placement === "bottom" ? "100% 279px" : "auto",
+      );
+
+      visual.scale = 1.2;
+      visual.dispatchEvent(new Event("resize"));
+      await expect.poll(() => dialog.getAttribute("style")).not.toContain("--viewport-height");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+test("重なったモーダルの最後が閉じるとページの位置が戻り、非モーダルでは固定しない", async () => {
+  const spacer = document.createElement("div");
+  spacer.style.height = "300vh";
+  document.body.append(spacer);
+  const first = await render(DialogHarness, { duration: "0ms" });
+  const second = await render(DialogHarness, { duration: "0ms" });
+  const toggle = (screen: typeof first) =>
+    flushSync(() => screen.container.querySelector("button")!.click());
+  try {
+    window.scrollTo(0, 120);
+    expect(window.scrollY).toBe(120);
+    toggle(first);
+    toggle(second);
+    window.scrollTo(0, 400);
+    expect(window.scrollY).toBe(0);
+    expect(document.body.getBoundingClientRect().top).toBeCloseTo(-120);
+    await second.unmount();
+    expect(getComputedStyle(document.body).position).toBe("fixed");
+    toggle(first);
+    await expect.poll(() => window.scrollY).toBe(120);
+    await first.rerender({ modal: false });
+    toggle(first);
+    window.scrollTo(0, 400);
+    expect(window.scrollY).toBe(400);
+    await first.unmount();
+  } finally {
+    spacer.remove();
+    window.scrollTo(0, 0);
+  }
+});
+
+test.each([true, false])(
+  "幕を押すと閉じる設定が %s のとき、外から外への押下だけを扱う",
+  async (dismissOnBackdrop) => {
+    const screen = await render(DialogHarness, { duration: "0ms", dismissOnBackdrop });
+    await screen.getByRole("button", { name: "表示を切り替える" }).click();
+    const panel = screen.getByRole("dialog", { name: "確認" });
+    const dialog = panel.element();
+    const { left, top } = dialog.getBoundingClientRect();
+    const pointer = (type: string, x: number, y: number) =>
+      dialog.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          isPrimary: true,
+          pointerId: 1,
+          clientX: x,
+          clientY: y,
+        }),
+      );
+    const press = (x: number, y: number) => {
+      pointer("pointerdown", x, y);
+      pointer("pointerup", 0, 0);
+      dialog.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    };
+    press(left + 1, top + 1);
+    await expect.element(panel).toBeVisible();
+    press(0, 0);
+    await expect
+      .element(screen.getByRole("status"))
+      .toHaveTextContent(dismissOnBackdrop ? "1" : "0");
+  },
+);

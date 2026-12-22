@@ -13,6 +13,7 @@
     keyboard = false,
     close,
   }: { account: Account; pathname: string; keyboard?: boolean; close: () => void } = $props();
+  let busy = $state(false);
 </script>
 
 <Dialog
@@ -20,11 +21,12 @@
   placement="left"
   focusTarget={keyboard ? ".heading button" : ".drawer"}
   {close}
+  {busy}
 >
   <div class="drawer" tabindex="-1">
     <div class="heading">
       <AppLogo select={close} />
-      <Button variant="ghost" size="icon" aria-label="閉じる" onclick={close}>
+      <Button variant="ghost" size="icon" aria-label="閉じる" onclick={close} disabled={busy}>
         <AppIcon icon="close" />
       </Button>
     </div>
@@ -32,7 +34,9 @@
     <div class="nav">
       <AppNav {pathname} select={close} />
     </div>
-    {#if account.state === "member"}<div class="logout"><AccountLogout {close} /></div>{/if}
+    {#if account.state === "member"}<div class="logout">
+        <AccountLogout {close} bind:busy />
+      </div>{/if}
   </div>
 </Dialog>
 

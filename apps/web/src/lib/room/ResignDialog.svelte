@@ -13,7 +13,7 @@
   } = $props();
 </script>
 
-<Dialog label="投了しますか？" {close}>
+<Dialog dismissOnBackdrop={false} label="投了しますか？" {close}>
   <h2>投了しますか？</h2>
   <div class="confirmation">
     <Button onclick={close}>戻る</Button><Button
