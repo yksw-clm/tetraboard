@@ -12,6 +12,10 @@ export interface D1 {
   query<T>(sql: string, params: readonly string[]): T[];
 }
 
+export interface BatchD1 extends D1 {
+  batch(statements: readonly string[]): void;
+}
+
 export type Destination = { local: true } | { local: false; database: string; name: string };
 export type CfRun = (args: string[]) => string;
 
@@ -37,7 +41,7 @@ function cfJson(call: CfRun, args: string[]): unknown {
   }
 }
 
-export function connectCf(destination: Destination, call: CfRun = runCf): D1 {
+export function connectCf(destination: Destination, call: CfRun = runCf): BatchD1 {
   let args: string[];
   let remoteName: string | undefined;
   if (destination.local) {
@@ -67,6 +71,17 @@ export function connectCf(destination: Destination, call: CfRun = runCf): D1 {
     execute(sql) {
       statement(sql);
     },
+    batch(statements) {
+      const batch = JSON.stringify(statements.map((sql) => ({ sql })));
+      const response = cfJson(call, [...args, "--batch", batch]);
+      if (
+        !Array.isArray(response) ||
+        response.length !== statements.length ||
+        !response.every((result) => object(result) && result.success === true)
+      ) {
+        violation("D1", 1, "SQL の一括実行に成功すること");
+      }
+    },
     query<T>(sql: string, params: readonly string[]): T[] {
       assertSelect(sql);
       const result = statement(sql, params);
@@ -93,10 +108,20 @@ export function connectCf(destination: Destination, call: CfRun = runCf): D1 {
   };
 }
 
-export function connectSqlite(database: DatabaseSync): D1 {
+export function connectSqlite(database: DatabaseSync): BatchD1 {
   return {
     execute(sql) {
       database.exec(sql);
+    },
+    batch(statements) {
+      database.exec("BEGIN");
+      try {
+        for (const sql of statements) database.exec(sql);
+        database.exec("COMMIT");
+      } catch (error) {
+        database.exec("ROLLBACK");
+        throw error;
+      }
     },
     query<T>(sql: string, params: readonly string[]): T[] {
       assertSelect(sql);

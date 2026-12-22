@@ -1,4 +1,4 @@
-// このパッケージが使う Node 標準 API の型。外部の型パッケージは要らない。
+// 移行と復元の道具が使う Node 標準 API の型。
 declare module "node:fs" {
   export function lstatSync(
     path: string,
@@ -57,9 +57,13 @@ declare module "node:child_process" {
 }
 declare module "node:sqlite" {
   export class DatabaseSync {
-    constructor(path: string);
+    constructor(path: string, options?: { enableForeignKeyConstraints?: boolean });
     exec(sql: string): void;
-    prepare(sql: string): { all(...params: string[]): Record<string, unknown>[] };
+    prepare(sql: string): {
+      all(...params: string[]): Record<string, unknown>[];
+      get(...params: string[]): Record<string, unknown> | undefined;
+      run(...params: (string | number)[]): void;
+    };
     close(): void;
   }
 }
