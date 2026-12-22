@@ -1,14 +1,21 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import type { UsageMessage } from "#lib/usage/send.ts";
 import { loadPracticeRules } from "./cpu-rules";
+import { writeOptions } from "./options";
 import { practiceProgress } from "./progress";
 import { clearPractice } from "./storage";
 
 const lobby = lobbyGame("reversi")!;
 
+// 投了は自分の手番のときだけできるので、手番を選ばない（ランダムの）既定では、後手になると投了できない。
+beforeEach(() => {
+  writeOptions(lobby.id, { level: lobby.practice.levels[0]!, side: "first", mode: "singles" });
+});
+
 afterEach(() => {
   clearPractice(lobby.id);
+  localStorage.clear();
 });
 
 async function open(send: (message: UsageMessage) => void) {
