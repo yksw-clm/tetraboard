@@ -26,6 +26,14 @@
     >
       ユーザー
     </a>
+    {#if data.testErrorEnabled}
+      <a
+        href="/admin/test-error"
+        aria-current={page.route.id === "/admin/test-error" ? "page" : undefined}
+      >
+        知らせの試験
+      </a>
+    {/if}
   </nav>
   <main>{@render children()}</main>
 </div>

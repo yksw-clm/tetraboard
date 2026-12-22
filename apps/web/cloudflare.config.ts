@@ -1,5 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
-import { deployConfig } from "../../packages/deploy-env/index.ts";
+import { deployConfig, observability } from "../../packages/deploy-env/index.ts";
 
 export default defineConfig(({ mode }) => {
   const config = deployConfig(mode);
@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
     worker: {
       name: config.webName,
       compatibilityDate: "2026-12-01",
+      observability,
       ...config.exposure,
       ...(config.webDomains ? { domains: config.webDomains } : {}),
       env: {

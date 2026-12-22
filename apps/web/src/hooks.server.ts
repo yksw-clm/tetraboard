@@ -1,10 +1,20 @@
 import { json, type RequestEvent } from "@sveltejs/kit";
-import type { Handle } from "@sveltejs/kit/hooks";
+import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
+import { logError } from "@tetraboard/error-log";
 import { env } from "cloudflare:workers";
 import { isLegacyGone, legacyRedirect } from "#lib/seo/legacy-urls.ts";
 import { resolveSession } from "#lib/server/account/session.ts";
 import { adminAccountIds, isAdmin } from "#lib/server/admin/auth.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
+
+export const handleError: HandleServerError = ({ kind, event, error }) => {
+  if (kind !== "unknown") return;
+  logError(
+    "unexpected_error",
+    { route: event.route.id, method: event.request.method, status: 500 },
+    error,
+  );
+};
 
 const privatePagePaths = new Set([
   "/account",

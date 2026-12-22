@@ -23,6 +23,11 @@ test.each([
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);
   expect(worker.previewUrls).toBe(exposed);
+  expect(worker.observability).toEqual({
+    enabled: true,
+    redactQueryString: true,
+    logs: { enabled: true, invocationLogs: false, persist: true, headSamplingRate: 1 },
+  });
   const stagingRoute = expect.objectContaining({
     pattern: "next.tetraboard.net/ws/*",
     zone: "tetraboard.net",

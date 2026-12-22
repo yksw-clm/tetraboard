@@ -45,6 +45,7 @@
 2. 【オーナー】`apps/realtime` で `bun run cf deploy --mode production --dry-run` を流す。Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --mode production` で realtime を上げ、`GameRoom` を作る。
 3. 【オーナー】`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。
 4. 【オーナー】dry run の表示に出ない設定は、[ステージングの初回の準備](deploy.md#初回の準備オーナー)と同じように Build Output を開いて確かめる。ダッシュボードで `tetraboard.net` の DNS と Workers Routes が変わっていないことも確かめる。
+5. 【オーナー】ログの設定と見張り。手順 2・3 の `cf deploy` で `observability` が当たる（CI の `versions create` では当たらない）。Build Output の `worker.config.json` の `observability` で、自動の記録が切れていることを確かめる。【作業者】[監視とエラーの知らせ](monitoring.md)の見張り 1〜7 を本番の Worker 名（`tetraboard-prod-web`、`tetraboard-prod-realtime`）と本番の D1 の ID で作り、ステージングと同じ届け先を付ける（8 は作らない）。見張りを 1 つ選び、しきい値を一時的に 0 以上で鳴る形にする。Discord とメールに届いたらしきい値を元に戻す。
 
 ### ログイン
 
@@ -126,6 +127,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】旧版の `/how-to-play` が `/` へ 301、`/tournaments` が 410 の画面になる。
 - [ ] 【作業者】トップに `X-Robots-Tag` がなく、`robots.txt` に `Sitemap: https://tetraboard.net/sitemap.xml` の行が出る。`/sitemap.xml` が開く。
 - [ ] 【オーナー】Search Console で `https://tetraboard.net` のプロパティを確かめ、`https://tetraboard.net/sitemap.xml` を送る。数日後に、ページの登録状況と、転送と 404 のエラーを確かめる。
+- [ ] 【作業者】本番の見張り 1〜7 が有効で、切り替えのあとに鳴り続けていない。
 - [ ] 【オーナー】realtime の定期処理（毎時 23 分）が 1 回成功したことを Workers のログで確かめる。
 - [ ] 【オーナー】`/admin` を開ける。
 - [ ] 【作業者】ステージングの `next.tetraboard.net` が動く。

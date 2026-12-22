@@ -16,6 +16,7 @@ test("375px では基本情報のラベルが値の上に来て、一覧行が�
       merged: null,
       openCount: 0,
       newFeedbackCount: 0,
+      testErrorEnabled: false,
     },
     params: { id: detailUser.id },
     form: null,
@@ -40,6 +41,7 @@ test("375px では基本情報のラベルが値の上に来て、一覧行が�
       q: "名前",
       openCount: 0,
       newFeedbackCount: 0,
+      testErrorEnabled: false,
       result: {
         kind: "users",
         roomQuery: false,

@@ -16,6 +16,7 @@
       "name": "@tetraboard/realtime",
       "dependencies": {
         "@tetraboard/client-address": "workspace:*",
+        "@tetraboard/error-log": "workspace:*",
         "@tetraboard/four-gomoku": "workspace:*",
         "@tetraboard/four-reversi": "workspace:*",
         "@tetraboard/four-shogi": "workspace:*",
@@ -40,6 +41,7 @@
       "name": "@tetraboard/web",
       "dependencies": {
         "@tetraboard/client-address": "workspace:*",
+        "@tetraboard/error-log": "workspace:*",
         "@tetraboard/four-gomoku": "workspace:*",
         "@tetraboard/four-reversi": "workspace:*",
         "@tetraboard/four-shogi": "workspace:*",
@@ -72,6 +74,13 @@
     },
     "packages/client-address": {
       "name": "@tetraboard/client-address",
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
+      },
+    },
+    "packages/error-log": {
+      "name": "@tetraboard/error-log",
       "devDependencies": {
         "typescript": "^6.0.3",
         "vitest": "^5.1.2",
@@ -817,6 +826,8 @@
     "@testing-library/svelte-core": ["@testing-library/svelte-core@1.1.3", "", { "peerDependencies": { "svelte": "^3 || ^4 || ^5 || ^5.0.0-next.0" } }, "sha512-KkMAvXeWorxN2Yn0kdC1lfoAItxpoj4uOWzxK5leDrNxonLvS5nwBFvztrroyTszQ0Wf/EU6iLT8JhY5qcn22g=="],
 
     "@tetraboard/client-address": ["@tetraboard/client-address@workspace:packages/client-address"],
+
+    "@tetraboard/error-log": ["@tetraboard/error-log@workspace:packages/error-log"],
 
     "@tetraboard/four-gomoku": ["@tetraboard/four-gomoku@workspace:packages/four-gomoku"],
 
