@@ -3,7 +3,13 @@ import type { SeatOccupant } from "@tetraboard/realtime-api";
 
 import { newShortId } from "@tetraboard/short-id";
 
+export interface RatedArchive {
+  exclusion: string | null;
+  statements: readonly D1PreparedStatement[];
+}
+
 interface MatchArchive {
+  rated?: RatedArchive;
   id: string;
   roomId: string | null;
   gameId: string;
@@ -29,8 +35,8 @@ export function archiveMatch(
     db
       .prepare(
         `INSERT INTO matches
-        (id, public_id, room_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+        (id, public_id, room_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail, rated, rating_exclusion)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
       )
       .bind(
         match.id,
@@ -43,6 +49,8 @@ export function archiveMatch(
         match.startedAt,
         match.endedAt,
         JSON.stringify(match.outcome.detail),
+        Number(match.rated !== undefined),
+        match.rated?.exclusion ?? null,
       ),
     ...match.players.map((occupant, seat) => {
       const placement = placements.get(seat);
@@ -67,5 +75,6 @@ export function archiveMatch(
     db
       .prepare("INSERT INTO match_events (match_id, events) VALUES (?, ?) ON CONFLICT DO NOTHING")
       .bind(match.id, match.eventsJson),
+    ...(match.rated?.statements ?? []),
   ]);
 }

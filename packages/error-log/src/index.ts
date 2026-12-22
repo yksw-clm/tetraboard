@@ -3,6 +3,8 @@ export type ErrorEvent =
   | "test_error"
   | "match_archive_failed"
   | "rated_release_failed"
+  | "rating_error"
+  | "rating_conflict"
   | "open_room_index_failed"
   | "deadline_left_over"
   | "cpu_move_save_failed"
@@ -25,6 +27,7 @@ const fieldNames = [
   "version",
   "attempts",
   "count",
+  "conflicts",
   "deadline",
   "code",
   "entry",
