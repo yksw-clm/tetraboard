@@ -2,7 +2,7 @@
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
   import { adminDate, usersHref } from "#lib/admin/presentation.ts";
-  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { avatarImage } from "#lib/profile/avatars.ts";
   import type { AdminUserSummary } from "#lib/server/admin/users.ts";
 
   let { user, from }: { user: AdminUserSummary; from: string } = $props();
@@ -10,7 +10,7 @@
 
 <li>
   <a class="user" href={usersHref(user.id, from)}>
-    <span class="avatar"><Avatar image={avatarUrl(user.profile.avatar)} /></span>
+    <span class="avatar"><Avatar {...avatarImage(user.profile.avatar)} /></span>
     <span class="identity">
       <FitText text={user.profile.name} wrap />
       {#if user.profile.handle || user.oldHandle}

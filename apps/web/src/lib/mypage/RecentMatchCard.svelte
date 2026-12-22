@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { avatarImage } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
   import { modeLabels } from "#lib/games/shared/mode.ts";
@@ -27,7 +27,7 @@
       {#each match.opponents as opponent (opponent.seat)}
         <li>
           {#snippet player()}
-            <Avatar kind={opponent.kind} image={opponent.avatar && avatarUrl(opponent.avatar)} />
+            <Avatar kind={opponent.kind} {...avatarImage(opponent.avatar)} />
             <FitText text={opponent.name} wrap />
           {/snippet}
           {#if opponent.kind === "human" && opponent.accountId}

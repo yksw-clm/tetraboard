@@ -1,11 +1,15 @@
 import { env, waitUntil } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
-import { avatarUrl } from "#lib/profile/avatars.ts";
-import { avatarContentType, avatarKey } from "#lib/server/images/avatars.ts";
+import {
+  avatarContentType,
+  avatarIdPattern,
+  avatarKey,
+  avatarsVisible,
+} from "#lib/server/images/avatars.ts";
 import type { ImageFormat } from "#lib/server/images/check.ts";
 import type { RequestHandler } from "./$types";
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const workerMaxAge = 300;
 const maxAge = 3600;
 
 function notFound() {
@@ -30,18 +34,19 @@ function serve(request: Request, response: Response) {
 
 export const GET: RequestHandler = async ({ params, request, url }) => {
   const { id } = params;
-  if (!uuid.test(id)) return notFound();
+  if (!avatarIdPattern.test(id)) return notFound();
 
   const cache = globalThis.caches?.default;
-  const cacheKey = new URL(avatarUrl({ kind: "image", id }), url.origin).href;
+  const cacheKey = new URL(`/api/images/avatars/${id}`, url.origin).href;
   const cached = await cache?.match(cacheKey);
   if (cached) {
     const date = Date.parse(cached.headers.get("Date") ?? "");
     if (Number.isFinite(date)) {
       const age = Math.max(0, Math.floor((Date.now() - date) / 1000));
-      if (age < maxAge) {
+      if (age < workerMaxAge) {
         const headers = new Headers(cached.headers);
         headers.set("Age", String(age));
+        headers.set("Cache-Control", `public, max-age=${maxAge}`);
         return serve(request, new Response(cached.body, { headers }));
       }
     }
@@ -51,7 +56,7 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
   const date = new Date();
   const image = await env.DB.prepare(`
     SELECT format FROM avatar_images image
-    WHERE id = ? AND state = 'active'
+    WHERE id = ? AND state = 'active' AND ${avatarsVisible}
       AND NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
   `)
     .bind(id)
@@ -73,8 +78,10 @@ export const GET: RequestHandler = async ({ params, request, url }) => {
     },
   });
   if (cache) {
+    const cachedResponse = response.clone();
+    cachedResponse.headers.set("Cache-Control", `public, max-age=${workerMaxAge}`);
     waitUntil(
-      cache.put(cacheKey, response.clone()).catch(() => {
+      cache.put(cacheKey, cachedResponse).catch(() => {
         logError("background_failed", { entry: "avatar_cache" });
       }),
     );

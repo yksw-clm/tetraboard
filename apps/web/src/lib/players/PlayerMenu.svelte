@@ -3,7 +3,7 @@
   import Button from "@tetraboard/ui/Button";
   import FitText from "@tetraboard/ui/FitText";
   import Menu from "@tetraboard/ui/Menu";
-  import { avatarUrl, type AvatarRef } from "#lib/profile/avatars.ts";
+  import { avatarImage, type AvatarRef } from "#lib/profile/avatars.ts";
 
   let {
     accountId,
@@ -68,7 +68,7 @@
     {/snippet}
     {#snippet children(close)}
       <div class="player">
-        <Avatar kind="human" image={avatarUrl(avatar)} />
+        <Avatar kind="human" {...avatarImage(avatar)} />
         <div class="identity">
           <FitText text={name} wrap />
           {#if handle}<small>@{handle}</small>{/if}

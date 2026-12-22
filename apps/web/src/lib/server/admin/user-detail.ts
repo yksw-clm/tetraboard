@@ -1,3 +1,4 @@
+import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
 import type { actionLabels, ReportStatus, UserTab } from "#lib/admin/presentation.ts";
 import { parseMatchCursor, readRecentMatches } from "#lib/server/account/mypage.ts";
 import {
@@ -59,7 +60,7 @@ export async function findAdminUser(
     FROM requested r
     LEFT JOIN accounts a ON a.id = r.id
     LEFT JOIN profiles p ON p.account_id = r.id
-    LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
+    ${activeAvatarJoin()}
     LEFT JOIN legacy_record_accounts legacy ON legacy.account_id = r.id
     LEFT JOIN deleted_accounts d ON d.account_id = r.id
     LEFT JOIN account_merges m ON m.source_account_id = r.id

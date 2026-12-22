@@ -1,3 +1,4 @@
+import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
 import { autoAvatar, isAvatarPresetId } from "#lib/profile/avatars.ts";
 import type { OwnProfile, PlayerProfile } from "#lib/profile/players.ts";
 import { defaultName, deletedPlayerName, parseDisplayName } from "#lib/profile/rules.ts";
@@ -30,14 +31,12 @@ export function ownProfile(id: string, member: boolean, row?: ProfileRow): OwnPr
     };
   }
   const name = parseDisplayName(row?.display_name);
+  const preset = isAvatarPresetId(row?.avatar_preset) ? row.avatar_preset : autoAvatar(id);
   return {
     name: name ?? defaultName(id, member),
     avatar: row?.avatar_image
-      ? { kind: "image", id: row.avatar_image }
-      : {
-          kind: "preset",
-          id: isAvatarPresetId(row?.avatar_preset) ? row.avatar_preset : autoAvatar(id),
-        },
+      ? { kind: "image", id: row.avatar_image, fallback: preset }
+      : { kind: "preset", id: preset },
     handle: member ? (row?.handle ?? null) : null,
     nameSet: name !== null,
   };
@@ -58,7 +57,7 @@ async function loadRows(db: D1Database, ids: readonly string[]) {
     FROM ids
     LEFT JOIN account_merges m ON m.source_account_id = ids.source_id
     LEFT JOIN profiles p ON p.account_id = COALESCE(m.target_account_id, ids.source_id)
-      LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
+      ${activeAvatarJoin()}
     LEFT JOIN legacy_record_accounts legacy ON legacy.account_id = COALESCE(m.target_account_id, ids.source_id)
     LEFT JOIN deleted_accounts d ON d.account_id = ids.source_id
     LEFT JOIN deleted_accounts target_deleted ON target_deleted.account_id = m.target_account_id

@@ -16,8 +16,9 @@
    7. [道具でロビーを直す](#ロビーを直す)。dry-run で一覧を確かめてから適用する。
    8. [道具で退会をやり直す](#退会をやり直す)。必ず通り、確認した件数は 0 件でも控える。
    9. [残りを足し直す](#残りを足し直す)。
-   10. [戻ったことを確かめる](#7-戻ったことの確かめ方)。
-   11. [サイトを開ける](#サイトを開ける)。
+   10. [プロフィール画像を R2 と突き合わせる](#プロフィール画像を-r2-と突き合わせる)。
+   11. [戻ったことを確かめる](#7-戻ったことの確かめ方)。
+   12. [サイトを開ける](#サイトを開ける)。
 
 ## 役割
 
@@ -116,6 +117,7 @@ route を外しても開いている WebSocket は切れない。realtime をデ
 | 足し直す                       | `accounts`、`account_identities`、`account_merges`、`profiles`、`handle_history`、`legacy_profile_ids`、`legacy_record_accounts` | 壊れた表でなければ、アカウントとその周りの行を足す。                                                                                                                                                |
 | 足し直す                       | `matches`、`match_players`、`match_events`、`legacy_tournaments`、`legacy_tournament_results`                                    | 壊れた表でなければ、対局の記録を足す。                                                                                                                                                              |
 | 足し直す                       | `reports`、`moderation_actions`                                                                                                  | 壊れた表でなければ、通報と処分を足し、下の手順で処分を反映する。                                                                                                                                    |
+| 足し直す                       | `avatar_images`                                                                                                                  | 壊れた表でなければ行を足し、R2 と突き合わせる。                                                                                                                                                     |
 | 足し直す                       | `feedback`                                                                                                                       | 壊れた表でなければ、フィードバックを足す。                                                                                                                                                          |
 | 足し直す                       | `sessions`                                                                                                                       | 壊れた表でなければ、開ける前に足し、ログインとゲストを残す。退会した人のセッションは入れない。                                                                                                      |
 | 足し直す（壊れた表でなければ） | `rating_changes`、`ratings`                                                                                                      | 書き出しの値を使う。`ratings` は、書き出しの `games` が今より大きい行を下の手順で `UPDATE` する。レートの表が壊れていたら、対局の記録だけを足し、その対局はレートなしの扱いとする。作業記録に残す。 |
@@ -156,7 +158,18 @@ route を外しても開いている WebSocket は切れない。realtime をデ
    - 同じ対局の再保存で `matches` の主キーがぶつかり、書き出しと今の行が同じ対局なら、もうあるので足さない。
    - それ以外のぶつかりは想定外なので、作業を止めてオーナーに渡す。
 5. 【作業者】レートの表が壊れていなければ、外部キーの順に `rating_changes` と `ratings` の不足分も足す。今の `ratings` にもある行は、足し直しの対象から外した行を除き、書き出しの `games` が今の `games` より大きいときだけ書き出しの値で `UPDATE` する。レートの表が壊れていたら、足す対局の `matches.rated` を `0` にする。
-6. 【作業者】`resolve` と `dismiss` は、R より前からある `reports` の `status`・`action_id`・`handled_at` を書き出しの値に更新する。`reset_display_name` が変えた `profiles.display_name` も対象の表が壊れていなければ直す。`reset_room_name` はルームの DO に残るので、ここでの作業は要らない。ロビーの写しは先の道具で直す。
+6. 【作業者】R より前からある通報への対応は、`reports` の `status`・`action_id`・`handled_at` を書き出しの値に更新して戻す。`reset_display_name` が変えた `profiles.display_name` と、`reset_avatar_image` が変えた `profiles.avatar_image` と `avatar_images` の状態も、対象の表が壊れていなければ書き出しの値に直す。`reset_room_name` はルームの DO に残るので、ここでの作業は要らない。ロビーの写しは先の道具で直す。
+
+### プロフィール画像を R2 と突き合わせる
+
+1. 【作業者】`avatar_images` が壊れた表でなければ、書き出しから不足する行を足す。`profiles.avatar_image` は `profiles` と一緒に戻す。退会した人の画像は足さない。
+2. 【作業者】D1 の行と R2 の中身を突き合わせる。道具ができるまでは `wrangler d1 execute` と R2 のオブジェクト一覧（`cf r2 objects` またはダッシュボード）を使って手で行う。
+
+   ```sh
+   wrangler d1 execute '<D1 の名前>' --remote --command "SELECT id, format, state FROM avatar_images"
+   ```
+
+   R2 の対象バケットで `avatars/<id>.<format>` を確かめる。`active` か `pending` の行で中身がないものは、同じ batch で `retired` にして `retired_at` に作業時の Unix 時刻のミリ秒を入れ、その画像を指す `profiles.avatar_image` を NULL にする。画面は用意した絵柄に戻る。R2 に中身があり D1 に行がないものは消さず、キーを作業記録に残す。
 
 ## 7. 戻ったことの確かめ方
 

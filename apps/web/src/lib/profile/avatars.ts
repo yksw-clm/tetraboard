@@ -17,7 +17,19 @@ export const avatarPresets = [
 
 export type AvatarPresetId = (typeof avatarPresets)[number]["id"];
 
-export type AvatarRef = { kind: "preset"; id: AvatarPresetId } | { kind: "image"; id: string };
+export type AvatarRef =
+  | { kind: "preset"; id: AvatarPresetId }
+  | { kind: "image"; id: string; fallback: AvatarPresetId };
+
+export function avatarImage(ref: AvatarRef): { image: string; fallback?: string };
+export function avatarImage(ref?: AvatarRef): { image?: string; fallback?: string };
+export function avatarImage(ref?: AvatarRef): { image?: string; fallback?: string } {
+  if (!ref) return {};
+  const image = avatarUrl(ref);
+  return ref.kind === "image"
+    ? { image, fallback: avatarUrl({ kind: "preset", id: ref.fallback }) }
+    : { image };
+}
 
 export function avatarUrl(ref: AvatarRef): string {
   if (ref.kind === "image") return `/api/images/avatars/${ref.id}`;

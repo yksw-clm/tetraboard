@@ -7,18 +7,42 @@
     children,
     connection,
     image,
+    fallback,
   }: {
     kind?: "human" | "cpu" | "empty";
     host?: boolean;
     children?: Snippet;
     image?: string;
+    fallback?: string;
     connection?: "online" | "offline";
   } = $props();
+
+  let failedImage = $state<string>();
+  let failedFallback = $state<string>();
+  let source = $derived(
+    image === failedImage ? (fallback === failedFallback ? undefined : fallback) : image,
+  );
+
+  $effect.pre(() => {
+    if (image) failedImage = undefined;
+    if (fallback) failedFallback = undefined;
+  });
 </script>
 
 <span class="avatar" class:cpu={kind === "cpu"} class:empty={kind === "empty"}>
-  {#if kind === "human" && image}
-    <img src={image} alt="" />
+  {#if kind === "human" && source}
+    {#key source}
+      {@const src = source}
+      <img
+        {src}
+        alt=""
+        onerror={() => {
+          const failed = src;
+          if (failed === image) failedImage = failed;
+          if (failed === fallback) failedFallback = failed;
+        }}
+      />
+    {/key}
   {:else}
     <svg viewBox="0 0 24 24" aria-hidden="true">
       {#if kind === "cpu"}
