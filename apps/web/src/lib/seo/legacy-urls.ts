@@ -1,9 +1,11 @@
+import { isRatedOpen } from "@tetraboard/rating";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { avatarIdPattern, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
 
 const games = lobbyGames.map(({ id }) => id).join("|");
 const gamePath = `/games/(${games})`;
+const gameLobbyPath = new RegExp(`^${gamePath}$`);
 
 type LegacyUrl = { path: RegExp } & (
   | { action: 301; destination: string | ((path: string) => string) }
@@ -80,16 +82,25 @@ export function isLegacyGone(pathname: string) {
 
 export function legacyRedirect(url: URL): Response | null {
   const { path, row } = legacyRow(url.pathname);
+  // ほかの旧 URL と同じく hooks で転送し、セッションや公開ルームを読む前に答える。
+  if (url.searchParams.get("lobbyTab") === "rankings") {
+    const gameId = gameLobbyPath.exec(path)?.[1];
+    if (gameId && isRatedOpen(gameId)) return redirectResponse(`${path}/ranking`);
+  }
   if (row?.action !== 301) return null;
   const destination =
     typeof row.destination === "string"
       ? path.replace(row.path, row.destination)
       : row.destination(path);
   const search = url.search && (destination.includes("?") ? `&${url.search.slice(1)}` : url.search);
+  return redirectResponse(destination + search);
+}
+
+function redirectResponse(location: string): Response {
   return new Response(null, {
     status: 301,
     headers: {
-      Location: destination + search,
+      Location: location,
       "Cache-Control": `public, max-age=${legacyRedirectMaxAge}`,
     },
   });
