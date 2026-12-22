@@ -5,7 +5,7 @@
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import PlayerMenu from "#lib/players/PlayerMenu.svelte";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
-  import type { Snippet } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { GameView } from "./game-view";
   import { chairName, cpuLabel, formatTime, remainingTime, type Chair } from "./presentation";
@@ -40,6 +40,57 @@
   const twoSeats = $derived(view.seatCount === 2);
   const desktop = new MediaQuery("min-width: 1024px");
   const top = $derived(twoSeats ? 1 : 2);
+  /*
+   * 札と駒台は、見た目の順（グリッドの上の行から、同じ行では左から）で DOM に置き、焦点と読み上げの順を
+   * 見た目に合わせる。並べる場所は CSS の grid-area で決まるので、この順は見た目を変えない。
+   * スマホと PC で並びが違うので順も変える。サーバーの描画とそろえるため、取り付けるまではスマホの順にする。
+   */
+  type Side = "top" | "right" | "left" | "bottom";
+  type Slot = `${Side}-card` | `${Side}-stand` | "board";
+  const sideOf = (slot: Exclude<Slot, "board">) => slot.split("-")[0] as Side;
+  /** 辺ごとの札の場所の番号。上の席は、2 席では席 1、4 席では席 2。 */
+  const position = $derived({ top, right: 3, left: 1, bottom: 0 });
+  const standAngle = { top: 180, right: 270, left: 90, bottom: 0 } as const;
+  const mobileOrder: readonly Slot[] = [
+    "left-card",
+    "top-card",
+    "left-stand",
+    "top-stand",
+    "board",
+    "bottom-stand",
+    "right-stand",
+    "bottom-card",
+    "right-card",
+  ];
+  const desktopOrder: readonly Slot[] = [
+    "top-card",
+    "top-stand",
+    "left-stand",
+    "left-card",
+    "board",
+    "right-card",
+    "right-stand",
+    "bottom-stand",
+    "bottom-card",
+  ];
+  const twoSeatOrder: readonly Slot[] = [
+    "top-card",
+    "top-stand",
+    "board",
+    "bottom-stand",
+    "bottom-card",
+  ];
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+  /** 席の数で使わない場所を除く。 */
+  const used = (slot: Slot) => slot === "board" || view.seatCount > position[sideOf(slot)];
+  const slots = $derived(
+    (twoSeats ? twoSeatOrder : mounted && desktop.current ? desktopOrder : mobileOrder).filter(
+      used,
+    ),
+  );
 </script>
 
 {#snippet card(position: number)}
@@ -95,34 +146,22 @@
   class:status-actions={statusActions}
 >
   <div class="stage" class:loading={!render}>
-    {#if view.seatCount > top}<div class="top-card" data-room-card>{@render card(top)}</div>{/if}
-    {#if !twoSeats && view.seatCount > 3}<div class="right-card" data-room-card>
-        {@render card(3)}
-      </div>{/if}
-    {#if panel && view.seatCount > top}<div class="top-stand" data-room-panel>
-        {@render panel(180)}
-      </div>{/if}
-    {#if panel && !twoSeats && view.seatCount > 3}<div class="right-stand" data-room-panel>
-        {@render panel(270)}
-      </div>{/if}
-    <div
-      class="board"
-      class:waiting
-      class:placeholder={!render}
-      data-room-board={!render ? "" : undefined}
-    >
-      {@render render?.()}
-    </div>
-    {#if panel && !twoSeats && view.seatCount > 1}<div class="left-stand" data-room-panel>
-        {@render panel(90)}
-      </div>{/if}
-    {#if panel && view.seatCount > 0}<div class="bottom-stand" data-room-panel>
-        {@render panel(0)}
-      </div>{/if}
-    {#if !twoSeats && view.seatCount > 1}<div class="left-card" data-room-card>
-        {@render card(1)}
-      </div>{/if}
-    {#if view.seatCount > 0}<div class="bottom-card" data-room-card>{@render card(0)}</div>{/if}
+    {#each slots as slot (slot)}
+      {#if slot === "board"}
+        <div
+          class="board"
+          class:waiting
+          class:placeholder={!render}
+          data-room-board={!render ? "" : undefined}
+        >
+          {@render render?.()}
+        </div>
+      {:else if slot.endsWith("-card")}
+        <div class={slot} data-room-card>{@render card(position[sideOf(slot)])}</div>
+      {:else if panel}
+        <div class={slot} data-room-panel>{@render panel(standAngle[sideOf(slot)])}</div>
+      {/if}
+    {/each}
     {#if lobby}<div class="lobby">{@render lobby()}</div>{/if}
     {@render status()}
   </div>

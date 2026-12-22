@@ -1,5 +1,6 @@
 import { createRawSnippet } from "svelte";
 import { expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import RoomStage from "./RoomStage.svelte";
@@ -63,4 +64,36 @@ test("自分の札にはボタンがなく、押してもメニューは開か�
   await expect.element(screen.getByRole("button", { name: "四つ葉" })).not.toBeInTheDocument();
   await own.click();
   await expect.element(screen.getByRole("group", { name: "プレイヤー" })).not.toBeInTheDocument();
+});
+
+// 焦点と読み上げの順は DOM の順で決まる。見た目の順（上の行から、同じ行では左から）と合わせる（TB-87）。
+test.each([
+  [390, 664, ["左", "上", "左の駒台", "上の駒台", "盤", "自分の駒台", "右の駒台", "自分", "右"]],
+  [1280, 800, ["上", "上の駒台", "左の駒台", "左", "盤", "右", "右の駒台", "自分の駒台", "自分"]],
+])("%ix%i で 4 席の札と駒台を見た目の順に置く", async (width, height, expected) => {
+  await page.viewport(width, height);
+  const names = ["自分", "左", "上", "右"];
+  const status = createRawSnippet(() => ({ render: () => "<span></span>" }));
+  const stand = { 0: "自分", 90: "左", 180: "上", 270: "右" } as const;
+  const panel = createRawSnippet((angle: () => 0 | 90 | 180 | 270) => ({
+    render: () => `<span data-name="${stand[angle()]}の駒台"></span>`,
+  }));
+  const board = createRawSnippet(() => ({ render: () => `<span data-name="盤"></span>` }));
+  const screen = await render(RoomStage, {
+    view: { ...view, board: { render: board, panel } },
+    chairs: names.map((name) => ({ ...player, kind: "other" as const, name })),
+    serverTime: 0,
+    status,
+  });
+  await expect.element(screen.getByText("右", { exact: true })).toBeVisible();
+  const order = [
+    ...screen.container.querySelectorAll(
+      ".stage > [data-room-card], .stage > [data-room-panel], .stage > .board",
+    ),
+  ].map((element) =>
+    element.matches("[data-room-card]")
+      ? names.find((name) => element.textContent?.includes(name))
+      : element.querySelector("[data-name]")?.getAttribute("data-name"),
+  );
+  expect(order).toEqual(expected);
 });
