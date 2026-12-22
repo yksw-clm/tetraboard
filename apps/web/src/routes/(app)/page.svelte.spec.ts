@@ -6,6 +6,7 @@ import { render } from "vitest-browser-svelte";
 import "@tetraboard/ui/tokens.css";
 import { goto, invalidateAll } from "$app/navigation";
 import type { Account } from "#lib/auth.ts";
+import { startLobbyLoad } from "#lib/lobby/lobby-loads.ts";
 import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
 import Page from "./+page.svelte";
 
@@ -323,6 +324,28 @@ test("同じゲームは送信を重ねず、三度押した結果と異なる�
     method: "PUT",
   });
   await expect.element(shogi).toHaveAttribute("aria-pressed", "true");
+});
+
+test("保存より前に始まった読み直しは★を戻さず、保存のあとに始まった読み直しは反映する", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockImplementation(async () => saved()),
+  );
+  const screen = await lobby(member);
+  const shogi = star(screen, "将棋");
+  const data = (favorites: string[]) => ({
+    data: { account: member, availableProviders: [], rooms: [], previous: null, favorites },
+  });
+  startLobbyLoad();
+  await pressStar(shogi);
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  // 押す前に始まった読み直しが、保存のあとに届く。
+  await screen.rerender(data([]));
+  await expect.element(shogi).toHaveAttribute("aria-pressed", "true");
+  // 保存のあとに始まった読み直しは、そのまま反映する（ほかの端末で外した場合など）。
+  startLobbyLoad();
+  await screen.rerender(data([]));
+  await expect.element(shogi).toHaveAttribute("aria-pressed", "false");
 });
 
 test("保存に失敗すると確認済みの状態に戻し、次の成功で案内を消す", async () => {

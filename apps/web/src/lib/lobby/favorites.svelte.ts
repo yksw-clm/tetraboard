@@ -2,11 +2,16 @@ import { invalidateAll } from "$app/navigation";
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { post } from "#lib/room/connection.ts";
+import { lobbyLoadsStarted, startLobbyLoad } from "./lobby-loads";
 
-export function createFavorites(read: () => string[], needsGuest: () => boolean) {
+export function createFavorites(read: () => string[], accountId: () => string | null) {
+  const needsGuest = () => accountId() === null;
   const selected = new SvelteSet(untrack(read));
   const confirmed = new Set(selected);
   const pending = new Set<string>();
+  // 保存を確かめた時点で始まっていた読み直しの数。これ以下の読み直しは保存より前の値を持ちうる。
+  const confirmedAt = new Map<string, number>();
+  let lastAccount = untrack(accountId);
   let guestRequest: Promise<void> | undefined;
   let refreshAfterGuest = false;
   let failed = $state(false);
@@ -22,9 +27,17 @@ export function createFavorites(read: () => string[], needsGuest: () => boolean)
 
   $effect(() => {
     const loaded = new Set(read());
+    const account = accountId();
     untrack(() => {
+      // 本人が替わったら（ログアウトなど）、前の本人の保存の印は使わない。
+      if (account !== lastAccount) confirmedAt.clear();
+      lastAccount = account;
+      const loads = lobbyLoadsStarted();
       for (const id of new Set([...selected, ...confirmed, ...loaded])) {
         if (pending.has(id)) continue;
+        const at = confirmedAt.get(id);
+        if (at !== undefined && at >= loads) continue;
+        confirmedAt.delete(id);
         const value = loaded.has(id);
         select(id, value);
         if (value) confirmed.add(id);
@@ -56,6 +69,7 @@ export function createFavorites(read: () => string[], needsGuest: () => boolean)
         if (!response.ok) throw new Error("favorite");
         if (value) confirmed.add(id);
         else confirmed.delete(id);
+        confirmedAt.set(id, lobbyLoadsStarted());
         failed = false;
       }
     } catch {
@@ -65,6 +79,7 @@ export function createFavorites(read: () => string[], needsGuest: () => boolean)
       pending.delete(id);
       if (refreshAfterGuest && pending.size === 0) {
         refreshAfterGuest = false;
+        startLobbyLoad();
         void invalidateAll().catch(console.error);
       }
     }

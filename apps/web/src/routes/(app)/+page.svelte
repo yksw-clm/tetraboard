@@ -27,7 +27,7 @@
   let filter = $state<"all" | "favorites" | 2 | 4>("all");
   const favorites = createFavorites(
     () => data.favorites,
-    () => data.account.state === "none",
+    () => (data.account.state === "none" ? null : data.account.id),
   );
   let filterGroup: HTMLDivElement;
   let busy = $state(false);
