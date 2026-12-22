@@ -23,7 +23,7 @@ import {
   participants,
   type Participant,
 } from "./match-input.ts";
-import { readFourReversi } from "./four-reversi.ts";
+import { ratedFourReversi, readFourReversi } from "./four-reversi.ts";
 import { readReversi, ratedReversi } from "./reversi.ts";
 
 type Exclusion = "unknown_shape" | "unsupported_game" | "cpu_game" | "replay_mismatch";
@@ -41,6 +41,7 @@ export type MismatchDetail =
   | "initial_board"
   | "rejected"
   | "auto_events"
+  | "auto_events_after_forfeit"
   | "not_finished"
   | "final_board"
   | "result"
@@ -49,7 +50,10 @@ type Details = {
   unknown_shape?: Partial<Record<ShapeDetail, number>>;
   replay_mismatch?: Partial<Record<MismatchDetail, number>>;
 };
-type Counts = Record<Exclusion | "moved", number> & { details: Details };
+type Counts = Record<Exclusion | "moved", number> & {
+  details: Details;
+  ratingMismatch: { ratedWithoutChanges: number; changesWithoutRated: number };
+};
 
 type Rebuilt = {
   gameId: string;
@@ -67,11 +71,34 @@ export type ReadGame = (
   at: number,
 ) => (() => Rebuilt | MismatchDetail) | ShapeDetail;
 
-const games = new Map<string, { read: ReadGame; rated: (record: Row) => boolean }>([
-  ["reversi", { read: readReversi, rated: ratedReversi }],
+const games = new Map<
+  string,
+  {
+    read: ReadGame;
+    rated: (record: Row) => boolean;
+    fallback: (record: Row) => boolean;
+    ratingChanges: string;
+  }
+>([
+  [
+    "reversi",
+    {
+      read: readReversi,
+      rated: ratedReversi,
+      fallback: ({ aiFallback, rating }) =>
+        aiFallback === true || (object(rating) && rating.usedFallback === true),
+      ratingChanges: "elo_rating_changes.jsonl",
+    },
+  ],
   [
     "four-reversi",
-    { read: readFourReversi, rated: ({ fourReversiRating }) => fourReversiRating != null },
+    {
+      read: readFourReversi,
+      rated: ratedFourReversi,
+      fallback: ({ fourReversiRating }) =>
+        object(fourReversiRating) && fourReversiRating.usedFallback === true,
+      ratingChanges: "skill_rating_changes.jsonl",
+    },
   ],
 ]);
 const gameIds = new Set([
@@ -147,7 +174,7 @@ function classify(
   if (people.size < (rated ? 1 : 2)) return { exclusion: "cpu_game" } as const;
   const result = rebuild();
   if (typeof result === "string") return { exclusion: "replay_mismatch", detail: result } as const;
-  return { result, seats, rated, fallback: saved.aiFallback === true };
+  return { result, seats, rated, fallback: adapter.fallback(saved) };
 }
 
 async function publicId(id: string): Promise<string> {
@@ -192,8 +219,19 @@ export async function convertMatches(
     readRows(source, "match_participant_accounts.jsonl").map(({ row }) => row),
     "match_id",
   );
+  const ratingChanges = new Map(
+    [...games].map(([game, adapter]) => [
+      game,
+      new Set(
+        readRows(source, adapter.ratingChanges)
+          .filter(({ row }) => row.game === game)
+          .map((row) => stringField(row, "match_id")),
+      ),
+    ]),
+  );
   const input = readRows(source, "matches.jsonl")
     .map((row) => ({
+      line: row.line,
       id: stringField(row, "id"),
       game: stringField(row, "game"),
       started_at: integer(row.row.started_at_ms, row, "started_at_ms"),
@@ -216,7 +254,7 @@ export async function convertMatches(
   const publicIds = new Set<string>();
   let retiredSeats = 0;
   checkOutputFile(work, "reports", stage + ".json", force);
-  for (const { id, game, started_at, ended_at, saved } of input) {
+  for (const { id, game, started_at, ended_at, saved, line } of input) {
     const key = gameIds.has(game) ? game : "unknown";
     const counts: Counts = byGame.get(key) ?? {
       moved: 0,
@@ -225,6 +263,7 @@ export async function convertMatches(
       cpu_game: 0,
       replay_mismatch: 0,
       details: {},
+      ratingMismatch: { ratedWithoutChanges: 0, changesWithoutRated: 0 },
     };
     byGame.set(key, counts);
     const result = classify(
@@ -251,8 +290,18 @@ export async function convertMatches(
     }
     counts.moved++;
     const { result: kifu, seats, rated, fallback } = result;
+    const hasChanges = ratingChanges.get(game)?.has(id) === true;
+    if (rated && !fallback) {
+      if (!hasChanges) counts.ratingMismatch.ratedWithoutChanges++;
+    } else if (hasChanges) {
+      counts.ratingMismatch.changesWithoutRated++;
+    }
     const public_id = await publicId(id);
-    if (publicIds.has(public_id)) violation(stage, 1, "公開 ID が重ならないこと");
+    const stop = (reason: string, rule: string): never => {
+      publishFile(work, "reports", stage + "-stopped.json", json({ id, public_id, reason }), true);
+      return violation(stage, line, rule);
+    };
+    if (publicIds.has(public_id)) stop("duplicate_public_id", "公開 ID が重ならないこと");
     publicIds.add(public_id);
     rows.matches.push({
       id,
@@ -272,19 +321,20 @@ export async function convertMatches(
     rows.match_events.push({ match_id: id, events: JSON.stringify(kifu.events) });
     const people = new Set<string>();
     for (const { p, account, bot } of seats) {
-      const placement = kifu.outcome.placements.find(({ seat }) => seat === p.seat);
-      if (!placement) violation(stage, 1, "全席の順位があること");
+      const placement =
+        kifu.outcome.placements.find(({ seat }) => seat === p.seat) ??
+        stop("missing_placement", "全席の順位があること");
       let account_id = null;
       let cpu_level = null;
       if (p.kind === "cpu" || bot) {
         cpu_level = JSON.stringify({ legacy: p.kind === "cpu" ? String(p.level) : "bot" });
       } else {
         if (account !== null && !ids.has(account) && !merges.has(account))
-          violation(stage, 1, "人間の席のアカウントがアカウントの変換結果にあること");
+          stop("missing_account", "人間の席のアカウントがアカウントの変換結果にあること");
         account_id = account ?? p.id;
         if (account === null) {
           if (reserved.has(p.id) || (p.retired ? records.has(p.id) : deleted.has(p.id)))
-            violation(stage, 1, "参加者 ID が重ならないこと");
+            stop("duplicate_participant_id", "参加者 ID が重ならないこと");
           if (p.retired) {
             retiredSeats++;
             // ADR 0080: 退会した席の deleted_at は移行した時刻。決定的にするため書き出しの時刻を使う。

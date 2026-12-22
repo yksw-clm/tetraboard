@@ -42,13 +42,15 @@ test("分類、棋譜、席とアカウントを変換し、同じファイル�
         cpu_game: 2,
         replay_mismatch: 1,
         details: { unknown_shape: { chunks: 1 }, replay_mismatch: { result: 1 } },
+        ratingMismatch: { ratedWithoutChanges: 0, changesWithoutRated: 0 },
       },
       "four-reversi": {
         moved: 3,
         unknown_shape: 0,
         cpu_game: 0,
         replay_mismatch: 1,
-        details: { replay_mismatch: { auto_events: 1 } },
+        details: { replay_mismatch: { auto_events_after_forfeit: 1 } },
+        ratingMismatch: { ratedWithoutChanges: 0, changesWithoutRated: 0 },
       },
     },
     recordAccounts: 1,
@@ -107,6 +109,9 @@ test("分類、棋譜、席とアカウントを変換し、同じファイル�
   expect(broken.at(-2)?.passedColors).toHaveLength(2);
   expect(broken.at(-1)).toMatchObject({ type: "eliminate", passedColors: [expect.any(String)] });
   expect(matches.some(({ id }) => id === fourId("old-passes"))).toBe(false);
+  const ratedRecord = JSON.parse(String(old.find(({ id }) => id === fourId("rated"))?.record_json));
+  expect(ratedRecord.fourReversiRating.usedFallback).toBe(true);
+  expect(ratedRecord).not.toHaveProperty("aiFallback");
   for (const key of ["singles", "rated", "team-eliminated"]) {
     const id = fourId(key);
     const match = matches.find((candidate) => candidate.id === id)!;
@@ -114,7 +119,7 @@ test("分類、棋譜、席とアカウントを変換し、同じファイル�
       game_id: "four-reversi",
       rules_version: 1,
       seat_count: 4,
-      rated: key === "rated" ? 1 : 0,
+      rated: key === "team-eliminated" ? 0 : 1,
       rating_exclusion: key === "rated" ? "cpu_error" : null,
     });
     const record = JSON.parse(String(old.find((row) => row.id === id)?.record_json));
@@ -201,7 +206,71 @@ test("統合先と重なる記録だけのアカウントの ID を断る", asyn
   row.record_json = JSON.stringify(record);
   writeRows(source, "matches.jsonl", inputs);
   await expect(convertMatches(work, bots, false)).rejects.toThrow("参加者 ID が重ならないこと");
+  expect(readObject(join(work, "reports"), "convert-matches-stopped.json")).toEqual({
+    id: matchId(5),
+    public_id: expect.any(String),
+    reason: "duplicate_participant_id",
+  });
 });
+
+test.each(["設定がダブルス", "結果がダブルス", "持ち時間がレート戦の対象外"])(
+  "四人リバーシのレート戦の形を調べる（%s）",
+  async (kind) => {
+    const { work, bots, source } = await prepare();
+    const inputs = rows(source, "matches");
+    const row = inputs.find(({ id }) => id === fourId("rated"))!;
+    const record = JSON.parse(String(row.record_json));
+    if (kind === "設定がダブルス") record.settings.mode = "doubles";
+    else if (kind === "結果がダブルス") record.game.result.mode = "doubles";
+    else record.settings.timeControl = { mainTimeMs: 300_000, byoyomiMs: 0 };
+    row.record_json = JSON.stringify(record);
+    writeRows(source, "matches.jsonl", inputs);
+    await convertMatches(work, bots, false);
+    expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
+      byGame: {
+        "four-reversi": { moved: 2, unknown_shape: 1, details: { unknown_shape: { settings: 1 } } },
+      },
+    });
+  },
+);
+
+test("レートの変化との食い違いを移す局ごとに数える", async () => {
+  const { work, bots, source } = await prepare();
+  for (const [table, fallback, excluded] of [
+    ["elo_rating_changes", matchId(1), matchId(2)],
+    ["skill_rating_changes", fourId("rated"), fourId("old-passes")],
+  ] as const) {
+    const changes = rows(source, table);
+    writeRows(source, table + ".jsonl", [
+      ...changes.map((row) => ({ ...row, match_id: fallback })),
+      { ...changes[0], match_id: excluded },
+    ]);
+  }
+  await convertMatches(work, bots, false);
+  const ratingMismatch = { ratedWithoutChanges: 1, changesWithoutRated: 1 };
+  expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
+    byGame: { reversi: { ratingMismatch }, "four-reversi": { ratingMismatch } },
+  });
+});
+
+test.each(["aiFallback", "rating.usedFallback"] as const)(
+  "リバーシの代わりの手の印を読む（%s）",
+  async (field) => {
+    const { work, bots, source, output } = await prepare();
+    const inputs = rows(source, "matches");
+    const row = inputs.find(({ id }) => id === matchId(1))!;
+    const record = JSON.parse(String(row.record_json));
+    if (field === "aiFallback") delete record.rating.usedFallback;
+    else delete record.aiFallback;
+    row.record_json = JSON.stringify(record);
+    writeRows(source, "matches.jsonl", inputs);
+    await convertMatches(work, bots, false);
+    expect(rows(output, "matches").find(({ id }) => id === matchId(1))).toMatchObject({
+      rated: 1,
+      rating_exclusion: "cpu_error",
+    });
+  },
+);
 
 test("アカウントの段の変換が先に要る", async () => {
   const work = workspace();
@@ -214,7 +283,10 @@ test("アカウントの段の変換が先に要る", async () => {
 test.each(["record", "applied"] as const)(
   "移す席の存在しないアカウントを断る（%s）",
   async (kind) => {
-    const { work, bots, source } = await prepare();
+    const { work, bots, source, output } = await prepare();
+    await convertMatches(work, bots, false);
+    const id = matchId(kind === "applied" ? 6 : 0);
+    const public_id = rows(output, "matches").find((row) => row.id === id)?.public_id;
     const missing = "synthetic-missing-account";
     if (kind === "applied") {
       const links = rows(source, "match_participant_accounts");
@@ -228,7 +300,16 @@ test.each(["record", "applied"] as const)(
       row.record_json = JSON.stringify(record);
       writeRows(source, "matches.jsonl", inputs);
     }
-    await expect(convertMatches(work, bots, false)).rejects.toThrow("人間の席のアカウント");
+    await expect(convertMatches(work, bots, true)).rejects.toThrow(
+      new Error(
+        `convert-matches:${kind === "applied" ? 7 : 1}: 人間の席のアカウントがアカウントの変換結果にあること`,
+      ),
+    );
+    expect(readObject(join(work, "reports"), "convert-matches-stopped.json")).toEqual({
+      id,
+      public_id,
+      reason: "missing_account",
+    });
   },
 );
 
@@ -325,6 +406,7 @@ test.each([
   const inputs = rows(source, "matches");
   const row = inputs.find(({ id }) => id === fourId("singles"))!;
   const record = JSON.parse(String(row.record_json));
+  delete record.fourReversiRating;
   mutate(record);
   row.record_json = JSON.stringify(record);
   writeRows(source, "matches.jsonl", inputs);
@@ -334,7 +416,7 @@ test.each([
   });
 });
 
-test.each(["rejected", "not_finished"] as const)(
+test.each(["rejected", "not_finished", "auto_events"] as const)(
   "手順が通らない局を %s に数える",
   async (detail) => {
     const { work, bots, source } = await prepare();
@@ -344,6 +426,8 @@ test.each(["rejected", "not_finished"] as const)(
     const events = JSON.parse(String(chunk.events_json)) as Row[];
     if (detail === "rejected") {
       events[0]!.color = events[1]!.color;
+    } else if (detail === "auto_events") {
+      events[0]!.passedColors = ["black"];
     } else {
       events.pop();
       chunk.event_count = events.length;

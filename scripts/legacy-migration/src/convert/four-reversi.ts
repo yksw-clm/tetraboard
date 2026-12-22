@@ -6,7 +6,7 @@ import {
   type Color,
   type FourReversiEvent,
 } from "../../../../packages/four-reversi/src/index.ts";
-import { object } from "../jsonl.ts";
+import { object, type Row } from "../jsonl.ts";
 import { readBoard, readReversiEvent } from "./match-input.ts";
 import type { ReadGame } from "./matches.ts";
 
@@ -14,6 +14,25 @@ const isColor = (value: unknown): value is Color => colors.some((color) => color
 const teams = ["black-red", "white-blue"] as const;
 const stoneCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 64;
+
+export function ratedFourReversi({ fourReversiRating, settings, game }: Row): boolean {
+  if (
+    fourReversiRating == null ||
+    !object(settings) ||
+    settings.mode !== "singles" ||
+    !object(game) ||
+    !object(game.result) ||
+    game.result.mode !== "singles"
+  )
+    return false;
+  // 旧版の eligibleSkillMatch が使うレート戦の持ち時間。
+  const clock = settings.timeControl;
+  return (
+    object(clock) &&
+    ((clock.mainTimeMs === 0 && clock.byoyomiMs === 30_000) ||
+      (clock.mainTimeMs === 180_000 && clock.byoyomiMs === 0))
+  );
+}
 
 function readResult(value: unknown, assigned: readonly Color[], mode: "singles" | "doubles") {
   if (!object(value) || value.mode !== mode) return null;
@@ -91,7 +110,7 @@ export const readFourReversi: ReadGame = (record, initial, events, players, at) 
     mode: object(settings) && settings.mode,
     timeControl: object(clock) && { mainMs: clock.mainTimeMs, byoyomiMs: clock.byoyomiMs },
   });
-  if (!parsed) return "settings";
+  if (!parsed || (record.fourReversiRating != null && !ratedFourReversi(record))) return "settings";
   const initialBoard = readBoard(initial.board, 8, isColor);
   if (
     !initialBoard ||
@@ -138,7 +157,7 @@ export const readFourReversi: ReadGame = (record, initial, events, players, at) 
         passes.length !== action.passedColors.length ||
         passes.some((color, i) => color !== action.passedColors[i])
       )
-        return "auto_events";
+        return action.type === "eliminate" ? "auto_events_after_forfeit" : "auto_events";
       state = generated.reduce(fourReversi.apply, state);
       rebuilt.push(...generated);
     }

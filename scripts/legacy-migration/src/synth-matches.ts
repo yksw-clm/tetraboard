@@ -20,9 +20,12 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
   const matches: Row[] = [];
   const match_event_chunks: Row[] = [];
   const match_participant_accounts: Row[] = [];
+  const elo_rating_changes: Row[] = [];
+  const skill_rating_changes: Row[] = [];
   const merge = data.guest_account_merges[0];
   const first = typeof data.user[0]?.id === "string" ? data.user[0].id : null;
   const second = typeof data.user[1]?.id === "string" ? data.user[1].id : null;
+  const eloOpponent = bots[0] ?? second;
   const merged = typeof merge?.guest_id === "string" ? merge.guest_id : first;
   const target = typeof merge?.account_id === "string" ? merge.account_id : first;
   const cpu = { id: "synthetic-cpu", kind: "cpu", name: "CPU", level: 2 };
@@ -31,7 +34,7 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
     [human("first", first), human("second", second)],
     [human("first", first), cpu],
     [human("first", first), cpu],
-    [human("first", first), human("bot", bots[0] ?? null)],
+    [human("first", first), human("bot", eloOpponent)],
     [human("merged", merged), human("first", first)],
     [human("first", first), guest],
     [human("first", first), human("linked", null)],
@@ -77,7 +80,9 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
     const startedAtMs = at - 60_000 + index;
     const endedAtMs = startedAtMs + 30_000;
     const ctx = { now: startedAtMs, random: () => next() / 2 ** 32 };
-    const settings = reversi.defaultSettings;
+    const settings = [1, 3].includes(index)
+      ? { timeControl: { mainMs: 300_000, byoyomiMs: 0 } }
+      : reversi.defaultSettings;
     let state = reversi.initialState(settings, 2);
     const [start] = reversi.setup(state, ctx);
     if (start?.type !== "started") throw new Error("作り物の対局を開始できない");
@@ -158,12 +163,29 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
         .filter(({ type }) => type === "eliminate")
         .map((event) => ({ color: event.color, reason: event.reason })),
       replay: { id, format: "events", version: 1, initial, eventCount: events.length },
-      ...([1, 3].includes(index) && {
-        rating: { kind: "cpu", profileId: "synthetic-profile", referenceRating: 1200 },
+      ...(index === 1 && {
+        aiFallback: true,
+        rating: {
+          kind: "cpu",
+          profileId: "synthetic-profile",
+          referenceRating: 1200,
+          usedFallback: true,
+        },
       }),
-      ...(index === 1 && { aiFallback: true }),
+      ...(index === 3 && first !== null && eloOpponent !== null && { rating: { kind: "human" } }),
     };
     append(record, events, index === 9);
+    if (index === 3 && first !== null && eloOpponent !== null) {
+      for (const account_id of [first, eloOpponent])
+        elo_rating_changes.push({
+          game: "reversi",
+          match_id: id,
+          account_id,
+          rating_before: 1500,
+          rating_after: 1500,
+          rated_games: 1,
+        });
+    }
     if (index === 6 && second !== null)
       match_participant_accounts.push({
         match_id: id,
@@ -174,7 +196,7 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
   }
   const fourCases = [
     { key: "singles", mode: "singles", leaveAt: null },
-    { key: "rated", mode: "doubles", leaveAt: null },
+    { key: "rated", mode: "singles", leaveAt: null },
     { key: "team-eliminated", mode: "doubles", leaveAt: 4 },
     { key: "old-passes", mode: "singles", leaveAt: 55 },
   ] as const;
@@ -184,7 +206,12 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
     // 同じ着手列から、自動パスを含む通常の局と、脱落で旧版と分かれる局を作る。
     const random = mode === "singles" ? seededRandom(72) : () => next() / 2 ** 32;
     const ctx = { now: atStart, random };
-    const settings = { ...fourReversi.defaultSettings, mode };
+    const rated = key === "rated" || (key === "singles" && first !== null && second !== null);
+    const settings = {
+      ...fourReversi.defaultSettings,
+      mode,
+      ...(rated && { timeControl: { mainMs: 180_000, byoyomiMs: 0 } }),
+    };
     let state = fourReversi.initialState(settings, 4);
     const [start] = fourReversi.setup(state, ctx);
     if (start?.type !== "started") throw new Error("作り物の四人リバーシを開始できない");
@@ -270,6 +297,14 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
                 ? null
                 : { "black-red": teamTotal(0), "white-blue": teamTotal(1) },
           };
+    const cpuProfile = { id: "synthetic-profile", hash: "synthetic-hash" };
+    const ratedCpu = rated ? { ...cpu, cpuProfile } : cpu;
+    const reference = {
+      mu: 25,
+      sigma: 25 / 3,
+      profileId: cpuProfile.id,
+      profileHash: cpuProfile.hash,
+    };
     const record = {
       id,
       roomId: "synthetic-room",
@@ -287,8 +322,8 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
       participants: [
         human("first", first),
         human("second", second),
-        cpu,
-        { ...cpu, id: "synthetic-cpu-2" },
+        ratedCpu,
+        { ...ratedCpu, id: "synthetic-cpu-2" },
       ].map((p, seat) => ({ ...p, seat, color: color(seat) })),
       game: {
         ...snapshot(state),
@@ -301,16 +336,35 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
         reason: why,
       })),
       replay: { id, format: "events", version: 1, initial, eventCount: events.length },
-      ...(key === "rated" && {
+      ...(rated && {
         fourReversiRating: {
           method: "openskill-5.0.1-plackett-luce",
           calibrationVersion: "synthetic",
-          cpu: {},
+          cpu: { [color(2)]: reference, [color(3)]: reference },
+          ...(key === "rated" && { usedFallback: true }),
         },
       }),
-      ...((key === "rated" || key === "team-eliminated") && { aiFallback: true }),
     };
     append(record, events);
+    if (key === "singles" && first !== null && second !== null) {
+      for (const account_id of [first, second])
+        skill_rating_changes.push({
+          game: "four-reversi",
+          match_id: id,
+          account_id,
+          mu_before: 25,
+          sigma_before: 25 / 3,
+          mu_after: 25,
+          sigma_after: 25 / 3,
+          rated_games: 1,
+        });
+    }
   }
-  return { matches, match_event_chunks, match_participant_accounts };
+  return {
+    matches,
+    match_event_chunks,
+    match_participant_accounts,
+    elo_rating_changes,
+    skill_rating_changes,
+  };
 }

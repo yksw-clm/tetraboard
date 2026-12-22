@@ -10,9 +10,10 @@
 ## 決定
 
 1. `unknown_shape` と `replay_mismatch` の下位の理由を固定の名前で定め、対局の変換のレポートにゲームごとの件数を書く。今の理由ごとの合計は残し、`byGame[game].details` に 0 でない下位の理由を入れる。名前と検査の対応は [移行の手順](../legacy-migration.md#対局の分類) に書く。
+   脱落直後のパスの違いは ADR 0021 の決定 4 で生じうるので、着手後の食い違いとは分けて数える。
 2. 移す局の人間の席に付くアカウントは、旧版の `accountId` か `match_participant_accounts` の `applied` から取る。BOT 以外のアカウントが `accounts.jsonl` の `id` と `account_merges.jsonl` の `source_account_id` のどちらにもなければ、対局の変換を止める。
 3. 統合したゲストと統合先の大会のエントリーの重なりは、当日に初めて見つかったときも変換を続ける。リハーサルで precheck の `tournament_merged_collision` を見てオーナーに選んでもらう手順は 0103 の決定 2 と同じ。選択は大会ごとに「統合先を残す」か「その大会を移さない」とし、大会のキーと選択だけを道具の入力ファイルに書く。入力がない大会では統合先のエントリーを残し、ゲストのエントリーを除く。レポートに `merged_duplicate` と移さなかった大会の数を書く。大会の変換は対局の段の投入を入れる PR で実装する。
-4. `cpu_error` はレート戦で旧版の `aiFallback` が `true` の局だけに付ける。precheck が待つルーム（`closed = 0 AND status = 'playing'`）に、移さない CPU 戦（人間 1 人と CPU の通常の局）も入ることは受け入れ、条件は変えない。
+4. `cpu_error` はレート戦で旧版のゲームごとの代わりの手の印がある局だけに付ける。precheck が待つルーム（`closed = 0 AND status = 'playing'`）に、移さない CPU 戦（人間 1 人と CPU の通常の局）も入ることは受け入れ、条件は変えない。
 
 ## 理由
 
