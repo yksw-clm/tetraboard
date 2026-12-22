@@ -92,7 +92,7 @@
       </div>
       <div class="player-name">
         <FitText text={chairName(chair)} />
-        {#if seat !== ownSeat && playerLinks && (chair.kind === "self" || chair.kind === "other") && chair.accountId && !chair.deleted}
+        {#if seat !== ownSeat && playerLinks && (chair.kind === "self" || chair.kind === "other") && chair.accountId && !chair.deleted && !chair.recordOnly}
           <PlayerMenu
             accountId={chair.accountId}
             name={chair.name}

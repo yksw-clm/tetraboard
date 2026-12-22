@@ -19,11 +19,20 @@
           {#if user.oldHandle}<small>古い @ID @{user.oldHandle}</small>{/if}
         </span>
       {/if}
-      <small>{adminDate(user.at)} {user.deleted ? "退会" : "作成"}・対局 {user.matchCount}</small>
+      <small>
+        {adminDate(user.at)}
+        {user.deleted ? "退会" : user.recordOnly ? "旧版の記録" : "作成"}・対局 {user.matchCount}
+      </small>
     </span>
     <span class="badges">
       <span class="admin-chip" class:deleted={user.deleted}>
-        {user.deleted ? "退会" : user.member ? "ログイン" : "ゲスト"}
+        {user.deleted
+          ? "退会"
+          : user.recordOnly
+            ? "旧版の記録"
+            : user.member
+              ? "ログイン"
+              : "ゲスト"}
       </span>
       {#if user.receivedCount > 0}
         <span class="admin-chip danger">受けた通報 {user.receivedCount}</span>

@@ -75,6 +75,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
   const record = await page.data;
   expect(record).toEqual({
     publicId,
+    origin: "room",
     gameId: "reversi",
     rulesVersion: reversi.rulesVersion,
     settings,
@@ -147,4 +148,45 @@ test("公開 ID のない対局と存在しない ID は 404 にする", async (
     await expect(loadPage(matchId).data).rejects.toSatisfy((e: unknown) => isHttpError(e, 404));
     await expect(legacyPage(matchId)).rejects.toSatisfy((e: unknown) => isHttpError(e, 404));
   }
+});
+
+test("ルームの局に旧版の終局があれば、棋譜を返さず保存した順位を返す", async () => {
+  const key = "replay-invalid-legacy-ended";
+  const events = [{ type: "legacyEnded", at: 1, reason: "no_humans" }];
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
+      VALUES (?, '012345678a', 'reversi', 1, '{}', 1, 0, 1, '{}')
+    `).bind(key),
+    env.DB.prepare(`
+      INSERT INTO match_players (match_id, seat, kind, cpu_level, rank)
+      VALUES (?, 0, 'cpu', '{"legacy":"3"}', 1)
+    `).bind(key),
+    env.DB.prepare("INSERT INTO match_events VALUES (?, ?)").bind(key, JSON.stringify(events)),
+  ]);
+  await expect(loadPage("012345678a").data).resolves.toMatchObject({
+    origin: "room",
+    events: [],
+    settings: null,
+    players: [],
+    placements: [{ seat: 0, rank: 1 }],
+  });
+  await env.DB.prepare("UPDATE matches SET origin = 'legacy' WHERE id = ?").bind(key).run();
+  await expect(loadPage("012345678a").data).resolves.toMatchObject({
+    origin: "legacy",
+    events,
+    players: [{ kind: "cpu", level: { legacy: "3" } }],
+  });
+});
+
+test("対局を出どころなしで書くと room になり、知らない値は書けない", async () => {
+  const matchId = "replay-origin-default";
+  const insert = env.DB.prepare(`
+    INSERT INTO matches (id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
+    VALUES (?, 'reversi', 1, '{}', 2, 0, 1, '{}') RETURNING origin
+  `);
+  expect(await insert.bind(matchId).first("origin")).toBe("room");
+  await expect(
+    env.DB.prepare("UPDATE matches SET origin = 'other' WHERE id = ?").bind(matchId).run(),
+  ).rejects.toThrow("CHECK constraint failed");
 });

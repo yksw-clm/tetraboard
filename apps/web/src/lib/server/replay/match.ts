@@ -7,6 +7,7 @@ import { loadPlayers } from "#lib/server/profile/players.ts";
 
 interface MatchRow {
   public_id: string;
+  origin: ReplayRecord["origin"];
   game_id: string;
   rules_version: number;
   settings: string;
@@ -79,6 +80,7 @@ async function readMatch(
       : rows.find((row) => row.kind === "human" && row.account_id === accountId);
   const record = {
     publicId: match.public_id,
+    origin: match.origin,
     gameId: match.game_id,
     rulesVersion: match.rules_version,
     seatCount: match.seat_count,
@@ -104,6 +106,7 @@ async function readMatch(
     );
     if (
       !Array.isArray(events) ||
+      (match.origin === "room" && events.some((event) => event?.type === "legacyEnded")) ||
       rows.length !== match.seat_count ||
       rows.some((row, seat) => row.seat !== seat)
     ) {

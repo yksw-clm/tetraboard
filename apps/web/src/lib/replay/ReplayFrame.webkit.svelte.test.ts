@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
+import { autoAvatar } from "#lib/profile/avatars.ts";
 import RoomFrame from "#lib/room/RoomFrame.svelte";
 import ReplayFrame from "./ReplayFrame.svelte";
 import { replayLayout } from "./test-fixtures";
@@ -53,4 +54,68 @@ test.each([2, 4])("375×548 で %i 席の盤の大きさを保ち、再生の帯
   expect(rect(".move-popup").top).toBeGreaterThanOrEqual(0);
   expect(rect(".move-popup").bottom).toBeLessThan(rect(".status").top);
   expect(document.documentElement.scrollHeight).toBe(548);
+});
+
+test("旧版の再生と結果では時計や CPU の強さを出さず、記録だけの席にメニューを出さない", async () => {
+  await page.viewport(390, 664);
+  const { view, snapshot } = replayLayout(4);
+  view.seats.clock = {
+    remainingMs: [300000, 300000, 300000, 300000],
+    running: null,
+    timeControl: { byoyomiMs: 30000 },
+  };
+  view.cpuOptions = [{ level: 3, label: "Lv3" }];
+  const screen = await render(ReplayFrame, {
+    publicId: "0123456789",
+    endedAt: 0,
+    view,
+    showClock: false,
+    profiles: new Map([
+      [
+        "0",
+        {
+          name: "夕凪",
+          avatar: autoAvatar("0"),
+          handle: null,
+          deleted: false,
+          recordOnly: true as const,
+        },
+      ],
+    ]),
+    position: {
+      serverTime: 0,
+      snapshot: {
+        ...snapshot,
+        seats: [
+          snapshot.seats[0]!,
+          snapshot.seats[1]!,
+          { kind: "cpu", level: { legacy: "3" } },
+          { kind: "cpu", level: { legacy: "3" } },
+        ],
+        status: "finished",
+        outcome: {
+          detail: null,
+          placements: [
+            { seat: 0, rank: 1 },
+            { seat: 1, rank: 2 },
+            { seat: 2, rank: 3 },
+            { seat: 3, rank: 4 },
+          ],
+        },
+      },
+    },
+    step: 1,
+    last: 1,
+    go: () => {},
+  });
+  expect(screen.getByText("CPU", { exact: true }).elements()).toHaveLength(2);
+  await expect.element(screen.getByText("05:00")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Lv3")).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "夕凪" })).not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "結果" }).click();
+  const result = screen.getByRole("dialog");
+  expect(result.getByText("CPU", { exact: true }).elements()).toHaveLength(2);
+  await expect.element(result.getByText("Lv3")).not.toBeInTheDocument();
+  await expect.element(result.getByRole("button", { name: "夕凪" })).not.toBeInTheDocument();
 });
