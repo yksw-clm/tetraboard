@@ -42,15 +42,15 @@
 ### 本番の Worker
 
 1. 【オーナー】手元の環境変数 `D1_DATABASE_ID` に本番の D1 の ID を設定する。リポジトリのルートから `apps/web/node_modules/.bin/cf d1 migrations apply "$D1_DATABASE_ID" --dir apps/web/migrations` を流す。
-2. 【オーナー】`apps/realtime` で `bun run cf deploy --mode production --dry-run` を流す。Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --mode production` で realtime を上げ、`GameRoom` と `StartSwitch` を作る。初めて作るときは、[対局の開始を止める](deploy.md#対局の開始を止める)の手順で仮の `START_SWITCH_KEY` を `--secrets-file` で渡し、作ったあとで本当の合言葉を置く。
-3. 【オーナー】`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。
+2. 【オーナー】`apps/realtime` で `bun run cf deploy --mode production --dry-run` を流す。Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --mode production` で realtime を上げ、`GameRoom` と `StartSwitch` を作る。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で `START_SWITCH_KEY` を初回の `cf deploy` に渡す。
+3. 【オーナー】`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で、ログインの秘密と `ADMIN_ACCOUNT_IDS` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
 4. 【オーナー】dry run の表示に出ない設定は、[ステージングの初回の準備](deploy.md#初回の準備オーナー)と同じように Build Output を開いて確かめる。ダッシュボードで `tetraboard.net` の DNS と Workers Routes が変わっていないことも確かめる。
 5. 【オーナー】ログの設定と見張り。手順 2・3 の `cf deploy` で `observability` が当たる（CI の `versions create` では当たらない）。Build Output の `worker.config.json` の `observability` で、自動の記録が切れていることを確かめる。【作業者】見張りはここでは付け替えない。ステージングに残してリハーサルも見張り、[当日の手順](#手順)の 1 の前に付け替える。
 
 ### ログイン
 
 1. 【オーナー】新版の OAuth アプリに `https://tetraboard.net/api/auth/callback/google`、`https://tetraboard.net/api/auth/callback/x`、`https://tetraboard.net/api/auth/callback/discord` を足す。旧版のアプリと callback は切り戻しに使うため残す。X は呼ぶたびに費用がかかるため、残高を確かめる。
-2. 【オーナー】[ログインの設定](deploy.md#ログインの設定)と同じように、リポジトリのルートから `pbpaste | apps/web/node_modules/.bin/cf workers secrets update <名前> --worker tetraboard-prod-web --type secret_text` を流す。置く秘密は `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`X_CLIENT_ID`、`X_CLIENT_SECRET`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`ADMIN_ACCOUNT_IDS`。
+2. 【オーナー】ログインの秘密は、[本番の Worker](#本番の-worker) の手順 3 で画面を初めて作るときに渡してある。値を変えるときは、[ログインの設定](deploy.md#ログインの設定)と同じように、リポジトリのルートから `pbpaste | apps/web/node_modules/.bin/cf workers secrets update <名前> --worker tetraboard-prod-web --type secret_text` を流す。秘密は `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`X_CLIENT_ID`、`X_CLIENT_SECRET`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET`、`ADMIN_ACCOUNT_IDS`。
 
 ### 守りの確認
 

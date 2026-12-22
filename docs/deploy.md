@@ -53,6 +53,56 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update DISCORD_CLIENT_SE
 
 X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます（[ADR 0032](adr/0032-discord-x-login.md)）。
 
+## 新しい Worker に秘密を渡す
+
+画面、realtime、門番の Worker は、使う秘密を必ず持つ秘密として宣言しています（`bindings.secret()`）。`cf` は、置いていない秘密がある版を上げません。Worker がすでにあれば、先に `secrets update` で置けます。本番を初めて作るときのように Worker がまだないと、`secrets update` は使えません。その場合は、初回の `cf deploy` に本物の値を `--secrets-file` で渡します。仮の値は使いません。画面では、仮の値でもログインの手段が設定済みに見えてしまうためです。
+
+| Worker                     | 実行する場所    | 渡す秘密                                                                                                                                        |
+| -------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tetraboard-prod-web`      | `apps/web`      | `ADMIN_ACCOUNT_IDS`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`X_CLIENT_ID`、`X_CLIENT_SECRET`、`DISCORD_CLIENT_ID`、`DISCORD_CLIENT_SECRET` |
+| `tetraboard-prod-realtime` | `apps/realtime` | `START_SWITCH_KEY`                                                                                                                              |
+| `tetraboard-prod-gate`     | `apps/gate`     | `GATE_OWNER_KEY`                                                                                                                                |
+
+値はディスクに書かず、標準入力から渡します（`--secrets-file /dev/stdin`）。`cf` はこのファイルを JSON として読み、JSON でなければ .env の形として読みます。.env の形では `$` が展開されるので、JSON で渡します。`cf` は宣言していない名前も秘密として上げるので、名前は上の表のとおりにします。
+
+zsh で次の関数を定義します。値は 1 つずつ貼り付けます。入力は画面に出ず、シェルの履歴にも残りません。空の値と、`"`、`\`、改行を含む値は断ります。
+
+```sh
+tb_secrets() {
+  local name value json= sep=
+  for name in "$@"; do
+    printf '%s: ' "$name" >/dev/tty
+    IFS= read -rs value </dev/tty
+    printf '\n' >/dev/tty
+    if [[ -z $value || $value == *[\"\\[:cntrl:]]* ]]; then
+      printf '%s は空か、使えない文字（" \\ 改行など）を含む\n' "$name" >/dev/tty
+      return 1
+    fi
+    json+="$sep\"$name\":\"$value\""
+    sep=,
+  done
+  printf '{%s}' "$json"
+}
+```
+
+次は画面の Worker の例です。表の場所で実行します。画面は先に `bun run build --mode production` を流しておき、`--prebuilt` を付けます。realtime では `--prebuilt` を付けません。門番では、前に `GATE_STAGE=maintenance` を付けます。`print` は zsh の組み込みなので、値がほかのプロセスの引数に出ません。
+
+```sh
+secrets=$(tb_secrets ADMIN_ACCOUNT_IDS GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET X_CLIENT_ID X_CLIENT_SECRET DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET)
+print -rn -- "$secrets" | bun run cf deploy --prebuilt --mode production --dry-run --secrets-file /dev/stdin
+print -rn -- "$secrets" | bun run cf deploy --prebuilt --mode production --secrets-file /dev/stdin
+unset secrets
+```
+
+`--dry-run` の表で、表の名前がすべて `Secret` として出ていて、ほかの名前がないことを確かめてから、2 行目を流します。
+
+標準入力で渡すと `cf` が値を読み、`Secret` として表に出ることは、ステージングの設定を使った手元の `--dry-run` で確かめました。まだない Worker に必ず持つ秘密がそろっているかの確かめは、`--dry-run` では行われません。そのため、この形で初めて作れるかは、**当日までに、本番の Worker を作るときに確かめます**。「required secrets have not been set」のような表示や、ファイルを読めないという表示で止まった場合は、[D1 のバックアップと戻し方](d1-backup.md)と同じく、パスワード付きの暗号化したディスクイメージを使います。
+
+1. ディスクイメージを開く。
+2. `print -rn -- "$secrets" > '<ディスクイメージ内の JSON ファイル>'` で書く。
+3. `--secrets-file '<そのファイル>'` で同じコマンドを流す。
+4. ファイルを消し、ディスクイメージを取り出して、`unset secrets` を実行する。
+
 ## 対局の開始を止める
 
 スイッチの合言葉 `START_SWITCH_KEY` は realtime の Worker が必ず持つ秘密として宣言しています。`cf` は、置いていない秘密がある版を上げません。そのため、オーナーは先に合言葉を置き、そのあとで `StartSwitch` を足した版を反映します。
@@ -65,7 +115,7 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update START_SWITCH_KEY 
 
 次に `StartSwitch` を追加した版を反映します。Durable Object の種類が増えるため、CI の `versions create` では反映できません。CI の Deploy staging は realtime のところで失敗します。`apps/realtime` で `cf deploy --mode staging --dry-run` を実行し、変更が `StartSwitch` と `START_SWITCH_*` の追加だけであることを確かめます。そのあと `cf deploy --mode staging` を実行し、失敗した Deploy staging をやり直して画面の Worker も上げます。
 
-本番の realtime の Worker を初めて作るときは、Worker がまだないので `secrets update` を使えません。合言葉の代わりに `START_SWITCH_KEY=unset` の 1 行だけを書いたファイルを作り、`cf deploy --mode production --secrets-file <そのファイル>` で作ります。32 字に満たない値ではスイッチが閉じたままなので、この値は秘密ではありません。作ったあとで上の `secrets update` で本当の合言葉を置き、ファイルは消します。
+本番の realtime の Worker を初めて作るときは、Worker がまだないので `secrets update` を使えません。[新しい Worker に秘密を渡す](#新しい-worker-に秘密を渡す)の手順で、初回の `cf deploy` に合言葉を渡します。
 
 次はステージングでの例です。対象の環境の合言葉をクリップボードにコピーしてから実行します。合言葉は標準入力で渡すため、シェルの履歴や引数に残りません。
 
