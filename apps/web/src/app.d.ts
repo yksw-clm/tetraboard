@@ -1,7 +1,7 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 
-import type { GameRoomRpc } from "@tetraboard/realtime-api";
+import type { GameRoomRpc, MatchQueueRpc } from "@tetraboard/realtime-api";
 
 declare global {
   interface CacheStorage {
@@ -23,6 +23,11 @@ declare global {
   namespace Cloudflare {
     interface Env {
       DEPLOY_ENV?: string;
+      PREMIUM_CHECKOUT?: string;
+      STRIPE_SECRET_KEY?: string;
+      STRIPE_WEBHOOK_SECRET?: string;
+      STRIPE_PRICE_MONTH?: string;
+      STRIPE_PRICE_YEAR?: string;
       ADMIN_ACCOUNT_IDS?: string;
       GOOGLE_CLIENT_ID?: string;
       GOOGLE_CLIENT_SECRET?: string;
@@ -36,6 +41,7 @@ declare global {
       LOGIN_RATE_LIMITER: RateLimit;
       FAVORITE_RATE_LIMITER: RateLimit;
       // 別 Worker の binding に RPC の契約から型を付ける（ADR 0005）。
+      MATCH_QUEUE: DurableObjectNamespace<MatchQueueRpc & Rpc.DurableObjectBranded>;
       GAME_ROOM: DurableObjectNamespace<GameRoomRpc & Rpc.DurableObjectBranded>;
     }
   }

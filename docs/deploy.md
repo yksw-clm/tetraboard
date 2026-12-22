@@ -67,6 +67,25 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update DISCORD_CLIENT_SE
 
 X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます（[ADR 0032](adr/0032-discord-x-login.md)）。
 
+## Premium の決済（Stripe）
+
+Stripe ダッシュボードから API の鍵（`STRIPE_SECRET_KEY`）、署名の秘密（`STRIPE_WEBHOOK_SECRET`）、月と年の Price の ID（`STRIPE_PRICE_MONTH`、`STRIPE_PRICE_YEAR`）を取ります。ステージングでは試験モード、本番では本番モードの値を使います。
+
+値を一つずつコピーして、対応するコマンドを実行します。本番では Worker 名を `tetraboard-prod-web` に変えます。
+
+```sh
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_SECRET_KEY --worker tetraboard-staging-web --type secret_text
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_WEBHOOK_SECRET --worker tetraboard-staging-web --type secret_text
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_MONTH --worker tetraboard-staging-web --type secret_text
+pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR --worker tetraboard-staging-web --type secret_text
+```
+
+この 4 つは Worker の設定で宣言していません。値が足りないときは決済だけが閉じます。4 つのうち一部だけを置いたとき、API の鍵のモードを取り違えたときも決済が閉じ、ログに `premium_config_invalid` が出ます。
+
+Stripe の Billing の支払いの再試行（Smart Retries）の設定で、やり直しがすべて失敗したあとの扱いを「サブスクリプションをキャンセルする」にします。解約された人は、もう一度申し込めます（[ADR 0128](adr/0128-premium-billing.md) の決定 9）。
+
+申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。
+
 ## 新しい Worker に秘密を渡す
 
 画面、realtime、門番の Worker は、使う秘密を必ず持つ秘密として宣言しています（`bindings.secret()`）。`cf` は、置いていない秘密がある版を上げません。Worker がすでにあれば、先に `secrets update` で置けます。本番を初めて作るときのように Worker がまだないと、`secrets update` は使えません。その場合は、初回の `cf deploy` に本物の値を `--secrets-file` で渡します。仮の値は使いません。画面では、仮の値でもログインの手段が設定済みに見えてしまうためです。判断と理由は [ADR 0102](adr/0102-first-deploy-secrets.md) にあります。
