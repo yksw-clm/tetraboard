@@ -403,7 +403,9 @@
       );
       --stand-h: max(var(--stand-min), var(--board-size) * var(--stand-ratio) + var(--stand-base));
       min-height: calc(100dvh - var(--top-height));
-      padding: var(--gap) var(--pad) var(--status-h);
+      /* 盤が幅で決まって高さが余ったら、上下の帯の間で札と盤と駒台をまとめて中央に置く（ADR 0072、0099）。 */
+      padding: var(--gap) var(--pad) calc(var(--status-h) + var(--gap));
+      align-content: center;
     }
     main.two-seats:not(.no-panel) {
       /* 将棋は盤上の駒と駒台の駒の大きさをそろえる（ADR 0035）。 */
@@ -420,10 +422,6 @@
         ),
         1px
       );
-    }
-    main.two-seats {
-      padding-bottom: calc(var(--status-h) + var(--gap));
-      align-content: center;
     }
     main.status-ready {
       --status-h: 88px;
