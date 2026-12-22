@@ -1,17 +1,21 @@
 import process from "node:process";
+import { connectBucket } from "./avatars/bucket.ts";
+import { copyAvatars } from "./avatars/copy.ts";
+import { convertAvatars, exportAvatars } from "./avatars/input.ts";
+import { reconcileImages } from "./avatars/reconcile.ts";
+import { synthAvatars } from "./avatars/synth.ts";
 import { checkIdentities } from "./check-identities.ts";
-import { cleanup } from "./cleanup.ts";
 import { convertAccounts } from "./convert/accounts.ts";
 import { convertMatches } from "./convert/matches.ts";
 import { connectCf } from "./d1.ts";
 import type { Destination } from "./d1.ts";
 import { MigrationError, violation } from "./errors.ts";
 import { exportAccounts } from "./export.ts";
-import { load } from "./load.ts";
 import { workPath } from "./paths.ts";
 import { precheck } from "./precheck.ts";
 import { synth } from "./synth.ts";
-import { verifyAccounts } from "./verify/accounts.ts";
+import { accountsStage, stages } from "./stages.ts";
+import type { MigrationStage } from "./stages.ts";
 
 const targets = ["--local", "--remote", "--database", "--database-name"];
 const options = {
@@ -20,10 +24,18 @@ const options = {
   synth: ["--seed", "--accounts"],
   convert: ["--bots"],
   "convert-matches": ["--bots", "--tournament-choices"],
-  load: [...targets, "--apply", "--yes", "--require-empty"],
-  cleanup: [...targets, "--apply", "--yes"],
-  verify: targets,
+  load: [...targets, "--stage", "--apply", "--yes"],
+  cleanup: [...targets, "--stage", "--apply", "--yes"],
+  verify: [...targets, "--stage"],
   "check-identities": targets,
+  "export-avatars": [],
+  "synth-avatars": ["--seed"],
+  "convert-avatars": [],
+  "copy-avatars": ["--bucket", "--local", "--remote", "--from-dir"],
+  "load-avatars": [...targets, "--apply", "--yes"],
+  "verify-avatars": [...targets, "--bucket"],
+  "cleanup-avatars": [...targets, "--apply", "--yes", "--bucket"],
+  "reconcile-images": [...targets, "--bucket", "--apply", "--yes"],
 };
 const switches = new Set(["--force", "--local", "--remote", "--apply", "--yes", "--require-empty"]);
 
@@ -32,7 +44,14 @@ function parse(argv: string[]) {
   if (name === undefined || !Object.hasOwn(options, name))
     violation("CLI", 1, "コマンドを指定する");
   const command = name as keyof typeof options;
-  const allowed = new Set(["--work", "--force", ...options[command]]);
+  const stageOption =
+    command === "load" || command === "verify" || command === "cleanup"
+      ? (`${command}Options` as const)
+      : undefined;
+  const extra = stageOption
+    ? Object.values(stages).flatMap((stage) => stage[stageOption] ?? [])
+    : [];
+  const allowed = new Set(["--work", "--force", ...options[command], ...extra]);
   const flags = new Map<string, string>();
   for (let index = 0; index < args.length; index++) {
     const flag = args[index];
@@ -43,7 +62,14 @@ function parse(argv: string[]) {
       violation(flag, 1, "値を指定する");
     flags.set(flag, value);
   }
-  return { command, flags };
+  const stageName = flags.get("--stage") ?? accountsStage;
+  if (!Object.hasOwn(stages, stageName)) violation("--stage", 1, "移行の段を指定する");
+  const stage = stages[stageName as MigrationStage];
+  const stageOptions = stageOption && stage[stageOption];
+  for (const flag of extra) {
+    if (flags.has(flag) && !stageOptions?.includes(flag)) violation(flag, 1, "この段では使えない");
+  }
+  return { command, flags, stage };
 }
 
 function required(flags: Map<string, string>, flag: string): string {
@@ -78,9 +104,17 @@ function destination(flags: Map<string, string>, apply: boolean): Destination {
 }
 
 async function run(): Promise<number> {
-  const { command, flags } = parse(process.argv.slice(2));
+  const { command, flags, stage } = parse(process.argv.slice(2));
   const work = workPath(required(flags, "--work"));
   const force = flags.has("--force");
+  const context = {
+    work,
+    force,
+    flags,
+    printItems(items: string[]) {
+      if (items.length) console.log(`変換の報告を確かめる（${items.join("、")}）`);
+    },
+  };
   switch (command) {
     case "precheck":
       return precheck(work);
@@ -109,31 +143,60 @@ async function run(): Promise<number> {
       }
       const target = apply ? destination(flags, true) : undefined;
       const connect = target && (() => connectCf(target));
-      if (command === "load") {
-        const result = await load(work, force, connect, flags.has("--require-empty"));
-        if (result !== "ok") {
-          console.log(
-            result === "collision"
-              ? "事前の確かめ: 投入先に別の値の行がある（reports/preflight.json を見る）"
-              : "事前の確かめ: 投入先が空でない（reports/preflight.json を見る）",
-          );
-          return 1;
-        }
-      } else if (!cleanup(work, force, connect)) {
-        console.log("後片付け: 控えと行数が違う（reports/cleanup.json を見る）");
-        return 1;
-      }
-      break;
+      return stage[command]({ ...context, target, connect });
     }
     case "verify": {
-      const success = verifyAccounts(work, force, connectCf(destination(flags, false)));
-      console.log(success ? "検算: 成功" : "検算: 失敗（reports/verify.json を見る）");
-      return success ? 0 : 1;
+      const target = destination(flags, false);
+      return stage.verify({ ...context, target, connect: () => connectCf(target) });
     }
     case "check-identities":
       for (const line of checkIdentities(work, force, connectCf(destination(flags, false))))
         console.log(line);
       break;
+    case "export-avatars":
+      await exportAvatars(work, force, process.env);
+      break;
+    case "synth-avatars":
+      await synthAvatars(work, force, natural(flags, "--seed"));
+      break;
+    case "convert-avatars":
+      await convertAvatars(work, force);
+      break;
+    case "copy-avatars": {
+      const local = flags.has("--local");
+      if (local === flags.has("--remote")) violation(command, 1, "--local または --remote が必要");
+      const bucket = connectBucket({ local, name: required(flags, "--bucket") });
+      await copyAvatars(work, bucket, process.env, flags.get("--from-dir"));
+      break;
+    }
+    case "load-avatars":
+    case "cleanup-avatars": {
+      // 前からある名前。`load --stage avatars`・`cleanup --stage avatars` と同じ。
+      const apply = flags.has("--apply");
+      if (!apply && [...targets, "--yes", "--bucket"].some((flag) => flags.has(flag)))
+        violation(command, 1, "接続先を指定する場合は --apply が必要");
+      const target = apply ? destination(flags, true) : undefined;
+      const connect = target && (() => connectCf(target));
+      const avatarCommand =
+        command === "load-avatars" ? stages.avatars.load : stages.avatars.cleanup;
+      return avatarCommand({ ...context, target, connect });
+    }
+    case "verify-avatars":
+      return stages.avatars.verify({
+        ...context,
+        target: destination(flags, false),
+        connect: () => connectCf(destination(flags, false)),
+      });
+    case "reconcile-images": {
+      const apply = flags.has("--apply");
+      if (flags.has("--yes") && !apply) violation(command, 1, "--yes は --apply と一緒に使う");
+      if (apply && !flags.has("--yes")) violation(command, 1, "書き込みには --yes が必要");
+      if (apply && flags.has("--local")) flags.delete("--yes");
+      const target = destination(flags, apply);
+      const bucket = connectBucket({ local: target.local, name: required(flags, "--bucket") });
+      reconcileImages(work, connectCf(target), bucket, apply);
+      break;
+    }
   }
   return 0;
 }

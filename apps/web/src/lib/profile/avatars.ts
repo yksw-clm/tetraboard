@@ -1,3 +1,5 @@
+import type { ImageFormat } from "#lib/images/check.ts";
+
 export const avatarSize = { width: 256, height: 256 };
 export const avatarMaxBytes = 256 * 1024;
 
@@ -52,3 +54,13 @@ export function autoAvatar(accountId: string): AvatarPresetId {
   }
   return avatarPresets[(hash >>> 0) % avatarPresets.length]!.id;
 }
+
+export function avatarKey(id: string, format: ImageFormat): string {
+  return `avatars/${id}.${format}`;
+}
+
+export function avatarContentType(format: ImageFormat): string {
+  return `image/${format}`;
+}
+
+export const avatarIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -181,6 +181,25 @@ test("待機中にルームが閉じたら待合せと準備完了ボタンを�
   await expect.element(screen.getByRole("status")).toHaveTextContent("このルームは閉じました。");
 });
 
+test("接続の数の上限で止まったら、帯に理由とつなぎ直すボタンだけを出す", async () => {
+  const reopen = vi.fn<() => void>();
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: { ...snapshot, status: "waiting", pendingSeats: [] },
+  });
+  await expect.element(screen.getByRole("button", { name: "準備完了" })).toBeVisible();
+  await screen.rerender({ stopped: { reason: "replaced", reopen }, ready: false });
+  await expect
+    .element(screen.getByRole("status"))
+    .toHaveTextContent("ほかの画面でこのルームを開いたため、ここでは止めました。");
+  await expect.element(screen.getByRole("button", { name: "準備完了" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "ここで開く" }).click();
+  expect(reopen).toHaveBeenCalledOnce();
+  await screen.rerender({ stopped: { reason: "full", reopen } });
+  await expect.element(screen.getByRole("button", { name: "もう一度試す" })).toBeVisible();
+});
+
 test("作った直後に共有のシートを一度開き、満室になったら注意の文を更新する", async () => {
   const waiting = { ...snapshot, status: "waiting" as const, pendingSeats: [] };
   const screen = await render(RoomFrame, {

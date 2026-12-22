@@ -20,7 +20,7 @@ function realPathThroughExistingParents(path: string): string {
   return join(realPathThroughExistingParents(dirname(path)), relative(dirname(path), path));
 }
 
-export function workPath(path: string): string {
+export function workPath(path: string, option = "--work"): string {
   const work = realPathThroughExistingParents(resolve(path));
   const fromRepository = relative(repository, work);
   if (
@@ -29,7 +29,7 @@ export function workPath(path: string): string {
       fromRepository !== ".." &&
       !fromRepository.startsWith(`..${sep}`))
   ) {
-    violation("--work", 1, "リポジトリの外を指定する");
+    violation(option, 1, "リポジトリの外を指定する");
   }
   return work;
 }

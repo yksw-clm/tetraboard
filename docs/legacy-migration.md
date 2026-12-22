@@ -42,12 +42,20 @@
 | `verify <接続先>`                           | `convert/` と投入先の D1                                                                                                                                          | `reports/verify.json` に検算項目ごとの一致と不一致の数                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `cleanup [--apply <接続先>]`                | `convert/` の行                                                                                                                                                   | `load/cleanup.sql`                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `check-identities <接続先>`                 | `export/account.jsonl` と新版の D1                                                                                                                                | `reports/check-identities.json` にログイン手段ごとの D1 の行数と、書き出しにあった数                                                                                                                                                                                                                                                                                                                                                                          |
+| `export-avatars`                            | 同じ時点の `export/` と旧版の D1                                                                                                                                  | `export-avatars/` に画像キーと削除対象のキー                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `synth-avatars --seed <n>`                  | 作り物の `export/` と `bots.txt`                                                                                                                                  | `export-avatars/` と `legacy-avatars/`                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `convert-avatars`                           | `export-avatars/` と `convert/`                                                                                                                                   | `convert-avatars/candidates.jsonl` と除いた理由ごとの数                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `copy-avatars`                              | 候補と旧版の R2 か作り物の画像                                                                                                                                    | `copy-avatars/copied.jsonl` と通らなかった理由ごとの数                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `load-avatars [--apply <接続先>]`           | コピーした画像の一覧                                                                                                                                              | `load-avatars/load.sql`。投入時は件数の控えと事前の確かめも保存                                                                                                                                                                                                                                                                                                                                                                                               |
+| `verify-avatars`                            | コピーした画像の一覧と新版の D1・R2                                                                                                                               | `reports/verify-avatars.json`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `cleanup-avatars`                           | 作り物の画像の一覧と投入前の控え                                                                                                                                  | `load-avatars/cleanup.sql`。適用時は新版の D1 と R2 を戻す                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `reconcile-images`                          | 新版の D1 と R2                                                                                                                                                   | `reports/reconcile-images.json`。適用時は D1 の不整合を直す                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 手元の接続先は `--local` で指定する。`apps/web` の `bun run db:migrate` と同じ D1 を使う。リモートの接続先は `--database <ID> --database-name <名前> --remote` で指定する。道具は、D1 の名前が一致したときだけ接続する。リモートへの `--apply` には `--yes` も付ける。
 
 書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物は `tetraboard-staging-apac` にだけ入れ、実データはステージングの D1（`tetraboard-staging-apac` と、戻すために残す古い `tetraboard-staging`）に入れない。`cleanup` は作り物だけで使う。
 
-移行はアカウントの段（`accounts`、`handle_history`、`profiles`、`account_identities`、`account_merges`、`sessions`、`legacy_profile_ids`）から始め、次に対局の段を流す。今の道具で投入・検算・後片付けができるのはアカウントの段。後片付けは投入の逆順に行う。アカウントの段を投入し直す、検算し直す、または後片付けするときは、先に対局の段を後片付けする。同じ D1 に後ろの段の控えが残っている間は、前の段の `load --apply`、`verify`、`cleanup --apply` を断る。
+移行はアカウントの段（`accounts`、`handle_history`、`profiles`、`account_identities`、`account_merges`、`sessions`、`legacy_profile_ids`）から始め、画像の段、対局の段の順に流す（ADR 0114）。段の順は道具の `stages.ts` の `migrationStages` で決める。段は `load`、`verify`、`cleanup` の `--stage accounts`、`--stage avatars`、`--stage matches` で選ぶ。省くとアカウントの段を使う。`load-avatars`、`verify-avatars`、`cleanup-avatars` は `--stage avatars` と同じ。対局の段の SQL は `load-matches/`、レポートは `reports/preflight-matches.json`、`reports/verify-matches.json`、`reports/cleanup-matches.json` に書く。後片付けは投入の逆順（対局、画像、アカウント）に行う。前の段を投入し直す、検算し直す、または後片付けするときは、先に後ろの段を後片付けする。同じ D1 に後ろの段の控えが残っている間は、前の段の `load --apply`、`verify`、`cleanup --apply` を断る。
 
 `precheck` は待てば消える数を `reports/precheck.json` の `wait` に書く。閉じていない対局中（`closed = 0 AND status = 'playing'`）のルーム、席、参加者の `pending`、Elo と OpenSkill の保存待ち、未完了の退会を数える。この数がすべて 0 なら終了コード 0、それ以外は 1 を返す。
 
@@ -57,9 +65,13 @@
 
 書き出しの `manifest.json` は `format` が 2 で、`tables` に全表の行数を持つ。変換はこの形の書き出しを読む。`reports/convert.json` には、道具のコミットと作業ツリーの変更の有無も出す。Git からコミットを取れないときは `commit` が NULL になる。
 
-`load` と `cleanup` は、`--apply` を付けたときだけ SQL を流す。`load --apply` は投入前に同じ鍵を持つ行を読み、全列が一致するときに限って流し直せる。ログイン手段は本人 ID とアカウントごとのログイン手段の両方で照合する。@ID は `profiles` と `handle_history` の両方で照合する。衝突の数は `reports/preflight.json` に出す。`--require-empty` を付けると、アカウント関係の 7 表がすべて空のときだけ投入する。
+`load` と `cleanup` は、`--apply` を付けたときだけ SQL を流す。`load --apply` は投入前に同じ鍵を持つ行を読み、全列が一致するときに限って流し直せる。ログイン手段は本人 ID とアカウントごとのログイン手段の両方で照合する。@ID は `profiles` と `handle_history` の両方で照合する。対局の段の初回は、既存の行と鍵が重なれば、値が同じでも止める。再試行で途中まで入った棋譜は、変換した棋譜の先頭からの一部と一致すれば流し直せる。対局の段の `--require-empty` は `accounts` と `deleted_accounts` を除いた表を確かめる。衝突の数は段ごとの事前の確かめのレポートに出す。`--require-empty` を付けると、アカウント関係の 7 表がすべて空のときだけ投入する。
 
-最初の投入前に、両方の段が書く `accounts` も含めて表全体の行数（`COUNT(*)`）を取り、`reports/baseline-<段>-<D1 の名前>-<D1 の ID>.json` に控える。手元では名前と ID をともに `local` とする。検算と後片付けで値を比べるのは、その段の変換の出力にある行とする。アカウントの段では `{ "format": 2, "stage": "accounts", "counts": { <表>: <件数> } }` の形で 7 表を控える。ID がない控え、段も ID もない控え、`format` が 2 でない控え、段が違う控えがあれば止まる。途中で止まったら、`--require-empty` を外して `--force` を付け、最初の控えを使って流し直す。変換をやり直した場合も控えはそのまま使う。`cleanup --apply` には投入前の控えが要る。作り物の変換結果と全列が一致する行だけを消す。`profiles` の NULL も列の値として比べる。`profiles` を消してから `handle_history` を消す。残ったプロフィールが使う @ID の履歴は残す。控えとの差を `reports/cleanup.json` に書き、一致すれば控えを消す。
+最初の投入前に、両方の段が書く `accounts` も含めて表全体の行数（`COUNT(*)`）を取り、`reports/baseline-<段>-<D1 の名前>-<D1 の ID>.json` に控える。手元では名前と ID をともに `local` とする。検算と後片付けで値を比べるのは、その段の変換の出力にある行とする。アカウントの段では `{ "format": 2, "stage": "accounts", "counts": { <表>: <件数> } }` の形で 7 表を控える。ID がない控え、段も ID もない控え、`format` が 2 でない控え、段が違う控えがあれば止まる。途中で止まったら、`--require-empty` を外して `--force` を付け、最初の控えを使って流し直す。アカウントの変換をやり直した場合も控えはそのまま使う。対局の段の再試行と後片付けには、最初の投入で使った変換の出力を使う。`cleanup --apply` には投入前の控えが要る。アカウントの段は作り物の変換結果と全列が一致する行だけを消す。`profiles` の NULL も列の値として比べる。`profiles` を消してから `handle_history` を消す。残ったプロフィールが使う @ID の履歴は残す。対局の段は変換の出力の主キーで対象を絞り、棋譜以外は列の値も比べる。途中まで入った棋譜は `match_id` で消す。控えとの差を段の後片付けのレポートに書き、一致すれば控えを消す。
+
+対局の段の `load` と `verify` には、リハーサルで受け入れると決めたレートの食い違いを `--accept-rating-mismatch <file>` で渡す。一覧はリポジトリの外に置き、`reports/convert-matches-rating-mismatch.jsonl` の旧版の対局 ID（`id`）と食い違いの種類（`reason`。`ratedWithoutChanges` か `changesWithoutRated`）を空白で区切り、1 行に 1 局書く。ID と種類がともに明細と合う食い違いだけを受け入れる。空行と `#` で始まる行は読み飛ばす。投入と検算で同じ一覧を使う。省くと空の一覧として扱う。当日に一覧にない食い違い（ID が一覧にあっても種類が違うものを含む）が出たら止まる。変換レポートの合計と明細の行数が合わないときや、`unsupported_game` があるときも止まる。受け入れた食い違いの数と、一覧にない食い違いと食い違いに出てこなかった一覧の ID（数と ID そのもの）は、手元のレポート（`reports/preflight-matches.json`、`reports/verify-matches.json`）だけに書く。
+
+投入と後片付けは、順序を保って複数の SQL 文を `cf --batch` で流す。小さい棋譜は複数局を 1 文にまとめる。大きい棋譜は初めの文で先頭を入れ、続く文で直前の長さが合うときだけ続きを足す。投入前の照合と検算では、変換した棋譜のバイト数をもとに読み取りをまとめる。
 
 ### アカウントの検算
 
@@ -76,16 +88,16 @@
 
 `accounts`、`handle_history`、`profiles` の順に入れる。先に履歴を入れておくと、`profiles` のトリガーは同じ @ID の行を見つけて何も足さない（[ADR 0081](adr/0081-public-player-page.md) の決定 3）。
 
-### ステージングでのアカウントのリハーサル
+### ステージングでの作り物のリハーサル
 
 作り物のセッションは期限切れで定期処理が消すため、投入から検算までが毎時 23 分をまたがないように始める。
 
-1. `cf d1 time-travel get-bookmark <D1 の ID>` で投入前のブックマークを控える。
-2. `synth` で作り物の書き出しを作る。
-3. `convert --bots <dir>/bots.txt`、`load --apply --database <ID> --database-name tetraboard-staging-apac --remote --yes`、`verify --database <ID> --database-name tetraboard-staging-apac --remote` の順に流す。各コマンドに同じ `--work <dir>` を付け、時間を測る。
-4. 途中で止めた場合を確かめる。後片付けで作り物の行を消したあと、`load --force --apply` を流し、控えができて SQL ファイルが途中まで流れたところで止める。そのあと `load --force --apply` で全部を流し直し、`verify --force` を通す。接続先と `--yes` は 3 と同じように指定する。
-5. `cleanup --apply --database <ID> --database-name tetraboard-staging-apac --remote --yes` で作り物の行を消す。前の後片付けで控えが残り、同じ SQL ファイルを作り直す場合は `--force` を付ける。`reports/cleanup.json` で控えとの差がないことを確かめる。必要なら `verify --force` を流し、変換した行がなく、控えも消えたことをレポートで確かめる。オーナーのログイン手段の行は残る。
-6. うまくいかないときは、控えたブックマークに Time Travel で戻す。[デプロイの手順](deploy.md)
+1. `cf d1 time-travel get-bookmark <ID>` で投入前のブックマークを控える。
+2. `synth --seed <整数> --accounts <整数>`、`convert --bots <dir>/bots.txt`、`synth-avatars --seed <整数>`、`convert-avatars`、`convert-matches --bots <dir>/bots.txt` を順に流す。各コマンドは `bun run legacy-migration` に続け、同じ `--work <dir>` を指定する。
+3. `load --stage accounts --apply --database <ID> --database-name tetraboard-staging-apac --remote --yes` を流し、`verify --stage accounts --database <ID> --database-name tetraboard-staging-apac --remote` で確かめる。続けて `copy-avatars --bucket tetraboard-staging-images --remote --from-dir <dir>/legacy-avatars` のあと、同じ接続先で `--stage avatars`（検算には `--bucket tetraboard-staging-images`）、`--stage matches` の順に投入と検算を流す。
+4. `cleanup --stage matches --apply --database <ID> --database-name tetraboard-staging-apac --remote --yes` を流し、`reports/cleanup-matches.json` の差がすべて 0 であることを確かめる。続けて `--stage avatars`（`--bucket tetraboard-staging-images`）、`--stage accounts` の順に後片付けし、`reports/cleanup-avatars.json` と `reports/cleanup.json` を確かめる。
+5. 再試行を確かめる回では、投入の途中で止め、`load --force --apply` で同じ段を初めから流し直す。段と接続先を同じように指定し、`verify --force` を通す。後片付けの SQL がすでにあるときは `cleanup` にも `--force` を付ける。
+6. うまくいかないときは、[D1 の戻す操作](d1-backup.md#戻す操作)に沿って、控えたブックマークに Time Travel で戻す。
 
 ステージングは、ほかの作業の確かめでもゲストのアカウントとセッションが増える。投入から検算、後片付けまでの間にほかの書き込みがあると、行数の項目（`<表>_count` と `reports/cleanup.json`）だけが外れる。そのときは、作り物の本人 ID（`synthetic-` で始まる）と変換の出力の ID が投入先に残っていないことを SELECT で確かめる。本番の切り替えとローカルの D1 には、ほかの書き込みがない。
 
@@ -134,7 +146,7 @@
 
 レート戦でゲームごとの代わりの手の印がある局は `rated = 1` とし、`rating_exclusion` に `cpu_error` を入れる（ADR 0043）。リバーシの印は `aiFallback` または `rating.usedFallback`、四人リバーシの印は `fourReversiRating.usedFallback`、将棋は `rating.usedFallback`、四人将棋は `fourShogiRating.usedFallback` が `true` のときとする。
 
-移す局について、`rated = 1` で `cpu_error` が付かないのにレートの変化がない局と、それ以外で変化がある局を数える。リバーシは `elo_rating_changes`、四人リバーシは `skill_rating_changes` の `match_id` を使う。食い違いがあっても変換を続ける。リハーサルでは `reports/convert-matches.json` のゲームごとの `ratingMismatch.ratedWithoutChanges` と `ratingMismatch.changesWithoutRated` がともに 0 であることを確かめる。
+移す局について、`rated = 1` で `cpu_error` が付かないのにレートの変化がない局と、それ以外で変化がある局を数える。リバーシは `elo_rating_changes`、四人リバーシは `skill_rating_changes` の `match_id` を使う。食い違いがあっても変換を続ける。リハーサルで手元の集計と明細を見て、受け入れる対局を決める。
 
 記録だけのアカウントの作成時刻は最も早い局の開始時刻、名前は `(started_at, id)` 順で最後の局の名前にする。退会した席の `deleted_at` は、ADR 0080 の「移行した時刻」とし、同じ入力から同じ出力になるよう書き出しの時刻（`exportedAt`）を使う。
 
@@ -142,17 +154,17 @@
 
 ### アカウントとログイン
 
-| 旧版の表                                                    | 新版                                 | 移し方                                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`                                                      | `accounts`                           | `id` はそのまま。`created_at` は `createdAt` を UNIX ミリ秒にそろえる。統合したゲストと BOT は移さない                                                                                                                                                                                                                                                                                               |
-| `user`（`name`、`username`、`avatarPresetId`、`updatedAt`） | `profiles`（ADR 0062）               | `name` → `display_name`（ゲストも）、ログイン手段がある人の `username` → `handle`、6 種の `avatarPresetId` → `avatar_preset`。今の決まりに合わない値は NULL。3 つとも NULL の人、BOT、統合したゲストの行は作らない。旧版のアップロード画像は TB-120 で移す。そのときは、行がない人にも `profiles` の行を作る必要がある。それまでは選んだプリセットがあればそれを使い、なければ自動のアイコンになる。 |
-| `user`（`username`、`createdAt`）                           | `handle_history`（ADR 0081）         | 移した @ID ごとに 1 行。`claimed_at` は旧版のアカウントの作成時刻。                                                                                                                                                                                                                                                                                                                                  |
-| `user`（`publicProfileId`）                                 | `legacy_profile_ids`                 | `publicProfileId` を小文字の UUID にして `public_profile_id` に、`id` を `account_id` に入れる。形が違うか、小文字にして重なったら止める。BOT と NULL を除き、統合したゲストもアカウントの段で入れる。旧版の `/players/<UUID>` の転送に使う（ADR 0088）                                                                                                                                              |
-| `account`                                                   | `account_identities`（TB-24）        | `(providerId, accountId)` を `(provider, subject)` に。`twitter` は `x` にする。トークンは移さない                                                                                                                                                                                                                                                                                                   |
-| `guest_sessions`                                            | `sessions`                           | 書き出しの時刻で期限内で、`registered_at_ms` が NULL の行だけ。`token_hash` はそのまま。`created_at` は発行の時刻（`expires_at_ms` − 180 日）、`expires_at` は `expires_at_ms`                                                                                                                                                                                                                       |
-| `guest_account_merges`                                      | `account_merges`（TB-24）            | `guest_id` → `source_account_id`、`account_id` → `target_account_id`、`merged_at_ms` → `merged_at`。記録の中の ID は書き換えず、読み出すときに引き直す                                                                                                                                                                                                                                               |
-| `legal_consents`                                            | 同意の記録の表（規約のタスク）       | 同意した版と時刻を、旧版の規約の版として残す。新版の規約への同意は規約のタスクが求める                                                                                                                                                                                                                                                                                                               |
-| 棋譜のアカウントのない人間の席                              | `accounts`、`legacy_record_accounts` | 記録だけのアカウント。ID は参加者 ID、`created_at` はその対局の開始時刻。`legacy_record_accounts.display_name` は棋譜の名前。退会した席は、どちらの表にも入れず `deleted_accounts` に入れる（ADR 0080）                                                                                                                                                                                              |
+| 旧版の表                                                    | 新版                                 | 移し方                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`                                                      | `accounts`                           | `id` はそのまま。`created_at` は `createdAt` を UNIX ミリ秒にそろえる。統合したゲストと BOT は移さない                                                                                                                                                                    |
+| `user`（`name`、`username`、`avatarPresetId`、`updatedAt`） | `profiles`（ADR 0062）               | `name` → `display_name`（ゲストも）、ログイン手段がある人の `username` → `handle`、6 種の `avatarPresetId` → `avatar_preset`。今の決まりに合わない値は NULL。3 つとも NULL の人、BOT、統合したゲストの行は作らない。旧版のアップロード画像は[画像の段](#画像の段)で移す。 |
+| `user`（`username`、`createdAt`）                           | `handle_history`（ADR 0081）         | 移した @ID ごとに 1 行。`claimed_at` は旧版のアカウントの作成時刻。                                                                                                                                                                                                       |
+| `user`（`publicProfileId`）                                 | `legacy_profile_ids`                 | `publicProfileId` を小文字の UUID にして `public_profile_id` に、`id` を `account_id` に入れる。形が違うか、小文字にして重なったら止める。BOT と NULL を除き、統合したゲストもアカウントの段で入れる。旧版の `/players/<UUID>` の転送に使う（ADR 0088）                   |
+| `account`                                                   | `account_identities`（TB-24）        | `(providerId, accountId)` を `(provider, subject)` に。`twitter` は `x` にする。トークンは移さない                                                                                                                                                                        |
+| `guest_sessions`                                            | `sessions`                           | 書き出しの時刻で期限内で、`registered_at_ms` が NULL の行だけ。`token_hash` はそのまま。`created_at` は発行の時刻（`expires_at_ms` − 180 日）、`expires_at` は `expires_at_ms`                                                                                            |
+| `guest_account_merges`                                      | `account_merges`（TB-24）            | `guest_id` → `source_account_id`、`account_id` → `target_account_id`、`merged_at_ms` → `merged_at`。記録の中の ID は書き換えず、読み出すときに引き直す                                                                                                                    |
+| `legal_consents`                                            | 同意の記録の表（規約のタスク）       | 同意した版と時刻を、旧版の規約の版として残す。新版の規約への同意は規約のタスクが求める                                                                                                                                                                                    |
+| 棋譜のアカウントのない人間の席                              | `accounts`、`legacy_record_accounts` | 記録だけのアカウント。ID は参加者 ID、`created_at` はその対局の開始時刻。`legacy_record_accounts.display_name` は棋譜の名前。退会した席は、どちらの表にも入れず `deleted_accounts` に入れる（ADR 0080）                                                                   |
 
 移さない表: `session`、`verification`、`rateLimit`、`login_provider_links`、`oauth_write_boundary`、`guest_oauth_flows`、`guest_promotions`、`guest_room_link_commits`、`registration_flows`、`registration_oauth_states`、`oauth_legal_consents`、`avatar_deletions`、`privacy_*`、`deletion_*`、`deleted_accounts`（旧版の退会の台帳。新版の同じ名前の表とは別）。どれもログインと退会の手続きの途中の状態で、切り替えの前に空になるか、新版では使わない。
 
@@ -253,26 +265,23 @@
 
 出力の `match_events.events` は出来事の配列を改行なしの JSON にした文字列で、D1 では 1 局 1 行に収める。変換では行の上限 2 MB に余裕を持たせ、`matches` と `match_events` の各行を検査する。`too_large` で除いた局は、変換が最後まで通ったときに手元の `reports/convert-matches-too-large.jsonl` に書く。各行には旧版の対局 ID（`id`）、`public_id`、`game`、`matches` と `match_events` の行の大きさ（`matchBytes`・`eventBytes`、バイト数）だけを入れる。該当する局がなければ前の実行のファイルを消す。
 
-対局を投入するときは、親の `matches` の行を作った後、`matchEventStatements(matchId, events, location)` の返す文を順に流す。最初の文は `INSERT`、残りは同じ行の `events` に続きを足す `UPDATE`。SQL の引用符のエスケープを含めて各文を 90 KB 以下にし、UTF-8 の文字の途中で切らない。再試行では対局の棋譜を先頭から書き直す。この関数を `load` で呼ぶのは対局の段の投入を実装するときとする。
+対局を投入するときは、親の `matches` の行を作った後、`matchEventStatements(matchId, events, location)` の返す文を順に流す。最初の文は `INSERT ... ON CONFLICT ... DO UPDATE`、残りは同じ行の `events` が直前まで入っている長さなら続きを足す `UPDATE`。SQL の引用符のエスケープを含めて各文を 90 KB 以下にし、UTF-8 の文字の途中で切らない。再試行では対局の棋譜を先頭から書き直す。
 
 ## 検算
 
 投入のあとに次のことを確かめる。1 つでも違えば失敗にする。
 
-- 旧版の対局がすべて、移したか、理由をつけて除いたかのどちらかに入っている。
-- 新版の `matches`、`match_players`、`match_events` の行の数が、変換の出力と同じ。
-- 移した対局をすべて新版の `replay` で再生でき、順位が `match_players.rank` と同じ。
-- 人間の行の `account_id` が、すべて `accounts` か `deleted_accounts` にある。
-- 移したアカウントの今のレートが、旧版の最新の値と同じ。
-- アカウントは「アカウントの検算」の項目を確かめる。記録だけのアカウントを移す段では、移したセッションが `legacy_record_accounts` にないことも確かめる。
-- `legacy_record_accounts` のアカウントが、ログイン手段もセッションも持たない。
-- 移した対局がすべて `origin = 'legacy'` で、`room_id` が NULL。
-- 2 回流した出力が、ファイルごとに同じ。
-- `legacy_profile_ids` の行の数が、投入前の控えに変換の出力の行数を足した数と同じ。変換の出力の行の数が、書き出した `user` のうち BOT でなく `publicProfileId` を持つ行の数と同じ。
+- アカウントの段は「アカウントの検算」の項目を確かめる。リハーサルでは、変換した `legacy_profile_ids` の行数を、書き出した `user` のうち BOT でなく `publicProfileId` を持つ行の数と比べる。
+- 対局の段は、全表の行数が投入前の控えに変換した行数を足した数と同じかを確かめる。移した行を主キーで読み、全列を変換の出力と比べる。棋譜は D1 から少数ずつ読み、文字列全体を比べる。レートは変換で選んだ旧版の最新の値と一致することを確かめる。
+- 変換で新版の `replay` を通し、順位を照合する。投入後は棋譜、対局の設定と結果、席の順位が変換の出力と同じであることを確かめる。
+- 移した対局はすべて `origin = 'legacy'` で `room_id` が NULL。人間の席の `account_id` は `accounts`、`deleted_accounts`、`account_merges` の統合元のいずれかにある。`ratings` と `legacy_tournament_results` のアカウントは `accounts` にある。
+- `legacy_record_accounts` のアカウントはログイン手段もセッションも持たず、統合元にも統合先にも現れない。
+- 旧版の全対局が、移した局か理由を付けて除いた局の数に入っている。`unsupported_game` がなく、レートの食い違いがすべて一覧にあることを確かめる。
+- リハーサルでは同じ入力から 2 回変換し、出力をファイルごとに比べる。
 
 ## リハーサル
 
-全体のリハーサルは、上の作り物でのリハーサルのあとに 3 回する。1 回目と 2 回目は、旧版の本番の D1 を SELECT で書き出したものを、手元の空のローカル D1 に入れる。アカウントは `--require-empty` を付け、1 回目の投入前には上の手順でステージングの本人 ID と照合する。
+全体のリハーサルは、上の作り物でのリハーサルのあとに 3 回する。1 回目と 2 回目は、旧版の本番の D1 を SELECT で書き出したものを、手元の空のローカル D1 に入れる。空のローカル D1 にマイグレーションを当て、`convert` と `convert-matches` を流す。アカウント、対局の順に `load --apply --local --require-empty` と `verify --local` を流す。対局の段には `--stage matches` を付ける。1 回目の投入前には上の手順でステージングの本人 ID と照合する。
 
 | 回  | 時期                     | 目的                                                                                                                                   |
 | --- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -280,11 +289,31 @@
 | 2   | 移す先の表がそろったとき | 全部の表を通しで移し、検算を通す。旧版の開発の D1 のデータで、旧版の Cookie の付け替え（戻す判断の期間の内と外の両方）を画面で確かめる |
 | 3   | 切り替えの 2 週間前      | [当日と同じ手順書](cutover.md)で、新版の本番の D1（まだ公開していない空の D1）に入れ、時間を測る。終わったら D1 を作り直す             |
 
-最初のリハーサルでは、変換レポートから将棋の `byGame.shogi.details.exceptions.mutual_perpetual_check` の数を出し、1 件でもあれば PM がオーナーに扱いを聞く。
+実データのリハーサルでは、`reports/convert-matches.json` から、ゲームごとに除いた理由と `details` の下位の理由を数える。`ratingMismatch` の集計を明細と照合して受け入れる対局の一覧をリポジトリの外に作り、対局の投入と検算に渡す。`too_large` の件数と大きさ、`exceptions` の件数を確かめる。将棋の `byGame.shogi.details.exceptions.mutual_perpetual_check` が 1 件でもあれば、PM がオーナーに扱いを聞く。大会の重なりは `tournament_merged_collision`、`tournaments.overlaps`、変換で除いたエントリーと大会の数を確かめ、[大会の手順](#対局とレート)に沿って扱いを決める。
 
 2 回目と 3 回目のリハーサルでは、旧版の対局を入れたあとに、管理画面の「数字」の D1 の問い合わせ（`apps/web/src/lib/server/admin/numbers.ts`、[ADR 0116](adr/0116-admin-numbers.md)）を `EXPLAIN QUERY PLAN` で見て `match_players_ended` の索引を使うことと、読む行の数（D1 の応答の `meta.rows_read`）が 8 週分の行の数に見合うことを確かめる。
 
 合格の条件は、検算がすべて通り、除く局の数が 1 回目に見せた範囲から増えておらず、手順が読み取り専用の時間（3 時間）に収まること。
+
+## 画像の段
+
+旧版を読み取り専用にした同じ時点の `export/` に、`export-avatars` で画像キーの書き出しを足す。小文字の UUID を持つ `avatars/<UUID>.webp` のうち、アカウントを移せてログイン手段がある人の画像を候補にする。退会・削除の表にあるキーとゲストの画像は移さない。旧版の URL からの転送に同じ UUID を使う。
+
+`copy-avatars` の接続先は `--local` か `--remote`。実データの取得には `LEGACY_CF_ACCOUNT_ID`、`LEGACY_R2_BUCKET`、`LEGACY_R2_TOKEN` を環境変数で渡す。旧版の R2 を読むだけの権限を使う。新版のバケットは `cf` の通常の認証で確認し、リモートの書き込み用に `AVATAR_R2_WRITE_TOKEN` を渡せる。付加情報を取り除き、新版のアップロードと同じ寸法と長さの検査を通った WebP を置く。通らないものはプリセット（なければ自動の絵柄）に戻り、理由ごとの数が `reports/` に残る。端末には判断と該当項目名を出す。再実行時は同じ中身を置き直さない。
+
+画像は `origin = 'legacy'` で投入し、アップロードの回数から外す。既存のプリセットを残し、プロフィールの行がなければ画像だけのプロフィールを作る。アカウントの投入と検算を済ませて画像の段を流す。作り物の後片付けは画像の段から始める。画像の控えが残る接続先では、アカウントの投入、検算、後片付けは止まる。
+
+### 作り物で確かめる
+
+リポジトリの外に新しい作業ディレクトリを用意し、下の各コマンドに `bun run legacy-migration` と `--work <dir>` を付ける。先に `apps/web` の `bun run db:migrate` で手元の D1 を用意する。
+
+1. `synth --seed 17 --accounts 50`、`convert --bots <dir>/bots.txt`、`load --apply --local --require-empty`、`verify --local`。
+2. `synth-avatars --seed 17`、`convert-avatars`。
+3. `copy-avatars --bucket tetraboard-local-images --local --from-dir <dir>/legacy-avatars`。
+4. `load-avatars --apply --local`、`verify-avatars --local --bucket tetraboard-local-images`。理由ごとの数と検算の結果は作業ディレクトリの `reports/` で見る。
+5. `cleanup-avatars --apply --local --bucket tetraboard-local-images`、`cleanup --apply --local`。
+
+作り物をリモートで使うときの行き先は `tetraboard-staging-images`。実データのコピーにはこのバケットを使わない。
 
 ## 切り替えの当日
 

@@ -12,7 +12,7 @@
   import { takeArrivalShare } from "./arrival-share";
   import ErrorPage from "#lib/shell/ErrorPage.svelte";
   import { takeArrivalNotice } from "#lib/room/arrival-notice.ts";
-  import { connectRoom, type RoomCommand } from "#lib/room/connection.ts";
+  import { connectRoom, type RoomCommand, type StopReason } from "#lib/room/connection.ts";
   import type { GameView } from "./game-view";
   import RoomFrame from "./RoomFrame.svelte";
 
@@ -37,6 +37,7 @@
   const displayedSnapshot = $derived(finishedSnapshot ?? snapshot);
   let ready = $state(false);
   let closed = $state(false);
+  let stopped = $state<StopReason>();
   let openShareOnArrival = $state(false);
   let error = $state("");
   let messages = $state<ChatMessage[]>([]);
@@ -115,6 +116,9 @@
       },
       closed: () => {
         closed = true;
+      },
+      stopped: (reason) => {
+        stopped = reason;
       },
       stale: () => {
         error = "";
@@ -196,6 +200,13 @@
     }}
     {ready}
     {closed}
+    stopped={stopped && {
+      reason: stopped,
+      reopen: () => {
+        stopped = undefined;
+        connection?.reopen();
+      },
+    }}
     {openShareOnArrival}
     arrivalShared={() => (openShareOnArrival = false)}
     {serverTime}

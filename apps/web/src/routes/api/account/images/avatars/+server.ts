@@ -69,7 +69,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
     SELECT ?1, ?2, ?3, 'pending', ?4
     WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?2)
       AND ${imageUploadsOpen}
-      AND (SELECT COUNT(*) FROM avatar_images WHERE account_id = ?2 AND created_at > ?5) < ?6
+      AND (SELECT COUNT(*) FROM avatar_images WHERE account_id = ?2 AND origin = 'upload' AND created_at > ?5) < ?6
   `)
     .bind(id, account.id, format, now, windowStart, avatarUploadLimit)
     .run();
@@ -78,7 +78,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
       .prepare(`
       SELECT MIN(created_at) AS oldest, ${imageUploadsOpen} AS uploads_open,
         EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?1) AS deleted
-      FROM avatar_images WHERE account_id = ?1 AND created_at > ?2
+      FROM avatar_images WHERE account_id = ?1 AND origin = 'upload' AND created_at > ?2
     `)
       .bind(account.id, windowStart)
       .first<{ oldest: number | null; deleted: number; uploads_open: number }>();

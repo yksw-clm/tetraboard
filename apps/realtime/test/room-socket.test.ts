@@ -34,19 +34,22 @@ async function createRoom(name: string, gameId: string = reversi.id) {
   return { room, stub };
 }
 
-function fetchPath(path: string, headers: HeadersInit = upgrade) {
+function fetchPath(path: string, headers: HeadersInit = upgrade, subnet = 0) {
   const requestHeaders = new Headers(headers);
-  requestHeaders.set("CF-Connecting-IP", `2001:db8:0:${testNumber.toString(16)}::1`);
+  requestHeaders.set(
+    "CF-Connecting-IP",
+    `2001:db8:${subnet.toString(16)}:${testNumber.toString(16)}::1`,
+  );
   return exports.default.fetch(`https://example.com${path}`, { headers: requestHeaders });
 }
 
-function fetchSocket(name: string, ticket?: string) {
+function fetchSocket(name: string, ticket?: string, subnet = 0) {
   const query = ticket === undefined ? "" : `?ticket=${ticket}`;
-  return fetchPath(`/ws/rooms/${encodeURIComponent(name)}${query}`);
+  return fetchPath(`/ws/rooms/${encodeURIComponent(name)}${query}`, upgrade, subnet);
 }
 
-async function openSocket(name: string, ticket: string) {
-  const response = await fetchSocket(name, ticket);
+async function openSocket(name: string, ticket: string, subnet = 0) {
+  const response = await fetchSocket(name, ticket, subnet);
   expect(response.status).toBe(101);
   const ws = response.webSocket;
   assert(ws);
@@ -98,9 +101,9 @@ async function openSocket(name: string, ticket: string) {
   };
 }
 
-async function connect(name: string, room: GameRoomRpc, playerId: string | null) {
+async function connect(name: string, room: GameRoomRpc, playerId: string | null, subnet = 0) {
   const { ticket } = unwrap(await room.issueTicket({ playerId }));
-  return openSocket(name, ticket);
+  return openSocket(name, ticket, subnet);
 }
 
 function firstMove(snapshot: RoomSnapshot) {
@@ -526,4 +529,80 @@ test("Alarm で足した時間切れの出来事を、つないでいる全員�
   for (const socket of sockets) {
     expect((await socket.nextSnapshot()).status).toBe("waiting");
   }
+});
+
+test("同じ人の 5 本目の接続で一番古い接続を閉じ、席の人を切断にしない", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const name = "connection limit player";
+  const { room, stub } = await createRoom(name);
+  unwrap(await room.join({ playerId: hostId }));
+  const sockets = [];
+  for (let index = 0; index < 4; index++) {
+    // 受け付けた順が分かるよう、1 本ごとに時刻を進める。
+    vi.setSystemTime(Date.now() + 1);
+    const socket = await connect(name, room, hostId);
+    await socket.nextSnapshot();
+    sockets.push(socket);
+  }
+  vi.setSystemTime(Date.now() + 1);
+  const newest = await connect(name, room, hostId);
+  await newest.nextSnapshot();
+  const closed = await sockets[0]!.closed;
+  expect({ code: closed.code, reason: closed.reason }).toEqual({ code: 4001, reason: "replaced" });
+
+  const state = await runInDurableObject(stub, (_, { storage }) => ({
+    seat: storage.sql.exec("SELECT disconnected_at FROM seats WHERE seat = 0").one(),
+  }));
+  expect(state.seat).toEqual({ disconnected_at: null });
+  newest.sendRaw("{}");
+  expect(await newest.nextMessage()).toEqual(resultMessage(null, "invalid_message"));
+});
+
+test("ログインしていない接続は、接続元のまとまりごとに 20 本までにし、元のアドレスを持たない", async () => {
+  const name = "connection limit source";
+  const { room, stub } = await createRoom(name);
+  for (let index = 0; index < 20; index++) {
+    const socket = await connect(name, room, null);
+    await socket.nextSnapshot();
+  }
+  const rejected = await connect(name, room, null);
+  const closed = await rejected.closed;
+  expect({ code: closed.code, reason: closed.reason }).toEqual({ code: 4002, reason: "room_full" });
+
+  const other = await connect(name, room, null, 1);
+  await other.nextSnapshot();
+
+  const sources = await runInDurableObject(stub, (_, state) =>
+    state.getWebSockets().map((ws) => (ws.deserializeAttachment() as { source?: string }).source),
+  );
+  expect(sources).toHaveLength(21);
+  expect(new Set(sources).size).toBe(2);
+  for (const source of sources) {
+    expect(source).toMatch(/^[A-Za-z0-9+/]{12}$/);
+  }
+});
+
+test("心拍の途絶えた観戦者の接続は数えず、場所が要るときに古い順に閉じる", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const name = "connection limit stale";
+  const { room } = await createRoom(name);
+  const sockets = [];
+  for (let index = 0; index < 20; index++) {
+    // 受け付けた順が分かるよう、1 本ごとに時刻を進める。
+    vi.setSystemTime(Date.now() + 1);
+    const socket = await connect(name, room, null);
+    await socket.nextSnapshot();
+    sockets.push(socket);
+  }
+  vi.setSystemTime(Date.now() + 45_000);
+  const next = await connect(name, room, null);
+  await next.nextSnapshot();
+  const closed = await sockets[0]!.closed;
+  expect({ code: closed.code, reason: closed.reason }).toEqual({
+    code: 4000,
+    reason: "heartbeat_timeout",
+  });
+  // 1 本だけ閉じ、ほかの途絶えた接続は場所が要るまで残す。
+  sockets[1]!.sendRaw("{}");
+  expect(await sockets[1]!.nextMessage()).toEqual(resultMessage(null, "invalid_message"));
 });

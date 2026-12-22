@@ -8,7 +8,7 @@ import type { GameView } from "#lib/room/game-view.ts";
 import {
   waitingSeats,
   cpuOptions as optionsForLevels,
-  forfeitCopy,
+  forfeitNotes,
   forfeitWinText,
 } from "../shared/presentation";
 
@@ -35,23 +35,19 @@ const reasons: Record<ReversiEnd["reason"], string> = {
 
 export function describeResult(
   outcome: NonNullable<RoomSnapshot["outcome"]>,
-  end: ReversiEnd | null,
 ): NonNullable<GameView["result"]> {
-  const { reason, stones } = outcome.detail as ReversiOutcomeDetail;
+  const { reason, stones, eliminations } = outcome.detail as ReversiOutcomeDetail;
   return {
     reason: (seatName) => {
       if (reason === "last_player") {
         const winner = outcome.placements.find(({ rank }) => rank === 1);
         const name = winner && seatName(winner.seat);
-        if (name)
-          return forfeitWinText(end?.reason === "last_player" ? end.forfeit : undefined, name);
+        if (name) return forfeitWinText(eliminations?.[0]?.reason, name);
       }
       return reasons[reason];
     },
     stats: new Map(stones.map((count, seat) => [seat, `${count} 石`])),
-    notes: new Map(
-      end?.reason === "last_player" ? [[end.loser, forfeitCopy[end.forfeit].label]] : [],
-    ),
+    notes: forfeitNotes(eliminations),
     draw: outcome.placements.every(({ rank }) => rank === outcome.placements[0]?.rank),
   };
 }

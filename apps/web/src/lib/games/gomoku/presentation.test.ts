@@ -1,5 +1,5 @@
 import { gomoku } from "@tetraboard/gomoku";
-import type { GomokuEnd } from "@tetraboard/gomoku";
+import type { GomokuOutcomeDetail } from "@tetraboard/gomoku";
 import { expect, test } from "vitest";
 import {
   describeStep,
@@ -23,57 +23,64 @@ test("禁手の種類を三三、四四、長連の順に表示する", () => {
   expect(forbiddenLabel(["overline", "double_three", "double_four"])).toBe("三三・四四・長連");
 });
 
-const cases: { end: GomokuEnd; text: string; notes: [number, string][] }[] = [
+const cases: { detail: GomokuOutcomeDetail; text: string; notes: [number, string][] }[] = [
   {
-    end: { reason: "five", winner: 1, lines: [] },
+    detail: { reason: "five", stones: [4, 5], lines: [], eliminations: [] },
     text: "5 つ並びました。花子さんの勝ちです。",
     notes: [[1, "五連"]],
   },
-  { end: { reason: "board_full" }, text: "盤が埋まりました。引き分けです。", notes: [] },
   {
-    end: { reason: "no_legal_moves", loser: 0 },
+    detail: { reason: "board_full", stones: [112, 113], lines: [], eliminations: [] },
+    text: "盤が埋まりました。引き分けです。",
+    notes: [],
+  },
+  {
+    detail: { reason: "no_legal_moves", stones: [223, 1], lines: [], eliminations: [] },
     text: "黒の打てる点がなくなりました。白の勝ちです。",
     notes: [[0, "打てる点なし"]],
   },
   {
-    end: { reason: "last_player", loser: 0, forfeit: "resigned" },
+    detail: {
+      reason: "last_player",
+      stones: [4, 5],
+      lines: [],
+      eliminations: [{ seat: 0, reason: "resigned" }],
+    },
     text: "相手の投了で、花子さんの勝ちです。",
     notes: [[0, "投了"]],
   },
 ];
 
-test.each(cases)("終局理由 $end.reason の文、注記と引き分けを表示する", ({ end, text, notes }) => {
-  const draw = end.reason === "board_full";
-  const result = describeResult(
-    {
+test.each(cases)(
+  "終局理由 $detail.reason の文、注記と引き分けを表示する",
+  ({ detail, text, notes }) => {
+    const draw = detail.reason === "board_full";
+    const result = describeResult({
       placements: [
         { seat: 0, rank: draw ? 1 : 2 },
         { seat: 1, rank: 1 },
       ],
-      detail: { reason: end.reason, stones: [4, 5] },
-    },
-    end,
-  );
-  expect(result.reason((seat) => (seat === 1 ? "花子" : "太郎"))).toBe(text);
-  expect(result.notes).toEqual(new Map(notes));
-  expect(result.draw).toBe(draw);
-  expect(result.stats).toBeUndefined();
-});
+      detail,
+    });
+    expect(result.reason((seat) => (seat === 1 ? "花子" : "太郎"))).toBe(text);
+    expect(result.notes).toEqual(new Map(notes));
+    expect(result.draw).toBe(draw);
+    expect(result.stats).toBeUndefined();
+  },
+);
 
-test("脱落で決まり end がないときは従来の文を表示する", () => {
-  const result = describeResult(
-    {
-      placements: [
-        { seat: 0, rank: 2 },
-        { seat: 1, rank: 1 },
-      ],
-      detail: { reason: "last_player", stones: [4, 5] },
-    },
-    null,
-  );
+test("脱落の理由が記録されていない結果は従来の文を表示する", () => {
+  const result = describeResult({
+    placements: [
+      { seat: 0, rank: 2 },
+      { seat: 1, rank: 1 },
+    ],
+    detail: { reason: "last_player", stones: [4, 5], lines: [] },
+  });
   expect(result.reason((seat) => (seat === 1 ? "花子" : undefined))).toBe(
     "相手が抜けたため、花子さんの勝ちです。",
   );
+  expect(result.notes).toEqual(new Map());
 });
 
 test("規則が自動で追加する出来事を判定する", () => {

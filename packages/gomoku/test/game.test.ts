@@ -140,7 +140,7 @@ test.each(DIRECTIONS)("盤端の五連を確定する (%j)", ({ x: dx, y: dy }) 
       { seat: 0, rank: 1 },
       { seat: 1, rank: 2 },
     ],
-    detail: { reason: "five", stones: [5, 0], lines: [line] },
+    detail: { reason: "five", stones: [5, 0], lines: [line], eliminations: [] },
   });
 });
 
@@ -195,7 +195,7 @@ test("五連のない満盤は引分で、石数に関係なく両者が一位�
       { seat: 0, rank: 1 },
       { seat: 1, rank: 1 },
     ],
-    detail: { reason: "board_full", stones: [113, 112], lines: [] },
+    detail: { reason: "board_full", stones: [113, 112], lines: [], eliminations: [] },
   });
 });
 
@@ -224,7 +224,7 @@ test("黒の空点が禁手だけなら着手に続けて打てない出来事�
       { seat: 0, rank: 2 },
       { seat: 1, rank: 1 },
     ],
-    detail: { reason: "no_legal_moves", stones: [223, 1], lines: [] },
+    detail: { reason: "no_legal_moves", stones: [223, 1], lines: [], eliminations: [] },
   });
 
   const distant = [...cells];
@@ -278,7 +278,12 @@ test.each(["resigned", "left", "timeout", "disconnected"] as const)(
       expect(gomoku.forfeit(end, seat, reason, ctx(4))).toEqual([]);
       expect(gomoku.outcome(end)).toEqual({
         placements: [0, 1].map((other) => ({ seat: other, rank: other === seat ? 2 : 1 })),
-        detail: { reason: "last_player", stones: [1, 0], lines: [] },
+        detail: {
+          reason: "last_player",
+          stones: [1, 0],
+          lines: [],
+          eliminations: [{ seat, reason }],
+        },
       });
     }
   },

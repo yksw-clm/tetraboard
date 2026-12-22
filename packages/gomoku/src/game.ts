@@ -108,6 +108,8 @@ export interface GomokuOutcomeDetail {
   readonly reason: EndReason;
   readonly stones: readonly number[];
   readonly lines: readonly (readonly Square[])[];
+  /** 抜けた席と理由。ADR 0118 より前に保存した記録と、旧版から変換した記録にはない。 */
+  readonly eliminations?: readonly { readonly seat: Seat; readonly reason: ForfeitReason }[];
 }
 
 const REJECTION_ORDER: readonly ForbiddenReason[] = ["double_three", "double_four", "overline"];
@@ -295,6 +297,8 @@ export const gomoku = defineGame<
         reason: end.reason,
         stones: countStones(state.board, SEAT_COUNT),
         lines: end.reason === "five" ? end.lines : [],
+        eliminations:
+          end.reason === "last_player" ? [{ seat: end.loser, reason: end.forfeit }] : [],
       },
     };
   },

@@ -11,7 +11,7 @@ import {
 import { colorNames } from "@tetraboard/stone-ui/colors";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
-import { waitingSeats, cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
+import { waitingSeats, cpuOptions as optionsForLevels, forfeitNotes } from "../shared/presentation";
 
 export const shape = {
   title: "四人リバーシ",
@@ -85,9 +85,7 @@ export function describeResult(
       }
       return reasons[reason];
     },
-    notes: new Map(
-      eliminations.map(({ seat, reason: forfeit }) => [seat, forfeitCopy[forfeit].label]),
-    ),
+    notes: forfeitNotes(eliminations),
     stats,
     teams,
     draw: outcome.placements.every(({ rank }) => rank === outcome.placements[0]?.rank),
