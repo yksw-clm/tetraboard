@@ -1,0 +1,43 @@
+import { expect, test } from "vitest";
+import { render } from "vitest-browser-svelte";
+
+import AccountPage from "../../routes/(app)/account/+page.svelte";
+import LoginPage from "../../routes/(app)/login/+page.svelte";
+import MergePage from "../../routes/(app)/login/merge/+page.svelte";
+import SettingsPage from "../../routes/(app)/settings/+page.svelte";
+import DeletionPage from "../../routes/(app)/settings/account-deletion/+page.svelte";
+
+const params = {};
+const data = { account: { state: "none" } as const, availableProviders: [] };
+
+test.each([
+  [
+    "/account",
+    () =>
+      render(AccountPage, {
+        params,
+        form: null,
+        data: {
+          ...data,
+          now: 0,
+          mypage: {
+            createdAt: null,
+            total: 0,
+            standings: [],
+            recent: { matches: [], before: null },
+          },
+        },
+      }),
+  ],
+  [
+    "/login",
+    () => render(LoginPage, { params, form: null, data: { ...data, error: null, returnTo: "/" } }),
+  ],
+  ["/login/merge", () => render(MergePage)],
+  ["/settings", () => render(SettingsPage, { params, data })],
+  ["/settings/account-deletion", () => render(DeletionPage, { params, data })],
+] as const)("%s の robots メタに noindex を出す", async (_path, renderPage) => {
+  await renderPage();
+  expect(document.head.querySelector("meta[name=robots]")?.getAttribute("content")).toBe("noindex");
+  expect(document.head.querySelector("link[rel=canonical]")).toBeNull();
+});

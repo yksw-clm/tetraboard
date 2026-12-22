@@ -5,6 +5,6 @@
   let { data }: PageProps = $props();
 </script>
 
-<PageMeta title="ログイン | TetraBoard" />
+<PageMeta title="ログイン | TetraBoard" noindex />
 
 <LoginForm providers={data.availableProviders} error={data.error} returnTo={data.returnTo} />

@@ -1,0 +1,80 @@
+import { lobbyGames } from "#lib/lobby/catalog.ts";
+import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
+
+const games = lobbyGames.map(({ id }) => id).join("|");
+const gamePath = `/games/(${games})`;
+
+type LegacyUrl = { path: RegExp } & (
+  | { action: 301; destination: string }
+  | { action: 410 | "keep" | "D1" | 404 }
+);
+
+export const legacyUrls: readonly LegacyUrl[] = [
+  { path: /^\/index\.html$/, action: 301, destination: "/" },
+  { path: new RegExp(`^${gamePath}/index\\.html$`), action: 301, destination: "/games/$1" },
+  {
+    path: /^\/games\/four-shogi\/rules\/index\.html$/,
+    action: 301,
+    destination: "/games/four-shogi/rules",
+  },
+  { path: /^\/how-to-play(?:\/index\.html)?$/, action: 301, destination: "/" },
+  { path: /^\/games\/(four-reversi|shogi)\/matchmaking$/, action: 301, destination: "/games/$1" },
+  { path: /^\/account\/setup$/, action: 301, destination: "/account" },
+  { path: /^\/account\/settings$/, action: 301, destination: "/settings" },
+  { path: /^\/account\/deletion$/, action: 301, destination: "/settings/account-deletion" },
+  {
+    path: new RegExp(`^/assets/ogp/(${games}|tetraboard)\\.png$`),
+    action: 301,
+    destination: `/ogp/$1.${ogpImageExtension}?v=${ogpImageVersion}`,
+  },
+  { path: /^\/tournaments(?:\/\d+)?$/, action: 410 },
+  { path: /^\/posts(?:\/.*)?$/, action: 410 },
+  { path: new RegExp(`^${gamePath}/posts$`), action: 410 },
+  { path: /^\/sitemap-posts\.xml$/, action: 410 },
+  { path: /^\/daily(?:\/\d+(?:\/og\.png)?)?$/, action: 410 },
+  { path: /^\/updates(?:\/.*)?$/, action: 410 },
+  { path: /^\/$/, action: "keep" },
+  { path: new RegExp(`^${gamePath}(?:/practice|/rules)?$`), action: "keep" },
+  { path: /^\/rooms\/[^/]+$/, action: "keep" },
+  { path: /^\/(login|account|feedback|terms|privacy|admin)$/, action: "keep" },
+  { path: /^\/users\/@[^/]+$/, action: "keep" },
+  { path: /^\/(favicon\.ico|apple-touch-icon\.png|robots\.txt|sitemap\.xml)$/, action: "keep" },
+  { path: /^\/(?:account\/)?matches\/[^/]+$/, action: "D1" },
+  { path: /^\/players\/[^/]+$/, action: "D1" },
+  { path: /^\/(?:account\/)?supporter$/, action: 404 },
+  { path: /^\/assets(?:\/.*)?$/, action: 404 },
+  { path: /^\/four-shogi\/formations(?:\/.*)?$/, action: 404 },
+];
+
+/** 410 の行に当たったときに見せるルート。`hooks.ts` の `reroute` でここへ回し、エラーページで出す。 */
+export const legacyGoneRoute = "/legacy-gone";
+
+/**
+ * 旧版の 301 をブラウザが覚える時間（秒）。`Cache-Control` がない 301 は、ブラウザがいつまでも覚える。
+ * 旧パスを新版で使い直したときに届くよう、1 日にする。検索エンジンは、この値にかかわらず恒久の転送として扱う。
+ */
+export const legacyRedirectMaxAge = 86_400;
+
+function legacyRow(pathname: string) {
+  const path = pathname.replace(/\/$/, "") || "/";
+  return { path, row: legacyUrls.find(({ path: pattern }) => pattern.test(path)) };
+}
+
+/** 旧版で終わった機能のパスか。末尾のスラッシュがあっても同じ。 */
+export function isLegacyGone(pathname: string) {
+  return legacyRow(pathname).row?.action === 410;
+}
+
+export function legacyRedirect(url: URL): Response | null {
+  const { path, row } = legacyRow(url.pathname);
+  if (row?.action !== 301) return null;
+  const destination = path.replace(row.path, row.destination);
+  const search = url.search && (destination.includes("?") ? `&${url.search.slice(1)}` : url.search);
+  return new Response(null, {
+    status: 301,
+    headers: {
+      Location: destination + search,
+      "Cache-Control": `public, max-age=${legacyRedirectMaxAge}`,
+    },
+  });
+}

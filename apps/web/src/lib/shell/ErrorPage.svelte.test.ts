@@ -8,6 +8,11 @@ test("エラーの種類に応じた見出しとロビーへのリンクを出�
     .element(screen.getByRole("heading", { name: "ページが見つかりません" }))
     .toBeVisible();
   await expect.element(screen.getByRole("link", { name: "ロビーへ" })).toHaveAttribute("href", "/");
+  await screen.rerender({ status: 410 });
+  await expect
+    .element(screen.getByRole("heading", { name: "このページはなくなりました" }))
+    .toBeVisible();
+  await expect.element(screen.getByRole("link", { name: "ロビーへ" })).toHaveAttribute("href", "/");
   await screen.rerender({ status: 500 });
   await expect.element(screen.getByRole("heading", { name: "問題が起きました" })).toBeVisible();
 });
