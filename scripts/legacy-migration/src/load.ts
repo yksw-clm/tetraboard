@@ -116,7 +116,8 @@ export async function load(
   if (d1) {
     const result = preflight(work, d1, rows, requireEmpty, stage, checks);
     if (result !== "ok") return result;
-    applyStatements(d1, files);
+    // 重複を無視する INSERT と、先頭を置き直す upsert、長さを確かめる UPDATE は流し直せる。
+    applyStatements(d1, files, "replay-safe");
   }
   return "ok";
 }

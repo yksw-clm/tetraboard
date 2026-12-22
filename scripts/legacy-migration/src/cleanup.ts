@@ -58,6 +58,7 @@ export function cleanup(
     applyStatements(
       d1,
       batches.map((sql, index) => ({ name, sql, line: index + 1 })),
+      "replay-safe", // 同じ条件の DELETE で消した行は、次の実行では見つからない。
     );
     return finishCleanup(work, d1, before, stage, tables);
   }
