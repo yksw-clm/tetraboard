@@ -45,7 +45,7 @@
 2. 【オーナー】`apps/realtime` で `bun run cf deploy --mode production --dry-run` を流す。Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --mode production` で realtime を上げ、`GameRoom` を作る。
 3. 【オーナー】`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。
 4. 【オーナー】dry run の表示に出ない設定は、[ステージングの初回の準備](deploy.md#初回の準備オーナー)と同じように Build Output を開いて確かめる。ダッシュボードで `tetraboard.net` の DNS と Workers Routes が変わっていないことも確かめる。
-5. 【オーナー】ログの設定と見張り。手順 2・3 の `cf deploy` で `observability` が当たる（CI の `versions create` では当たらない）。Build Output の `worker.config.json` の `observability` で、自動の記録が切れていることを確かめる。【作業者】[監視とエラーの知らせ](monitoring.md)の見張り 1〜7 を本番の Worker 名（`tetraboard-prod-web`、`tetraboard-prod-realtime`）と本番の D1 の ID で作り、ステージングと同じ届け先を付ける（8 は作らない）。見張りを 1 つ選び、しきい値を一時的に 0 以上で鳴る形にする。Discord とメールに届いたらしきい値を元に戻す。
+5. 【オーナー】ログの設定と見張り。手順 2・3 の `cf deploy` で `observability` が当たる（CI の `versions create` では当たらない）。Build Output の `worker.config.json` の `observability` で、自動の記録が切れていることを確かめる。【作業者】見張りはここでは付け替えない。ステージングに残してリハーサルも見張り、[当日の手順](#手順)の 1 の前に付け替える。
 
 ### ログイン
 
@@ -83,6 +83,8 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - `guest_sessions` の行で、`expires_at_ms` だけが延びている。旧版は、本人を確かめる GET（段階 2 の許可の一覧に入る画面や自分の情報を読む API）でも、ゲストの資格の期限を 180 日に延ばして D1 に書く。移すのは `<dir A>` の値とし、ずれは数時間で害がない。本人を確かめる入口をすべて断ると、段階 2 で旧版を読めるのがログインしていない画面だけになるので、断らずにこの違いを許す。
 
 ### 手順
+
+前日か当日、手順 1 の前に、【作業者】[本番への付け替え](monitoring.md#本番への付け替え)の手順で見張りを本番へ付け替える（見張りはアカウントで 5 つまでで、ステージングと共有する）。このあとに D1 を作り直したとき（手順 7、[戻し方](#戻し方)の A・B）は、見張り 6 の D1 の ID も替える。
 
 1. 【オーナー】T の 2 時間前に、門番を段階 1 で上げて `tetraboard.net/*` に張る（操作は 10 分）。新しいルームの作成、レート戦の待機、ログインの開始、退会の確定が断られることを確かめる。進行中の対局が終わり、旧版の定期処理（毎時 0 分 UTC）が退会の外部の解除を終えるのを待つ。
 2. 【作業者】T の 15 分前に、旧版の D1 の読み取りトークンで次を SELECT で確かめる。対象の表と列は旧リポジトリの `docs/inventory/data.md` にあり、SQL は TB-94 の道具が持つ。
@@ -127,7 +129,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】旧版の `/how-to-play` が `/` へ 301、`/tournaments` が 410 の画面になる。
 - [ ] 【作業者】トップに `X-Robots-Tag` がなく、`robots.txt` に `Sitemap: https://tetraboard.net/sitemap.xml` の行が出る。`/sitemap.xml` が開く。
 - [ ] 【オーナー】Search Console で `https://tetraboard.net` のプロパティを確かめ、`https://tetraboard.net/sitemap.xml` を送る。数日後に、ページの登録状況と、転送と 404 のエラーを確かめる。
-- [ ] 【作業者】本番の見張り 1〜7 が有効で、切り替えのあとに鳴り続けていない。
+- [ ] 【作業者】本番の見張り A・B・4・6・7 が有効で、しきい値を緩めた SQL で本番の件数を数えていることを確かめた（[本番への付け替え](monitoring.md#本番への付け替え)の 4）。切り替えのあとに鳴り続けていない。
 - [ ] 【オーナー】realtime の定期処理（毎時 23 分）が 1 回成功したことを Workers のログで確かめる。
 - [ ] 【オーナー】`/admin` を開ける。
 - [ ] 【作業者】ステージングの `next.tetraboard.net` が動く。
