@@ -36,6 +36,14 @@ test("SyntaxError のメッセージとスタックの見出しを捨てる", ()
   });
 });
 
+test("メッセージ数の上限で閉じた接続の数をルームごとに記録する", () => {
+  expect(errorRecord("ws_message_limited", { roomId: "room", count: 3 })).toEqual({
+    event: "ws_message_limited",
+    roomId: "room",
+    count: 3,
+  });
+});
+
 test("通常の Error のメッセージは 300 字まで記録する", () => {
   expect(errorRecord("unexpected_error", undefined, new Error("a".repeat(301)))).toMatchObject({
     error: { name: "Error", message: "a".repeat(300) },

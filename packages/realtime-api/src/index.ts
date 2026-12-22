@@ -140,6 +140,10 @@ export type RoomErrorCode =
   | "cannot_resign"
   | "stale"
   | "invalid_message"
+  /** 1 つの接続から受け付けるメッセージの数を超えた。 */
+  | "rate_limited"
+  /** メッセージの大きさが接続の上限を超えた。 */
+  | "message_too_large"
   | "invalid_chat"
   | "chat_rate_limited"
   | "chat_message_not_found";

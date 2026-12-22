@@ -38,8 +38,11 @@ test("Alarm は項目を絞って記録し、失敗を投げ直す", async () =>
 
 test("RPC の呼び出し側に絞ったメッセージで失敗が届く", async () => {
   const checkLog = watchError("GameRoom.join");
-  vi.spyOn(env.DB, "prepare").mockImplementation(fail);
   const stub: GameRoomRpc = exports.GameRoom.getByName("rpc-error");
+  expect(
+    await stub.create({ roomId: "rpc-error", name: "ルーム", gameId: "reversi", hostId: "host" }),
+  ).toMatchObject({ ok: true });
+  vi.spyOn(env.DB, "prepare").mockImplementation(fail);
   await expect(async () => {
     await stub.join({ playerId: "host" });
   }).rejects.toMatchObject({ message, remote: true });

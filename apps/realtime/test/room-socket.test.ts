@@ -49,15 +49,18 @@ async function openSocket(name: string, ticket: string) {
   expect(response.status).toBe(101);
   const ws = response.webSocket;
   assert(ws);
-  const messages: ServerMessage[] = [];
+  const messages: (ServerMessage | "pong")[] = [];
   let read = 0;
   ws.addEventListener("message", (event) => {
-    messages.push(JSON.parse(event.data) as ServerMessage);
+    messages.push(event.data === "pong" ? "pong" : (JSON.parse(event.data) as ServerMessage));
+  });
+  const closed = new Promise<CloseEvent>((resolve) => {
+    ws.addEventListener("close", resolve, { once: true });
   });
   ws.accept();
   onTestFinished(() => ws.close());
 
-  const nextMessage = async (): Promise<ServerMessage> => {
+  const nextMessage = async (): Promise<ServerMessage | "pong"> => {
     if (read === messages.length) {
       await new Promise<void>((resolve) => {
         ws.addEventListener("message", () => resolve(), { once: true });
@@ -70,6 +73,7 @@ async function openSocket(name: string, ticket: string) {
 
   let initial = true;
   return {
+    closed,
     send(input: ClientMessage) {
       ws.send(JSON.stringify(input));
     },
@@ -79,14 +83,14 @@ async function openSocket(name: string, ticket: string) {
     nextMessage,
     async nextSnapshot(): Promise<RoomSnapshot> {
       const message = await nextMessage();
-      assert(message.type === "snapshot", JSON.stringify(message));
+      assert(message !== "pong" && message.type === "snapshot", JSON.stringify(message));
       expect(Number.isSafeInteger(message.serverNow)).toBe(true);
       expect(message.serverNow).toBeLessThanOrEqual(Date.now());
       expect(message.snapshot).not.toHaveProperty("serverNow");
       if (initial) {
         initial = false;
         const history = await nextMessage();
-        assert(history.type === "chat" && history.replace);
+        assert(history !== "pong" && history.type === "chat" && history.replace);
       }
       return message.snapshot;
     },
@@ -177,7 +181,9 @@ test("WebSocket で着席から終局まで進め、毎手の盤を両方の接�
   let current = await snapshots();
   expect(current.map((snapshot) => snapshot.status)).toEqual(["playing", "playing"]);
 
+  vi.useFakeTimers({ toFake: ["Date"] });
   for (let move = 1; move <= 60 && current[0].status === "playing"; move += 1) {
+    vi.setSystemTime(Date.now() + 500);
     const [seat] = current[0].pendingSeats;
     assert(seat === 0 || seat === 1);
     const socket = sockets[seat];
@@ -236,7 +242,7 @@ test("入室券を一度だけ使え、不正な接続を断る", async () => {
   });
   const { room } = await createRoom(name);
   const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
-  expect(ticket).toMatch(/^[\w-]{43}$/);
+  expect(ticket).toMatch(/^\d{13}[A-Za-z0-9_-]{43}$/);
 
   expect((await fetchSocket(name)).status).toBe(401);
   expect((await fetchSocket(name, "a".repeat(43))).status).toBe(401);
@@ -256,19 +262,29 @@ test("入室券を一度だけ使え、不正な接続を断る", async () => {
 test("期限切れの入室券を断り、発行時に残っている期限切れの券を消す", async () => {
   const name = "expired-ticket";
   const { room, stub } = await createRoom(name);
-  const expired = ["a".repeat(43), "b".repeat(43)] as const;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const now = Date.now();
+  const expired = [`${now}${"a".repeat(43)}`, `${now - 1}${"b".repeat(43)}`] as const;
+  const valid = `${now + 1}${"c".repeat(43)}`;
+  const oldFormat = "d".repeat(43);
   await runInDurableObject(stub, (_instance, state) => {
-    for (const token of expired) {
-      state.storage.kv.put(`ticket:${token}`, { playerId: hostId, expiresAt: Date.now() });
+    for (const [token, expiresAt] of [
+      [expired[0], now],
+      [expired[1], now - 1],
+      [valid, now + 1],
+      [oldFormat, now + 60_000],
+    ] as const) {
+      state.storage.kv.put(`ticket:${token}`, { playerId: hostId, expiresAt });
     }
   });
 
   expect((await fetchSocket(name, expired[0])).status).toBe(401);
+  expect((await fetchSocket(name, oldFormat)).status).toBe(401);
   const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
   const remaining = await runInDurableObject(stub, (_instance, state) =>
     Array.from(state.storage.kv.list({ prefix: "ticket:" }), ([key]) => key),
   );
-  expect(remaining).toEqual([`ticket:${ticket}`]);
+  expect(remaining).toEqual([`ticket:${valid}`, `ticket:${ticket}`, `ticket:${oldFormat}`]);
 });
 
 test("観戦者は状態を受け取れるが操作できない", async () => {
@@ -290,6 +306,92 @@ test("観戦者は状態を受け取れるが操作できない", async () => {
       resultMessage(message.requestId, message.type === "removePlayer" ? "not_host" : "not_seated"),
     );
   }
+});
+
+test("心拍には応え、接続ごとにメッセージの数と大きさを制限する", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const name = "message-limit";
+  const { room } = await createRoom(name);
+  const spectator = await connect(name, room, null);
+  const other = await connect(name, room, null);
+  await spectator.nextSnapshot();
+  await other.nextSnapshot();
+
+  for (let i = 0; i < 100; i++) spectator.sendRaw("ping");
+  for (let i = 0; i < 100; i++) expect(await spectator.nextMessage()).toBe("pong");
+
+  spectator.sendRaw("あ".repeat(8193));
+  spectator.sendRaw(new ArrayBuffer(8193));
+  expect(await spectator.nextMessage()).toEqual(resultMessage(null, "message_too_large"));
+  expect(await spectator.nextMessage()).toEqual(resultMessage(null, "message_too_large"));
+  spectator.sendRaw(" ".repeat(8192));
+  expect(await spectator.nextMessage()).toEqual(resultMessage(null, "invalid_message"));
+
+  for (let i = 3; i <= 20; i++) spectator.send({ type: "join", requestId: String(i) });
+  for (let i = 3; i < 20; i++) {
+    expect(await spectator.nextMessage()).toEqual(resultMessage(String(i), "not_seated"));
+  }
+  expect(await spectator.nextMessage()).toEqual(resultMessage("20", "rate_limited"));
+  other.send({ type: "join", requestId: "other" });
+  expect(await other.nextMessage()).toEqual(resultMessage("other", "not_seated"));
+});
+
+test("上限で閉じた対局中の接続は猶予の間につなぎ直せる", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const name = "message-limit-reconnect";
+  const { room, stub } = await createRoom(name);
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  const host = await connect(name, room, hostId);
+  const guest = await connect(name, room, guestId);
+  await host.nextSnapshot();
+  await guest.nextSnapshot();
+  await host.nextSnapshot();
+  await startReadyMatch(room, hostId);
+  for (let i = 0; i < 61; i++) host.sendRaw("{}");
+  expect(await host.closed).toMatchObject({ code: 1008, reason: "rate_limited" });
+  expect(unwrap(await room.snapshot({ playerId: guestId })).disconnectedSeats).toEqual([0]);
+
+  vi.setSystemTime(Date.now() + 10_000);
+  const reconnected = await connect(name, room, hostId);
+  expect(await reconnected.nextSnapshot()).toMatchObject({
+    status: "playing",
+    yourSeat: 0,
+    disconnectedSeats: [],
+  });
+  await runAlarmLikeProduction(stub);
+  const disconnectedAt = await runInDurableObject(stub, (_, { storage }) =>
+    storage.sql.exec("SELECT disconnected_at FROM seats WHERE seat = 0").one(),
+  );
+  expect(disconnectedAt).toEqual({ disconnected_at: null });
+  const current = unwrap(await room.snapshot({ playerId: hostId }));
+  expect(current).toMatchObject({ status: "playing", yourSeat: 0, outcome: null });
+  reconnected.sendRaw("{}");
+  expect(await reconnected.nextMessage()).toEqual(resultMessage(null, "invalid_message"));
+});
+
+test("上限で閉じた接続の数をルームごとにまとめて記録する", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const name = "message-limit-log";
+  const { room } = await createRoom(name);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => {
+    log.mockRestore();
+  });
+  async function reachCloseLimit() {
+    const socket = await connect(name, room, null);
+    await socket.nextSnapshot();
+    for (let i = 0; i < 61; i++) socket.sendRaw("{}");
+    expect(await socket.closed).toMatchObject({ code: 1008, reason: "rate_limited" });
+  }
+  const record = { event: "ws_message_limited", roomId: name };
+  await reachCloseLimit();
+  vi.setSystemTime(Date.now() + 59_999);
+  await reachCloseLimit();
+  expect(log).toHaveBeenCalledExactlyOnceWith({ ...record, count: 1 });
+  vi.setSystemTime(Date.now() + 1);
+  await reachCloseLimit();
+  expect(log.mock.calls).toEqual([[{ ...record, count: 1 }], [{ ...record, count: 2 }]]);
 });
 
 test("退会した内部 ID は、退会の前に開いた接続でも、RPC でも席に着けずチャットもできない", async () => {
