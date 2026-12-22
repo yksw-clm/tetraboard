@@ -3,7 +3,7 @@
   import { lobbyGames, type LobbyMode, type LobbyGame } from "#lib/lobby/catalog.ts";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import ResultsBar from "./ResultsBar.svelte";
-  import { rate, type MatchResult, type Standing } from "./records";
+  import { headlineRate, resultsFor, type Standing } from "./records";
 
   let { standings }: { standings: Standing[] } = $props();
   let selected = $state<LobbyGame>();
@@ -15,11 +15,9 @@
   );
   const rows = $derived(standings.filter((row) => row.gameId === game.id && row.mode === mode));
   const total = $derived(rows.reduce((sum, row) => sum + row.count, 0));
-  const results = $derived<MatchResult[]>(
-    game.seats === 4 && mode === "singles" ? [1, 2, 3, 4] : ["win", "draw", "loss"],
-  );
+  const headline = $derived(headlineRate(game.seats, mode, rows));
   const buckets = $derived(
-    results.map((result) => ({
+    resultsFor(game.seats, mode).map((result) => ({
       result,
       count: rows.find((row) => row.result === result)?.count ?? 0,
     })),
@@ -58,7 +56,7 @@
   {:else}
     <p class="count">
       <span><b>{total}</b>局</span>
-      <span>{buckets[0].result === 1 ? "1位率" : "勝率"} {rate(buckets[0].count, total)}</span>
+      <span>{headline.label} {headline.value}</span>
     </p>
     <ResultsBar {buckets} />
   {/if}

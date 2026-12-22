@@ -39,10 +39,11 @@ export async function sweepAvatarImages(db: D1Database, bucket: R2Bucket, now: n
     WHERE id IN (
       SELECT image.id FROM avatar_images image
       -- アップロードの回数は作ってから 24 時間の行で数えるので、それまでは行を残す。
-      -- 退会した人の行は数えないので、待たずに消す。
+      -- 移した画像の行は数えない。退役したら通報の保持期間だけを守る。
+      -- 退会した人の行は待たずに消す。
       WHERE state = 'retired' AND (
         EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
-        OR (created_at <= ?2 AND NOT EXISTS (
+        OR ((created_at <= ?2 OR origin = 'legacy') AND NOT EXISTS (
           SELECT 1 FROM reports WHERE avatar_image = image.id
             AND status = 'open' AND reason = 'inappropriate_avatar' AND created_at >= ?3
         ))

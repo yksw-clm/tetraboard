@@ -106,12 +106,14 @@ test("直近 24 時間の上限を統合先で数え、並行した 6 回目を�
   const { member, source } = await accounts("limit");
   const now = Date.now();
   await env.DB.prepare(
-    "INSERT INTO avatar_images VALUES ('yesterday', ?, 'png', 'pending', ?, NULL)",
+    "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES ('yesterday', ?, 'png', 'pending', ?, NULL)",
   )
     .bind(member, now - avatarUploadWindow - 1)
     .run();
   const oldest = now - avatarUploadWindow + 60000;
-  await env.DB.prepare("INSERT INTO avatar_images VALUES ('recent', ?, 'png', 'pending', ?, NULL)")
+  await env.DB.prepare(
+    "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES ('recent', ?, 'png', 'pending', ?, NULL)",
+  )
     .bind(member, oldest)
     .run();
 
@@ -155,6 +157,32 @@ test("R2 へ書けなければ行を取り消す", async () => {
   ).toBeNull();
 });
 
+test("移した画像を直近のアップロードに数えず、退役時は待たずに片付ける", async () => {
+  const { member } = await accounts("legacy-origin");
+  const now = Date.now();
+  const ids = Array.from({ length: avatarUploadLimit }, () => crypto.randomUUID());
+  await env.DB.batch(
+    ids.map((id) =>
+      env.DB.prepare(`
+    INSERT INTO avatar_images (id, account_id, format, state, created_at, origin)
+    VALUES (?, ?, 'webp', 'active', ?, 'legacy')
+  `).bind(id, member, now),
+    ),
+  );
+  expect((await post(member, png(), uploadUrl.origin, "192.0.2.3")).status).toBe(201);
+  const id = ids[0]!;
+  const key = avatarKey(id, "webp");
+  await env.IMAGE_BUCKET.put(key, webp(vp8()));
+  await env.DB.prepare("UPDATE avatar_images SET state = 'retired', retired_at = ? WHERE id = ?")
+    .bind(now, id)
+    .run();
+  await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now);
+  expect(await env.IMAGE_BUCKET.head(key)).toBeNull();
+  expect(
+    await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(id).first(),
+  ).toBeNull();
+});
+
 async function image(
   state: "active" | "pending" | "retired",
   accountId: string,
@@ -162,7 +190,9 @@ async function image(
   retired: number | null = null,
 ) {
   const id = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO avatar_images VALUES (?, ?, 'webp', ?, ?, ?)")
+  await env.DB.prepare(
+    "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, 'webp', ?, ?, ?)",
+  )
     .bind(id, accountId, state, created, retired)
     .run();
   const key = avatarKey(id, "webp");
@@ -255,7 +285,7 @@ test("古い pending と retired を古い順で 20 件まで片付ける", asyn
     .run();
   await env.DB.prepare(`
     WITH RECURSIVE numbers(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM numbers WHERE n < 19)
-    INSERT INTO avatar_images
+    INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at)
       SELECT 'old-' || n, ?, 'webp', 'retired', 900, 1100 + n FROM numbers
   `)
     .bind(member)

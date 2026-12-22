@@ -1,19 +1,15 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { readBaseline, saveBaseline, tableCounts } from "../src/baseline.ts";
+import { checkStageOrder, readBaseline, saveBaseline, tableCounts } from "../src/baseline.ts";
 import { cleanup } from "../src/cleanup.ts";
 import { convertAccounts } from "../src/convert/accounts.ts";
 import { connectCf, connectSqlite } from "../src/d1.ts";
 import { load } from "../src/load.ts";
+import { migrationStages } from "../src/stages.ts";
 import { verifyAccounts } from "../src/verify/accounts.ts";
 import { synth } from "../src/synth.ts";
 import { database, workspace } from "./work.ts";
-
-vi.mock("../src/stages.ts", async (original) => ({
-  ...(await original()),
-  migrationStages: ["accounts", "matches"],
-}));
 
 test("段と D1 の名前と ID を付けた控えを保存し、同名でも別の D1 なら使わない", () => {
   const work = workspace();
@@ -67,4 +63,19 @@ test("後ろの段の控えが残っていれば投入・検算・後片付け�
   expect(() => cleanup(work, false, () => d1)).toThrow("後ろの段を先に後片付けする");
   expect(query).not.toHaveBeenCalled();
   expect(execute).not.toHaveBeenCalled();
+});
+
+test("段はアカウント、画像、対局の順で、後ろの段の控えだけを見る", () => {
+  const work = workspace();
+  const d1 = connectSqlite(database());
+  mkdirSync(join(work, "reports"), { recursive: true });
+  expect(migrationStages).toEqual(["accounts", "avatars", "matches"]);
+  writeFileSync(join(work, "reports/baseline-matches-local-local.json"), "{}");
+  expect(() => checkStageOrder(work, d1, "avatars")).toThrow("後ろの段を先に後片付けする");
+  expect(() => checkStageOrder(work, d1, "matches")).not.toThrow();
+  rmSync(join(work, "reports/baseline-matches-local-local.json"), {});
+  writeFileSync(join(work, "reports/baseline-avatars-local-local.json"), "{}");
+  expect(() => checkStageOrder(work, d1, "accounts")).toThrow("後ろの段を先に後片付けする");
+  expect(() => checkStageOrder(work, d1, "avatars")).not.toThrow();
+  expect(() => checkStageOrder(work, d1, "matches")).not.toThrow();
 });

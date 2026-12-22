@@ -290,7 +290,7 @@ test("統合先の画像を通報の写しと重複の鍵に残し、隠した�
     env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(sender, merged),
     env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(player, merged),
     env.DB.prepare(
-      "INSERT INTO avatar_images VALUES (?1, ?3, 'png', 'active', 0, NULL), (?2, ?3, 'png', 'active', 0, NULL)",
+      "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?1, ?3, 'png', 'active', 0, NULL), (?2, ?3, 'png', 'active', 0, NULL)",
     ).bind(first, second, merged),
     env.DB.prepare(
       "INSERT INTO profiles (account_id, display_name, avatar_image, updated_at) VALUES (?, 'すずめ', ?, 0)",
