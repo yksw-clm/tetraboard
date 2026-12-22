@@ -1,3 +1,5 @@
+import { cpuOptions } from "#lib/games/shared/presentation.ts";
+import { lobbyGames } from "#lib/lobby/catalog.ts";
 import type { RulesGameId } from "./pages.ts";
 import {
   type Diagram,
@@ -38,8 +40,15 @@ type Section = {
 
 const time =
   "持ち時間と秒読みは、ルームを作るときに選びます。持ち時間を使い切ると、1 手ごとに秒読みの時間だけ使えます。余った秒読みは次の手に持ち越せません。";
-const cpu = "CPU 練習では、やさしい・ふつう・つよいの 3 段階から選べます。";
-const timeSection = { id: "time", title: "時間", paragraphs: [time, cpu] };
+/** CPU の段の名前と数は、練習のシートと同じ値から作る（段を足したときにページが古くならないように）。 */
+function cpu(gameId: RulesGameId) {
+  const levels = lobbyGames.find(({ id }) => id === gameId)!.practice.levels;
+  const names = cpuOptions(levels).map(({ label }) => label);
+  return `CPU 練習では、${names.join("・")}の ${names.length} 段階から選べます。`;
+}
+function timeSection(gameId: RulesGameId) {
+  return { id: "time", title: "時間", paragraphs: [time, cpu(gameId)] };
+}
 
 export const rulesContent: Record<RulesGameId, { lead: string; sections: Section[] }> = {
   "four-shogi": {
@@ -145,7 +154,7 @@ export const rulesContent: Record<RulesGameId, { lead: string; sections: Section
         id: "time",
         title: "時間と引分",
         paragraphs: [
-          time + cpu,
+          time + cpu("four-shogi"),
           "同じ局面が 4 回現れると引分です。自分の手番に引分を提案でき、残っている全員が提案すると引分になります。CPU が残っている間は、この合意の引分は成立しません。",
         ],
       },
@@ -204,7 +213,7 @@ export const rulesContent: Record<RulesGameId, { lead: string; sections: Section
           "入玉宣言は 500 手未満の自分の番にでき、自分の王が敵陣にいて王手を受けておらず、敵陣に王以外の自駒が 10 枚以上必要です。同じ配点で敵陣の自駒と持ち駒を数え、31 点以上で勝ち、24〜30 点で引分、条件を満たさない宣言は負けになります。",
         ],
       },
-      timeSection,
+      timeSection("shogi"),
     ],
   },
   reversi: {
@@ -266,7 +275,7 @@ export const rulesContent: Record<RulesGameId, { lead: string; sections: Section
           "投了・退室・時間切れ・切断で対局から抜けた側が負けです。投了は自分の手番にでき、途中で抜けても盤は変わりません。",
         ],
       },
-      timeSection,
+      timeSection("reversi"),
     ],
   },
   "four-reversi": {
@@ -344,7 +353,7 @@ export const rulesContent: Record<RulesGameId, { lead: string; sections: Section
           "黒と赤、白と青がそれぞれチームです。満盤や全員の自動パスではチームの石の合計が多い方が勝ち、同数は引分で、1 人でも抜けたチームは負けです。",
         ],
       },
-      timeSection,
+      timeSection("four-reversi"),
     ],
   },
   gomoku: {
@@ -391,7 +400,7 @@ export const rulesContent: Record<RulesGameId, { lead: string; sections: Section
           "勝ちの連ができずに盤が埋まれば引分です。空点が残っていても、黒の手番に打てる点がなければ黒の負けになり、投了・退室・時間切れ・切断で抜けた側も負けになります。",
         ],
       },
-      timeSection,
+      timeSection("gomoku"),
     ],
   },
   "four-gomoku": {
@@ -450,7 +459,7 @@ export const rulesContent: Record<RulesGameId, { lead: string; sections: Section
           "ダブルスでは 1 人が脱落したチームの負けです。連が完成せずに満盤なら引分です。",
         ],
       },
-      timeSection,
+      timeSection("four-gomoku"),
     ],
   },
 };

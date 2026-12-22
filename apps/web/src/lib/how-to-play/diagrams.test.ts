@@ -20,12 +20,14 @@ import {
   fourReversiMove,
   fourReversiOpeningMove,
   fourShogiInitial,
+  fourShogiMoves,
   gomokuForbidden,
   reversiAfter,
   reversiInitial,
   reversiMarks,
   reversiMove,
   shogiInitial,
+  shogiMoves,
 } from "./diagrams.ts";
 
 const at = 0;
@@ -171,5 +173,72 @@ test("三三・四四・長連の図の点はそれぞれ黒の禁手になる",
     expect(forbiddenReasons(board, diagram.forbidden![0]!, 0)).toEqual([
       ["double_three", "double_four", "overline"][index],
     ]);
+  }
+});
+
+// 駒の動きの図は、盤を 5×5（中心 (4, 4) から ±2）に切り抜いて見せる。
+// 中心に南（先手）の駒を 1 枚だけ置き、王を切り抜きの外で、どの駒の利きにも入らない所に置いて、
+// 切り抜きの中の合法な移動先が図の点と一致するかを確かめる。
+const moveCenter = { x: 4, y: 4 };
+const inWindow = ({ x, y }: { x: number; y: number }) =>
+  Math.abs(x - moveCenter.x) <= 2 && Math.abs(y - moveCenter.y) <= 2;
+const destinations = (actions: readonly { type: string; to?: { x: number; y: number } }[]) =>
+  [
+    ...new Map(
+      actions
+        .filter((action) => action.type === "move" && inWindow(action.to!))
+        .map(({ to }) => [`${to!.x},${to!.y}`, to!]),
+    ).values(),
+  ].toSorted(squareOrder);
+function diagramPiece(diagram: (typeof fourShogiMoves)[number]) {
+  if (diagram.type !== "shogi") throw Error(diagram.type);
+  const [piece] = diagram.pieces;
+  return { piece: piece!, marks: diagram.marks!.toSorted(squareOrder) };
+}
+
+test("四人将棋の駒の動きの図の点が、規則の合法な移動先と一致する", () => {
+  const kings = {
+    south: { x: 2, y: 8 },
+    west: { x: 0, y: 6 },
+    north: { x: 6, y: 0 },
+    east: { x: 8, y: 2 },
+  };
+  for (const diagram of fourShogiMoves) {
+    const { piece, marks } = diagramPiece(diagram);
+    const board: FourShogiState["board"][number][number][][] = Array.from({ length: 9 }, () =>
+      Array.from({ length: 9 }, () => null),
+    );
+    sides.forEach((side, id) => {
+      const { x, y } = kings[side];
+      board[y]![x] = { id, side, kind: "king", promoted: false };
+    });
+    board[4]![4] = { id: 4, side: "south", kind: piece.kind as "pawn", promoted: !!piece.promoted };
+    const state = { ...fourStarted(), board, nextPieceId: 5 };
+    const view = fourShogi.view(state, { kind: "seat", seat: 0 });
+    expect({ diagram: diagram.caption, marks: destinations(view.legalActions) }).toEqual({
+      diagram: diagram.caption,
+      marks,
+    });
+  }
+});
+
+test("将棋の駒の動きの図の点が、規則の合法な移動先と一致する", () => {
+  const started = shogi.apply(shogi.initialState(shogi.defaultSettings, 2), {
+    type: "started",
+    at,
+    sides: ["south", "north"],
+  });
+  for (const diagram of shogiMoves) {
+    const { piece, marks } = diagramPiece(diagram);
+    const board = started.board.map((row) => row.map(() => null as (typeof row)[number]));
+    board[8]![2] = { id: 0, side: "south", kind: "king", promoted: false };
+    board[0]![6] = { id: 1, side: "north", kind: "king", promoted: false };
+    board[4]![4] = { id: 2, side: "south", kind: piece.kind as "pawn", promoted: !!piece.promoted };
+    const state = { ...started, board, nextPieceId: 3 };
+    const view = shogi.view(state, { kind: "seat", seat: 0 });
+    expect({ diagram: diagram.caption, marks: destinations(view.legalActions) }).toEqual({
+      diagram: diagram.caption,
+      marks,
+    });
   }
 });

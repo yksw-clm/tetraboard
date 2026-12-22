@@ -39,3 +39,14 @@ test("左のダイアログは左端に付き、画面いっぱいの高さで�
   expect(box.top).toBe(0);
   expect(box.height).toBe(window.innerHeight);
 });
+
+test("WebKit でも、閉じきると開く前の要素へ焦点を戻す", async () => {
+  const screen = await render(DialogHarness, { duration: "0ms", placement: "bottom" });
+  const toggle = screen.getByRole("button", { name: "表示を切り替える" });
+  (toggle.element() as HTMLElement).focus();
+  flushSync(() => (toggle.element() as HTMLElement).click());
+  const panel = screen.getByRole("dialog", { name: "確認" });
+  await panel.getByRole("button", { name: "閉じる" }).click();
+  await expect.poll(() => panel.query()).toBeNull();
+  await expect.element(toggle).toHaveFocus();
+});
