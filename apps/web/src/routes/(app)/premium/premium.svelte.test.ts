@@ -13,6 +13,7 @@ const data: PageData = {
   premium: false,
   premiumUntil: null,
   nextRenewal: null,
+  premiumSummary: null,
   offered: true,
   perks: premiumPerks,
   legalLinks: [],

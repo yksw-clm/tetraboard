@@ -6,6 +6,7 @@
   import PerkArt from "#lib/premium/PerkArt.svelte";
   import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
   import { premiumFaq } from "#lib/premium/copy.ts";
+  import PremiumManage from "#lib/premium/PremiumManage.svelte";
   import PremiumConfirm from "#lib/premium/PremiumConfirm.svelte";
   import { premiumPlans, type PremiumPlan } from "#lib/premium/plans.ts";
   import { formatPremiumDate } from "#lib/premium/renewal-date.ts";
@@ -74,7 +75,7 @@
       {/if}
     </div>
   {:else}
-    <div class="columns" class:member={data.premium} class:with-plan={data.premium || data.offered}>
+    <div class="columns" class:member={data.premium} class:with-plan={!data.premium}>
       <section class="perks" aria-label="特典">
         {#if ready.length > 0}
           <h2 id="perks-heading">Premium でできること</h2>
@@ -112,7 +113,13 @@
         <section class="buy" aria-labelledby="buy-heading">
           {#if data.premium}
             <h2 id="buy-heading">あなたの Premium</h2>
-            <p class="card">Premium に入っています。</p>
+            {#if data.premiumSummary}
+              <PremiumManage
+                summary={data.premiumSummary}
+                offered={data.offered}
+                suspended={data.suspended}
+              />
+            {/if}
           {:else}
             <h2 id="buy-heading">プランを選ぶ</h2>
             <div class="card plans-card">
@@ -221,10 +228,9 @@
       grid-template-columns: minmax(0, 1fr) 360px;
       align-items: start;
     }
-    .buy {
+    .with-plan .buy {
       position: sticky;
       top: calc(var(--app-header-desktop) + var(--s4));
-      order: 2;
     }
   }
   section {

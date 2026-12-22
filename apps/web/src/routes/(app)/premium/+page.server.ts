@@ -14,6 +14,7 @@ import {
 } from "#lib/server/premium/entitlement.ts";
 import { premiumOffered } from "#lib/server/premium/offer.ts";
 import { createStripe } from "#lib/server/premium/stripe.ts";
+import { readPremiumSummary, type PremiumSummary } from "#lib/server/premium/summary.ts";
 import type { Actions, PageServerLoad } from "./$types";
 
 const loginUrl = "/login?returnTo=%2Fpremium";
@@ -25,6 +26,7 @@ export const load: PageServerLoad = async ({ locals: { session }, url, parent })
   let returned: "done" | "pending" | "canceled" | "expired" | "error" | null = null;
   let premiumUntil: number | null = null;
   let nextRenewal: number | null = null;
+  let premiumSummary: PremiumSummary | null = null;
 
   if (sessionId !== null) {
     if (!session) {
@@ -50,13 +52,19 @@ export const load: PageServerLoad = async ({ locals: { session }, url, parent })
         if (offered) premiumUntil = await readPremiumUntil(env.DB, session.accountId);
         if (result.kind !== "invalid") returned = result.kind;
       }
+      if (offered && isPremium(premiumUntil, today))
+        premiumSummary = await readPremiumSummary(env.DB, session.accountId, today);
     } catch {
       logError("premium_checkout_failed", { entry: "return" });
       returned = "error";
     }
   } else {
     if (url.searchParams.get("canceled") === "1") returned = "canceled";
-    if (offered && session) premiumUntil = await readPremiumUntil(env.DB, session.accountId);
+    if (offered && session) {
+      premiumUntil = await readPremiumUntil(env.DB, session.accountId);
+      if (isPremium(premiumUntil, today))
+        premiumSummary = await readPremiumSummary(env.DB, session.accountId, today);
+    }
   }
 
   if (!offered && returned === null) error(404);
@@ -72,6 +80,7 @@ export const load: PageServerLoad = async ({ locals: { session }, url, parent })
     premium: isPremium(premiumUntil, today),
     premiumUntil,
     nextRenewal,
+    premiumSummary,
     offered,
     perks: offered ? premiumPerks : [],
     legalLinks: offered ? legalLinks : [],

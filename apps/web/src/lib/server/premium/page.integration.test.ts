@@ -144,6 +144,7 @@ test("受付が閉じていても支払いを確かめ、更新日と資格の�
     premium: true,
     premiumUntil: end * 1000 + PREMIUM_GRACE_MS,
     nextRenewal: end * 1000,
+    premiumSummary: null,
   });
   expect(events.map(({ blobs }) => blobs)).toEqual([["premium_checkout_returned", "", "", "done"]]);
 });

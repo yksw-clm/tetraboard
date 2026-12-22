@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumManage from "#lib/premium/PremiumManage.svelte";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { onMount } from "svelte";
   import Segmented from "@tetraboard/ui/Segmented";
@@ -8,7 +9,7 @@
   import { soundPlayer } from "#lib/sound/player.ts";
   import type { PageProps } from "./$types";
 
-  let { data }: PageProps = $props();
+  let { data, form }: PageProps = $props();
 
   const options: readonly { value: SoundLevel; label: string }[] = [
     { value: "off", label: "オフ" },
@@ -46,6 +47,15 @@
   {/if}
   <p>音が出ないときは、端末の音量と消音の設定を確かめてください。</p>
   <p class="storage">設定はこの端末のブラウザに保存します。</p>
+  {#if data.premiumSummary}
+    <h2 class="premium-heading">Premium</h2>
+    <PremiumManage
+      summary={data.premiumSummary}
+      offered={data.offered}
+      suspended={data.suspended}
+      portalError={form?.portalError}
+    />
+  {/if}
   {#if data.account.state !== "none"}
     <h2 class="account-heading" id="account-heading">アカウント</h2>
     <div class="card account-card" role="group" aria-labelledby="account-heading">
@@ -86,6 +96,7 @@
   .storage {
     margin-top: var(--s5);
   }
+  .premium-heading,
   .account-heading {
     margin-top: var(--s5);
   }

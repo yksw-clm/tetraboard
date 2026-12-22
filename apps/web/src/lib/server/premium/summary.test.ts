@@ -1,0 +1,73 @@
+import { env } from "cloudflare:workers";
+import { afterEach, expect, test } from "vitest";
+import { PREMIUM_GRACE_MS } from "./entitlement";
+import { readPremiumSummary } from "./summary";
+
+const accountId = "premium-summary-account";
+const start = 100;
+const end = 200;
+const now = end + PREMIUM_GRACE_MS;
+const read = () => readPremiumSummary(env.DB, accountId, now);
+
+async function customer() {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(accountId),
+    env.DB.prepare("INSERT INTO premium_customers VALUES (?, 'cus_summary', 0)").bind(accountId),
+  ]);
+}
+
+function subscription(status: string, periodEnd = end, cancel = 0) {
+  return env.DB.prepare(
+    "INSERT INTO premium_subscriptions VALUES (?, ?, ?, 'year', ?, ?, ?, 0)",
+  ).bind(`sub_${status}${periodEnd}`, accountId, status, start, periodEnd, cancel);
+}
+
+function remove(status: string) {
+  return env.DB.prepare(
+    "DELETE FROM premium_subscriptions WHERE account_id = ? AND status = ?",
+  ).bind(accountId, status);
+}
+
+afterEach(async () => {
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(accountId).run();
+});
+
+test("顧客がいなければ欄を出さず、契約がなければ終了の状態にする", async () => {
+  expect(await read()).toBeNull();
+  await customer();
+  expect(await read()).toEqual({ kind: "ended", endedAt: null });
+});
+
+test.each([
+  ["active", 0, { kind: "active", plan: "year", renewsAt: end }],
+  ["trialing", 0, { kind: "active", plan: "year", renewsAt: end }],
+  ["active", 1, { kind: "canceling", plan: "year", endsAt: end }],
+  ["past_due", 0, { kind: "past_due", plan: "year", fixBy: start + PREMIUM_GRACE_MS }],
+  ["unpaid", 0, { kind: "unpaid", plan: "year" }],
+  ["paused", 0, { kind: "unpaid", plan: "year" }],
+  ["canceled", 0, { kind: "ended", endedAt: end }],
+  ["incomplete", 0, { kind: "ended", endedAt: end }],
+] as const)("%s（解約予約 %s）の契約を読む", async (status, cancel, expected) => {
+  await customer();
+  await subscription(status, end, cancel).run();
+  expect(await read()).toEqual(expected);
+});
+
+test("払い済み、支払い待ち、支払い停止、終了の順で、同じ区分では期間末が新しい契約を読む", async () => {
+  await customer();
+  await env.DB.batch([
+    subscription("active", 201),
+    subscription("trialing", 202),
+    subscription("past_due", 300),
+    subscription("unpaid", 400),
+    subscription("canceled", 500),
+    subscription("incomplete", 600),
+  ]);
+  expect(await read()).toEqual({ kind: "active", plan: "year", renewsAt: 202 });
+  await env.DB.batch([remove("active"), remove("trialing")]);
+  expect(await read()).toMatchObject({ kind: "past_due" });
+  await remove("past_due").run();
+  expect(await read()).toMatchObject({ kind: "unpaid" });
+  await remove("unpaid").run();
+  expect(await read()).toEqual({ kind: "ended", endedAt: 600 });
+});
