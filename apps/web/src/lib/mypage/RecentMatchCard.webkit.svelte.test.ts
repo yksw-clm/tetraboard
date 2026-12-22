@@ -27,6 +27,7 @@ test("375px で相手の名前を折り返して並べ、長い名前がカー�
         matches: [
           {
             publicId: "0123456789",
+            rated: false,
             gameId: "four-shogi",
             mode: "singles",
             result: 1,

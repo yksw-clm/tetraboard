@@ -17,7 +17,13 @@
     >
       フィードバック <span class="count">{data.newFeedbackCount}</span>
     </a>
-    <a href="/admin/users" aria-current={page.route.id === "/admin/users" ? "page" : undefined}>
+    <a
+      href="/admin/users"
+      aria-current={page.url.pathname === "/admin/users" ||
+      page.url.pathname.startsWith("/admin/users/")
+        ? "page"
+        : undefined}
+    >
       ユーザー
     </a>
   </nav>

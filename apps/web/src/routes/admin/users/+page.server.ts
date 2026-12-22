@@ -1,10 +1,10 @@
 import { env } from "cloudflare:workers";
 import { error } from "@sveltejs/kit";
 import { isRoomId } from "#lib/server/room/room-id.ts";
-import { findAdminAccount, findAdminRoom } from "#lib/server/admin/users.ts";
+import { findAdminRoom, searchAdminUsers } from "#lib/server/admin/users.ts";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ url, locals }) => {
+export const load = (async ({ url, locals }) => {
   if (!locals.admin) error(404, "Not Found");
   const q = url.searchParams.get("q")?.trim() ?? "";
   if (!q) return { q, result: { kind: "empty" } as const };
@@ -16,6 +16,6 @@ export const load: PageServerLoad = async ({ url, locals }) => {
   }
   return {
     q,
-    result: { kind: "account", account: await findAdminAccount(env.DB, q, Date.now()) } as const,
+    result: { kind: "users", ...(await searchAdminUsers(env.DB, q, Date.now())) } as const,
   };
-};
+}) satisfies PageServerLoad;
