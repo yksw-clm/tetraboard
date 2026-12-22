@@ -99,6 +99,8 @@ export interface ReversiOutcomeDetail {
   readonly reason: EndReason;
   /** 席ごとの、終局したときの石の数。 */
   readonly stones: readonly number[];
+  /** 抜けた席と理由。ADR 0118 より前に保存した記録と、旧版から変換した記録にはない。 */
+  readonly eliminations?: readonly { readonly seat: Seat; readonly reason: ForfeitReason }[];
 }
 
 /** 0 と 1 の席の、相手の席。 */
@@ -254,11 +256,17 @@ export const reversi = defineGame<
       ? [{ type: "forfeited", at: ctx.now, seat: state.turn, reason: "timeout" }]
       : [],
   outcome: (state) => {
-    if (state.end === null) return null;
+    const { end } = state;
+    if (end === null) return null;
     const stones = countStones(state.board, SEAT_COUNT);
     return {
       placements: placements(state, stones),
-      detail: { reason: state.end.reason, stones },
+      detail: {
+        reason: end.reason,
+        stones,
+        eliminations:
+          end.reason === "last_player" ? [{ seat: end.loser, reason: end.forfeit }] : [],
+      },
     };
   },
 
