@@ -2,7 +2,8 @@ import { isHttpError, isRedirect } from "@sveltejs/kit";
 import { playerProfile } from "#lib/profile/players.ts";
 import { env } from "cloudflare:workers";
 import { reversi } from "@tetraboard/reversi";
-import { assert, expect, test } from "vitest";
+import { assert, expect, test, vi } from "vitest";
+import { countD1Trips } from "../../../../test/d1-trips.ts";
 import { GET as legacyGet } from "../../../routes/account/matches/[matchId]/+server";
 import { load } from "../../../routes/matches/[matchId]/+page.server";
 import { isAutomaticEvent } from "../../games/reversi/presentation";
@@ -70,9 +71,13 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     env.DB.prepare("INSERT INTO match_events VALUES (?, ?)").bind(id, JSON.stringify(events)),
   ]);
 
+  // 棋譜と席とプロフィールを、D1 への 1 回の往復で読む（docs/performance.md）。
+  const trips = countD1Trips();
   const page = loadPage(publicId, member);
   expect(page.headers.get("X-Robots-Tag")).toBe("noindex");
   const record = await page.data;
+  expect(trips()).toBe(1);
+  vi.restoreAllMocks();
   expect(record).toEqual({
     publicId,
     origin: "room",

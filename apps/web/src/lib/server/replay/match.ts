@@ -3,7 +3,7 @@ import type { SeatOccupant } from "@tetraboard/realtime-api";
 import { isShortId } from "@tetraboard/short-id";
 import type { ReplayRecord } from "#lib/replay/record.ts";
 
-import { loadPlayers } from "#lib/server/profile/players.ts";
+import { matchPlayersStatement, readPlayers } from "#lib/server/profile/players.ts";
 
 interface MatchRow {
   public_id: string;
@@ -51,7 +51,7 @@ async function readMatch(
   publicId: string,
   accountId: string | null,
 ): Promise<ReplayRecord | null> {
-  const [matches, players, records] = await db.batch<Record<string, unknown>>([
+  const [matches, players, records, profileRows] = await db.batch<Record<string, unknown>>([
     db.prepare("SELECT * FROM matches WHERE public_id = ?").bind(publicId),
     db
       .prepare(`
@@ -69,6 +69,7 @@ async function readMatch(
       SELECT events FROM match_events JOIN matches ON match_id = id WHERE public_id = ?
     `)
       .bind(publicId),
+    matchPlayersStatement(db, "matches.public_id = ?1", publicId),
   ]);
   const match = matches?.results[0] as unknown as MatchRow | undefined;
   if (!match) return null;
@@ -92,10 +93,7 @@ async function readMatch(
     ),
   };
 
-  const profiles = await loadPlayers(
-    db,
-    rows.flatMap((row) => (row.kind === "human" ? [row.account_id] : [])),
-  );
+  const profiles = readPlayers(profileRows?.results ?? []);
   try {
     const settings: unknown = JSON.parse(match.settings);
     const events: unknown = JSON.parse(String(records?.results[0]?.events));
