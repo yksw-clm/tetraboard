@@ -43,13 +43,6 @@ function setup(open = true, allowed = true) {
           parent: async () => ({ account: { state: session ? "member" : "none" } }),
         } as Parameters<typeof load>[0]),
       ),
-    portal: (session: Session | null = member) =>
-      withEnv(testEnv, () =>
-        actions.portal({
-          url: new URL("https://example.test/premium?/portal"),
-          locals: { session },
-        } as Parameters<typeof actions.portal>[0]),
-      ),
     checkout: (plan = "month", session: Session | null = member) =>
       withEnv(testEnv, () => {
         const url = new URL("https://example.test/premium?/checkout");
@@ -234,9 +227,9 @@ test("Stripe の失敗は画面に返し、計測には書かない", async () =
   expect(events).toHaveLength(0);
 });
 
-test("以前の契約の猶予が切れていたら Checkout を作らず、利用停止中もポータルを開ける", async () => {
+test("以前の契約の猶予が切れていたら Checkout を作らない", async () => {
   await saveAccount(true, true);
-  const { checkout, portal, fake } = setup();
+  const { checkout, fake } = setup();
   const end = Math.floor(Date.now() / 1000);
   const start = end - 30 * 86400;
   fake.subscriptions.set(subscription, {
@@ -259,15 +252,6 @@ test("以前の契約の猶予が切れていたら Checkout を作らず、利�
   });
   await expect(checkout()).resolves.toMatchObject({ status: 409, data: { code: "payment_issue" } });
   expect(fake.requests.some(({ path }) => path === "/v1/checkout/sessions")).toBe(false);
-  await expect(
-    portal({ ...member, suspension: { reason: "spam", endsAt: null } }),
-  ).rejects.toMatchObject({
-    status: 303,
-    location: "https://billing.stripe.com/p/session/fake",
-  });
-  expect(new URLSearchParams(fake.requests.at(-1)?.body).get("return_url")).toBe(
-    "https://example.test/premium",
-  );
 });
 
 test.each([

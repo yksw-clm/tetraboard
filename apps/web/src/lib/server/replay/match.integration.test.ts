@@ -108,6 +108,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     events,
     viewerSeat: 0,
     viewerPremium: false,
+    advantageAccess: "hidden",
     placements: outcome.placements,
   });
   expect(await loadPage(publicId, merged).data).toMatchObject({ viewerSeat: 1 });
@@ -115,6 +116,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
   expect(await loadPage(publicId, "spectator-premium").data).toMatchObject({
     viewerSeat: null,
     viewerPremium: true,
+    advantageAccess: "graph",
   });
   expect(await loadPage(publicId).data).toMatchObject({ viewerSeat: null, viewerPremium: false });
 

@@ -30,6 +30,7 @@
   {#key record.publicId}
     <ReplayView
       {record}
+      advantageAccess={data.advantageAccess}
       {definition}
       {steps}
       {start}

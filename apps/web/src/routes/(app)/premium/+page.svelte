@@ -188,7 +188,7 @@
     {plan}
     {openedAt}
     code={form?.code}
-    paymentIssue={form?.code === "payment_issue" || Boolean(form && "portal" in form)}
+    paymentIssue={form?.code === "payment_issue"}
     close={() => (openedAt = undefined)}
     {legal}
   />
