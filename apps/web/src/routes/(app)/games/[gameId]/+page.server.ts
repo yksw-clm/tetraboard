@@ -9,7 +9,7 @@ import {
   readOpenRooms,
 } from "#lib/server/lobby/open-rooms.ts";
 import { rankingTopStatement, readRankingResults } from "#lib/server/rating/ranking.ts";
-import { ratingSystem } from "#lib/server/rating/reads.ts";
+import { ratingSystem } from "#lib/rating/open-games.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ params, locals, depends }) => {

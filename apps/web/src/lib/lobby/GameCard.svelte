@@ -144,15 +144,6 @@
     --fit-base: var(--fs-lobby-game);
     line-height: var(--lobby-game-name-height);
   }
-  @media (max-width: 420px) {
-    .name.with-rating {
-      padding-inline-end: var(--s1);
-    }
-    /* 5 桁のときだけ左も詰める。4 桁までは、ほかのカードと名前の左をそろえる。 */
-    .name.wide-rating {
-      padding-inline-start: var(--s1);
-    }
-  }
   .rating {
     display: flex;
     flex: none;
@@ -220,5 +211,19 @@
   }
   .star:active .star-disc {
     transform: scale(var(--press-scale));
+  }
+  /* 狭い画面では、名前の左を人数の札にそろえて詰め、右にレートの場所を空ける。どのカードも左をそろえる。 */
+  @media (max-width: 420px) {
+    .name,
+    .note {
+      padding-inline: var(--s2);
+    }
+    .name.with-rating {
+      padding-inline-end: var(--s1);
+    }
+    /* 5 桁のときだけ、左もさらに詰める。 */
+    .name.wide-rating {
+      padding-inline-start: var(--s1);
+    }
   }
 </style>

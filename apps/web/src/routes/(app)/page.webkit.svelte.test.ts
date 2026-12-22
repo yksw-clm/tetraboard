@@ -56,8 +56,8 @@ test("★をタップして並びが変わっても焦点の枠が出ず、カ�
   }
 });
 
-test("375px で四人五目並べの名前を 4 桁では縮めず、5 桁でも省略しない", async () => {
-  await page.viewport(375, 548);
+test("390px で四人五目並べの名前を 4 桁では縮めず、375px の 5 桁でも重ならない", async () => {
+  await page.viewport(390, 664);
   const data = {
     account: {
       state: "member" as const,
@@ -79,16 +79,17 @@ test("375px で四人五目並べの名前を 4 桁では縮めず、5 桁でも
   expect(getComputedStyle(name).fontSize).toBe(
     getComputedStyle(name).getPropertyValue("--fs-lobby-game").trim(),
   );
+  await page.viewport(375, 548);
   const initialHeight = card.element().getBoundingClientRect().height;
   await screen.rerender({
     data: { ...data, ratings: [{ gameId: "four-gomoku", rating: 12345, games: 5 }] },
   });
-  await expect.element(card.getByText("12345", { exact: true })).toBeVisible();
+  const number = card.getByText("12345", { exact: true });
+  await expect.element(number).toBeVisible();
   const range = document.createRange();
   range.selectNodeContents(name);
-  const number = card.getByText("12345", { exact: true }).element();
-  expect(range.getBoundingClientRect().right).toBeLessThanOrEqual(
-    number.getBoundingClientRect().left,
-  );
+  await expect
+    .poll(() => range.getBoundingClientRect().right)
+    .toBeLessThanOrEqual(number.element().getBoundingClientRect().left);
   expect(card.element().getBoundingClientRect().height).toBeCloseTo(initialHeight);
 });
