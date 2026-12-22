@@ -94,6 +94,10 @@ export interface RoomSnapshot {
   /** 席の番号ごとの参加者。空いている席は null。 */
   readonly seats: readonly (SeatOccupant | null)[];
   readonly status: RoomStatus;
+  /** 待機中に準備完了の人間と CPU の席を番号順に並べる。 */
+  readonly readySeats: readonly Seat[];
+  /** 秒読みの終了時刻（ms）。秒読み中でなければ null。 */
+  readonly startsAt: number | null;
   /** 対局中か終局後に退室した席。席は seats に残る。番号の小さい順。 */
   readonly leftSeats: readonly Seat[];
   /** 切断中の人間の席の番号（小さい順）。 */
@@ -128,6 +132,7 @@ export type RoomErrorCode =
   | "invalid_settings"
   | "invalid_room_name"
   | "invalid_seat_count"
+  | "not_player_seat"
   | "invalid_seat"
   | "seat_taken"
   | "room_full"
@@ -138,9 +143,7 @@ export type RoomErrorCode =
   | "invalid_cpu_move_delay"
   | "cpu_unavailable"
   | "not_cpu_seat"
-  | "no_humans_seated"
   | "not_host"
-  | "seats_not_filled"
   | "already_started"
   | "not_started"
   | "not_seated"
@@ -201,8 +204,16 @@ export interface GameRoomRpc {
     readonly playerId: PlayerId;
     readonly seat: Seat;
   }): Promise<RoomResult<RoomSnapshot>>;
-  /** ホストが対局を始める。 */
-  start(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>>;
+  /** 席の人間が準備完了を付けるか外す。 */
+  ready(input: {
+    readonly playerId: PlayerId;
+    readonly ready: boolean;
+  }): Promise<RoomResult<RoomSnapshot>>;
+  /** ホストが待機中に、ほかの人間を席から外す。外された人は観戦者になる。 */
+  removePlayer(input: {
+    readonly playerId: PlayerId;
+    readonly seat: Seat;
+  }): Promise<RoomResult<RoomSnapshot>>;
   /** 席の参加者が操作を送る。 */
   act(input: {
     readonly playerId: PlayerId;
@@ -235,7 +246,8 @@ export type ClientMessage =
       readonly level: unknown;
     }
   | { readonly type: "removeCpu"; readonly requestId: string; readonly seat: Seat }
-  | { readonly type: "start"; readonly requestId: string }
+  | { readonly type: "ready"; readonly requestId: string; readonly ready: boolean }
+  | { readonly type: "removePlayer"; readonly requestId: string; readonly seat: Seat }
   | {
       readonly type: "act";
       readonly requestId: string;

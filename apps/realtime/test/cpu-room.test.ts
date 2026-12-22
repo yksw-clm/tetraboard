@@ -1,5 +1,5 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction } from "./alarm.ts";
+import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import { fourGomoku } from "@tetraboard/four-gomoku";
 import { fourReversi } from "@tetraboard/four-reversi";
@@ -82,7 +82,11 @@ test("ホストだけが対局前に CPU の席を変更できる", async () => 
   ]);
   unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
-  expect(await room.start({ playerId: hostId })).toEqual(refusal("no_humans_seated"));
+  expect(await room.ready({ playerId: hostId, ready: true })).toEqual(refusal("not_seated"));
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
+    readySeats: [0, 1, 2, 3],
+    startsAt: null,
+  });
   expect(await room.addCpu({ playerId: hostId, level: 1 })).toEqual(refusal("room_full"));
   expect(unwrap(await room.removeCpu({ playerId: hostId, seat: 0 })).seats).toEqual([
     null,
@@ -94,7 +98,7 @@ test("ホストだけが対局前に CPU の席を変更できる", async () => 
   unwrap(await room.join({ playerId: hostId }));
   expect(await room.removeCpu({ playerId: hostId, seat: 0 })).toEqual(refusal("not_cpu_seat"));
   expect(await room.addCpu({ playerId: hostId, seat: 0, level: 1 })).toEqual(refusal("seat_taken"));
-  unwrap(await room.start({ playerId: hostId }));
+  await startReadyMatch(room, hostId);
   expect(await room.addCpu({ playerId: hostId, level: 1 })).toEqual(refusal("already_started"));
   expect(await room.removeCpu({ playerId: hostId, seat: 1 })).toEqual(refusal("already_started"));
 });
@@ -114,7 +118,7 @@ async function startFourReversi(roomId: string, cpuMoveDelayMs?: number) {
   );
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
   unwrap(await room.join({ playerId: hostId }));
-  unwrap(await room.start({ playerId: hostId }));
+  await startReadyMatch(room, hostId);
   expect(unwrap(await room.snapshot({ playerId: null })).pendingSeats).toEqual([0]);
   return room;
 }
@@ -181,7 +185,7 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
   );
   unwrap(await room.join({ playerId: hostId }));
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
-  let snapshot = unwrap(await room.start({ playerId: hostId }));
+  let snapshot = await startReadyMatch(room, hostId);
   const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
   const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
     headers: { Upgrade: "websocket" },
@@ -215,18 +219,21 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
     assert(await runAlarmLikeProduction(room));
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));
   }
-  expect(snapshot.status).toBe("finished");
-  expect(snapshot.outcome?.placements).toHaveLength(4);
-  expect(snapshot.outcome?.detail).toMatchObject({
+  expect(snapshot.status).toBe("waiting");
+  const match = await env.DB.prepare(
+    "SELECT events, outcome_detail FROM matches JOIN match_events ON match_id = id WHERE room_id = ?",
+  )
+    .bind(roomId)
+    .first<{ events: string; outcome_detail: string }>();
+  assert(match);
+  expect(JSON.parse(match.outcome_detail)).toMatchObject({
     reason: "last_player",
     eliminations: expect.arrayContaining([
       expect.objectContaining({ seat: 0, reason: "resigned" }),
     ]),
   });
-  const record = unwrap(await room.record());
-  expect(record.players).toEqual([human, cpu, cpu, cpu]);
   expect(random.mock.calls.length).toBeGreaterThan(3);
-  expect(record.events).toHaveLength(100);
+  expect(JSON.parse(match.events)).toHaveLength(100);
   const { results } = await env.DB.prepare(
     "SELECT seat, kind, account_id, cpu_level FROM match_players JOIN matches ON match_id = id WHERE room_id = ? ORDER BY seat",
   )
@@ -256,7 +263,7 @@ test("人間 1 人と CPU Lv1 3 席で四人リバーシのダブルスを終局
   );
   unwrap(await room.join({ playerId: hostId }));
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
-  let snapshot = unwrap(await room.start({ playerId: hostId }));
+  let snapshot = await startReadyMatch(room, hostId);
   // この抽選では黒・白・赤が CPU で、青の人間の手番までに全 CPU が打つ。
   for (const seat of [2, 1, 3]) {
     expect(snapshot.pendingSeats).toEqual([seat]);
@@ -324,7 +331,7 @@ test("人間が退室したあと、CPU だけで終局し、保存してルー�
   );
   unwrap(await room.join({ playerId: hostId }));
   for (let i = 0; i < 3; i++) unwrap(await room.addCpu({ playerId: hostId, level: 1 }));
-  let snapshot = unwrap(await room.start({ playerId: hostId }));
+  let snapshot = await startReadyMatch(room, hostId);
   while (!snapshot.pendingSeats.includes(0)) {
     assert(await runAlarmLikeProduction(room));
     snapshot = unwrap(await room.snapshot({ playerId: hostId }));

@@ -12,6 +12,8 @@ import {
   readSnapshot,
   renameRoom,
   startRoom,
+  setReady,
+  updateCountdown,
   type RoomDecision,
 } from "../src/room/room.ts";
 
@@ -48,7 +50,7 @@ test("期限に達しても出来事が空なら観戦者のスナップショ�
   );
   const joined = changedRoom(joinRoom(created, { playerId: "host" }, ctx.now));
   const ready = changedRoom(joinRoom(joined, { playerId: "guest" }, ctx.now));
-  const started = changedRoom(startRoom(ready, "host", ctx, "match-id"));
+  const started = changedRoom(startPreparedRoom(ready, ctx));
   const onDeadline = vi.fn<AnyGame["onDeadline"]>(() => []);
   const room = { ...started, game: { ...started.game, nextDeadline: () => 100, onDeadline } };
   const snapshot = readSnapshot(room, null);
@@ -110,7 +112,7 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
   const joined = changedRoom(joinRoom(created, { playerId: "host" }, ctx.now));
   const ready = changedRoom(joinRoom(joined, { playerId: "guest" }, ctx.now));
 
-  const started = startRoom(ready, "host", ctx, "match-id");
+  const started = startPreparedRoom(ready, ctx);
   assert(started.ok);
   expect(started.value.snapshot).toMatchObject({
     status: "playing",
@@ -126,7 +128,7 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
   });
   const room = changedRoom(started);
   const alreadyStarted = { ok: false, error: { code: "already_started" } };
-  expect(startRoom(room, "host", ctx, "match-id")).toEqual(alreadyStarted);
+  expect(startRoom(room, ctx, "match-id")).toBeNull();
   expect(joinRoom(room, { playerId: "guest" }, ctx.now)).toEqual(alreadyStarted);
   expect(actInRoom(room, "guest", {}, ctx)).toEqual({
     ok: true,
@@ -157,7 +159,7 @@ test("開始の出来事が空でも対局を始め、参加者を棋譜に残�
 test("切断から 60 秒で脱落を処理し、同じ対局では 2 度処理しない", () => {
   const ctx = { now: 60_100, random: () => 0 };
   const ready = readyRoom();
-  const started = changedRoom(startRoom(ready, "host", ctx, "match-id"));
+  const started = changedRoom(startPreparedRoom(ready, ctx));
   const forfeit = vi.fn<AnyGame["forfeit"]>(() => []);
   const room = { ...started, disconnectedAt: [100, null], game: { ...started.game, forfeit } };
   expect(disconnectDeadline(room)).toBe(ctx.now);
@@ -177,7 +179,7 @@ test("切断から 60 秒で脱落を処理し、同じ対局では 2 度処理�
 test("待機中から続く切断は、開始の時刻から 60 秒を数え直す", () => {
   const ctx = { now: 500_000, random: () => 0 };
   const ready = { ...readyRoom(), disconnectedAt: [100, null] };
-  const started = changedRoom(startRoom(ready, "host", ctx, "match-id"));
+  const started = changedRoom(startPreparedRoom(ready, ctx));
   expect(started.disconnectedAt).toEqual([ctx.now, null]);
   expect(started.droppedSeats.size).toBe(0);
   expect(disconnectDeadline(started)).toBe(ctx.now + 60_000);
@@ -195,7 +197,7 @@ function readyRoom() {
 test.each([false, true])("対局外の切断は 3 分で退室し、ホストが移る（終局後 %s）", (started) => {
   const ctx = { now: 180_100, random: () => 0 };
   const ready = readyRoom();
-  const original = started ? changedRoom(startRoom(ready, "host", ctx, "match-id")) : ready;
+  const original = started ? changedRoom(startPreparedRoom(ready, ctx)) : ready;
   const room = {
     ...original,
     disconnectedAt: [100, null],
@@ -212,3 +214,28 @@ test.each([false, true])("対局外の切断は 3 分で退室し、ホストが
   expect(left.leftSeats.has(0)).toBe(started);
   expect(left.seats[0] === null).toBe(!started);
 });
+
+test("準備完了の条件が崩れた後に残った秒読みを消す", () => {
+  const ctx = { now: 3100, random: () => 0 };
+  const room = { ...readyRoom(), startsAt: 3000, readySeats: new Set([0]) };
+
+  expect(startRoom(room, ctx, "match-id")).toBeNull();
+  const updated = updateCountdown(room, ctx.now);
+  expect(updated.startsAt).toBeNull();
+  expect(readSnapshot(updated, "host")).toMatchObject({
+    ok: true,
+    value: { status: "waiting", readySeats: [0], startsAt: null },
+  });
+});
+
+function startPreparedRoom(
+  room: ReturnType<typeof readyRoom>,
+  ctx: { now: number; random: () => number },
+) {
+  const now = ctx.now - 3000;
+  const hostReady = changedRoom(setReady(room, { playerId: "host", ready: true }, now));
+  const bothReady = changedRoom(setReady(hostReady, { playerId: "guest", ready: true }, now));
+  const decision = startRoom(bothReady, ctx, "match-id");
+  assert(decision !== null);
+  return decision;
+}

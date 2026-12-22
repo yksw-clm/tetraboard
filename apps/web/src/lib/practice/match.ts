@@ -97,6 +97,8 @@ export function snapshotOf(match: PracticeMatch): RoomSnapshot {
     hostId: "practice-host",
     status: outcome === null ? "playing" : "finished",
     leftSeats: [],
+    readySeats: [],
+    startsAt: null,
     disconnectedSeats: [],
     pendingSeats: outcome === null ? game.pendingSeats(state) : [],
     game: view,

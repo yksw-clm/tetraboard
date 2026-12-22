@@ -11,6 +11,8 @@ const waiting: RoomSnapshot = {
   seats: [null, null],
   status: "waiting",
   leftSeats: [],
+  readySeats: [],
+  startsAt: null,
   disconnectedSeats: [],
   yourSeat: null,
   pendingSeats: [],
@@ -96,4 +98,8 @@ test("退室や切断で手数が変わらないときは着手音を鳴らさ�
 
 test("手数が分からない（null）ときは着手音を鳴らさない", () => {
   expect(roomSounds(frame(playing, null), frame(advanced, null), true)).toEqual([]);
+});
+
+test("終局を保存して待機に戻るときは音を鳴らさない", () => {
+  expect(roomSounds(frame({ ...playing, status: "finished" }), frame(waiting), true)).toEqual([]);
 });

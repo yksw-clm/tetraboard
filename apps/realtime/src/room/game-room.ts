@@ -22,7 +22,6 @@ import {
   addCpuToRoom,
   createRoom,
   disconnectDeadline,
-  disconnectedSeats,
   joinRoom,
   leaveRoom,
   passDeadline,
@@ -30,6 +29,10 @@ import {
   readRecord,
   readSnapshot,
   removeCpuFromRoom,
+  removePlayerFromRoom,
+  setReady,
+  settleHost,
+  updateCountdown,
   renameRoom,
   resignFromRoom,
   roomDeadline,
@@ -51,6 +54,7 @@ import {
   readMatchPlayers,
   readRoom,
   readSeats,
+  readStartsAt,
 } from "./store.ts";
 import { parseClientMessage, sendRoomMessage, type RoomAttachment } from "./socket.ts";
 import { consumeRoomTicket, issueRoomTicket } from "./ticket.ts";
@@ -112,7 +116,16 @@ function loadRoom(sql: SqlStorage): LoadedRoom | null {
   const seats = readSeats(sql, values.seatCount);
   const matchPlayers = readMatchPlayers(sql);
   const droppedSeats = readDroppedSeats(sql);
-  return { values, game, ...seats, droppedSeats, matchPlayers, events, state };
+  return {
+    values,
+    game,
+    ...seats,
+    startsAt: readStartsAt(sql),
+    droppedSeats,
+    matchPlayers,
+    events,
+    state,
+  };
 }
 
 async function chooseCpuAction(
@@ -205,12 +218,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   async removeCpu(
     input: Parameters<GameRoomRpc["removeCpu"]>[0],
   ): Promise<RoomResult<RoomSnapshot>> {
-    return this.#save(removeCpuFromRoom(this.#room, input), Date.now());
+    const now = Date.now();
+    return this.#save(removeCpuFromRoom(this.#room, input, now), now);
   }
 
-  async start({ playerId }: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>> {
-    const ctx = decideContext();
-    return this.#save(startRoom(this.#room, playerId, ctx, crypto.randomUUID()), ctx.now);
+  async ready(input: Parameters<GameRoomRpc["ready"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    const now = Date.now();
+    return this.#save(setReady(this.#room, input, now), now);
+  }
+
+  async removePlayer(
+    input: Parameters<GameRoomRpc["removePlayer"]>[0],
+  ): Promise<RoomResult<RoomSnapshot>> {
+    const now = Date.now();
+    return this.#save(removePlayerFromRoom(this.#room, input, now), now);
   }
 
   async act({
@@ -272,6 +293,18 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       this.#processDisconnects();
       await this.#playCpuTurn();
       this.#processDisconnects();
+      const ctx = decideContext();
+      if (this.#room.startsAt !== null && this.#room.startsAt <= ctx.now) {
+        const decision = startRoom(this.#room, ctx, crypto.randomUUID());
+        if (decision !== null) {
+          this.#save(decision, ctx.now, false);
+        } else {
+          const room = updateCountdown(this.#room, ctx.now);
+          this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", room.startsAt);
+          this.#room = room;
+          this.#broadcast();
+        }
+      }
       await this.#archiveDueMatch();
       const now = Date.now();
       const presenceAt = this.#presenceCheckAt(readIndex(this.ctx.storage.sql).index_listed);
@@ -309,15 +342,26 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         : (room.disconnectedAt[seat] ?? lastSeen?.get(occupant.playerId) ?? now),
     );
     if (disconnectedAt.every((at, seat) => at === room.disconnectedAt[seat])) return false;
+    const readySeats = new Set(room.readySeats);
     const { storage } = this.ctx;
-    storage.transactionSync(() => {
+    this.#room = storage.transactionSync(() => {
       for (const [seat, at] of disconnectedAt.entries()) {
         if (at !== room.disconnectedAt[seat]) {
-          storage.sql.exec("UPDATE seats SET disconnected_at = ? WHERE seat = ?", at, seat);
+          if (at !== null) readySeats.delete(seat);
+          storage.sql.exec(
+            "UPDATE seats SET disconnected_at = ?, ready_at = CASE WHEN ? IS NULL THEN ready_at ELSE NULL END WHERE seat = ?",
+            at,
+            at,
+            seat,
+          );
         }
       }
+      const next = updateCountdown({ ...room, disconnectedAt, readySeats }, now);
+      if (next.startsAt !== room.startsAt) {
+        storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", next.startsAt);
+      }
+      return next;
     });
-    this.#room = { ...room, disconnectedAt };
     return true;
   }
 
@@ -528,14 +572,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const { sql } = this.ctx.storage;
     const match = readMatch(sql);
     const now = Date.now();
-    if (
-      match === undefined ||
-      match.ended_at === null ||
-      match.archived_at !== null ||
-      match.archive_retry_at === null ||
-      match.archive_retry_at > now
-    )
+    if (match === undefined || match.ended_at === null) return;
+    if (match.archived_at !== null) {
+      this.#returnToWaiting(now);
       return;
+    }
+    if (match.archive_retry_at === null || match.archive_retry_at > now) return;
 
     try {
       const outcome = room.game.outcome(room.state);
@@ -570,8 +612,42 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       return;
     }
     const archivedAt = Date.now();
+    if (readMatch(sql)?.id !== match.id) return;
     sql.exec("UPDATE match SET archived_at = ? WHERE id = ?", archivedAt, match.id);
-    this.#markVacatedIfEmpty(archivedAt);
+    this.#returnToWaiting(archivedAt);
+  }
+
+  #returnToWaiting(now: number): void {
+    const { storage } = this.ctx;
+    const { sql } = storage;
+    this.#room = storage.transactionSync(() => {
+      sql.exec("DELETE FROM events");
+      sql.exec("DELETE FROM match_players");
+      sql.exec("DELETE FROM match");
+      sql.exec("DELETE FROM seats WHERE left_at IS NOT NULL");
+      sql.exec("UPDATE seats SET ready_at = NULL");
+      sql.exec(
+        "UPDATE seats SET disconnected_at = ? WHERE kind = 'human' AND disconnected_at IS NOT NULL",
+        now,
+      );
+      sql.exec("UPDATE room SET starts_at = NULL, updated_at = ? WHERE id = 1", now);
+      const loaded = loadRoom(sql);
+      if (loaded === null) throw new Error("待機に戻すルームが見つからない");
+      const room = updateCountdown(settleHost(loaded), now);
+      sql.exec(
+        "UPDATE room SET host_id = ?, host_left = ? WHERE id = 1",
+        room.values.hostId,
+        Number(room.values.hostLeft),
+      );
+      this.#markIndex(this.#listed(room, now), now);
+      return room;
+    });
+    this.#brokenDeadline = null;
+    this.#syncConnections(now);
+    this.#markVacatedIfEmpty(now);
+    this.#updateCpuTurns(now, this.#room.values.cpuMoveDelayMs);
+    void this.#scheduleAlarm();
+    this.#broadcast();
   }
 
   #cleanupAt(): number | null {
@@ -610,6 +686,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       heartbeat.stale.length > 0 ? now : heartbeat.nextAt,
       ...cpuTimes,
       retryAt,
+      room.startsAt,
+      match?.archived_at != null && match.ended_at !== null ? now : null,
       indexAt,
       cleanup,
       this.#presenceCheckAt(index.index_listed),
@@ -693,7 +771,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   ): Promise<RoomResult<null>> {
     if (playerId === null) {
       const hostOnly =
-        input.type === "start" || input.type === "addCpu" || input.type === "removeCpu";
+        input.type === "removePlayer" || input.type === "addCpu" || input.type === "removeCpu";
       return { ok: false, error: { code: hostOnly ? "not_host" : "not_seated" } };
     }
 
@@ -722,8 +800,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       case "removeCpu":
         result = await this.removeCpu({ ...input, playerId });
         break;
-      case "start":
-        result = await this.start({ playerId });
+      case "ready":
+        result = await this.ready({ playerId, ready: input.ready });
+        break;
+      case "removePlayer":
+        result = await this.removePlayer({ playerId, seat: input.seat });
         break;
       case "act":
         result = await this.act({ playerId, action: input.action, version: input.version });
@@ -773,6 +854,16 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
               storage.sql.exec("UPDATE room SET vacated_at = NULL WHERE id = 1");
             }
             break;
+          case "ready":
+            storage.sql.exec(
+              "UPDATE seats SET ready_at = ? WHERE seat = ?",
+              write.ready ? now : null,
+              write.seat,
+            );
+            break;
+          case "removePlayer":
+            writeSeat(storage.sql, write.seat, null, now);
+            break;
           case "leave":
             writeDeparture(storage.sql, write.seat, write.removeSeat, now);
             appendEvents(storage.sql, write.previousCount, write.eventsJson);
@@ -790,6 +881,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             }
             if (write.kind === "start") {
               insertMatchPlayers(storage.sql, room.matchPlayers);
+              storage.sql.exec("UPDATE seats SET ready_at = NULL");
               // 開始で付け直した切断の時刻（startRoom が決める）を、そのまま書く。
               for (const [seat, at] of room.disconnectedAt.entries()) {
                 if (room.seats[seat]?.kind === "human") {
@@ -806,7 +898,13 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             if (snapshot.outcome !== null) finishMatch(storage.sql, now);
             break;
         }
-        if ((write.kind !== "events" && write.kind !== "drop") || snapshot.status === "finished")
+        if (room.startsAt !== (this.#room?.startsAt ?? null)) {
+          storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", room.startsAt);
+        }
+        if (
+          (write.kind !== "events" && write.kind !== "drop" && write.kind !== "ready") ||
+          snapshot.status === "finished"
+        )
           this.#markIndex(this.#listed(room, now), now);
         // 運営が名前を戻しても、ルームを片付ける時刻（updated_at から数える）は延ばさない。
         if (write.kind !== "rename") {
@@ -824,11 +922,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       this.#updateCpuTurns(now, room.values.cpuMoveDelayMs);
       if (scheduleAlarm) void this.#scheduleAlarm();
       this.#broadcast();
-      if (connectionsChanged && this.#room !== null) {
-        return {
-          ok: true,
-          value: { ...snapshot, disconnectedSeats: disconnectedSeats(this.#room) },
-        };
+      if (connectionsChanged) {
+        const occupant = snapshot.yourSeat === null ? null : room.seats[snapshot.yourSeat];
+        return readSnapshot(this.#room, occupant?.kind === "human" ? occupant.playerId : null);
       }
     }
     return { ok: true, value: snapshot };

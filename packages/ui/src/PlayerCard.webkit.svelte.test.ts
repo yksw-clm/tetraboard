@@ -52,3 +52,23 @@ test("30px のアバターでも右下の接続の丸と下中央の席の印が
   await screen.rerender({ cpu: "ふつう" });
   await expect.element(screen.getByRole("img", { name: "切断中" })).not.toBeInTheDocument();
 });
+
+test("準備完了の印は札の右上にあり、接続の丸と王冠に重ならない", async () => {
+  const screen = await render(PlayerCard, {
+    name: "ゲスト",
+    host: true,
+    connection: "online",
+    ready: true,
+  });
+  const badge = screen.getByRole("img", { name: "準備完了" });
+  await expect.element(badge).toBeVisible();
+  const box = badge.element().getBoundingClientRect();
+  const card = badge.element().parentElement!.getBoundingClientRect();
+  expect(box.width).toBe(20);
+  expect(box.top).toBeLessThan(card.top);
+  expect(box.right).toBeGreaterThan(card.right);
+  for (const name of ["ホスト", "接続中"]) {
+    const other = screen.getByRole("img", { name }).element().getBoundingClientRect();
+    expect(other.right).toBeLessThan(box.left);
+  }
+});

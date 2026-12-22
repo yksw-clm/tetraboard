@@ -40,6 +40,8 @@ const playing: RoomSnapshot = {
   status: "playing",
   yourSeat: 0,
   leftSeats: [],
+  readySeats: [],
+  startsAt: null,
   disconnectedSeats: [],
   pendingSeats: [0],
   version: "playing",

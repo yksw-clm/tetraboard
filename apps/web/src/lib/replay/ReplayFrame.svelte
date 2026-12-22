@@ -201,7 +201,6 @@
     badge={seats.resultBadge ?? seats.badge}
     {ownSeat}
     close={() => (resultOpen = false)}
-    {home}
   />
 {/if}
 

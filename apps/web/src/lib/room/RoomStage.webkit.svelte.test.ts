@@ -113,6 +113,8 @@ test.each([
         hostId: "host",
         yourSeat,
         leftSeats: [],
+        readySeats: [],
+        startsAt: null,
         disconnectedSeats: [],
         pendingSeats: [],
         game: null,
@@ -139,6 +141,7 @@ test.each([
 );
 
 test.each([
+  [375, 500],
   [375, 548],
   [390, 664],
 ])("%ix%i で四人用の待合せを盤の上に収め、札にも駒台にもかけない", async (width, height) => {
@@ -160,6 +163,8 @@ test.each([
         hostId: "host",
         yourSeat: 0,
         leftSeats: [],
+        readySeats: [],
+        startsAt: null,
         disconnectedSeats: [],
         pendingSeats: [],
         game: null,
@@ -240,6 +245,8 @@ test("375x548 で 4 席のゲームが帯にボタンを渡すと、帯を 72px 
       hostId: "host",
       yourSeat: 0,
       leftSeats: [],
+      readySeats: [],
+      startsAt: null,
       disconnectedSeats: [],
       pendingSeats: [0],
       game: null,

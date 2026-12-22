@@ -44,6 +44,8 @@
     closed = false,
     openShareOnArrival = false,
     arrivalShared,
+    resultClosed,
+    resultShown,
     home,
     join,
     send,
@@ -64,7 +66,6 @@
       rematch: () => void;
       /** もう一局で枠を作り直したか。最初の状態が対局中なら、開始の音を鳴らす。 */
       rematched?: boolean;
-      lobby: () => void;
       ownOut?: (out: boolean) => void;
     };
     roomId: string;
@@ -78,6 +79,8 @@
     openShareOnArrival?: boolean;
     /** 作った直後のシートを開いたら呼ぶ。呼ぶ側は印を消し、2 度目を開かない。 */
     arrivalShared?: () => void;
+    resultClosed?: () => void;
+    resultShown?: () => void;
     home: () => void;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
@@ -134,7 +137,8 @@
     seatCount > 0 && chairs.length === seatCount && chairs.every((chair) => chair.kind !== "empty"),
   );
   const waiting = $derived(snapshot?.status === "waiting");
-  const statusStart = $derived(waiting && !closed && host);
+  const statusReady = $derived(waiting && !closed && ownSeat !== null);
+  const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
   const ownNote = $derived(ownSeat === null ? undefined : seats.notes[ownSeat]);
@@ -148,6 +152,9 @@
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
   const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
+  $effect(() => {
+    if (!finished) hideResult = false;
+  });
 
   const confirmLeave = $derived(
     snapshot?.status === "playing" && ownSeat !== null && (!!practice || ownNote?.kind !== "out"),
@@ -293,6 +300,7 @@
   function showResult(event: MouseEvent) {
     resultKeyboard = openedByKeyboard(event);
     hideResult = false;
+    resultShown?.();
   }
   let shareOpen = $state(false);
   let shareUrl = $state("");
@@ -321,6 +329,7 @@
     options={cpuOptions}
     {host}
     seated={ownSeat !== null}
+    readySeats={snapshot?.readySeats ?? []}
     {ready}
     {join}
     invite={canInvite ? invite : undefined}
@@ -338,6 +347,11 @@
       spectator: !practice && ownSeat === null,
       allSeated,
       waitingReady: view.waiting.ready,
+      ownReady,
+      readyCount: snapshot?.readySeats.length ?? 0,
+      seatCount,
+      startsAt: snapshot?.startsAt ?? null,
+      serverTime,
       cpuAvailable: cpuOptions.length > 0,
       ownOut: ownNote?.kind === "out" ? ownNote : undefined,
       myTurn,
@@ -346,10 +360,11 @@
     })}
     {waiting}
     {ready}
-    {allSeated}
+    {ownReady}
     {myTurn}
     actions={statusActions}
-    start={statusStart ? () => send({ type: "start" }) : undefined}
+    toggleReady={statusReady ? () => send({ type: "ready", ready: !ownReady }) : undefined}
+    rematch={finished && hideResult ? practice?.rematch : undefined}
     showResult={finished && hideResult && result ? showResult : undefined}
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
   />
@@ -395,8 +410,8 @@
     lobby={waiting && !closed ? lobby : undefined}
     inert={resultOpen}
     {status}
-    {statusStart}
-    statusActions={statusActions !== undefined}
+    {statusReady}
+    statusActions={statusActions !== undefined || (!!practice && finished && hideResult)}
   />
   <RoomAside
     inert={resultOpen}
@@ -425,9 +440,10 @@
       {chairs}
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
-      close={() => (hideResult = true)}
-      home={practice?.lobby ?? home}
-      rematch={practice?.rematch}
+      close={() => {
+        hideResult = true;
+        resultClosed?.();
+      }}
     />
   {/if}
 </div>

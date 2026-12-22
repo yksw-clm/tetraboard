@@ -47,6 +47,8 @@ test("開始の抽選で決まった先手に座り、残りを CPU にする", 
     yourSeat: 1,
     seats: [{ kind: "cpu", level: 1 }, { kind: "human" }],
     leftSeats: [],
+    readySeats: [],
+    startsAt: null,
     disconnectedSeats: [],
   });
   expect(snapshot.version).toBe(gameVersion(seatView(match, 1)));

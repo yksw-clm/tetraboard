@@ -1,5 +1,5 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction } from "./alarm.ts";
+import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import { activeHumanSeatSql, type GameRoomRpc, type RoomResult } from "@tetraboard/realtime-api";
 import { assert, expect, test, vi } from "vitest";
@@ -130,7 +130,7 @@ test("対局中の退室で終局し、退室した席と棋譜を残す", async
   const room = await create(id);
   unwrap(await room.join({ playerId: "host" }));
   unwrap(await room.join({ playerId: "guest" }));
-  const before = unwrap(await room.start({ playerId: "host" }));
+  const before = await startReadyMatch(room, "host");
   const guest = await connect(room, "guest");
   try {
     const left = unwrap(await room.leave({ playerId: "host" }));
@@ -148,11 +148,15 @@ test("対局中の退室で終局し、退室した席と棋譜を残す", async
       record.events.filter((event) => (event as { type: string }).type === "forfeited"),
     ).toMatchObject([{ seat: 0, reason: "left" }]);
     await runAlarmLikeProduction(room);
-    expect(unwrap(await room.snapshot({ playerId: "host" }))).toEqual(left);
+    expect(unwrap(await room.snapshot({ playerId: "host" }))).toMatchObject({
+      status: "waiting",
+      seats: [null, before.seats[1]],
+      hostId: "guest",
+    });
+    expect(await indexed(id)).toMatchObject({ status: "waiting", listed: 1, open_seats: 1 });
 
-    const finished = unwrap(await room.leave({ playerId: "guest" }));
-    expect(finished).toMatchObject({ status: "finished", seats: before.seats, hostId: "guest" });
-    expect(unwrap(await room.record())).toEqual(record);
+    const leftGuest = unwrap(await room.leave({ playerId: "guest" }));
+    expect(leftGuest).toMatchObject({ status: "waiting", seats: [null, null], hostId: "guest" });
     await runAlarmLikeProduction(room);
     expect(await room.snapshot({ playerId: null })).toEqual({
       ok: false,
@@ -204,7 +208,7 @@ test("作成、着席、CPU の出入り、開始、終局を索引に反映す�
   expect(await indexed(id)).toMatchObject({ open_seats: 3 });
 
   for (const playerId of ["guest1", "guest2", "guest3"]) unwrap(await room.join({ playerId }));
-  const started = unwrap(await room.start({ playerId: "host" }));
+  const started = await startReadyMatch(room, "host");
   await runAlarmLikeProduction(room);
   const playing = await indexed(id);
   expect(playing).toMatchObject({ listed: 1, status: "playing", open_seats: 0 });
@@ -372,7 +376,7 @@ test("対局中に退室した人は観戦者として見え、索引の本人�
   unwrap(await room.join({ playerId: "guest" }));
   unwrap(await room.addCpu({ playerId: "host", level: 1 }));
   unwrap(await room.addCpu({ playerId: "host", level: 1 }));
-  unwrap(await room.start({ playerId: "host" }));
+  await startReadyMatch(room, "host");
 
   const left = unwrap(await room.leave({ playerId: "guest" }));
   expect(left).toMatchObject({ status: "playing", yourSeat: null, leftSeats: [1] });
@@ -405,7 +409,7 @@ test("移す先のないまま退室したホストはホストの操作がで�
     ok: false,
     error: { code: "not_host" },
   });
-  expect(await room.start({ playerId: "host" })).toEqual({
+  expect(await room.removePlayer({ playerId: "host", seat: 0 })).toEqual({
     ok: false,
     error: { code: "not_host" },
   });
