@@ -13,6 +13,7 @@
     options,
     host,
     seated,
+    readySeats,
     ready,
     join,
     invite,
@@ -24,6 +25,7 @@
     options: readonly CpuOption[];
     host: boolean;
     seated: boolean;
+    readySeats: readonly number[];
     ready: boolean;
     invite?: () => void;
     join: (seat: number) => void;
@@ -81,15 +83,41 @@
             {/snippet}
           </Menu>
         {/if}
-      {:else if chair.kind === "cpu"}
-        {#if host}<Button
+      {:else}
+        {@const marked = chair.kind === "cpu" || readySeats.includes(seat)}
+        {#if host && chair.kind !== "self"}
+          <Button
             size="small"
             disabled={!ready}
-            onclick={() => send({ type: "removeCpu", seat })}
+            onclick={() =>
+              send({ type: chair.kind === "cpu" ? "removeCpu" : "removePlayer", seat })}
           >
             外す
-          </Button>{/if}
-      {:else}<span class="tag">着席</span>{/if}
+          </Button>
+        {/if}
+        <span
+          class="ready-mark"
+          class:marked
+          role="img"
+          aria-label={marked ? "準備完了" : "準備中"}
+        >
+          {#if marked}<svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="m3.5 8 3 3 6-6"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>{/if}
+        </span>
+      {/if}
     </div>
   {/each}
   {#if invite}
@@ -101,7 +129,7 @@
 
 <style>
   .panel {
-    --c-wait: rgb(255 255 255 / 96%);
+    --c-wait: rgb(255 255 255 / 62%);
     --wait-row: 46px;
     --row-avatar: 30px;
     --seat-label: 30px;
@@ -153,13 +181,30 @@
     gap: var(--s2);
     flex: 0 1 var(--wait-row);
     min-height: var(--wait-row-min);
-    border-bottom: var(--bw) solid var(--c-border);
-  }
-  .mine {
     margin-inline: calc(-1 * var(--s2));
     padding-inline: var(--s2);
-    background: var(--c-own);
+    background: rgb(255 255 255 / 90%);
     border-radius: var(--r-chip);
+  }
+  .row + .row {
+    margin-top: 4px;
+  }
+  .mine {
+    background: var(--c-own);
+  }
+  .ready-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border: 2px dashed var(--c-muted);
+    border-radius: 50%;
+  }
+  .ready-mark.marked {
+    color: white;
+    background: var(--c-accent);
+    border-color: transparent;
   }
   .name {
     min-width: 0;
@@ -178,19 +223,14 @@
     font-size: var(--fs-label);
     font-weight: var(--fw-ui);
   }
-  .tag,
   .level {
     white-space: nowrap;
     padding: var(--s1) var(--s2);
     border-radius: var(--r-chip);
-    background: var(--c-accent-soft);
-    color: var(--c-accent-text);
+    background: var(--c-chip);
+    color: var(--c-direction);
     font-size: var(--fs-small);
     font-weight: var(--fw-ui);
-  }
-  .level {
-    background: var(--c-row);
-    color: var(--c-direction);
   }
   .actions {
     margin-top: auto;
@@ -205,10 +245,13 @@
    * スマホの四人用の板は盤の高さまで低くなる（ADR 0057 の決定 3）。低いときは余白と行と
    * ボタンを詰め、説明を 1 行にする。さらに低いときは説明を出さない（色や方角は始めるときに決まる）。
    */
-  @container (max-height: 299px) {
+  @container (max-height: 329px) {
     .panel {
-      padding: var(--s3);
+      padding: var(--s2) var(--s3);
       --wait-row-min: var(--control-sm);
+    }
+    .row + .row {
+      margin-top: 2px;
     }
     .note {
       margin: 2px 0 6px;
@@ -222,6 +265,10 @@
     }
   }
   @container (max-height: 259px) {
+    .panel {
+      --control-sm: 28px;
+      --row-avatar: 26px;
+    }
     .note {
       display: none;
     }

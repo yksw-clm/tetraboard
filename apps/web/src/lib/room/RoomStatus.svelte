@@ -6,8 +6,9 @@
     status,
     waiting,
     ready,
-    allSeated,
-    start,
+    ownReady,
+    toggleReady,
+    rematch,
     showResult,
     resign,
     myTurn,
@@ -16,8 +17,9 @@
     status: string;
     waiting: boolean;
     ready: boolean;
-    allSeated: boolean;
-    start?: () => void;
+    ownReady: boolean;
+    toggleReady?: () => void;
+    rematch?: () => void;
     showResult?: (event: MouseEvent) => void;
     resign?: () => void;
     myTurn: boolean;
@@ -25,7 +27,7 @@
   } = $props();
 </script>
 
-<div class="status" class:waiting class:with-actions={!!actions?.length}>
+<div class="status" class:waiting class:with-actions={!!actions?.length || !!rematch}>
   <span role="status">
     {#if waiting}
       {#each status.split(/(?<=、)/) as phrase}<span class="phrase">{phrase}</span>{/each}
@@ -33,10 +35,15 @@
       {status}
     {/if}
   </span>
-  {#if start}
-    <Button variant="primary" disabled={!ready || !allSeated} onclick={start}>対局を始める</Button>
+  {#if toggleReady}
+    <Button variant={ownReady ? undefined : "primary"} disabled={!ready} onclick={toggleReady}>
+      {ownReady ? "準備を取り消す" : "準備完了"}
+    </Button>
   {:else if showResult}
-    <Button onclick={showResult}>結果を見る</Button>
+    <div class="actions">
+      <Button onclick={showResult}>結果を見る</Button>
+      {#if rematch}<Button variant="primary" onclick={rematch}>対局を始める</Button>{/if}
+    </div>
   {:else if actions?.length}
     <div class="actions">
       {#each actions as { label, onclick, disabled } (label)}

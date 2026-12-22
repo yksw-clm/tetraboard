@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction } from "./alarm.ts";
+import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import type {
   ClientMessage,
@@ -166,10 +166,16 @@ test("WebSocket で着席から終局まで進め、毎手の盤を両方の接�
   );
   expect(await guest.nextMessage()).toEqual(resultMessage("guest-join"));
 
-  host.send({ type: "start", requestId: "start" });
+  await startReadyMatch(room, hostId, async () => {
+    host.send({ type: "ready", ready: true, requestId: "host-ready" });
+    expect((await snapshots())[0].readySeats).toEqual([0]);
+    expect(await host.nextMessage()).toEqual(resultMessage("host-ready"));
+    guest.send({ type: "ready", ready: true, requestId: "guest-ready" });
+    expect((await snapshots())[0].readySeats).toEqual([0, 1]);
+    expect(await guest.nextMessage()).toEqual(resultMessage("guest-ready"));
+  });
   let current = await snapshots();
   expect(current.map((snapshot) => snapshot.status)).toEqual(["playing", "playing"]);
-  expect(await host.nextMessage()).toEqual(resultMessage("start"));
 
   for (let move = 1; move <= 60 && current[0].status === "playing"; move += 1) {
     const [seat] = current[0].pendingSeats;
@@ -196,7 +202,7 @@ test("RPC の着手を配信し、前の版での WebSocket と RPC の着手を
   const { room } = await createRoom(name);
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
-  const before = unwrap(await room.start({ playerId: hostId }));
+  const before = await startReadyMatch(room, hostId);
   const [firstSeat] = before.pendingSeats;
   assert(firstSeat === 0 || firstSeat === 1);
   const first = firstSeat === 0 ? hostId : guestId;
@@ -273,14 +279,15 @@ test("観戦者は状態を受け取れるが操作できない", async () => {
   expect(snapshot.yourSeat).toBeNull();
   const messages: readonly ClientMessage[] = [
     { type: "join", requestId: "join" },
-    { type: "start", requestId: "start" },
+    { type: "ready", requestId: "ready", ready: true },
+    { type: "removePlayer", requestId: "removePlayer", seat: 0 },
     { type: "act", requestId: "act", version: snapshot.version, action: {} },
     { type: "resign", requestId: "resign" },
   ];
   for (const message of messages) {
     spectator.send(message);
     expect(await spectator.nextMessage()).toEqual(
-      resultMessage(message.requestId, message.type === "start" ? "not_host" : "not_seated"),
+      resultMessage(message.requestId, message.type === "removePlayer" ? "not_host" : "not_seated"),
     );
   }
 });
@@ -324,6 +331,11 @@ test("形の合わないメッセージに invalid_message を返す", async () 
     [new Uint8Array([1]).buffer, null],
     [JSON.stringify({ type: "unknown", requestId: "unknown" }), "unknown"],
     [JSON.stringify({ type: "join", requestId: "join", seat: "0" }), "join"],
+    [JSON.stringify({ type: "ready", requestId: "ready", ready: "true" }), "ready"],
+    [
+      JSON.stringify({ type: "removePlayer", requestId: "removePlayer", seat: "0" }),
+      "removePlayer",
+    ],
     [JSON.stringify({ type: "act", requestId: "act", action: {} }), "act"],
     [JSON.stringify({ type: "act", requestId: "no-action", version: "0" }), "no-action"],
   ] as const;
@@ -353,7 +365,7 @@ test("Alarm で足した時間切れの出来事を、つないでいる全員�
   );
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
-  const started = unwrap(await room.start({ playerId: hostId }));
+  const started = await startReadyMatch(room, hostId);
   const [seat] = started.pendingSeats;
   assert(seat !== undefined);
 
@@ -372,9 +384,7 @@ test("Alarm で足した時間切れの出来事を、つないでいる全員�
     expect(snapshot.status).toBe("finished");
     expect(snapshot.outcome?.placements).toContainEqual({ seat, rank: 2 });
   }
-  expect(unwrap(await room.record()).events.at(-1)).toMatchObject({
-    type: "forfeited",
-    seat,
-    reason: "timeout",
-  });
+  for (const socket of sockets) {
+    expect((await socket.nextSnapshot()).status).toBe("waiting");
+  }
 });

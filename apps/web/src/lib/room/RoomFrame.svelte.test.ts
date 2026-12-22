@@ -54,6 +54,8 @@ const snapshot: RoomSnapshot = {
   status: "playing",
   yourSeat: 0,
   leftSeats: [],
+  readySeats: [],
+  startsAt: null,
   disconnectedSeats: [],
   pendingSeats: [0],
   version: "v",
@@ -162,14 +164,14 @@ test("結果をチーム順に分け、集計と各人の数を表示する", as
   await expect.element(dialog.getByText("負け", { exact: true }).first()).toBeVisible();
 });
 
-test("待機中にルームが閉じたら待合せと開始ボタンを消す", async () => {
+test("待機中にルームが閉じたら待合せと準備完了ボタンを消す", async () => {
   const screen = await render(RoomFrame, {
     ...props,
     view,
     snapshot: { ...snapshot, status: "waiting", pendingSeats: [] },
   });
   const lobby = screen.getByRole("region", { name: "対局前の席" });
-  const start = screen.getByRole("button", { name: "対局を始める" });
+  const start = screen.getByRole("button", { name: "準備完了" });
   await expect.element(lobby).toBeVisible();
   await expect.element(start).toBeVisible();
   await screen.rerender({ closed: true, ready: false });
@@ -386,7 +388,7 @@ test("練習では本人名と棋譜・ルームのタブを出し、共有・�
       seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }],
     },
     chat: () => true,
-    practice: { player: { name: "プレイヤー" }, rematch: () => {}, lobby: () => {} },
+    practice: { player: { name: "プレイヤー" }, rematch: () => {} },
     record: createRawSnippet(() => ({ render: () => "<p>手の一覧</p>" })),
   });
   await expect.element(screen.getByRole("heading", { name: "CPU と練習" })).toBeVisible();
@@ -414,7 +416,7 @@ test.each([375, 1280])("%ipx の練習のメニューは音量を戻せて、通
     ...props,
     view,
     snapshot,
-    practice: { player: { name: "プレイヤー" }, rematch: () => {}, lobby: () => {} },
+    practice: { player: { name: "プレイヤー" }, rematch: () => {} },
   });
   const menu = screen.getByRole("button", { name: "メニュー", exact: true });
   await menu.click();
@@ -479,10 +481,24 @@ test.each([
       ...props,
       view: { ...view, moves: 0 },
       snapshot,
-      practice: { player: { name: "プレイヤー" }, rematch: () => {}, lobby: () => {}, rematched },
+      practice: { player: { name: "プレイヤー" }, rematch: () => {}, rematched },
     });
     expect(play.mock.calls.filter(([names]) => names.length > 0)).toEqual(
       expected.map((names) => [names]),
     );
   },
 );
+
+test("練習の結果を閉じると帯から次の対局を始められる", async () => {
+  const rematch = vi.fn<() => void>();
+  const screen = await render(RoomFrame, {
+    ...props,
+    view: resultView,
+    snapshot: finished,
+    practice: { player: { name: "プレイヤー" }, rematch },
+  });
+  await screen.getByRole("dialog").getByRole("button", { name: "閉じる" }).click();
+  await expect.element(screen.getByRole("button", { name: "結果を見る" })).toBeVisible();
+  await screen.getByRole("button", { name: "対局を始める" }).click();
+  expect(rematch).toHaveBeenCalledOnce();
+});

@@ -145,7 +145,6 @@
       player,
       rematch,
       rematched: matchNumber > 0,
-      lobby: () => leave("/"),
       ownOut: (out) => progress?.setOwnOut(out),
     }}
   />

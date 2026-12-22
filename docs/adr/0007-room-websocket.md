@@ -5,6 +5,7 @@
 - 一部を [0015](0015-room-page.md) で変更: ブラウザへの `snapshot` のメッセージに、送ったときのルームの時刻 `serverNow` を足す
 - 一部を [0016](0016-staging-deploy.md) で変更: 決定 1 の WebSocket の route と Worker 名（ステージングでは `next.tetraboard.net/ws/*` を `tetraboard-staging-realtime` に向ける。本番の route は切り替えのときに決める）
 - 一部を [0055](0055-room-chat.md) で変更: ブラウザからの `chat`、`stamp` とサーバーからの `chat` を足す
+- 一部を [0085](0085-ready-start-and-rematch.md) で変更: ブラウザから送る操作の `start` をなくし、`ready`（準備完了を付けるか外す）と `removePlayer`（ホストが待機中の人を席から外す）を足す
 - 日付: 2026-12-16
 
 ## 状況

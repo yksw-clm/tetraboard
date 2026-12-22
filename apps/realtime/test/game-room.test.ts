@@ -1,5 +1,5 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction } from "./alarm.ts";
+import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import {
   fourShogi,
@@ -63,7 +63,7 @@ async function startGame(name: string) {
   unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
   unwrap(await room.join({ playerId: hostId }));
   unwrap(await room.join({ playerId: guestId }));
-  const snapshot = unwrap(await room.start({ playerId: hostId }));
+  const snapshot = await startReadyMatch(room, hostId);
   return { room, snapshot };
 }
 
@@ -182,7 +182,7 @@ test("ルームの作成、参加、開始の条件を確かめる", async () =>
   expect(await room.snapshot({ playerId: null })).toEqual(refusal("room_not_found"));
   expect(await room.record()).toEqual(refusal("room_not_found"));
   expect(await room.join({ playerId: hostId })).toEqual(refusal("room_not_found"));
-  expect(await room.start({ playerId: hostId })).toEqual(refusal("room_not_found"));
+  expect(await room.ready({ playerId: hostId, ready: true })).toEqual(refusal("room_not_found"));
   expect(await room.act({ playerId: hostId, action: null })).toEqual(refusal("room_not_found"));
   expect(await room.resign({ playerId: hostId })).toEqual(refusal("room_not_found"));
   expect(await room.create({ ...createInput, gameId: "missing" })).toEqual(refusal("unknown_game"));
@@ -202,8 +202,8 @@ test("ルームの作成、参加、開始の条件を確かめる", async () =>
     outcome: null,
   });
   expect(await room.create({ ...createInput, gameId: "missing" })).toEqual(refusal("room_exists"));
-  expect(await room.start({ playerId: guestId })).toEqual(refusal("not_host"));
-  expect(await room.start({ playerId: hostId })).toEqual(refusal("seats_not_filled"));
+  expect(await room.ready({ playerId: guestId, ready: true })).toEqual(refusal("not_seated"));
+  expect(await room.ready({ playerId: hostId, ready: true })).toEqual(refusal("not_seated"));
   expect(await room.act({ playerId: hostId, action: null })).toEqual(refusal("not_started"));
   expect(await room.resign({ playerId: hostId })).toEqual(refusal("not_started"));
   expect(await room.record()).toEqual(refusal("not_started"));
@@ -223,10 +223,10 @@ test("ルームの作成、参加、開始の条件を確かめる", async () =>
   );
   expect(await room.join({ playerId: "spectator" })).toEqual(refusal("room_full"));
 
-  expect(unwrap(await room.start({ playerId: hostId })).status).toBe("playing");
+  expect((await startReadyMatch(room, hostId)).status).toBe("playing");
   expect(await room.join({ playerId: guestId })).toEqual(refusal("already_started"));
-  expect(await room.start({ playerId: hostId })).toEqual(refusal("already_started"));
-  expect(await room.start({ playerId: guestId })).toEqual(refusal("not_host"));
+  expect(await room.ready({ playerId: hostId, ready: true })).toEqual(refusal("already_started"));
+  expect(await room.ready({ playerId: guestId, ready: true })).toEqual(refusal("already_started"));
 });
 
 test("手番の人が投了するとその席が 2 位になり、終局後の操作を断る", async () => {
@@ -275,7 +275,7 @@ test("四人将棋を4人で始めて着手し、投了後の棋譜から同じ�
   const players = [hostId, guestId, "third", "fourth"];
   unwrap(await room.create({ name: "ルーム", roomId, gameId: fourShogi.id, hostId }));
   for (const playerId of players) unwrap(await room.join({ playerId }));
-  let snapshot = unwrap(await room.start({ playerId: hostId }));
+  let snapshot = await startReadyMatch(room, hostId);
   const [action] = (snapshot.game as FourShogiView).legalActions;
   assert(action !== undefined);
   snapshot = unwrap(await room.act({ playerId: turn(snapshot).playerId, action }));
@@ -357,28 +357,43 @@ test("ping に pong を返し、最後の接続が切れると配信し、つな
   expect(JSON.parse(await reconnected)).toMatchObject({ snapshot: { disconnectedSeats: [] } });
 });
 
-test("切断の期限で脱落しても席と脱落の印が残る", async () => {
-  const { room } = await startGame("disconnect-drop");
+test("切断の期限で脱落した人は、対局を保存して待機に戻っても席に残る", async () => {
+  const name = "disconnect-drop";
+  const { room } = await startGame(name);
   await connect(room, hostId);
   await ageDisconnect(room, 1, 60_000);
+  const before = Date.now();
   await runAlarmLikeProduction(room);
   const guest = unwrap(await room.snapshot({ playerId: guestId }));
-  expect(guest).toMatchObject({ yourSeat: 1, leftSeats: [], disconnectedSeats: [1] });
-  expect(unwrap(await room.record()).events.at(-1)).toMatchObject({
+  expect(guest).toMatchObject({
+    status: "waiting",
+    yourSeat: 1,
+    leftSeats: [],
+    disconnectedSeats: [1],
+  });
+  const events = await env.DB.prepare(
+    "SELECT events FROM matches JOIN match_events ON match_id = id WHERE room_id = ?",
+  )
+    .bind(name)
+    .first<string>("events");
+  expect(JSON.parse(events!).at(-1)).toMatchObject({
     type: "forfeited",
     reason: "disconnected",
     seat: 1,
   });
+  const readDisconnectedAt = () =>
+    runInDurableObject(
+      room,
+      (_, { storage }) =>
+        storage.sql
+          .exec<{ disconnected_at: number | null }>(
+            "SELECT disconnected_at FROM seats WHERE seat = 1",
+          )
+          .one().disconnected_at,
+    );
+  expect(await readDisconnectedAt()).toBeGreaterThanOrEqual(before);
   await connect(room, guestId);
-  expect(
-    await runInDurableObject(room, (_, { storage }) =>
-      storage.sql
-        .exec(
-          "SELECT disconnected_at, dropped_at FROM seats JOIN match_players USING (seat) WHERE seat = 1",
-        )
-        .one(),
-    ),
-  ).toEqual({ disconnected_at: null, dropped_at: expect.any(Number) });
+  expect(await readDisconnectedAt()).toBeNull();
 });
 
 test("待機中から続く切断は、開始の時刻から猶予を数え直して保存する", async () => {
@@ -390,7 +405,7 @@ test("待機中から続く切断は、開始の時刻から猶予を数え直�
   await connect(room, hostId);
   await ageDisconnect(room, 1, 120_000);
   const before = Date.now();
-  unwrap(await room.start({ playerId: hostId }));
+  await startReadyMatch(room, hostId);
   await runAlarmLikeProduction(room);
   const guest = unwrap(await room.snapshot({ playerId: guestId }));
   expect(guest).toMatchObject({ status: "playing", disconnectedSeats: [1] });
@@ -458,4 +473,92 @@ test("心拍の切れた接続を閉じ、最後の印から切断の期限を�
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("全員が準備完了になってから 3 秒で始まり、準備完了の印を消す", async () => {
+  const roomId = "ready-countdown";
+  const room = roomByName(roomId);
+  const now = Date.now() + 10_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  unwrap(await room.create({ name: "ルーム", roomId, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  expect(unwrap(await room.ready({ playerId: hostId, ready: true }))).toMatchObject({
+    readySeats: [0],
+    startsAt: null,
+  });
+  unwrap(await room.join({ playerId: guestId }));
+  const guestReady = () => room.ready({ playerId: guestId, ready: true });
+  expect(unwrap(await guestReady())).toMatchObject({
+    status: "waiting",
+    readySeats: [0, 1],
+    startsAt: now + 3000,
+  });
+  vi.setSystemTime(now + 1000);
+  expect(unwrap(await guestReady()).startsAt).toBe(now + 3000);
+  expect(unwrap(await room.ready({ playerId: guestId, ready: false }))).toMatchObject({
+    readySeats: [0],
+    startsAt: null,
+  });
+  expect(unwrap(await guestReady()).startsAt).toBe(now + 4000);
+  vi.setSystemTime(now + 3999);
+  await runAlarmLikeProduction(room);
+  expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("waiting");
+  vi.setSystemTime(now + 4000);
+  await runAlarmLikeProduction(room);
+  expect(unwrap(await room.snapshot({ playerId: null }))).toMatchObject({
+    status: "playing",
+    readySeats: [],
+    startsAt: null,
+  });
+  expect(await room.removePlayer({ playerId: hostId, seat: 1 })).toEqual(
+    refusal("already_started"),
+  );
+});
+
+test("切断で準備完了と秒読みを取り消し、ホストが外した人は観戦者になる", async () => {
+  const roomId = "ready-disconnected";
+  const room = roomByName(roomId);
+  unwrap(await room.create({ name: "ルーム", roomId, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  expect(await room.removePlayer({ playerId: hostId, seat: 1 })).toEqual(
+    refusal("not_player_seat"),
+  );
+  expect(await room.removePlayer({ playerId: hostId, seat: 0 })).toEqual(refusal("invalid_seat"));
+  unwrap(await room.join({ playerId: guestId }));
+  expect(await room.removePlayer({ playerId: guestId, seat: 0 })).toEqual(refusal("not_host"));
+  const host = await connect(room, hostId);
+  const guest = await connect(room, guestId);
+  unwrap(await room.ready({ playerId: hostId, ready: true }));
+  expect(unwrap(await room.ready({ playerId: guestId, ready: true })).startsAt).not.toBeNull();
+  const disconnected = new Promise<void>((resolve) => {
+    function receive({ data }: MessageEvent) {
+      if (JSON.parse(data as string).snapshot?.disconnectedSeats.includes(1)) {
+        host.removeEventListener("message", receive);
+        resolve();
+      }
+    }
+    host.addEventListener("message", receive);
+  });
+  guest.close(1000);
+  await disconnected;
+  await evictDurableObject(room);
+  expect(unwrap(await room.snapshot({ playerId: guestId }))).toMatchObject({
+    readySeats: [0],
+    startsAt: null,
+    disconnectedSeats: [1],
+  });
+  await connect(room, guestId);
+  unwrap(await room.ready({ playerId: guestId, ready: true }));
+  expect(unwrap(await room.removePlayer({ playerId: hostId, seat: 1 }))).toMatchObject({
+    readySeats: [0],
+    startsAt: null,
+    seats: [{ kind: "human", playerId: hostId }, null],
+  });
+  expect(unwrap(await room.snapshot({ playerId: guestId })).yourSeat).toBeNull();
+  expect(await room.ready({ playerId: guestId, ready: true })).toEqual(refusal("not_seated"));
+  expect(unwrap(await room.join({ playerId: guestId })).readySeats).toEqual([0]);
 });

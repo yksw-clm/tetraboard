@@ -41,6 +41,8 @@ const waiting: RoomSnapshot = {
   status: "waiting",
   yourSeat: 0,
   leftSeats: [],
+  readySeats: [],
+  startsAt: null,
   disconnectedSeats: [],
   pendingSeats: [],
   game: null,

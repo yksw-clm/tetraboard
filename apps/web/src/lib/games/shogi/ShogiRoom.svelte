@@ -234,7 +234,7 @@
   waiting: {
     subtitle: labels.waitingSubtitle,
     note: "先手・後手は始めるときに抽選で決まります。",
-    ready: "ホストが始めると、先手・後手を決めて対局が始まります",
+    ready: "全員が準備完了になると、先手・後手を決めて対局が始まります",
     startingTime: timeControl.mainMs,
   },
   seats: { order, notes, badge, clock: game?.clock },

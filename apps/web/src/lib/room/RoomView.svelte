@@ -31,7 +31,10 @@
      */
     notFound?: boolean;
   } = $props();
-  let snapshot = $state<RoomSnapshot>();
+  let snapshot = $state.raw<RoomSnapshot>();
+  let finishedSnapshot = $state.raw<RoomSnapshot>();
+  let resultDismissed = false;
+  const displayedSnapshot = $derived(finishedSnapshot ?? snapshot);
   let ready = $state(false);
   let closed = $state(false);
   let openShareOnArrival = $state(false);
@@ -79,6 +82,16 @@
         if (snapshot?.version !== value.version) selectionEpoch++;
         now = Date.now();
         offset = skew;
+        if (value.status === "finished") {
+          if (snapshot?.status !== "finished") resultDismissed = false;
+          if (
+            !resultDismissed &&
+            value.outcome &&
+            gameEntry(value.gameId) &&
+            (!finishedSnapshot || finishedSnapshot === snapshot)
+          )
+            finishedSnapshot = value;
+        }
         snapshot = value;
         const seat = value.yourSeat === null ? null : value.seats[value.yourSeat];
         if (seat?.kind === "human") chatPlayerId = seat.playerId;
@@ -170,7 +183,17 @@
     {gameId}
     {roomId}
     {view}
-    snapshot={entry ? snapshot : undefined}
+    snapshot={entry ? displayedSnapshot : undefined}
+    resultClosed={() => {
+      resultDismissed = true;
+      finishedSnapshot = undefined;
+    }}
+    resultShown={() => {
+      if (snapshot?.status === "finished") {
+        resultDismissed = false;
+        finishedSnapshot = snapshot;
+      }
+    }}
     {ready}
     {closed}
     {openShareOnArrival}
@@ -192,8 +215,8 @@
 
 {#if notFound}
   <ErrorPage status={404} roomNotFound />
-{:else if snapshot && Game}
-  <Game {snapshot} {ready} {serverTime} {selectionEpoch} {act} children={frame} />
+{:else if displayedSnapshot && Game}
+  <Game snapshot={displayedSnapshot} {ready} {serverTime} {selectionEpoch} {act} children={frame} />
 {:else}
   {@render frame(placeholder)}
 {/if}

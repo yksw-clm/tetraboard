@@ -33,6 +33,8 @@ const snapshot: RoomSnapshot = {
   status: "playing",
   yourSeat: null,
   leftSeats: [],
+  readySeats: [],
+  startsAt: null,
   disconnectedSeats: [],
   pendingSeats: [],
   game: null,
@@ -61,7 +63,6 @@ test("PC の結果は非モーダルのまま画面の中央に出る", async ()
     ],
     ownSeat: 0,
     close: vi.fn<() => void>(),
-    home: vi.fn<() => void>(),
   });
   const dialog = screen.getByRole("dialog").element();
   expect(dialog.matches(":modal")).toBe(false);
@@ -70,7 +71,7 @@ test("PC の結果は非モーダルのまま画面の中央に出る", async ()
   expect(Math.abs(box.top + box.height / 2 - 400)).toBeLessThan(1);
 });
 
-test("結果シートは自動表示とクリックでは枠を出さず、Enter では盤を見るボタンに焦点を置く", async () => {
+test("結果シートは自動表示とクリックでは枠を出さず、Enter では閉じるボタンに焦点を置く", async () => {
   await page.viewport(375, 548);
   const screen = await render(RoomFrame, {
     roomId: "abc",
@@ -84,7 +85,7 @@ test("結果シートは自動表示とクリックでは枠を出さず、Enter
     send: vi.fn<(command: RoomCommand) => void>(),
   });
   const dialog = screen.getByRole("dialog", { name: "対局終了" });
-  const close = dialog.getByRole("button", { name: "盤を見る" });
+  const close = dialog.getByRole("button", { name: "閉じる" });
   const trigger = screen.getByRole("button", { name: "結果を見る" });
 
   async function expectContentFocus() {
@@ -153,7 +154,6 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記
       badge: createRawSnippet(() => ({ render: () => '<span aria-hidden="true"></span>' })),
       ownSeat: 0,
       close: vi.fn<() => void>(),
-      home: vi.fn<() => void>(),
     });
     const dialog = screen.getByRole("dialog", { name: "対局終了" });
     await expect.element(dialog).toBeVisible();

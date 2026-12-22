@@ -49,26 +49,37 @@ function occupantColumns(occupant: SeatOccupant): [string, string | null, string
 export function readSeats(
   sql: SqlStorage,
   seatCount: number,
-): Pick<LoadedRoom, "seats" | "seatJoinedAt" | "leftSeats" | "disconnectedAt"> {
+): Pick<LoadedRoom, "seats" | "seatJoinedAt" | "leftSeats" | "disconnectedAt" | "readySeats"> {
   const seats = Array.from<SeatOccupant | null>({ length: seatCount }).fill(null);
   const seatJoinedAt = Array.from<number | null>({ length: seatCount }).fill(null);
   const disconnectedAt = Array.from<number | null>({ length: seatCount }).fill(null);
   const leftSeats = new Set<Seat>();
+  const readySeats = new Set<Seat>();
   for (const row of sql.exec<
     OccupantRow & {
       seat: Seat;
       joined_at: number;
       left_at: number | null;
+      ready_at: number | null;
       disconnected_at: number | null;
     }
-  >("SELECT seat, kind, player_id, cpu_level, joined_at, left_at, disconnected_at FROM seats")) {
+  >(
+    "SELECT seat, kind, player_id, cpu_level, joined_at, left_at, disconnected_at, ready_at FROM seats",
+  )) {
     if (seats[row.seat] === undefined) throw new Error(`保存した席の番号が範囲外: ${row.seat}`);
     seats[row.seat] = decodeOccupant(row);
     seatJoinedAt[row.seat] = row.joined_at;
     if (row.left_at !== null) leftSeats.add(row.seat);
-    else disconnectedAt[row.seat] = row.disconnected_at;
+    else {
+      disconnectedAt[row.seat] = row.disconnected_at;
+      if (row.kind === "human" && row.ready_at !== null) readySeats.add(row.seat);
+    }
   }
-  return { seats, seatJoinedAt, leftSeats, disconnectedAt };
+  return { seats, seatJoinedAt, leftSeats, disconnectedAt, readySeats };
+}
+
+export function readStartsAt(sql: SqlStorage): number | null {
+  return sql.exec<{ starts_at: number | null }>("SELECT starts_at FROM room").one().starts_at;
 }
 
 export function readEvents(sql: SqlStorage): readonly unknown[] {

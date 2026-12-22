@@ -35,11 +35,10 @@ test.each([
       chairs,
       ownSeat,
       close: vi.fn<() => void>(),
-      home: vi.fn<() => void>(),
     });
     const dialog = screen.getByRole("dialog", { name: "対局終了" });
     await expect.element(dialog).toBeVisible();
-    await expect.element(dialog.getByRole("button", { name: "ロビーへ" })).toBeVisible();
+    await expect.element(dialog.getByRole("button", { name: "閉じる" })).toBeVisible();
     const content = dialog.element();
     expect(content.querySelector(".rank")?.textContent?.trim() ?? null).toBe(heading);
     expect(content.querySelector("li b")).toBeNull();
@@ -66,7 +65,6 @@ test("4 人用の個人戦では順位を表示する", async () => {
     chairs: [...chairs, { kind: "empty" }, { kind: "empty" }],
     ownSeat: 0,
     close: vi.fn<() => void>(),
-    home: vi.fn<() => void>(),
   });
   const dialog = screen.getByRole("dialog", { name: "対局終了" });
   await expect.element(dialog).toBeVisible();
@@ -95,7 +93,6 @@ test.each([false, true])("ダブルスでは勝敗をチームの行に表示す
     chairs: [...chairs, { kind: "cpu", level: 1 }, { kind: "cpu", level: 1 }],
     ownSeat: 0,
     close: vi.fn<() => void>(),
-    home: vi.fn<() => void>(),
   });
   const dialog = screen.getByRole("dialog", { name: "対局終了" });
   await expect.element(dialog).toBeVisible();
@@ -108,10 +105,8 @@ test.each([false, true])("ダブルスでは勝敗をチームの行に表示す
   ).toEqual(["", "", "", "投了"]);
 });
 
-test("練習の結果はもう一局が全幅で、盤とロビーへのボタンがその下にある", async () => {
-  const rematch = vi.fn<() => void>();
+test("結果に全幅の閉じるボタンを出す", async () => {
   const close = vi.fn<() => void>();
-  const home = vi.fn<() => void>();
   const screen = await render(ResultSheet, {
     keyboard: false,
     outcome: {
@@ -127,25 +122,14 @@ test("練習の結果はもう一局が全幅で、盤とロビーへのボタ�
     chairs,
     ownSeat: 0,
     close,
-    home,
-    rematch,
   });
-  const again = screen.getByRole("button", { name: "もう一局" });
-  const board = screen.getByRole("button", { name: "盤を見る" });
-  const lobby = screen.getByRole("button", { name: "ロビーへ" });
-  await expect.element(again).toBeVisible();
-  expect(again.element().getBoundingClientRect().width).toBeGreaterThan(
-    board.element().getBoundingClientRect().width,
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  const button = dialog.getByRole("button", { name: "閉じる" });
+  expect(button.element().getBoundingClientRect().width).toBeCloseTo(
+    button.element().parentElement!.getBoundingClientRect().width,
   );
-  expect(again.element().getBoundingClientRect().bottom).toBeLessThan(
-    board.element().getBoundingClientRect().top,
-  );
-  await again.click();
-  await board.click();
-  await lobby.click();
-  expect(rematch).toHaveBeenCalledOnce();
+  await button.click();
   expect(close).toHaveBeenCalledOnce();
-  expect(home).toHaveBeenCalledOnce();
 });
 
 test.each(["same-tab", "new-tab"] as const)(
@@ -184,7 +168,6 @@ test.each(["same-tab", "new-tab"] as const)(
       ],
       ownSeat: 0,
       close: vi.fn<() => void>(),
-      home: vi.fn<() => void>(),
     });
     await expect.element(screen.getByRole("button", { name: "ゲスト1" })).not.toBeInTheDocument();
     await screen.getByText("ゲスト1", { exact: true }).click();

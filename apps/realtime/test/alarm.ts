@@ -1,5 +1,9 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 
+import type { GameRoomRpc, RoomSnapshot } from "@tetraboard/realtime-api";
+import { assert, vi } from "vitest";
+import { COUNTDOWN_MS } from "../src/room/room.ts";
+
 export function readAlarm(stub: DurableObjectStub): Promise<number | null> {
   return runInDurableObject(stub, (_, { storage }) => storage.getAlarm());
 }
@@ -18,4 +22,38 @@ export async function runAlarmLikeProduction(stub: DurableObjectStub): Promise<b
     if ((await storage.getAlarm()) === before) await storage.deleteAlarm();
   });
   return true;
+}
+
+/** 既存の時計のテストでも、呼び出した時刻を開始時刻にできるようにする。 */
+export async function startReadyMatch(
+  room: GameRoomRpc,
+  playerId: string,
+  prepare?: () => Promise<void>,
+): Promise<RoomSnapshot> {
+  const now = Date.now();
+  const wasFake = vi.isFakeTimers();
+  if (!wasFake) vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now - COUNTDOWN_MS);
+  try {
+    if (prepare) await prepare();
+    else {
+      const current = await room.snapshot({ playerId });
+      assert(current.ok);
+      for (const occupant of current.value.seats) {
+        if (occupant?.kind === "human") {
+          const result = await room.ready({ playerId: occupant.playerId, ready: true });
+          assert(result.ok, JSON.stringify(result));
+        }
+      }
+    }
+    vi.setSystemTime(now);
+    await runAlarmLikeProduction(room as unknown as DurableObjectStub);
+    const result = await room.snapshot({ playerId });
+    assert(result.ok, JSON.stringify(result));
+    assert(result.value.status === "playing");
+    return result.value;
+  } finally {
+    if (!wasFake) vi.useRealTimers();
+    else vi.setSystemTime(now);
+  }
 }

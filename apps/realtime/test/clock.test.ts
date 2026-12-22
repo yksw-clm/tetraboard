@@ -1,6 +1,6 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction } from "./alarm.ts";
-import { exports } from "cloudflare:workers";
+import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
+import { env, exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult, RoomSnapshot } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
 import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
@@ -44,7 +44,7 @@ async function startGame(name: string) {
   assert(webSocket);
   webSocket.accept();
   onTestFinished(() => webSocket.close(1000));
-  const snapshot = unwrap(await room.start({ playerId: hostId }));
+  const snapshot = await startReadyMatch(room, hostId);
   await runAlarmLikeProduction(room);
   return { room, snapshot, startedAt, deadline: startedAt + mainMs + byoyomiMs };
 }
@@ -71,22 +71,21 @@ function readAlarm(room: RoomStub) {
 
 async function expectTimeout(room: RoomStub, seat: number, at: number) {
   expect(await runAlarmLikeProduction(room)).toBe(true);
-  const finished = unwrap(await room.snapshot({ playerId: null }));
-  expect(finished.status).toBe("finished");
-  expect(finished.outcome?.placements).toContainEqual({ seat, rank: 2 });
-  expect(finished.outcome?.detail).toMatchObject({ reason: "last_player" });
-  expect(unwrap(await room.record()).events.at(-1)).toEqual({
+  expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("waiting");
+  const match = await env.DB.prepare(
+    "SELECT events, started_at, outcome_detail FROM matches JOIN match_events ON match_id = id WHERE room_id = ?",
+  )
+    .bind(room.id.name)
+    .first<{ events: string; started_at: number; outcome_detail: string }>();
+  assert(match);
+  expect(JSON.parse(match.outcome_detail)).toMatchObject({ reason: "last_player" });
+  expect(JSON.parse(match.events).at(-1)).toEqual({
     type: "forfeited",
     at,
     seat,
     reason: "timeout",
   });
-  const startedAt = await runInDurableObject(
-    room,
-    (_, { storage }) =>
-      storage.sql.exec<{ started_at: number }>("SELECT started_at FROM match").one().started_at,
-  );
-  expect(await readAlarm(room)).toBe(startedAt + 45_000);
+  expect(await readAlarm(room)).toBe(match.started_at + 45_000);
 }
 
 test("開始時に Alarm を合わせ、期限ちょうどに時間切れで終局する", async () => {

@@ -82,7 +82,7 @@
   waiting: {
     subtitle: labels.waitingSubtitle,
     note: waitingNote(settings.mode, "石の色（黒・白・赤・青）"),
-    ready: "ホストが始めると、石の色を決めて対局が始まります",
+    ready: "全員が準備完了になると、石の色を決めて対局が始まります",
     startingTime: settings.timeControl.mainMs,
   },
   seats: { order, notes, badge, clock: game?.clock },

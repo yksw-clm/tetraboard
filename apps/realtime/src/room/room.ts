@@ -24,6 +24,8 @@ export interface RoomValues {
   readonly cpuMoveDelayMs: number;
 }
 
+/** 全員がそろってから対局を始めるまでの秒読みの長さ（ADR 0085 の決定 2）。 */
+export const COUNTDOWN_MS = 3000;
 const PLAYING_DISCONNECT_MS = 60_000;
 const OUTSIDE_PLAY_DISCONNECT_MS = 180_000;
 
@@ -34,6 +36,8 @@ export interface LoadedRoom {
   readonly seatJoinedAt: readonly (number | null)[];
   readonly leftSeats: ReadonlySet<Seat>;
   readonly disconnectedAt: readonly (number | null)[];
+  readonly readySeats: ReadonlySet<Seat>;
+  readonly startsAt: number | null;
   readonly droppedSeats: ReadonlySet<Seat>;
   readonly matchPlayers: readonly SeatOccupant[];
   readonly events: readonly unknown[];
@@ -42,6 +46,8 @@ export interface LoadedRoom {
 
 type Write =
   | { readonly kind: "rename" }
+  | { readonly kind: "ready"; readonly seat: Seat; readonly ready: boolean }
+  | { readonly kind: "removePlayer"; readonly seat: Seat }
   | { readonly kind: "create"; readonly settingsJson: string }
   | { readonly kind: "seat"; readonly seat: Seat; readonly occupant: SeatOccupant | null }
   | {
@@ -93,7 +99,7 @@ const seatOf = activeSeatOf;
  * 次に人間が座ったときに移す。退室と着席の両方から呼び、ホストのいないルームを作らない。
  * 作っただけでまだ座っていないホストは、退室していないので動かさない。
  */
-function settleHost(room: LoadedRoom): LoadedRoom {
+export function settleHost(room: LoadedRoom): LoadedRoom {
   if (!room.values.hostLeft) return room;
   let hostId: PlayerId | null = null;
   let earliest = Infinity;
@@ -116,6 +122,22 @@ function isStarted(room: LoadedRoom): boolean {
   return room.matchPlayers.length > 0;
 }
 
+function canStart(room: LoadedRoom): boolean {
+  return (
+    !isStarted(room) &&
+    room.seats.some((occupant) => occupant?.kind === "human") &&
+    room.seats.every(
+      (occupant, seat) =>
+        occupant?.kind === "cpu" || (occupant?.kind === "human" && room.readySeats.has(seat)),
+    )
+  );
+}
+
+export function updateCountdown(room: LoadedRoom, now: number): LoadedRoom {
+  const startsAt = canStart(room) ? (room.startsAt ?? now + COUNTDOWN_MS) : null;
+  return startsAt === room.startsAt ? room : { ...room, startsAt };
+}
+
 export function disconnectedSeats(room: LoadedRoom): readonly Seat[] {
   return room.disconnectedAt.flatMap((at, seat) => (at === null ? [] : [seat]));
 }
@@ -136,6 +158,12 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     seatCount: values.seatCount,
     seats,
     status: !started ? "waiting" : outcome === null ? "playing" : "finished",
+    readySeats: started
+      ? []
+      : seats.flatMap((occupant, seat) =>
+          occupant?.kind === "cpu" || room.readySeats.has(seat) ? [seat] : [],
+        ),
+    startsAt: room.startsAt,
     leftSeats: [...room.leftSeats].toSorted((left, right) => left - right),
     disconnectedSeats: disconnectedSeats(room),
     yourSeat,
@@ -277,6 +305,8 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
       seats: Array.from({ length: seatCount }, () => null),
       seatJoinedAt: Array.from({ length: seatCount }, () => null),
       leftSeats: new Set(),
+      readySeats: new Set(),
+      startsAt: null,
       disconnectedAt: Array.from({ length: seatCount }, () => null),
       droppedSeats: new Set(),
       matchPlayers: [],
@@ -322,14 +352,21 @@ export function leaveRoom(
       ? game.forfeit(state, seat, "left", ctx).map(encodeJson)
       : [];
   return changed(
-    settleHost({
-      ...applyEvents(room, eventsJson, state),
-      values: { ...room.values, hostLeft: room.values.hostLeft || room.values.hostId === playerId },
-      seats: started ? room.seats : room.seats.with(seat, null),
-      seatJoinedAt: started ? room.seatJoinedAt : room.seatJoinedAt.with(seat, null),
-      disconnectedAt: room.disconnectedAt.with(seat, null),
-      leftSeats: started ? new Set([...room.leftSeats, seat]) : room.leftSeats,
-    }),
+    updateCountdown(
+      settleHost({
+        ...applyEvents(room, eventsJson, state),
+        values: {
+          ...room.values,
+          hostLeft: room.values.hostLeft || room.values.hostId === playerId,
+        },
+        seats: started ? room.seats : room.seats.with(seat, null),
+        seatJoinedAt: started ? room.seatJoinedAt : room.seatJoinedAt.with(seat, null),
+        disconnectedAt: room.disconnectedAt.with(seat, null),
+        leftSeats: started ? new Set([...room.leftSeats, seat]) : room.leftSeats,
+        readySeats: new Set([...room.readySeats].filter((readySeat) => readySeat !== seat)),
+      }),
+      ctx.now,
+    ),
     playerId,
     {
       kind: "leave",
@@ -357,14 +394,17 @@ function changeSeat(
   playerId: PlayerId,
   seat: Seat,
   occupant: SeatOccupant | null,
-  joinedAt: number | null,
+  now: number,
 ): RoomDecision {
   return changed(
-    settleHost({
-      ...room,
-      seats: room.seats.with(seat, occupant),
-      seatJoinedAt: room.seatJoinedAt.with(seat, joinedAt),
-    }),
+    updateCountdown(
+      settleHost({
+        ...room,
+        seats: room.seats.with(seat, occupant),
+        seatJoinedAt: room.seatJoinedAt.with(seat, occupant === null ? null : now),
+      }),
+      now,
+    ),
     playerId,
     { kind: "seat", seat, occupant },
   );
@@ -424,37 +464,89 @@ export function addCpuToRoom(
 export function removeCpuFromRoom(
   room: LoadedRoom | null,
   { playerId, seat }: { readonly playerId: PlayerId; readonly seat: Seat },
+  now: number,
 ): RoomDecision {
   const waiting = waitingHost(room, playerId);
   if (!waiting.ok) return waiting;
   if (!Number.isInteger(seat) || waiting.value.seats[seat]?.kind !== "cpu") {
     return reject("not_cpu_seat");
   }
-  return changeSeat(waiting.value, playerId, seat, null, null);
+  return changeSeat(waiting.value, playerId, seat, null, now);
+}
+
+export function setReady(
+  room: LoadedRoom | null,
+  { playerId, ready }: { readonly playerId: PlayerId; readonly ready: boolean },
+  now: number,
+): RoomDecision {
+  if (room === null) return reject("room_not_found");
+  const seat = seatOf(room, playerId);
+  if (seat === null) return reject("not_seated");
+  if (isStarted(room)) return reject("already_started");
+  if (room.readySeats.has(seat) === ready) return ok({ snapshot: makeSnapshot(room, playerId) });
+
+  const readySeats = new Set(room.readySeats);
+  if (ready) readySeats.add(seat);
+  else readySeats.delete(seat);
+  return changed(updateCountdown({ ...room, readySeats }, now), playerId, {
+    kind: "ready",
+    seat,
+    ready,
+  });
+}
+
+export function removePlayerFromRoom(
+  room: LoadedRoom | null,
+  { playerId, seat }: { readonly playerId: PlayerId; readonly seat: Seat },
+  now: number,
+): RoomDecision {
+  const waiting = waitingHost(room, playerId);
+  if (!waiting.ok) return waiting;
+  const current = waiting.value;
+  if (!Number.isInteger(seat) || seat < 0 || seat >= current.seats.length) {
+    return reject("not_player_seat");
+  }
+  const occupant = current.seats[seat];
+  if (occupant?.kind !== "human") return reject("not_player_seat");
+  if (occupant.playerId === playerId) return reject("invalid_seat");
+
+  const readySeats = new Set(current.readySeats);
+  readySeats.delete(seat);
+  return changed(
+    updateCountdown(
+      {
+        ...current,
+        seats: current.seats.with(seat, null),
+        seatJoinedAt: current.seatJoinedAt.with(seat, null),
+        disconnectedAt: current.disconnectedAt.with(seat, null),
+        readySeats,
+      },
+      now,
+    ),
+    playerId,
+    { kind: "removePlayer", seat },
+  );
 }
 
 export function startRoom(
-  room: LoadedRoom | null,
-  playerId: PlayerId,
+  room: LoadedRoom,
   ctx: DecideContext,
   matchId: string,
-): RoomDecision {
-  if (room === null) return reject("room_not_found");
-  if (!isHost(room, playerId)) return reject("not_host");
-  if (isStarted(room)) return reject("already_started");
+): RoomDecision | null {
+  if (room.startsAt === null || room.startsAt > ctx.now || !canStart(room)) return null;
   const matchPlayers = room.seats.filter((player) => player !== null);
-  if (matchPlayers.length !== room.values.seatCount) return reject("seats_not_filled");
-  if (!matchPlayers.some((player) => player.kind === "human")) return reject("no_humans_seated");
   const state = room.game.initialState(room.values.settings, room.values.seatCount);
   return withEvents(
     {
       ...room,
       matchPlayers,
+      readySeats: new Set(),
+      startsAt: null,
       // 待機中から続く切断は、開始の時刻から猶予を数え直す（ADR 0044 決定 5）。
       disconnectedAt: room.disconnectedAt.map((at) => (at === null ? null : ctx.now)),
       droppedSeats: new Set(),
     },
-    playerId,
+    null,
     room.game.setup(state, ctx),
     state,
     matchId,

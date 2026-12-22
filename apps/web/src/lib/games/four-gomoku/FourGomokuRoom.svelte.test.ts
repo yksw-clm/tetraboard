@@ -42,6 +42,8 @@ const waiting: RoomSnapshot = {
   status: "waiting",
   yourSeat: 0,
   leftSeats: [],
+  readySeats: [],
+  startsAt: null,
   disconnectedSeats: [],
   pendingSeats: [],
   game: null,
@@ -79,9 +81,7 @@ test("待合せは空の盤を表示し、自分の手番にだけ着手でき�
   expect(screen.container.querySelectorAll("[data-room-board] .stone-disc")).toHaveLength(0);
   await expect.element(screen.getByRole("button", { name: "CPU を入れる" }).first()).toBeVisible();
   await expect
-    .element(
-      screen.getByRole("status").getByText("空き席に友達か CPU が入ると、ホストが始められます"),
-    )
+    .element(screen.getByRole("status").getByText("空き席に友達か CPU が入ると始められます"))
     .toBeVisible();
 
   const started = start("singles");

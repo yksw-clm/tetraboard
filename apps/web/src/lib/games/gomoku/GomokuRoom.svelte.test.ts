@@ -41,6 +41,8 @@ const waiting: RoomSnapshot = {
   status: "waiting",
   yourSeat: 0,
   leftSeats: [],
+  readySeats: [],
+  startsAt: null,
   disconnectedSeats: [],
   pendingSeats: [],
   game: null,
@@ -116,7 +118,7 @@ test("待合せは空の盤、石の色と禁手の案内、選んだ時間を�
   receive(waiting);
   await expect
     .element(screen.getByRole("status"))
-    .toHaveTextContent("ホストが始めると、石の色を決めて対局が始まります");
+    .toHaveTextContent("全員が準備完了になると、石の色を決めて対局が始まります");
 });
 
 test("黒の手番は禁手に印とラベルを出し、禁手以外の着手と投了を送る", async () => {

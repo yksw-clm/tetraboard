@@ -84,7 +84,7 @@
   waiting: {
     subtitle: labels.waitingSubtitle,
     note: "石の色（黒・白）は始めるときに抽選で決まります。",
-    ready: "ホストが始めると、石の色を決めて対局が始まります",
+    ready: "全員が準備完了になると、石の色を決めて対局が始まります",
     startingTime: timeControl.mainMs,
   },
   seats: { order, notes, badge, resultBadge, clock: game?.clock },

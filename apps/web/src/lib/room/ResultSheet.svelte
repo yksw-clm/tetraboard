@@ -27,8 +27,6 @@
     badge,
     ownSeat,
     close,
-    home,
-    rematch,
     playerLinks,
   }: {
     keyboard: boolean;
@@ -45,8 +43,6 @@
     badge?: Snippet<[seat: number]>;
     ownSeat: number | null;
     close: () => void;
-    home: () => void;
-    rematch?: () => void;
     playerLinks?: "same-tab" | "new-tab";
   } = $props();
   const desktop = new MediaQuery("min-width: 1024px");
@@ -161,13 +157,7 @@
     {/if}
     <SheetActions>
       <div class="actions">
-        {#if rematch}
-          <div class="rematch">
-            <Button size="large" variant="primary" onclick={rematch}>もう一局</Button>
-          </div>
-        {/if}
-        <Button size="large" onclick={close}>盤を見る</Button>
-        <Button size="large" variant="primary" onclick={home}>ロビーへ</Button>
+        <Button size="large" onclick={close}>閉じる</Button>
       </div>
     </SheetActions>
   </section>
@@ -293,13 +283,7 @@
   .result.winner {
     font-weight: var(--fw-strong);
   }
-  .rematch {
-    grid-column: 1 / -1;
-    display: grid;
-  }
   .actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--s2);
   }
 </style>

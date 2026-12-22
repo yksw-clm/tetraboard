@@ -32,6 +32,8 @@ export function replayLayout(seatCount: number) {
       playerId: String(seat),
     })),
     leftSeats: [],
+    readySeats: [],
+    startsAt: null,
     disconnectedSeats: [],
     pendingSeats: [0],
     game: null,

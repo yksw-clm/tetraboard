@@ -17,7 +17,7 @@
     serverTime,
     lobby,
     status,
-    statusStart = false,
+    statusReady = false,
     statusActions = false,
     inert = false,
     playerLinks,
@@ -28,7 +28,7 @@
     serverTime: number;
     lobby?: Snippet;
     status: Snippet;
-    statusStart?: boolean;
+    statusReady?: boolean;
     /** 状態の帯にゲームのボタンが並ぶか。スマホでは帯を 2 段にするので高くする。 */
     statusActions?: boolean;
     inert?: boolean;
@@ -61,6 +61,7 @@
     badge={snapshot && !waiting && seats.badge ? badge : undefined}
     clock={chair?.kind === "empty" || ms === undefined ? undefined : formatTime(ms)}
     low={ms !== undefined && ms <= 30000}
+    ready={waiting && snapshot?.readySeats.includes(seat)}
     turn={!!snapshot?.pendingSeats.includes(seat)}
     host={chair?.kind === "self" || chair?.kind === "other" ? chair.host : false}
     mine={chair?.kind === "self" && waiting}
@@ -88,7 +89,7 @@
 <main
   {inert}
   class={layoutClass}
-  class:status-start={statusStart}
+  class:status-ready={statusReady}
   class:two-seats={twoSeats}
   class:no-panel={!panel}
   class:status-actions={statusActions}
@@ -169,7 +170,7 @@
     background: var(--c-border);
   }
   .board.waiting {
-    opacity: 0.55;
+    opacity: 0.9;
   }
   /*
    * 駒台の駒は、ゲームが渡した順に、手前の側から詰めて並べる（ADR 0020）。
@@ -424,7 +425,7 @@
       padding-bottom: calc(var(--status-h) + var(--gap));
       align-content: center;
     }
-    main.status-start {
+    main.status-ready {
       --status-h: 88px;
     }
     /* 帯にゲームのボタンが並ぶときは、文とボタンを 2 段にするので帯を高くする。盤の式もこの高さで解く。 */

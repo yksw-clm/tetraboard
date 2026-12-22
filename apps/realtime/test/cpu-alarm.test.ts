@@ -3,7 +3,7 @@ import { exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
 import type { AnyGame } from "../src/games.ts";
-import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
+import { readAlarm, runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 
 vi.hoisted(() => vi.resetModules());
 const { choose, nextDeadline } = vi.hoisted(() => ({
@@ -76,7 +76,7 @@ async function startRoom(roomId: string) {
   );
   unwrap(await room.addCpu({ playerId, seat: 0, level: 1 }));
   unwrap(await room.join({ playerId, seat: 1 }));
-  unwrap(await room.start({ playerId }));
+  await startReadyMatch(room, playerId);
   // 対局開始時の一覧更新を先に済ませる。
   await runDurableObjectAlarm(room);
   return room;
