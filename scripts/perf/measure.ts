@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium, type BrowserContext, type Page } from "playwright";
+import playwright from "playwright/package.json";
 
 const { values, positionals: paths } = parseArgs({
   allowPositionals: true,
@@ -23,6 +24,15 @@ if (!values.origin || !paths.length) throw new Error("--origin と測るパス�
 const origin = new URL(values.origin);
 if (!["http:", "https:"].includes(origin.protocol) || origin.href !== origin.origin + "/") {
   throw new Error("--origin には HTTP または HTTPS のオリジンを指定する");
+}
+// 旧版のホストは測らない（ADR 0086）。切り替えのあとは tetraboard.net と www を外す。
+// 旧版の開発用の dev.tetraboard.net は、旧版を消すまで止めておく。
+if (
+  ["tetraboard.net", "www.tetraboard.net", "dev.tetraboard.net"].includes(
+    origin.hostname.replace(/\.$/, ""),
+  )
+) {
+  throw new Error("旧版のホストは計測対象外です。手元のビルドかステージングを指定してください");
 }
 const targets = paths.map((path) => {
   const url = new URL(path, origin);
@@ -244,6 +254,8 @@ function transfers(rows: Measurement[], kind: ResourceKind) {
 }
 
 const browser = await chromium.launch();
+const versions = { chromium: browser.version(), playwright: playwright.version };
+console.log(`Chromium ${versions.chromium} / Playwright ${versions.playwright}`);
 let temporaryDirectory: string | undefined;
 const results: (Measurement & { state: string; path: string; run: number })[] = [];
 const summary: string[] = [];
@@ -266,7 +278,7 @@ try {
   }
 
   for (const [index, url] of targets.entries()) {
-    const path = paths[index];
+    const path = paths[index].replace(/^\/(matches|users)\/[^/?#]+.*$/, "/$1/<id>");
     for (const state of states) {
       const rows: Measurement[] = [];
       for (let run = 1; run <= runs; run++) {
@@ -325,7 +337,14 @@ try {
     await writeFile(
       values.out,
       JSON.stringify(
-        { origin: origin.origin, cpu, network: values.network, block: values.block, results },
+        {
+          versions,
+          origin: origin.origin,
+          cpu,
+          network: values.network,
+          block: values.block,
+          results,
+        },
         null,
         2,
       ) + "\n",
