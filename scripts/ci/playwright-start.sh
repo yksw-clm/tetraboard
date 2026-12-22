@@ -10,6 +10,8 @@ rm -f "$RUNNER_TEMP/playwright.status" "$RUNNER_TEMP/playwright.status.tmp"
 echo force-unsafe-io | sudo tee /etc/dpkg/dpkg.cfg.d/force-unsafe-io > /dev/null
 
 # step が終わってもインストールを続け、ログは待機側の step で表示する。
+# 変数と引数は nohup で起動する Bash の中で展開する。
+# shellcheck disable=SC2016
 nohup bash -euo pipefail -c '
   browser=$1
   shift
