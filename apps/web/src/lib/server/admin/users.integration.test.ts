@@ -213,7 +213,7 @@ test("詳細は統合先へ転送し、退会した人と知らない ID を区�
     deleted.bind(retired, 20),
     db
       .prepare(
-        `INSERT INTO open_rooms VALUES (?, 'four-reversi', '対局の部屋', '{}', 'playing', '[]', ?, 0, 0, 0)`,
+        `INSERT INTO open_rooms (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at) VALUES (?, 'four-reversi', '対局の部屋', '{}', 'playing', '[]', ?, 0, 0, 0)`,
       )
       .bind(roomId, id),
     db.prepare("INSERT INTO open_room_seats VALUES (?, ?)").bind(roomId, id),
