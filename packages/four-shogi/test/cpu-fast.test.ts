@@ -1,17 +1,25 @@
 import { seededRandom } from "@tetraboard/game-core";
 import { assert, expect, test } from "vitest";
-import { chooseDeepWithWork } from "../src/cpu/deep.ts";
+import { fromEngine } from "../src/action.ts";
 import { actionOf, FastPosition, FastWork } from "../src/cpu/fast/position.ts";
 import { applyAction } from "../src/engine/game.ts";
 import { requiresAttackFiltering } from "../src/engine/attacks.ts";
 import { applyLegalMove, getLegalMoves } from "../src/engine/transition.ts";
-import { sides, type FourShogiState } from "../src/engine/types.ts";
+import {
+  sides,
+  type FourShogiAction,
+  type FourShogiState,
+  type HandPieceKind,
+} from "../src/engine/types.ts";
 import { fourShogi } from "../src/index.ts";
-import { ratedCandidates } from "../src/rated-cpu/index.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
 import { drop, fixture, move, succeeded } from "./helpers.ts";
 
-function compare(state: FourShogiState, verifyMate = false) {
+function compare(
+  state: FourShogiState,
+  verifyMate = false,
+  advances: (action: FourShogiAction) => boolean = () => true,
+) {
   // CPU は千日手を数えないため repetitions を除く。駒 ID は攻撃履歴が参照するので比較する。
   const input = { ...state, repetitions: {} };
   const fast = new FastPosition(input, new FastWork());
@@ -19,6 +27,7 @@ function compare(state: FourShogiState, verifyMate = false) {
   const actual = fast.legalMoves();
   expect(actual.map(actionOf)).toEqual(expected.map(({ action }) => action));
   for (const [index, candidate] of actual.entries()) {
+    if (!advances(actionOf(candidate))) continue;
     const reference = applyLegalMove(input, input.turn!, expected[index]!).state;
     assert.deepEqual(fast.advance(candidate).toState(), { ...reference, repetitions: {} });
     if (verifyMate) {
@@ -81,8 +90,24 @@ test.each([
   },
 );
 
-test("304 手の局面が一致する", () => {
-  expect(compare(heavyCpuPosition())).toHaveLength(304);
+// 合法手 304 件の局面。判定の関数で 1 手ずつ進めるのが重く、まとめて 1 つのテストにすると CI が混んだときに
+// 時間切れになる。合法手の並びはどれでも全件比べ、進めた局面は手の種類ごとに分けて比べる。分け方で漏れが
+// ないよう、種類ごとの数も確かめる。
+test.each([
+  {
+    kind: "盤上の駒を動かす手",
+    count: 3,
+    pick: (action: FourShogiAction) => action.type === "movePiece",
+  },
+  ...(["rook", "silver", "gold", "pawn"] as const).map((piece) => ({
+    kind: `${piece} を打つ手`,
+    count: piece === "pawn" ? 70 : 77,
+    pick: (action: FourShogiAction) => action.type === "dropPiece" && action.pieceKind === piece,
+  })),
+])("304 手の局面で、$kind を進めた局面が一致する", ({ count, pick }) => {
+  const actions = compare(heavyCpuPosition(), false, pick);
+  expect(actions).toHaveLength(304);
+  expect(actions.filter(pick)).toHaveLength(count);
 });
 
 test("王手、打ち歩詰め、三人攻撃制限の局面が一致する", () => {
@@ -237,20 +262,29 @@ test.each([
 });
 
 test("深い読みどうしの対局の局面から、速い局面だけを続けて進めても一致する", () => {
-  // 王手と駒取りの多い局面を得るため、仕事を絞った深い読みどうしで指してから進める。
-  const config = { ...ratedCandidates.F, work: 20_000 };
-  const random = seededRandom(71);
-  const context = { random, now: 0 };
+  // 王手と駒取りの多い局面を得るため、仕事を絞った深い読み（段 F、仕事 20,000、種 71）どうしで
+  // 指した 60 手を並べてから進める。テストのたびに読ませると時間の大半が CPU の読みになり、CI が混むと
+  // 時間切れになるので、指した手を控えておく（ADR 0054）。CPU の手は cpu.test.ts などで確かめる。
+  const record =
+    "F8F7 B4C4 F2F3 H6G6 D8D7 B6C6 D2D3 H4G4 E8C8 B5B6 E2G2 H5H4 G9H8 A4B3 G2A2 I7H8 C8H8 B6B8 " +
+    "E3E4 H4H8 C9B8 A7B8 C1B2 silver*B1 rook*G8 silver*D8 D9D8 B3B2 A2A3 A5B6 D1E2 H8G8 F9G8 B2B1 " +
+    "A3B3 B6A7 B3B1 G4F4 silver*C2 B8C9 B1B9+ rook*A8 rook*D1 E1F2 rook*B8 D1F1 F2F1 B8B9+ " +
+    "silver*C8 rook*H9 E9E8 silver*F9 E8D9 F9G8+ gold*E9 H9H8+ B9B1 gold*E1 B1C2 D9C9 gold*B8";
+  const context = { random: seededRandom(71), now: 0 };
   let state = initial("singles", true);
   const seen = { steps: 0, checks: 0, eliminations: 0, restricted: 0 };
-  while (state.status === "playing" && state.moveNumber <= 60) {
+  for (const notation of record.split(" ")) {
     if (state.moveNumber % 20 === 19) walk(state, state.moveNumber, 15, seen);
-    const seat = state.sides!.indexOf(state.turn);
-    const view = fourShogi.view(state, { kind: "seat", seat });
-    const action = chooseDeepWithWork(view, seat, config, random).action!;
-    const decision = fourShogi.decide(state, seat, action, context);
+    const [piece, at] = notation.split("*");
+    const action = fromEngine(
+      at
+        ? drop(piece as HandPieceKind, at)
+        : move(notation.slice(0, 2), notation.slice(2, 4), notation.endsWith("+")),
+    );
+    const decision = fourShogi.decide(state, state.sides!.indexOf(state.turn!), action, context);
     if (!decision.ok) throw new Error(decision.reason);
     state = decision.events.reduce(fourShogi.apply, state);
   }
+  expect(state.moveNumber).toBe(61);
   expect(seen.steps).toBeGreaterThan(20);
 });
