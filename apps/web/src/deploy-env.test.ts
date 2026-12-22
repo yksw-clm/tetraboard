@@ -60,7 +60,7 @@ test.each([
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
   expect(Object.values(config.rateLimit)).toEqual(
-    Array.from({ length: 14 }, (_, i) => String((staging ? 2001 : 1001) + i)),
+    Array.from({ length: 15 }, (_, i) => String((staging ? 2001 : 1001) + i)),
   );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);
@@ -104,6 +104,7 @@ test("画面の Worker の接続元の上限", async () => {
     PROFILE_RATE_LIMITER: perMinute(20),
     FAVORITE_RATE_LIMITER: perMinute(30),
     IMAGE_UPLOAD_RATE_LIMITER: perMinute(10),
+    USAGE_RATE_LIMITER: perMinute(60),
   });
 });
 

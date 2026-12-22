@@ -67,6 +67,11 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.feedback,
           simple: { limit: 5, period: 60 },
         }),
+        // 画面から送る利用状況の出来事（ADR 0107）。超えた分は数えずに 204 を返す。
+        USAGE_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.usage,
+          simple: { limit: 60, period: 60 },
+        }),
         GAME_ROOM: bindings.durableObject(config.gameRoom),
         PROFILE_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.profile,

@@ -55,6 +55,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       profile: staging ? "2012" : "1012",
       imageUpload: staging ? "2013" : "1013",
       favorite: staging ? "2014" : "1014",
+      usage: staging ? "2015" : "1015",
     },
     // 利用状況の計測のデータセット。本番は、プライバシーポリシーの改定が出てから足す（docs/cutover.md）。
     // データセットがない Worker は何も書かない。
