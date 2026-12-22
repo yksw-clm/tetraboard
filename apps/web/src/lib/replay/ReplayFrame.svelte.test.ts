@@ -1,3 +1,4 @@
+import { premiumInfoPath } from "#lib/premium/paths.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -78,7 +79,7 @@ test("スマホでは形勢と手の一覧を切り替え、Esc で閉じる", a
   await expect.element(popup.getByText("形勢のグラフは Premium で見られます。")).toBeVisible();
   await expect
     .element(popup.getByRole("link", { name: "Premium について" }))
-    .toHaveAttribute("href", "/premium");
+    .toHaveAttribute("href", premiumInfoPath);
   await list.click();
   await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
   (toggle.element() as HTMLButtonElement).focus();
