@@ -4,7 +4,15 @@ import { settingsKey } from "#lib/settings/read.ts";
 import { soundPlayer } from "#lib/sound/player.ts";
 import SettingsPage from "./+page.svelte";
 
-const data = { account: { state: "none" } as const, suspension: null, availableProviders: [] };
+const data = {
+  account: { state: "none" } as const,
+  suspension: null,
+  availableProviders: [],
+  premiumSummary: null,
+  portalAvailable: false,
+  offered: false,
+  suspended: false,
+};
 
 function saved(value: string | null) {
   if (value === null) localStorage.removeItem(settingsKey);
@@ -30,7 +38,7 @@ afterEach(() => {
 test("読めない保存値は中になり、大を選ぶと保存して試し聞きする", async () => {
   saved("壊れた値");
   const preview = vi.spyOn(soundPlayer, "preview").mockImplementation(() => {});
-  const screen = await render(SettingsPage, { data, params: {} });
+  const screen = await render(SettingsPage, { data, params: {}, form: null });
   expect(soundPlayer.prepare).toHaveBeenCalledOnce();
   await expect.element(screen.getByRole("radio", { name: "中" })).toBeChecked();
   await screen.getByRole("radio", { name: "大" }).click();
@@ -43,7 +51,7 @@ test("読めない保存値は中になり、大を選ぶと保存して試し�
 });
 
 test("保存できなくても表示を切り替え、保存できなかったことを伝える", async () => {
-  const screen = await render(SettingsPage, { data, params: {} });
+  const screen = await render(SettingsPage, { data, params: {}, form: null });
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new Error("容量不足");
   });

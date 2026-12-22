@@ -106,7 +106,7 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
   await env.DB.batch([
     env.DB.prepare("INSERT INTO premium_customers VALUES (?, 'cus_deletion', 0)").bind(id),
     env.DB.prepare(
-      "INSERT INTO premium_subscriptions VALUES ('sub_deletion', ?, 'active', 'month', 0, 1000, 0, 0)",
+      "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub_deletion', ?, 'active', 'month', 0, 1000, 0, 0)",
     ).bind(id),
   ]);
   await env.DB.prepare("INSERT INTO account_suspensions VALUES (?, 'spam', 0, 1, 'admin')")

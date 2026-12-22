@@ -20,6 +20,12 @@ const eventTypes = [
   "customer.subscription.deleted",
   "customer.subscription.paused",
   "customer.subscription.resumed",
+  "subscription_schedule.created",
+  "subscription_schedule.updated",
+  "subscription_schedule.released",
+  "subscription_schedule.canceled",
+  "subscription_schedule.completed",
+  "subscription_schedule.aborted",
   "invoice.paid",
   "invoice.payment_failed",
 ] as const;
@@ -78,6 +84,9 @@ function eventSubscriptionId(type: EventType, payload: unknown): string | undefi
   if (type === "invoice.paid" || type === "invoice.payment_failed") {
     const details = stripeObject(stripeObject(object?.parent)?.subscription_details);
     return stripeId(details?.subscription ?? object?.subscription, subscriptionIdPattern);
+  }
+  if (type.startsWith("subscription_schedule.")) {
+    return stripeId(object?.subscription ?? object?.released_subscription, subscriptionIdPattern);
   }
   return stripeId(object?.id, subscriptionIdPattern);
 }

@@ -27,14 +27,23 @@
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
   let busy = $state(false);
+  let portalError = $state<"rate_limited" | "stripe_failed">();
   const checkout: SubmitFunction = ({ cancel }) => {
     if (busy) {
       cancel();
       return;
     }
     busy = true;
+    portalError = undefined;
     return async ({ result, update }) => {
       try {
+        if (result.type === "failure") {
+          const failureCode = result.data?.portalError;
+          if (failureCode === "rate_limited" || failureCode === "stripe_failed") {
+            portalError = failureCode;
+            return;
+          }
+        }
         if (result.type === "redirect") close();
         await update({ reset: false });
       } finally {
@@ -108,12 +117,22 @@
     {#if code}
       <p class="checkout-error" role="alert">{checkoutErrors[code]}</p>
     {/if}
+    {#if portalError}
+      <p class="checkout-error" role="alert">{checkoutErrors[portalError]}</p>
+    {/if}
     <input type="hidden" name="plan" value={plan} />
     <SheetActions>
       {#if paymentIssue}
-        <Button variant="primary" size="large" type="submit" formaction="?/portal" disabled={busy}>
+        <Button
+          variant="primary"
+          size="large"
+          type="submit"
+          formaction="/settings?/portal"
+          disabled={busy}
+        >
           支払いと解約（Stripe）
         </Button>
+        <Button size="large" href="/settings">設定で契約を見る</Button>
       {:else}
         <Button variant="primary" size="large" type="submit" disabled={busy}>
           カードの入力へ進む（Stripe）

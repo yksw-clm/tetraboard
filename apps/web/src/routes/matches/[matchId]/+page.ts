@@ -2,10 +2,11 @@ import { gameRules } from "#lib/games/rules.ts";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ data }) => {
-  const rules = gameRules(data.gameId);
+  const { advantageAccess, ...record } = data;
+  const rules = gameRules(record.gameId);
   try {
-    return { record: data, rules, definition: await rules?.load() };
+    return { record, advantageAccess, rules, definition: await rules?.load() };
   } catch {
-    return { record: data, rules, definition: undefined };
+    return { record, advantageAccess, rules, definition: undefined };
   }
 };

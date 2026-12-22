@@ -38,7 +38,21 @@ test.each([
     () => render(LoginPage, { params, form: null, data: { ...data, error: null, returnTo: "/" } }),
   ],
   ["/login/merge", () => render(MergePage)],
-  ["/settings", () => render(SettingsPage, { params, data })],
+  [
+    "/settings",
+    () =>
+      render(SettingsPage, {
+        params,
+        data: {
+          ...data,
+          premiumSummary: null,
+          portalAvailable: false,
+          offered: false,
+          suspended: false,
+        },
+        form: null,
+      }),
+  ],
   ["/settings/account-deletion", () => render(DeletionPage, { params, data })],
 ] as const)("%s の robots メタに noindex を出す", async (_path, renderPage) => {
   await renderPage();

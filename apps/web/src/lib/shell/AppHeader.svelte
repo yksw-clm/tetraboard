@@ -2,13 +2,18 @@
   import { onNavigate } from "$app/navigation";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import Button from "@tetraboard/ui/Button";
+  import type { PremiumMenu } from "#lib/premium/menu.ts";
   import type { Account } from "#lib/auth.ts";
   import AppLogo from "./AppLogo.svelte";
   import AppIcon from "./AppIcon.svelte";
   import AppNav from "./AppNav.svelte";
   import AppDrawer from "./AppDrawer.svelte";
   import AccountMenu from "./AccountMenu.svelte";
-  let { account, pathname }: { account: Account; pathname: string } = $props();
+  let {
+    account,
+    pathname,
+    premiumMenu,
+  }: { account: Account; premiumMenu?: PremiumMenu; pathname: string } = $props();
   let drawer = $state(false);
   let keyboard = $state(false);
 
@@ -45,9 +50,15 @@
   </div>
   <AppLogo />
   <div class="desktop"><AppNav {pathname} /></div>
-  <AccountMenu {account} />
+  <AccountMenu {account} {premiumMenu} />
 </header>
-{#if drawer}<AppDrawer {account} {pathname} {keyboard} close={() => (drawer = false)} />{/if}
+{#if drawer}<AppDrawer
+    {account}
+    {premiumMenu}
+    {pathname}
+    {keyboard}
+    close={() => (drawer = false)}
+  />{/if}
 
 <style>
   header {

@@ -5,7 +5,7 @@ import { writeUsage } from "@tetraboard/usage-events";
 import { legalLinks } from "#lib/premium/legal-links.ts";
 import { premiumPerks } from "#lib/premium/perks.ts";
 import { premiumPlans } from "#lib/premium/plans.ts";
-import { completeCheckout, openPortal, startCheckout } from "#lib/server/premium/checkout.ts";
+import { completeCheckout, startCheckout } from "#lib/server/premium/checkout.ts";
 import { premiumConfig } from "#lib/server/premium/config.ts";
 import {
   isPremium,
@@ -14,6 +14,7 @@ import {
 } from "#lib/server/premium/entitlement.ts";
 import { premiumOffered } from "#lib/server/premium/offer.ts";
 import { createStripe } from "#lib/server/premium/stripe.ts";
+import { readPremiumSummary, type PremiumSummary } from "#lib/server/premium/summary.ts";
 import type { Actions, PageServerLoad } from "./$types";
 
 const loginUrl = "/login?returnTo=%2Fpremium";
@@ -25,6 +26,7 @@ export const load: PageServerLoad = async ({ locals: { session }, url, parent })
   let returned: "done" | "pending" | "canceled" | "expired" | "error" | null = null;
   let premiumUntil: number | null = null;
   let nextRenewal: number | null = null;
+  let premiumSummary: PremiumSummary | null = null;
 
   if (sessionId !== null) {
     if (!session) {
@@ -50,13 +52,19 @@ export const load: PageServerLoad = async ({ locals: { session }, url, parent })
         if (offered) premiumUntil = await readPremiumUntil(env.DB, session.accountId);
         if (result.kind !== "invalid") returned = result.kind;
       }
+      if (offered && isPremium(premiumUntil, today))
+        premiumSummary = await readPremiumSummary(env.DB, session.accountId, today);
     } catch {
       logError("premium_checkout_failed", { entry: "return" });
       returned = "error";
     }
   } else {
     if (url.searchParams.get("canceled") === "1") returned = "canceled";
-    if (offered && session) premiumUntil = await readPremiumUntil(env.DB, session.accountId);
+    if (offered && session) {
+      premiumUntil = await readPremiumUntil(env.DB, session.accountId);
+      if (isPremium(premiumUntil, today))
+        premiumSummary = await readPremiumSummary(env.DB, session.accountId, today);
+    }
   }
 
   if (!offered && returned === null) error(404);
@@ -72,7 +80,9 @@ export const load: PageServerLoad = async ({ locals: { session }, url, parent })
     premium: isPremium(premiumUntil, today),
     premiumUntil,
     nextRenewal,
+    premiumSummary,
     offered,
+    portalAvailable: offered || premiumConfig(env, { quiet: true }).ok,
     perks: offered ? premiumPerks : [],
     legalLinks: offered ? legalLinks : [],
     returned,
@@ -125,30 +135,5 @@ export const actions = {
     if (result.kind === "manage") redirect(303, "/premium");
     if (result.kind === "guest") redirect(303, loginUrl);
     error(404);
-  },
-  portal: async ({ locals: { session }, url }) => {
-    if (!session) redirect(303, loginUrl);
-    const config = premiumConfig(env);
-    if (!config.ok) error(404);
-
-    let result: Awaited<ReturnType<typeof openPortal>>;
-    try {
-      const { success } = await env.PREMIUM_RATE_LIMITER.limit({
-        key: `premium:${session.accountId}`,
-      });
-      if (!success) return fail(429, { code: "rate_limited", portal: true } as const);
-      result = await openPortal({
-        stripe: createStripe({ secretKey: config.secretKey, deadline: AbortSignal.timeout(8000) }),
-        db: env.DB,
-        config,
-        accountId: session.accountId,
-        returnUrl: `${url.origin}/premium`,
-      });
-    } catch {
-      logError("premium_portal_failed", { route: "/premium" });
-      return fail(502, { code: "stripe_failed", portal: true } as const);
-    }
-    if (result.kind === "none") error(404);
-    redirect(303, result.url, { external: ["https://billing.stripe.com"] });
   },
 } satisfies Actions;

@@ -1,6 +1,7 @@
 type StripeRequest = { method: string; path: string; headers: Headers; body: string };
 
 export function fakeStripe() {
+  const schedules = new Map<string, object>();
   const subscriptions = new Map<string, object>();
   const customers = new Map<string, object>();
   const invoices = new Map<string, object>();
@@ -36,11 +37,13 @@ export function fakeStripe() {
       }
       const records = path.startsWith("/v1/subscriptions/")
         ? subscriptions
-        : path.startsWith("/v1/customers/")
-          ? customers
-          : path.startsWith("/v1/invoices/")
-            ? invoices
-            : sessions;
+        : path.startsWith("/v1/subscription_schedules/")
+          ? schedules
+          : path.startsWith("/v1/customers/")
+            ? customers
+            : path.startsWith("/v1/invoices/")
+              ? invoices
+              : sessions;
       const row = records.get(id);
       if (row) return Response.json(row);
     }
@@ -109,6 +112,7 @@ export function fakeStripe() {
     fetch: send,
     requests,
     subscriptions,
+    schedules,
     customers,
     invoices,
     sessions,

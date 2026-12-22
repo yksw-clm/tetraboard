@@ -13,6 +13,8 @@ const data: PageData = {
   premium: false,
   premiumUntil: null,
   nextRenewal: null,
+  premiumSummary: null,
+  portalAvailable: false,
   offered: true,
   perks: premiumPerks,
   legalLinks: [],
@@ -43,7 +45,10 @@ test("月と年の確認を切り替え、ゲストと利用停止中の案内�
     );
   await expect
     .element(dialog.getByRole("button", { name: "支払いと解約（Stripe）" }))
-    .toHaveAttribute("formaction", "?/portal");
+    .toHaveAttribute("formaction", "/settings?/portal");
+  await expect
+    .element(dialog.getByRole("link", { name: "設定で契約を見る" }))
+    .toHaveAttribute("href", "/settings");
   await dialog.getByRole("button", { name: "戻る" }).click();
 
   vi.restoreAllMocks();

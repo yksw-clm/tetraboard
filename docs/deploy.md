@@ -73,7 +73,7 @@ Stripe ダッシュボードから API の鍵（`STRIPE_SECRET_KEY`）、署名�
 
 各環境の Price は、月払い 480 円・年払い 4,800 円、通貨 JPY、請求間隔は月・年です。`apps/web/src/lib/premium/plans.ts` の金額、通貨、間隔と照らし合わせます。
 
-ダッシュボードの「制限付きキー」を作ります。キーの作成画面の項目名で、Customers、Checkout Sessions、Subscriptions、Refunds、Customer portal は Write、Invoices は Read、ほかはすべて None にします。
+ダッシュボードの「制限付きキー」を作ります。キーの作成画面の項目名で、Customers、Checkout Sessions、Subscriptions、Refunds、Customer portal は Write、Invoices と Subscription schedules は Read、ほかはすべて None にします。
 
 値を一つずつコピーして、対応するコマンドを実行します。本番では Worker 名を `tetraboard-prod-web` に変えます。
 
@@ -99,7 +99,7 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 - 金額に「税込」と書くかを決め、画面の表記を合わせます。
 - `apps/web/src/lib/premium/perks.ts` に `ready: true` の特典があることを確かめます。なければ受付を `open` にしても申し込みのページは出ません。
 
-Stripe ダッシュボードで Webhook の送り先に各環境の `/api/stripe/webhook` を登録し、API の版を `2026-12-16.endive` にします。出来事は `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid`、`invoice.payment_failed` を選びます。
+Stripe ダッシュボードで Webhook の送り先に各環境の `/api/stripe/webhook` を登録し、API の版を `2026-12-16.endive` にします。出来事は `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid`、`invoice.payment_failed`、`subscription_schedule.created`、`subscription_schedule.updated`、`subscription_schedule.released`、`subscription_schedule.canceled`、`subscription_schedule.completed`、`subscription_schedule.aborted` を選びます。
 
 カスタマーポータルでは「期間の終わりに解約」を選び、月と年の Price の切り替えと請求書の履歴を有効にします。年に切り替えるときは日割りで計算してすぐに請求します（`always_invoice`）。月に切り替えるときは「ダウングレードを管理」で「期間の終わり」を選び、間隔が短くなるときに適用します。
 

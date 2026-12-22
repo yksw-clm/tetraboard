@@ -1,10 +1,11 @@
 <script lang="ts">
   import Menu from "@tetraboard/ui/Menu";
+  import type { PremiumMenu } from "#lib/premium/menu.ts";
   import type { Account } from "#lib/auth.ts";
   import AccountAvatar from "./AccountAvatar.svelte";
   import AccountSummary from "./AccountSummary.svelte";
   import AccountLogout from "./AccountLogout.svelte";
-  let { account }: { account: Account } = $props();
+  let { account, premiumMenu }: { account: Account; premiumMenu?: PremiumMenu } = $props();
 </script>
 
 <div class="account">
@@ -16,7 +17,7 @@
     {/snippet}
     {#snippet children(close)}
       <div class="content">
-        <AccountSummary {account} select={() => close()} />
+        <AccountSummary {account} {premiumMenu} select={() => close()} />
         {#if account.state === "member"}
           <hr />
           <AccountLogout close={() => close(true)} />

@@ -1,3 +1,4 @@
+import type { PremiumPlan } from "#lib/premium/plans.ts";
 import { logError } from "@tetraboard/error-log";
 import type { PremiumConfig } from "./config";
 import { StripeApiError, type createStripe } from "./stripe";
@@ -127,6 +128,34 @@ export async function listSubscriptions(
   throw new StripeApiError(502);
 }
 
+export type ScheduledPlan = PremiumPlan | "unknown" | null;
+
+async function readScheduledPlan(
+  stripe: Pick<ReturnType<typeof createStripe>, "get">,
+  prices: PremiumConfig["prices"],
+  schedule: unknown,
+  subscription: Subscription,
+): Promise<ScheduledPlan> {
+  if (schedule == null) return null;
+  if (typeof schedule !== "string" || !/^sub_sched_[A-Za-z0-9]+$/.test(schedule)) return "unknown";
+  const phases = object(await stripe.get(`/v1/subscription_schedules/${schedule}`))?.phases;
+  if (!Array.isArray(phases)) return "unknown";
+
+  const end = subscription.currentPeriodEnd / 1000;
+  let next: { start: number; phase: Record<string, unknown> } | undefined;
+  for (const value of phases) {
+    const phase = object(value);
+    const start = phase?.start_date;
+    if (!phase || !timestamp(start)) return "unknown";
+    if (start >= end && (!next || start < next.start)) next = { start, phase };
+  }
+  const items = next?.phase.items;
+  const price = Array.isArray(items) ? object(items[0])?.price : undefined;
+  const priceId = typeof price === "string" ? price : object(price)?.id;
+  const plan = priceId === prices.month ? "month" : priceId === prices.year ? "year" : "unknown";
+  return plan === subscription.plan ? null : plan;
+}
+
 type SyncResult =
   | { kind: "rejected" | "foreign" }
   | { kind: "no_owner"; subscription: Subscription }
@@ -141,13 +170,14 @@ export async function syncSubscription({
 }: {
   stripe: Pick<ReturnType<typeof createStripe>, "get">;
   db: D1Database;
-  config: Pick<PremiumConfig, "livemode" | "envName">;
+  config: Pick<PremiumConfig, "livemode" | "envName" | "prices">;
   subscriptionId: string;
   now?: () => number;
 }): Promise<SyncResult> {
   if (!subscriptionIdPattern.test(subscriptionId)) return { kind: "rejected" };
   const stamp = now();
-  const fields = parseFields(await stripe.get(`/v1/subscriptions/${subscriptionId}`));
+  const payload = object(await stripe.get(`/v1/subscriptions/${subscriptionId}`));
+  const fields = parseFields(payload);
   if (!fields || fields.id !== subscriptionId) return { kind: "rejected" };
   if (fields.livemode !== config.livemode) {
     logError("premium_config_invalid", { code: "livemode_mismatch" });
@@ -159,14 +189,20 @@ export async function syncSubscription({
     logError("premium_config_invalid", { code: "unknown_plan" });
     return { kind: "rejected" };
   }
+  const scheduledPlan = await readScheduledPlan(
+    stripe,
+    config.prices,
+    payload?.schedule,
+    subscription,
+  );
   const [write, owner] = await db.batch<{ account_id: string }>([
     db
       .prepare(`
       INSERT INTO premium_subscriptions (
         subscription_id, account_id, status, plan, current_period_start, current_period_end,
-        cancel_at_period_end, updated_at
+        cancel_at_period_end, updated_at, scheduled_plan
       )
-      SELECT ?, account_id, ?, ?, ?, ?, ?, ?
+      SELECT ?, account_id, ?, ?, ?, ?, ?, ?, ?
       FROM premium_customers WHERE stripe_customer_id = ?
       ON CONFLICT(subscription_id) DO UPDATE SET
         account_id = excluded.account_id,
@@ -175,6 +211,7 @@ export async function syncSubscription({
         current_period_start = excluded.current_period_start,
         current_period_end = excluded.current_period_end,
         cancel_at_period_end = excluded.cancel_at_period_end,
+        scheduled_plan = excluded.scheduled_plan,
         updated_at = excluded.updated_at
       WHERE excluded.updated_at >= premium_subscriptions.updated_at
     `)
@@ -186,6 +223,7 @@ export async function syncSubscription({
         subscription.currentPeriodEnd,
         Number(subscription.cancelAtPeriodEnd),
         stamp,
+        scheduledPlan,
         subscription.customer,
       ),
     db
