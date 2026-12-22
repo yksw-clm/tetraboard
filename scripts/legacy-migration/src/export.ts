@@ -1,5 +1,6 @@
 import process from "node:process";
 import { MigrationError, violation } from "./errors.ts";
+import { databaseFingerprint } from "./guards.ts";
 import { object } from "./jsonl.ts";
 import type { Row } from "./jsonl.ts";
 import { legacyTables, writeLegacyManifest, writeLegacyRows } from "./legacy.ts";
@@ -90,6 +91,7 @@ export async function exportAccounts(
       : isoTime(timestamp, { file: "--exported-at", line: 1 }, "タイムゾーン付き ISO 8601");
   await publishStage(work, "export", force, async (directory) => {
     const query = legacyQuery(env, fetcher, "export");
+    const fingerprint = databaseFingerprint(env.LEGACY_D1_DATABASE_ID!);
     await checkLegacyColumns(query, [
       ...legacyTables,
       { table: "deleted_accounts", columns: ["id", "completed_at_ms"] },
@@ -139,6 +141,6 @@ export async function exportAccounts(
       tables[table] = count;
     }
 
-    writeLegacyManifest(directory, startedAt, false, tables);
+    writeLegacyManifest(directory, startedAt, false, tables, fingerprint);
   });
 }

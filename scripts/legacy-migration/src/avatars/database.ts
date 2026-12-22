@@ -170,10 +170,10 @@ function outputSql(work: string, name: string, groups: string[][], force: boolea
 
 export function loadAvatars(work: string, force: boolean, d1?: BatchD1) {
   const copy = copiedAvatars(work);
+  if (d1) checkWriteTarget(copy, d1);
   const groups = loadSql(copy);
   outputSql(work, "load.sql", groups, force || d1 !== undefined);
   if (!d1) return true;
-  checkWriteTarget(copy.synthetic, d1.remoteName);
   if (copy.target.local !== (d1.remoteName === undefined))
     violation("load-avatars", 1, "D1 とバケットの local または remote をそろえる");
   checkStageOrder(work, d1, avatarsStage);
@@ -231,7 +231,6 @@ export function loadAvatars(work: string, force: boolean, d1?: BatchD1) {
 
 export function verifyAvatars(work: string, d1: D1, bucket: Bucket) {
   const copy = copiedAvatars(work);
-  checkWriteTarget(copy.synthetic, d1.remoteName);
   checkCopiedTarget(copy, bucket);
   checkStageOrder(work, d1, avatarsStage);
   const actualImages = images(d1);
@@ -308,7 +307,7 @@ export async function cleanupAvatars(
     return true;
   }
   const { d1, bucket } = destination;
-  checkWriteTarget(copy.synthetic, d1.remoteName);
+  checkWriteTarget(copy, d1);
   checkBucketTarget(copy.synthetic, bucket.target);
   checkCopiedTarget(copy, bucket);
   checkStageOrder(work, d1, avatarsStage);

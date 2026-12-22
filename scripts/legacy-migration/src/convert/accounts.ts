@@ -34,7 +34,8 @@ export async function convertAccounts(
   const source = stagePath(work, "export");
   checkOutputFile(work, "reports", "convert.json", force);
   await publishStage(work, "convert", force, (directory) => {
-    const { exportedAt: timestamp, synthetic } = manifest(source, 2);
+    const meta = manifest(source, 2);
+    const { exportedAt: timestamp, synthetic } = meta;
     const bots = readBots(botsPath);
     const users = new Set<string>();
     const merged = new Set<string>();
@@ -235,7 +236,7 @@ export async function convertAccounts(
       tables[table] = values.length;
       writeRows(directory, table + ".jsonl", values);
     }
-    const result = { format: 1, exportedAt: timestamp, synthetic, tables, excluded };
+    const result = { format: 1, ...meta, tables, excluded };
     const unknownBots = [...bots].filter((bot) => !users.has(bot)).length;
     writeFileSync(join(directory, "manifest.json"), json(result), { mode: 0o600 });
     return [

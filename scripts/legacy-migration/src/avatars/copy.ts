@@ -142,6 +142,7 @@ export async function copyAvatars(
     format: 1,
     exportedAt: meta.exportedAt,
     synthetic: meta.synthetic,
+    sourceD1Fingerprint: meta.sourceD1Fingerprint,
     bucket: bucket.target.name,
     local: bucket.target.local,
   };

@@ -1,5 +1,11 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+import process from "node:process";
 import { avatarKey } from "../../../../apps/web/src/lib/profile/avatars.ts";
 import type { BatchD1 } from "../d1.ts";
+import { checkWriteTarget, databaseFingerprint } from "../guards.ts";
+import { manifest } from "../jsonl.ts";
+import { stagePath } from "../paths.ts";
 import type { Bucket } from "./bucket.ts";
 import { applyBatches, images, profiles, quote } from "./database.ts";
 import { report } from "./input.ts";
@@ -14,6 +20,18 @@ export function reconcileImages(
   apply: boolean,
   now = Date.now(),
 ) {
+  if (apply && d1.remoteName !== undefined) {
+    const source = stagePath(work, "export");
+    const legacyId = process.env.LEGACY_D1_DATABASE_ID;
+    const meta = lstatSync(join(source, "manifest.json"), { throwIfNoEntry: false })
+      ? manifest(source, 2)
+      : // 復旧で単独で使うときは、環境変数で旧版の D1 を指定する。
+        {
+          synthetic: false,
+          ...(legacyId ? { sourceD1Fingerprint: databaseFingerprint(legacyId) } : {}),
+        };
+    checkWriteTarget(meta, d1);
+  }
   // 行を先に読む。active の行は R2 に置いてから作るので、後で取る一覧に必ず中身がある。
   const rows = images(d1);
   const objects = bucket.list();

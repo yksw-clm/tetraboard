@@ -58,10 +58,10 @@ export async function load(
   if (options.acceptRatingMismatch !== undefined && !definition.conversionChecks)
     violation("--accept-rating-mismatch", 1, "対局の段で使う");
   const source = stagePath(work, definition.source);
-  const { synthetic } = manifest(source);
+  const meta = manifest(source);
   const d1 = connect?.();
   if (d1) {
-    checkWriteTarget(synthetic, d1.remoteName);
+    checkWriteTarget(meta, d1);
     checkStageOrder(work, d1, stage);
   }
   const rows = new Map(

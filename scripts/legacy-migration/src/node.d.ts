@@ -61,6 +61,13 @@ declare module "node:process" {
 declare module "node:os" {
   export function tmpdir(): string;
 }
+declare module "node:crypto" {
+  interface Hash {
+    update(data: string): Hash;
+    digest(encoding: "hex"): string;
+  }
+  export function createHash(algorithm: string): Hash;
+}
 declare module "node:child_process" {
   export function spawnSync(
     command: string,
