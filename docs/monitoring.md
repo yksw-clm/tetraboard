@@ -2,19 +2,24 @@
 
 Cloudflare の Workers Logs では、決まった項目のエラーを見ます。呼び出しごとの自動の記録は切り、失敗の割合や処理時間は Cloudflare の集計で見ます。Monitors が集計とログを定期的に確かめ、Discord の非公開チャンネルとメールに知らせます。決定の経緯は [ADR 0089](adr/0089-monitoring.md) と [ADR 0093](adr/0093-monitor-limit.md) にあります。
 
-ダッシュボードの設定と最後に合わせた日: 2026-12-22（ステージングの見張り A・B・6・7。合わせ直したら、この行と ADR 0093 の同じ行に日付を書きます）
+ダッシュボードの設定と最後に合わせた日: 2026-12-22（ステージングの見張り A・B・4・6・7。合わせ直したら、この行と ADR 0093 の同じ行に日付を書きます）
 
 ## 記録すること・しないこと
 
-| 記録する                                                                                              | 記録しない                                 |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| Worker の名前、処理の種類、HTTP の状態コード、成功・失敗、かかった時間、CPU 時間（Cloudflare の集計） | 名前、メール、アイコン、プロフィールの文   |
-| 事件の名前（`event`）、入口（`entry`）、ルート ID、メソッド、要求の URL のパス（Cloudflare が足す）   | チャットの本文、フィードバックや通報の本文 |
-| エラーの種類、メッセージ（300 字まで。SyntaxError は出しません）、スタックのフレーム                  | セッション、Cookie、トークン、秘密の値     |
-| ルーム ID、対局 ID、ゲームの種類、席、版、試行回数、件数                                              | IP、User-Agent、URL の検索部分、ヘッダー   |
-| D1 のクエリの時間とエラー（集計。SQL 文だけで値は入りません）                                         | アカウントの ID（パスに入る場合を除く）    |
+| 記録する                                                                                                        | 記録しない                                 |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Worker の名前、処理の種類、HTTP の状態コード、成功・失敗、かかった時間、CPU 時間（Cloudflare の集計）           | 名前、メール、アイコン、プロフィールの文   |
+| 事件の名前（`event`）、入口（`entry`）、ルート ID、メソッド、開いていたページの URL とパス（Cloudflare が足す） | チャットの本文、フィードバックや通報の本文 |
+| エラーの種類、メッセージ（300 字まで。SyntaxError は出しません）、スタックのフレーム                            | セッション、Cookie、トークン、秘密の値     |
+| ルーム ID、対局 ID、ゲームの種類、席、版、試行回数、件数                                                        | IP、User-Agent、URL の検索部分、ヘッダー   |
+| D1 のクエリの時間とエラー（集計。SQL 文だけで値は入りません）                                                   | アカウントの ID                            |
 
-要求の URL のパスは、カスタムのログ（`console.error`）に Cloudflare が自動で足すもので、今の設定では残ります。`/players/[id]` や `/rooms/[roomId]` のように、利用者のページやルームの ID が入ることがあります。
+開いていたページの URL とパス（`$workers.event.request.url`・`$workers.event.request.path`）は、Cloudflare がカスタムのログ（`console.error`）に自動で足します。止める設定は Workers Logs の公式の文書にありません。`/users/<ID>` のように利用者のページの ID が入ることがありますが、オーナーが受け入れました（2026-12-22。[ADR 0093](adr/0093-monitor-limit.md) の決定 7）。
+
+- URL の検索部分は伏せられます。IP、名前、メールは残りません。
+- 残るのは 7 日間で、見られるのは Cloudflare のアカウントの人だけです。
+- Tail Worker で項目を選び直して残す案は取りません。Tail Worker が失敗すると、記録ごと消えるおそれがあるためです。
+- プライバシーポリシーへの書き足しは TB-78 で行います。
 
 ログはダッシュボードの **Workers & Pages → 対象の Worker → Observability** で開き、`attributes['event']` で絞ります。
 
@@ -40,24 +45,25 @@ Cloudflare の Workers Logs では、決まった項目のエラーを見ます�
 
 アカウントの Workers は有料プランです（2026-12-22 にダッシュボードで確認）。月 50 GB を超えた分に 1 GB あたり $0.25 がかかり、1 日 5 TB が上限です。無料プランに戻すと、1 日 0.5 GB を超えたところで、その日（00:00 UTC まで）は新しいログが入らなくなります。[料金](https://developers.cloudflare.com/observability/pricing/)
 
-取り込みが止まっても、集計を読む見張り A・B・6 は動き続けます。ログを読む 7 は新しい失敗を数えられなくなります。見張り A が鳴り続けるときは、ダッシュボードの **Billable Usage** で取り込みの量を確かめます。
+取り込みが止まっても、集計を読む見張り A・B・4・6 は動き続けます。ログを読む 7 は新しい失敗を数えられなくなります。見張り A が鳴り続けるときは、ダッシュボードの **Billable Usage** で取り込みの量を確かめます。
 
 ## 見張り
 
-見張りは **Observability → モニター** で作ります（[Monitors](https://developers.cloudflare.com/notifications/monitors/)）。作れる見張りはアカウント全体で 5 つまでで、ステージングと本番で共有します（作るときに `this account can have at most 5 custom analytics policies` で止まります）。そのため、同じ集計を読む条件を 1 つの見張りにまとめ、4 つにしています。決定の経緯は [ADR 0093](adr/0093-monitor-limit.md) にあります。
+見張りは **Observability → モニター** で作ります（[Monitors](https://developers.cloudflare.com/notifications/monitors/)）。作れる見張りはアカウント全体で 5 つまでで、ステージングと本番で共有します（作るときに `this account can have at most 5 custom analytics policies` で止まります）。そのため、同じ集計を読む条件をまとめ、5 つすべてを使っています。決定の経緯は [ADR 0093](adr/0093-monitor-limit.md) にあります。
 
-| 名前                                       | 集計                               | 値と条件                                                                                                                                                                                                                                    | しきい値・平均・実行間隔 |
-| ------------------------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| A. 画面と Worker（1 急増・2 割合・3 遅さ） | `events.workersInvocations`        | 1: 画面と対局の Worker で、15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: 画面の Worker が 15 分で 50 件以上あり、失敗の割合が 2% を超える<br>3: 画面の Worker が 15 分で 50 件以上あり、95% 点が 3000 ms を超える | 1 以上、15m、15m         |
-| B. Durable Object（1 急増・2 遅さ）        | `events.durableObjectsInvocations` | 1: 15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: alarm・jsrpc・hibernation が 15 分で 30 件以上あり、95% 点が 2000 ms を超える                                                                                    | 1 以上、15m、15m         |
-| 6. D1 のエラー                             | `events.d1Queries`                 | 1 時間のエラーの件数                                                                                                                                                                                                                        | 5 以上、1h、1h           |
-| 7. 対局が止まるエラー                      | `logs.workersLogs`                 | 15 分の `match_archive_failed`・`deadline_left_over`・`cpu_move_save_failed` の件数                                                                                                                                                         | 1 以上、15m、15m         |
+| 名前                                | 集計                               | 値と条件                                                                                                                                                            | しきい値・平均・実行間隔 |
+| ----------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| A. 画面と Worker（1 急増・2 割合）  | `events.workersInvocations`        | 1: 画面と対局の Worker で、15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: 画面の Worker が 15 分で 50 件以上あり、失敗の割合が 2% を超える | 1 以上、15m、15m         |
+| B. Durable Object（1 急増・2 遅さ） | `events.durableObjectsInvocations` | 1: 15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: alarm・jsrpc・hibernation が 15 分で 30 件以上あり、95% 点が 2000 ms を超える            | 1 以上、15m、15m         |
+| 4. 画面の遅さ                       | `events.workersInvocations`        | 画面の Worker の 15 分の 95% 点（ms）。15 分で 50 件未満なら 0                                                                                                      | 3000 を超える、15m、15m  |
+| 6. D1 のエラー                      | `events.d1Queries`                 | 1 時間のエラーの件数                                                                                                                                                | 5 以上、1h、1h           |
+| 7. 対局が止まるエラー               | `logs.workersLogs`                 | 15 分の `match_archive_failed`・`deadline_left_over`・`cpu_move_save_failed` の件数                                                                                 | 1 以上、15m、15m         |
 
 ステージングでは名前の先頭に `staging` を付けます。どの見張りにも Discord とメールの両方を付け、知らせ直し（通知の繰り返し）は 6h にします。
 
 ### 値の読み方
 
-A と B は、満たした条件の番号を値として返します。条件を満たさないときは 0 です。いくつかの条件を同時に満たすときは、小さい番号の値だけが返ります。知らせを受けたら、ダッシュボードの見張りの画面で値を見て、どの条件で鳴ったかを確かめます。同時に満たしたほかの条件は、集計の画面で確かめます。
+A と B は、満たした条件の番号を値として返します。条件を満たさないときは 0 です。いくつかの条件を同時に満たすときは、小さい番号の値だけが返ります。4 は 95% 点の ms をそのまま返します。知らせを受けたら、ダッシュボードの見張りの画面で値を見て、どの条件で鳴ったかを確かめます。同時に満たしたほかの条件は、集計の画面で確かめます。
 
 A の 2 は、もとの「画面の失敗の割合」（SLO、目標 98%）を 15 分の窓だけで判定します。見張りの画面は SQL に時刻の条件を書けず、時間範囲は実行間隔の長さになります。そのため、長い窓（1 時間）の条件は外しています。
 
@@ -66,7 +72,15 @@ D1 の集計は標本を取っていて、1 件の行が数件分（`sampleInter
 ### ダッシュボードでの入れ方
 
 1. **モニターを作成 → しきい値** を選び、**カスタムSQL** に下の SQL を貼ります。置き換え文字はそのときに入れ替えます。
-2. **次の場合にトリガー** で演算子を **以上または等しい**（`>=`）にし、しきい値と **平均** を表のとおりにします。画面の **以上** は `>` の意味です。
+
+   | 置き換え文字         | ステージング                  | 本番                       |
+   | -------------------- | ----------------------------- | -------------------------- |
+   | `<画面の Worker 名>` | `tetraboard-staging-web`      | `tetraboard-prod-web`      |
+   | `<対局の Worker 名>` | `tetraboard-staging-realtime` | `tetraboard-prod-realtime` |
+   | `<D1 の ID>`         | `tetraboard-staging` の ID    | `tetraboard-prod` の ID    |
+   | `<ACCOUNT_TAG>`      | アカウントの ID               | 同じ                       |
+
+2. **次の場合にトリガー** で演算子を **以上または等しい**（`>=`）にし、しきい値と **平均** を表のとおりにします。4 は **以上** にします。画面の **以上** は `>` の意味です。
 3. **実行間隔** を表のとおりにします。1h は **カスタム** を選び、`1h` と入れます。**通知の繰り返し** は 6h にします。
 4. **作成** を押し、**アラートの詳細** で名前を入れ、**送信先を設定** で Discord の宛先にチェックを入れ、**メール受信者の追加** でメールを入れて **モニターを作成** を押します。
 
@@ -84,13 +98,11 @@ SQL は見張りの「自動」の時間範囲で使います。次の書き方�
 SELECT CASE WHEN countIf(httpResponseStatus >= 500 OR status NOT IN ('success', 'clientDisconnected', 'responseStreamDisconnected')) >= 20 THEN 1.0
   WHEN countIf(httpResponseStatus >= 500 OR status NOT IN ('success', 'clientDisconnected', 'responseStreamDisconnected')) >= 3
     AND countIf(httpResponseStatus >= 500 OR status NOT IN ('success', 'clientDisconnected', 'responseStreamDisconnected')) * 2 >= COUNT() THEN 1.0
-  WHEN countIf(scriptName = 'tetraboard-staging-web') >= 50
-    AND countIf(scriptName = 'tetraboard-staging-web' AND httpResponseStatus >= 500 OR scriptName = 'tetraboard-staging-web' AND status NOT IN ('success', 'clientDisconnected', 'responseStreamDisconnected')) * 50 > countIf(scriptName = 'tetraboard-staging-web') THEN 2.0
-  WHEN countIf(scriptName = 'tetraboard-staging-web') >= 50
-    AND quantileWeighted(0.95, wallTimeUs, CASE WHEN scriptName = 'tetraboard-staging-web' THEN sampleInterval ELSE 0 END) / 1000 > 3000 THEN 3.0
+  WHEN countIf(scriptName = '<画面の Worker 名>') >= 50
+    AND countIf(scriptName = '<画面の Worker 名>' AND httpResponseStatus >= 500 OR scriptName = '<画面の Worker 名>' AND status NOT IN ('success', 'clientDisconnected', 'responseStreamDisconnected')) * 50 > countIf(scriptName = '<画面の Worker 名>') THEN 2.0
   ELSE 0.0 END AS value
 FROM events.workersInvocations
-WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName IN ('tetraboard-staging-web', 'tetraboard-staging-realtime')
+WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName IN ('<画面の Worker 名>', '<対局の Worker 名>')
 ```
 
 ### B. Durable Object
@@ -104,7 +116,16 @@ SELECT CASE WHEN countIf(NOT status IN ('success', 'clientDisconnected', 'respon
     AND quantileWeighted(0.95, wallTimeUs, CASE WHEN invocationType IN ('alarm', 'jsrpc', 'hibernation') THEN sampleInterval ELSE 0 END) / 1000 > 2000 THEN 2.0
   ELSE 0.0 END AS value
 FROM events.durableObjectsInvocations
-WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = 'tetraboard-staging-realtime'
+WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = '<対局の Worker 名>'
+```
+
+### 4. 画面の遅さ
+
+```sql
+-- 4
+SELECT CASE WHEN COUNT() >= 50 THEN quantileWeighted(0.95, wallTimeUs, sampleInterval) / 1000 ELSE 0.0 END AS value
+FROM events.workersInvocations
+WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = '<画面の Worker 名>'
 ```
 
 ### 6. D1 のエラー
@@ -113,7 +134,7 @@ WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = 'tetraboard-staging-realtime
 -- 6
 SELECT countIf(error != '') AS value
 FROM events.d1Queries
-WHERE accountTag = '<ACCOUNT_TAG>' AND databaseId = '<ステージングの D1 の ID>'
+WHERE accountTag = '<ACCOUNT_TAG>' AND databaseId = '<D1 の ID>'
 ```
 
 ### 7. 対局が止まるエラー
@@ -122,21 +143,22 @@ WHERE accountTag = '<ACCOUNT_TAG>' AND databaseId = '<ステージングの D1 �
 -- 7
 SELECT COUNT() AS value
 FROM logs.workersLogs
-WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = 'tetraboard-staging-realtime'
+WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = '<対局の Worker 名>'
   AND (attributes['event'] = 'match_archive_failed'
     OR attributes['event'] = 'deadline_left_over'
     OR attributes['event'] = 'cpu_move_save_failed')
 ```
 
 - 対局の Worker の WebSocket の正常な切断は `clientDisconnected`・`responseStreamDisconnected` として数えられるので、失敗から外しています。
-- 対局の Worker の `http` の呼び出しは WebSocket の接続の長さを含むので、遅さの条件から外しています。
-- D1 の集計はアカウント全体なので、旧版の D1 が入らないよう、必ず D1 の ID で絞ります。
+- 対局の Worker の `http` の呼び出しは WebSocket の接続の長さを含むので、B の遅さの条件から外しています。
+- D1 の集計はアカウント全体なので、旧版の D1 が入らないよう、必ず D1 の ID で絞ります。D1 を作り直したら、6 の `<D1 の ID>` を新しい ID に替えます。替えないと、6 は消えた D1 を数えて 0 のままになります。
 - 7 は Workers Logs を使うので、[`cf deploy --mode staging` の手順](deploy.md#デプロイとマイグレーション)でログの設定を当ててから数えられます。
 
 ### 見逃すもの
 
 - 15 分の失敗が 2 件以下では、A と B の 1 は鳴りません。1〜2 件で知らせが増えるのを避け、ログと翌日の見直しで拾います。
 - 失敗が 3〜19 件でも、失敗の割合が 50% 未満なら A と B の 1 は鳴りません。この場合はほかの要求が通っています。A の 2 は、画面の要求が 15 分で 50 件以上あるときだけ、2% を超える失敗で鳴ります。
+- 知らせ直しは、見張りが鳴り続けているあいだの繰り返しです。値が変わっても、新しくは知らせません。そのため、B の 2（対局の処理の遅さ）が鳴り続けているあいだに B の 1（失敗の急増）が起きても、知らせは次の知らせ直しまで、最大 6 時間遅れます。A の 2（割合）が鳴り続けているあいだの A の 1 も同じです。A か B が鳴ったら、集計の画面で値の変化を見ます。画面の遅さは 4 に分けてあるので、A の知らせを遅らせません。
 - ドメイン、route、DNS の設定の誤りや Cloudflare 自体の障害で要求が Worker まで届かなければ、集計に残らず、どの見張りでも気づけません。外から定期的に要求する見張り（Cloudflare の Health Checks や外のサービス）は、費用か外のサービスが要るため、今回は入れません。
 - しきい値の見直しでは、この基準より下の失敗を集計で数え、基準を変えるか決めます。
 
@@ -144,27 +166,35 @@ WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = 'tetraboard-staging-realtime
 
 **通知 → 目的地** で、Discord の非公開チャンネルの Webhook の宛先（ステージングは `tetraboard-staging-discord`）を作ります。Webhook の URL はオーナーが入力します。リポジトリ、チャット、報告、スクリーンショットには残しません。メールは宛先として作らず、見張りごとに **通知メール** に入れます。
 
-届くかの試験には、空いている 1 つを使い、試験のあいだだけ「試験の知らせ」を作ります。試験が済んだら消します。
+見張りは 5 つとも使っているので、届くかを試すときは、4（画面の遅さ）を一時的に消して「試験の知らせ」に置き換えます。試験のあいだ、画面の遅さは知らせが来ません。試験が済んだら「試験の知らせ」を消し、4 を作り直します。
 
 ```sql
 -- 試験の知らせ（ステージングだけ）
 SELECT COUNT() AS value
 FROM logs.workersLogs
-WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = 'tetraboard-staging-web'
+WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = '<画面の Worker 名>'
   AND attributes['event'] = 'test_error'
 ```
 
 しきい値は 1 以上、平均と実行間隔は 15m にします。
 
-1. ステージングの管理者が `/admin/test-error` で「テスト用のエラーを起こす」を押します。画面はエラーの表示になります。
-2. 15〜30 分で「試験の知らせ」が Discord とメールの両方に届くことを確かめます。
-3. Query Builder で `logs.workersLogs` を開き、試験の時刻に `test_error` と `unexpected_error` があることを確かめます。呼び出しごとの自動の記録（invocation logs）がないことも確かめます。
-4. 「試験の知らせ」を消します。
+1. 4 を消し、「試験の知らせ」を作ります。
+2. ステージングの管理者が `/admin/test-error` で「テスト用のエラーを起こす」を押します。画面はエラーの表示になります。
+3. 15〜30 分で「試験の知らせ」が Discord とメールの両方に届くことを確かめます。
+4. Query Builder で `logs.workersLogs` を開き、試験の時刻に `test_error` と `unexpected_error` があることを確かめます。呼び出しごとの自動の記録（invocation logs）がないこと、カスタムのログに要求のヘッダー（`request.headers`）、`request.cf`、IP がないことも確かめます。
+5. 「試験の知らせ」を消し、4 を作り直します。
 
-2026-12-22 の試験では、知らせが両方に届きました。ログには決まった項目と、Cloudflare が足す要求の URL とパス（`$workers.event.request.url`・`$workers.event.request.path`）だけが入っていました。URL の検索部分は伏せられ、IP、名前、メール、トークンはありませんでした。
+2026-12-22 の試験では、知らせが両方に届きました。ログには決まった項目と、Cloudflare が足す開いていたページの URL とパスが入っていました。URL の検索部分は伏せられ、ヘッダー、IP、名前、メール、トークンはありませんでした。
 
-## 本番への切り替えと見直し
+## 本番への付け替え
 
-上限は本番と共有なので、ステージングと本番の見張りを同時には持てません。切り替えのときは、4 つの見張りの Worker 名を `tetraboard-prod-*` に、D1 の ID を本番のものに替えます。名前の先頭の `staging` は外します。そのあと、ステージングには見張りがなくなります。空いた 1 つは、本番で届くかを試すのに使います。「試験の知らせ」は本番には作りません。本番の試験ページへの要求は 404 になるため、しきい値を一時的に 0 以上にした見張りで試します。
+上限は本番と共有なので、ステージングと本番の見張りを同時には持てません。切り替えの前日か当日、[当日の手順](cutover.md#手順)の 1 の前に、ステージングの 5 つを本番に付け替えます。付け替えたあとは、ステージングには見張りがありません。リハーサルを流すあいだもステージングで見張れるよう、早くは付け替えません。
+
+1. 5 つの SQL の置き換え文字を、[置き換え文字の表](#ダッシュボードでの入れ方)の本番の値に替えます。名前の先頭の `staging` は外します。
+2. 6 の `<D1 の ID>` は、その時点の `tetraboard-prod` の ID にします。当日の手順や[戻し方](cutover.md#戻し方)で D1 を作り直したら、6 の ID をもう一度替えます。
+3. 本番の Worker で届くかを試すときは、4 を一時的に消し、しきい値を 0 以上にした見張りを作ります。Discord とメールに届いたら消し、4 を作り直します。「試験の知らせ」は本番には作りません。本番の試験ページへの要求は 404 になります。
+4. 付け替え（S）のあと、要求が流れ始めたら、5 つの SQL のしきい値の部分を緩めた写しを SQL API か見張りの画面のプレビューで流します。A の 1・2、B の 1・2、4、6 が本番の件数を数えていることを確かめます。
+
+## 見直し
 
 ステージングで 1〜2 週間動かしてからしきい値を見直します。見直したら、この文書と ADR 0093 の「ダッシュボードの設定と最後に合わせた日」を更新します。
