@@ -10,6 +10,7 @@ type ResolvedTarget = {
   targetAccountId: string | null;
   dedupKey: string;
   snapshot: object;
+  avatarImage?: string | null;
 };
 
 type TargetResolvers = {
@@ -19,7 +20,7 @@ type TargetResolvers = {
     ...details: Kind extends "chat_message"
       ? [message: ChatMessage, playerName: string]
       : Kind extends "account"
-        ? [playerName: string]
+        ? [playerName: string, avatarImage: string | null]
         : []
   ) => ResolvedTarget | null;
 };
@@ -56,7 +57,7 @@ export const resolveTarget: TargetResolvers = {
       snapshot: { name, gameId, status, hostId },
     };
   },
-  account({ roomId, accountId }, { seats, name, gameId, status }, playerName) {
+  account({ roomId, accountId }, { seats, name, gameId, status }, playerName, avatarImage) {
     const seat = seats.findIndex(
       (occupant) => occupant?.kind === "human" && occupant.playerId === accountId,
     );
@@ -64,8 +65,9 @@ export const resolveTarget: TargetResolvers = {
     return {
       targetId: accountId,
       targetAccountId: accountId,
-      dedupKey: `account:${roomId}:${accountId}:${playerName}`,
-      snapshot: { name: playerName, seat, roomName: name, gameId, status },
+      dedupKey: `account:${roomId}:${accountId}:${playerName}:${avatarImage ?? ""}`,
+      avatarImage,
+      snapshot: { name: playerName, avatarImage, seat, roomName: name, gameId, status },
     };
   },
 };

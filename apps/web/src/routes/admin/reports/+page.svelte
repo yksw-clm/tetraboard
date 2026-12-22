@@ -14,6 +14,8 @@
     usersHref,
   } from "#lib/admin/presentation.ts";
   import { stampText } from "#lib/chat/stamps.ts";
+  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import ReportAvatar from "./ReportAvatar.svelte";
   import { deletedPlayerName } from "#lib/profile/rules.ts";
   import { reportReasonLabels } from "#lib/report/reasons.ts";
   import type { PageProps } from "./$types";
@@ -21,7 +23,7 @@
   import "../admin.css";
 
   let { data, form }: PageProps = $props();
-  let confirming = $state(false);
+  let confirming = $state<"reset" | "resetPlayer" | "resetAvatar">();
   const roomStatuses = { waiting: "待機中", playing: "対局中", finished: "終局後" };
 
   function actionUrl(action: string, target: string) {
@@ -113,6 +115,31 @@
             </p>
           {/if}
         {/if}
+        {#if item.kind === "account" && (item.snapshot.avatarImage || item.currentAvatar)}
+          <div class="avatars">
+            {#if item.snapshot.avatarImage}
+              <div>
+                <div>通報の時点</div>
+                <ReportAvatar id={item.snapshot.avatarImage} alt="通報の時点のアイコン" />
+              </div>
+            {/if}
+            {#if item.currentAvatar}
+              <div>
+                <div>今のアイコン</div>
+                {#if item.currentAvatar.kind === "image"}
+                  <ReportAvatar id={item.currentAvatar.id} alt="今のアイコン" />
+                {:else}
+                  <img
+                    src={avatarUrl(item.currentAvatar)}
+                    alt="今のアイコン"
+                    width="64"
+                    height="64"
+                  />
+                {/if}
+              </div>
+            {/if}
+          </div>
+        {/if}
       </div>
       <ul class="admin-list">
         {#each item.reports as report (report.id)}
@@ -120,6 +147,9 @@
             {#if item.kind !== "room_name" && report.name && report.name !== item.name}<span>
                 {report.name}
               </span>{/if}
+            {#if report.avatarImage && report.avatarImage !== item.snapshot.avatarImage}
+              <ReportAvatar id={report.avatarImage} alt="通報の時点のアイコン" size={32} />
+            {/if}
             <span class="admin-chip">{reportReasonLabels[report.reason] ?? report.reason}</span>
             <time class="admin-muted" datetime={new Date(report.createdAt).toISOString()}>
               {adminTime(report.createdAt)}
@@ -144,7 +174,7 @@
             method="POST"
             action={actionUrl("resolve", target)}
             use:enhance={() => {
-              confirming = false;
+              confirming = undefined;
             }}
           >
             <input type="hidden" name="target" value={target} />
@@ -154,33 +184,50 @@
               <Button type="submit" variant="primary">対応済みにする</Button>
               <Button type="submit" formaction={actionUrl("dismiss", target)}>却下</Button>
               {#if item.kind === "room_name"}
-                <Button variant="danger" onclick={() => (confirming = true)}>ルーム名を戻す</Button>
+                <Button variant="danger" onclick={() => (confirming = "reset")}>
+                  ルーム名を戻す
+                </Button>
               {:else if item.kind === "account" && item.reports.some(({ reason }) => reason === "inappropriate_name")}
-                <Button variant="danger" onclick={() => (confirming = true)}>名前を戻す</Button>
+                <Button variant="danger" onclick={() => (confirming = "resetPlayer")}>
+                  名前を戻す
+                </Button>
+              {/if}
+              {#if item.kind === "account" && item.reports.some(({ reason }) => reason === "inappropriate_avatar")}
+                <Button variant="danger" onclick={() => (confirming = "resetAvatar")}>
+                  アイコンを戻す
+                </Button>
               {/if}
             </div>
           </form>
           {#if confirming && item.kind !== "chat_message"}
-            {@const resetLabel = item.kind === "room_name" ? "ルーム名を戻す" : "名前を戻す"}
-            <Dialog label={resetLabel} close={() => (confirming = false)} focusTarget="h2">
+            {@const resetLabel =
+              confirming === "resetAvatar"
+                ? "アイコンを戻す"
+                : confirming === "resetPlayer"
+                  ? "名前を戻す"
+                  : "ルーム名を戻す"}
+            <Dialog label={resetLabel} close={() => (confirming = undefined)} focusTarget="h2">
               <h2>
                 {item.kind === "room_name"
                   ? `ルーム名を「${resetName(item.gameId)}」に戻しますか？`
-                  : "名前を未設定に戻しますか？"}
+                  : confirming === "resetAvatar"
+                    ? "アップロードされたアイコンを外し、用意した絵柄に戻しますか？"
+                    : "名前を未設定に戻しますか？"}
               </h2>
               {#if item.kind === "account"}
-                <p>「不適切な名前」の通報だけを対応済みにします。ほかの理由の通報は残ります。</p>
+                <p>
+                  「{confirming === "resetAvatar"
+                    ? "不適切なアイコン"
+                    : "不適切な名前"}」の通報だけを対応済みにします。ほかの理由の通報は残ります。
+                </p>
               {/if}
               <div class="buttons">
-                <Button onclick={() => (confirming = false)}>戻る</Button>
+                <Button onclick={() => (confirming = undefined)}>戻る</Button>
                 <Button
                   type="submit"
                   variant="danger"
                   form="moderation-form"
-                  formaction={actionUrl(
-                    item.kind === "room_name" ? "reset" : "resetPlayer",
-                    target,
-                  )}
+                  formaction={actionUrl(confirming, target)}
                 >
                   {resetLabel}
                 </Button>
@@ -201,6 +248,8 @@
               <div><a href={usersHref(action.admin_id)}>{action.admin_id}</a></div>
               {#if action.action === "reset_display_name" && action.detail}
                 <div>元の名前 {JSON.parse(action.detail).from ?? "未設定"}</div>
+              {:else if action.action === "reset_avatar_image" && action.detail}
+                <div>元の画像 ID 末尾 {JSON.parse(action.detail).image?.slice(-8) ?? "未設定"}</div>
               {/if}
               {#if action.memo}<p class="note">{action.memo}</p>{/if}
             </li>
@@ -270,6 +319,15 @@
     background: var(--c-row);
     border-radius: var(--r-chip);
     padding: var(--s3);
+  }
+  .avatars {
+    display: flex;
+    align-items: end;
+    gap: var(--s3);
+    margin-top: var(--s2);
+  }
+  .avatars img {
+    border-radius: 50%;
   }
   .message {
     margin: var(--s2) 0 0;

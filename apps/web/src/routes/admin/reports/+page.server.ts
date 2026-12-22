@@ -1,4 +1,6 @@
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
+import { logError } from "@tetraboard/error-log";
+import { sweepAvatarImages } from "#lib/server/images/sweep.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
 import { reportStatuses, reportsHref } from "#lib/admin/presentation.ts";
 import { parseReportNote } from "#lib/report/reasons.ts";
@@ -35,7 +37,8 @@ function handleAction(action: Action) {
       !target ||
       (target.kind === "room_name" && !isRoomId(target.id)) ||
       (action === "reset_room_name" && target.kind !== "room_name") ||
-      (action === "reset_display_name" && target.kind !== "account")
+      ((action === "reset_display_name" || action === "reset_avatar_image") &&
+        target.kind !== "account")
     ) {
       return fail(400, { message: "通報の対象を選んでください。" });
     }
@@ -45,17 +48,25 @@ function handleAction(action: Action) {
         message: "運営メモは改行以外の制御文字を使わず、500 文字以内で入力してください。",
       });
 
+    const now = Date.now();
     const result = await moderateReports(env.DB, env.GAME_ROOM, {
       adminId,
       action,
       target,
       memo,
-      now: Date.now(),
+      now,
     });
     if (result === "already_handled") return fail(409, { message: "すでに対応されています。" });
     if (result === "room_not_found")
       return fail(404, { message: "ルームはもうありません。対応済みか却下にしてください。" });
     if (result === "rename_failed") return fail(500, { message: "ルーム名を戻せませんでした。" });
+    if (action === "reset_avatar_image") {
+      waitUntil(
+        sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now).catch(() => {
+          logError("background_failed", { entry: "avatar_sweep" });
+        }),
+      );
+    }
     redirect(
       303,
       reportsHref(action === "dismiss" ? "dismissed" : "resolved", target.kind, target.id),
@@ -67,5 +78,6 @@ export const actions = {
   resolve: handleAction("resolve"),
   dismiss: handleAction("dismiss"),
   resetPlayer: handleAction("reset_display_name"),
+  resetAvatar: handleAction("reset_avatar_image"),
   reset: handleAction("reset_room_name"),
 } satisfies Actions;

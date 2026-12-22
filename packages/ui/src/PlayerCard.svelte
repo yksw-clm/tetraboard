@@ -6,6 +6,7 @@
   let {
     name,
     image,
+    fallback,
     cpu,
     badge,
     note,
@@ -20,6 +21,7 @@
     ready = false,
   }: {
     image?: string;
+    fallback?: string;
     name?: string;
     cpu?: string | true;
     badge?: Snippet;
@@ -44,7 +46,7 @@
   class:mine
 >
   {#if name}
-    <Avatar {image} {host} {connection} kind={cpu ? "cpu" : empty ? "empty" : "human"}>
+    <Avatar {image} {fallback} {host} {connection} kind={cpu ? "cpu" : empty ? "empty" : "human"}>
       {#if badge}<SeatBadge>{@render badge()}</SeatBadge>{/if}
     </Avatar>
     <div class="info">

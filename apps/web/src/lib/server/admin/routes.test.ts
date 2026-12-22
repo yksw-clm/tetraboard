@@ -28,8 +28,8 @@ function entries(): [string, Entry][] {
 
 async function status(run: () => unknown): Promise<number | "ok"> {
   try {
-    await run();
-    return "ok";
+    const result = await run();
+    return result instanceof Response ? result.status : "ok";
   } catch (error) {
     return isHttpError(error) ? error.status : "ok";
   }
@@ -49,6 +49,10 @@ test("管理者でなければ、/admin 以下のすべての load、form action
       "/admin/+page.server.ts load",
       "/admin/reports/+page.server.ts load",
       "/admin/reports/+page.server.ts ?/resolve",
+      "/admin/reports/+page.server.ts ?/resetAvatar",
+      "/admin/images/+page.server.ts load",
+      "/admin/images/+page.server.ts ?/default",
+      "/admin/images/avatars/[id]/+server.ts GET",
       "/admin/users/+page.server.ts load",
       "/admin/users/[id]/+page.server.ts load",
     ]),

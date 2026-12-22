@@ -7,7 +7,7 @@
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
   import type { Account } from "#lib/auth.ts";
-  import { autoAvatar, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
+  import { autoAvatar, avatarPresets, avatarImage } from "#lib/profile/avatars.ts";
   import { handleLimit, type HandleChange } from "#lib/profile/handle-quota.ts";
   import { nameLength, parseHandle } from "#lib/profile/rules.ts";
   import HandleField from "./HandleField.svelte";
@@ -123,7 +123,7 @@
               bind:group={avatar}
               aria-label={preset.name}
             />
-            <Avatar image={avatarUrl({ kind: "preset", id: preset.id })} />
+            <Avatar {...avatarImage({ kind: "preset", id: preset.id })} />
             {#if avatar === preset.id}<span aria-hidden="true">✓</span>{/if}
           </label>
         {/each}

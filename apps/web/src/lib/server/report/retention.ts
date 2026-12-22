@@ -31,7 +31,7 @@ export function cleanupReports(
       SELECT id FROM moderation_actions WHERE created_at < ? LIMIT 100
     )`)
       .bind(now - ACTION_RETENTION_MS),
-    // 記録の行は 1 年残すが、対応前の名前（detail）は自由記述と同じ 180 日で消す。
+    // 記録の行は 1 年残すが、対応前の名前と画像 ID を含む詳細（detail）は自由記述と同じ 180 日で消す。
     db
       .prepare(`UPDATE moderation_actions SET detail = NULL WHERE id IN (
       SELECT id FROM moderation_actions WHERE detail IS NOT NULL AND created_at < ? LIMIT 100

@@ -8,6 +8,7 @@ import {
   avatarSize,
   avatarUploadLimit,
   avatarUploadWindow,
+  avatarUploadsOpen,
 } from "#lib/server/images/avatars.ts";
 import { checkImage } from "#lib/server/images/check.ts";
 import { sweepAvatarImages } from "#lib/server/images/sweep.ts";
@@ -35,16 +36,18 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
   const { DB: db, IMAGE_BUCKET: bucket } = env;
   const account = await db
     .prepare(`
-    SELECT a.id, EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
+    SELECT a.id, ${avatarUploadsOpen} AS uploads_open, EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
     FROM accounts a
     WHERE a.id = COALESCE(
       (SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1
     )
   `)
     .bind(locals.session.accountId)
-    .first<{ id: string; member: number }>();
+    .first<{ id: string; member: number; uploads_open: number }>();
   if (!account) return failure("unauthorized", 401);
   if (!account.member) return failure("image_requires_login", 403);
+
+  if (!account.uploads_open) return failure("uploads_paused", 503);
 
   const { success } = await env.IMAGE_UPLOAD_RATE_LIMITER.limit({
     key: `avatar-upload:${clientAddress(request) ?? "unknown"}`,
@@ -65,6 +68,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
     INSERT INTO avatar_images (id, account_id, format, state, created_at)
     SELECT ?1, ?2, ?3, 'pending', ?4
     WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?2)
+      AND ${avatarUploadsOpen}
       AND (SELECT COUNT(*) FROM avatar_images WHERE account_id = ?2 AND created_at > ?5) < ?6
   `)
     .bind(id, account.id, format, now, windowStart, avatarUploadLimit)
@@ -72,13 +76,14 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
   if (!inserted.meta.changes) {
     const row = await db
       .prepare(`
-      SELECT MIN(created_at) AS oldest,
+      SELECT MIN(created_at) AS oldest, ${avatarUploadsOpen} AS uploads_open,
         EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?1) AS deleted
       FROM avatar_images WHERE account_id = ?1 AND created_at > ?2
     `)
       .bind(account.id, windowStart)
-      .first<{ oldest: number | null; deleted: number }>();
+      .first<{ oldest: number | null; deleted: number; uploads_open: number }>();
     if (row?.deleted) return failure("unauthorized", 401);
+    if (!row?.uploads_open) return failure("uploads_paused", 503);
     const retry = Math.ceil(((row?.oldest ?? windowStart) - windowStart) / 1000);
     return failure("image_limit", 429, Math.max(1, retry));
   }
