@@ -13,6 +13,7 @@
   import type { LobbyGame } from "#lib/lobby/catalog.ts";
   import GameArt from "#lib/lobby/GameArt.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
+  import { markRatedMatchInBackground } from "./attention.ts";
   import RatingBadge from "./RatingBadge.svelte";
   import { connectRatedQueue } from "./connection.ts";
   import { queueMessages, waiting, type QueueState } from "./queue-state.ts";
@@ -22,6 +23,7 @@
     account,
     rating,
     keyboard,
+    again = false,
     close,
     suspended,
   }: {
@@ -29,6 +31,7 @@
     account: Account;
     rating: { rating: number; games: number } | null;
     keyboard: boolean;
+    again?: boolean;
     close: () => void;
     suspended: () => void;
   } = $props();
@@ -82,7 +85,7 @@
     const started = Date.now();
     elapsed = 0;
     view = waiting;
-    content.focus();
+    content?.focus();
     timer = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 1000);
     connection = connectRatedQueue(game.id, {
       state(next) {
@@ -93,6 +96,7 @@
           suspended();
         } else if (next.type === "cancelled") dismiss();
         else if (next.type === "room") {
+          markRatedMatchInBackground();
           void goto(`/rooms/${encodeURIComponent(next.roomId)}`).catch(() => {
             if (!destroyed) view = { type: "error", reason: "failed" };
           });
@@ -102,6 +106,7 @@
   }
 
   onMount(() => {
+    if (again && !login) search();
     window.addEventListener("pagehide", dismiss);
     return () => window.removeEventListener("pagehide", dismiss);
   });
@@ -148,6 +153,7 @@
         {:else if view.type === "room"}
           <p>ルームへ移ります…</p>
         {:else if searching}
+          {#if again}<p>相手がそろわなかったので、探し直しています。</p>{/if}
           <div class="seats" aria-hidden="true">
             <AccountAvatar {account} />
             {#each Array.from({ length: queue.seats - 1 }) as _, index (index)}
@@ -166,7 +172,8 @@
         {/if}
       </div>
       {#if view.type === "waiting"}
-        <p class="elapsed" aria-label="経った時間">
+        <p class="elapsed" role="timer">
+          <span class="visually-hidden">経った時間</span>
           {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
         </p>
         {#if cpuFillNotice}<p class="hint">
@@ -265,6 +272,10 @@
     padding: var(--s2);
     border-radius: var(--r-chip);
     background: var(--c-note-bg);
+  }
+  .visually-hidden {
+    position: absolute;
+    clip-path: inset(50%);
   }
   .elapsed {
     justify-self: center;
