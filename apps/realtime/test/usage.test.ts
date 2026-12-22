@@ -173,3 +173,24 @@ test("レート戦は開始と終局だけを double9 = 1 で記録する", asyn
     vi.useRealTimers();
   }
 });
+
+test("レート戦を始める前の退室は、取りやめの理由と戻した人数を 1 回だけ書く", async () => {
+  const roomId = "usage-aborted";
+  const room: Room = exports.GameRoom.getByName(roomId);
+  const spy = await watch(room);
+  unwrap(
+    await room.createRated({
+      roomId,
+      gameId: reversi.id,
+      settings: reversi.defaultSettings,
+      seats: humans(2),
+    }),
+  );
+  await connect(room, "p1");
+  unwrap(await room.leave({ playerId: "p0" }));
+  await runAlarmLikeProduction(room);
+  expect(names(spy)).toEqual(["rated_aborted"]);
+  const point = find(spy, "rated_aborted");
+  expect(point.blobs).toEqual(["rated_aborted", "reversi", "", "left"]);
+  expect(point.doubles[9]).toBe(1);
+});

@@ -179,6 +179,10 @@ pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- -X POST -H 'Content
 
 `paused` が `true` なら停止中で、`pausedUntil` は再開する時刻（Unix 時刻のミリ秒）です。停止から 12 時間で自動で再開します。作業が 12 時間を超えそうなら、止めたまま同じ `{"paused":true}` をもう一度送ります。期限がその時から 12 時間後に延びます。門番が `/ws/*` も受け取る作業では、realtime の route を外す前に止めて状態を確かめ、route を戻してから再開します。進行中の対局は続き、終局後に保存されます。詳しい決まりは [ADR 0095](adr/0095-start-switch.md) にあります。
 
+## レート戦の待ち行列を追加する
+
+`MatchQueue` を足した版は Durable Object の種類が増えるため、CI の `versions create` では反映できません。オーナーが `apps/realtime` で `cf deploy --mode staging --dry-run` を実行し、変更が `MatchQueue` の追加だけであることを確かめます。そのあと `cf deploy --mode staging` を実行し、失敗した Deploy staging をやり直します。
+
 ## デプロイとマイグレーション
 
 手元で `cf deploy` を実行するときは、dry run を含めて必ず `--mode staging` を付けます。`--mode` を省くと `production` になり、既定の `--provision` で Worker の `tetraboard-prod-web`、`tetraboard-prod-realtime` と D1 の `tetraboard-prod` が作られることがあります。作ってしまった資源は、Cloudflare ダッシュボードの **Workers & Pages → 対象の Worker → Settings** と **Storage & databases → D1 SQL database → 対象のデータベース → Settings** から削除します。

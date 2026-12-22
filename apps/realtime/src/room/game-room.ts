@@ -57,7 +57,7 @@ import {
   type RoomDecision,
 } from "./room.ts";
 import { checkHeartbeats, connectedHumans, HEARTBEAT_TIMEOUT_MS } from "./presence.ts";
-import { writeUsage, type UsageEvent } from "@tetraboard/usage-events";
+import { usageGame, writeUsage, type UsageEvent } from "@tetraboard/usage-events";
 import {
   createdKey,
   matchEnded,
@@ -570,6 +570,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       startsAt: null,
       rated: { ...room.rated, abortedAt: now, abortReason: reason, returnees, releaseRetryAt: now },
     };
+    this.#recordUsage({
+      name: "rated_aborted",
+      gameId: usageGame(room.values.gameId),
+      reason,
+      returnees: returnees.length,
+    });
     this.#broadcast();
     this.#scheduleAlarmInBackground();
   }

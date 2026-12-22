@@ -1,3 +1,4 @@
+import { exports } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
 import type { PlayerId } from "@tetraboard/realtime-api";
 
@@ -20,11 +21,14 @@ export async function deliverRatedNotice(
   }
 }
 
-// TODO: ADR 0043 決定 13 の 3 で、待ち行列に送る中身を入れる。
-export function ratedStarted(_roomId: string): Promise<void> {
-  return deliverRatedNotice("ratedStarted", async () => {});
+export function ratedStarted(roomId: string): Promise<void> {
+  return deliverRatedNotice("ratedStarted", () =>
+    exports.MatchQueue.getByName("rated").ratedStarted({ roomId }),
+  );
 }
 
-export function ratedAborted(_roomId: string, _returnees: readonly PlayerId[]): Promise<void> {
-  return deliverRatedNotice("ratedAborted", async () => {});
+export function ratedAborted(roomId: string, returnees: readonly PlayerId[]): Promise<void> {
+  return deliverRatedNotice("ratedAborted", () =>
+    exports.MatchQueue.getByName("rated").ratedAborted({ roomId, returnees }),
+  );
 }
