@@ -108,14 +108,13 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
       target,
     ),
     env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, target),
-    env.DB.prepare("INSERT INTO profiles VALUES (?, '統合元の名前', NULL, ?, 0)").bind(
-      source,
-      avatar,
-    ),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, handle, avatar_preset, updated_at) VALUES (?, '統合元の名前', NULL, ?, 0)",
+    ).bind(source, avatar),
   ]);
   const fallback = {
     name: "プレイヤー5678",
-    avatar: autoAvatar(target),
+    avatar: { kind: "preset", id: autoAvatar(target) },
     handle: null,
     deleted: false,
   };
@@ -123,7 +122,15 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
     new Map([
       [source, fallback],
       [target, fallback],
-      [unknown, { name: "ゲストabcd", avatar: autoAvatar(unknown), handle: null, deleted: false }],
+      [
+        unknown,
+        {
+          name: "ゲストabcd",
+          avatar: { kind: "preset", id: autoAvatar(unknown) },
+          handle: null,
+          deleted: false,
+        },
+      ],
     ]),
   );
 });
@@ -133,12 +140,14 @@ test("今の決まりを通らない保存済みの名前は表示で未設定�
   const savedName = "すず\u200Bめ";
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(id),
-    env.DB.prepare("INSERT INTO profiles VALUES (?, ?, NULL, ?, 0)").bind(id, savedName, avatar),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, handle, avatar_preset, updated_at) VALUES (?, ?, NULL, ?, 0)",
+    ).bind(id, savedName, avatar),
   ]);
 
   expect(await loadOwnProfile(env.DB, id)).toEqual({
     name: "ゲスト1234",
-    avatar,
+    avatar: { kind: "preset", id: avatar },
     handle: null,
     nameSet: false,
   });
@@ -201,7 +210,7 @@ test("記録だけのアカウントは旧版の名前と自動のアイコン�
   const players = await loadPlayers(env.DB, [valid, invalid]);
   expect(players.get(valid)).toEqual({
     name: "四つ葉",
-    avatar: autoAvatar(valid),
+    avatar: { kind: "preset", id: autoAvatar(valid) },
     handle: null,
     deleted: false,
     recordOnly: true,
@@ -212,4 +221,31 @@ test("記録だけのアカウントは旧版の名前と自動のアイコン�
     name: "ゲスト1234",
     nameSet: false,
   });
+});
+
+test("有効な画像だけをプリセットに優先して出す", async () => {
+  const owner = "profile-image";
+  const id = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(owner),
+    env.DB.prepare(`INSERT INTO avatar_images VALUES (?, ?, 'png', 'active', 0, NULL)`).bind(
+      id,
+      owner,
+    ),
+    env.DB.prepare(`
+      INSERT INTO profiles (account_id, avatar_image, avatar_preset, updated_at)
+      VALUES (?, ?, ?, 0)
+    `).bind(owner, id, avatar),
+  ]);
+  async function readAvatars() {
+    return [
+      (await loadPlayers(env.DB, [owner])).get(owner)?.avatar,
+      (await loadOwnProfile(env.DB, owner)).avatar,
+    ];
+  }
+  const uploaded = { kind: "image", id };
+  expect(await readAvatars()).toEqual([uploaded, uploaded]);
+  await env.DB.prepare("UPDATE avatar_images SET state = 'retired' WHERE id = ?").bind(id).run();
+  const preset = { kind: "preset", id: avatar };
+  expect(await readAvatars()).toEqual([preset, preset]);
 });

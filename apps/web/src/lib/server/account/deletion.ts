@@ -1,3 +1,6 @@
+import { waitUntil } from "cloudflare:workers";
+import { logError } from "@tetraboard/error-log";
+import { deleteRetiredAccountImages, sweepAvatarImages } from "#lib/server/images/sweep.ts";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { resolveRatedEntries, type RoomEntryStatus } from "@tetraboard/rating-store";
 import { accountIds, deletionSql, hasSeat, hasSession } from "@tetraboard/account-deletion";
@@ -39,12 +42,27 @@ export async function deleteAccount(
   id: string,
   tokenHash: string,
   now: number,
+  bucket: R2Bucket,
 ) {
   await settleRatedEntries(db, rooms, id, now);
-  const [started] = await db.batch(
-    deletionSql().map((sql) => db.prepare(sql).bind(id, now, tokenHash)),
-  );
-  if (started?.meta.changes) return "deleted";
+  const [accounts, started] = await db.batch<{ account_id: string }>([
+    db.prepare(accountIds).bind(id),
+    ...deletionSql().map((sql) => db.prepare(sql).bind(id, now, tokenHash)),
+  ]);
+  if (started?.meta.changes && accounts) {
+    const clean = async () => {
+      await deleteRetiredAccountImages(
+        db,
+        bucket,
+        accounts.results.map(({ account_id }) => account_id),
+      ).catch(() => logError("background_failed", { entry: "avatar_account_deletion" }));
+      await sweepAvatarImages(db, bucket, now).catch(() =>
+        logError("background_failed", { entry: "avatar_sweep" }),
+      );
+    };
+    waitUntil(clean());
+    return "deleted";
+  }
 
   const blocked = await db
     .prepare(`

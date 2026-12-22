@@ -1,5 +1,5 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
-import type { AvatarPresetId } from "#lib/profile/avatars.ts";
+import type { AvatarRef } from "#lib/profile/avatars.ts";
 import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
 import type { SeatNote } from "./game-view";
 export type Chair =
@@ -12,12 +12,12 @@ export type Chair =
       deleted?: boolean;
       recordOnly?: true;
       name: string;
-      avatar: AvatarPresetId;
+      avatar: AvatarRef;
       host: boolean;
       connected: boolean | undefined;
     };
 
-export type PracticePlayer = { name: string; avatar?: AvatarPresetId };
+export type PracticePlayer = { name: string; avatar?: AvatarRef };
 
 export function readSeats(
   snapshot: RoomSnapshot,

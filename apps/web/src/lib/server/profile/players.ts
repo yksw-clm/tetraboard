@@ -5,6 +5,7 @@ import { defaultName, deletedPlayerName, parseDisplayName } from "#lib/profile/r
 export type ProfileRow = {
   display_name: string | null;
   avatar_preset: string | null;
+  avatar_image: string | null;
   handle: string | null;
   deleted?: number;
   record_only?: number;
@@ -21,12 +22,22 @@ export function hiddenDisplayName(row?: ProfileRow): string | null {
 
 export function ownProfile(id: string, member: boolean, row?: ProfileRow): OwnProfile {
   if (row?.deleted) {
-    return { name: deletedPlayerName, avatar: autoAvatar(id), handle: null, nameSet: false };
+    return {
+      name: deletedPlayerName,
+      avatar: { kind: "preset", id: autoAvatar(id) },
+      handle: null,
+      nameSet: false,
+    };
   }
   const name = parseDisplayName(row?.display_name);
   return {
     name: name ?? defaultName(id, member),
-    avatar: isAvatarPresetId(row?.avatar_preset) ? row.avatar_preset : autoAvatar(id),
+    avatar: row?.avatar_image
+      ? { kind: "image", id: row.avatar_image }
+      : {
+          kind: "preset",
+          id: isAvatarPresetId(row?.avatar_preset) ? row.avatar_preset : autoAvatar(id),
+        },
     handle: member ? (row?.handle ?? null) : null,
     nameSet: name !== null,
   };
@@ -39,13 +50,15 @@ async function loadRows(db: D1Database, ids: readonly string[]) {
       SELECT DISTINCT value AS source_id FROM json_each(?)
     )
     SELECT ids.source_id, COALESCE(m.target_account_id, ids.source_id) AS id,
-      COALESCE(p.display_name, legacy.display_name) AS display_name, p.avatar_preset, p.handle,
+      COALESCE(p.display_name, legacy.display_name) AS display_name,
+      image.id AS avatar_image, p.avatar_preset, p.handle,
       legacy.account_id IS NOT NULL AS record_only,
       d.account_id IS NOT NULL OR target_deleted.account_id IS NOT NULL AS deleted,
       EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = COALESCE(m.target_account_id, ids.source_id)) AS member
     FROM ids
     LEFT JOIN account_merges m ON m.source_account_id = ids.source_id
     LEFT JOIN profiles p ON p.account_id = COALESCE(m.target_account_id, ids.source_id)
+      LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
     LEFT JOIN legacy_record_accounts legacy ON legacy.account_id = COALESCE(m.target_account_id, ids.source_id)
     LEFT JOIN deleted_accounts d ON d.account_id = ids.source_id
     LEFT JOIN deleted_accounts target_deleted ON target_deleted.account_id = m.target_account_id

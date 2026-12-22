@@ -1,0 +1,57 @@
+import { expect, test } from "vitest";
+import { avatarSize } from "./avatars";
+import { checkImage } from "./check";
+import { png, vp8, vp8l, vp8x, webp, webpChunk } from "./test-image";
+
+test.each([webp(vp8()), webp(vp8l()), webp(vp8x(), webpChunk("ALPH", Uint8Array.of(0)), vp8())])(
+  "WebP の静止画のヘッダーを通す (%#)",
+  (image) => {
+    expect(checkImage(image, avatarSize)).toEqual({ format: "webp" });
+  },
+);
+
+test("インターレースのない PNG のヘッダーを通す", () => {
+  expect(checkImage(png(), avatarSize)).toEqual({ format: "png" });
+});
+
+test.each(["EXIF", "XMP ", "ICCP", "ANIM", "ANMF"])("WebP の %s チャンクを断る", (kind) => {
+  expect(checkImage(webp(vp8(), webpChunk(kind)), avatarSize)).toBeNull();
+});
+
+test.each([0x20, 0x08, 0x04, 0x02])("VP8X の印 %s を断る", (flag) => {
+  expect(checkImage(webp(vp8x(flag), vp8()), avatarSize)).toBeNull();
+});
+
+test.each(["eXIf", "tEXt", "iCCP", "acTL"])("PNG の %s チャンクを断る", (kind) => {
+  expect(checkImage(png({ extra: [kind] }), avatarSize)).toBeNull();
+});
+
+test("指定と違う寸法、インターレース、画像チャンクの過不足を断る", () => {
+  for (const image of [
+    webp(vp8(255)),
+    webp(vp8l(256, 255)),
+    webp(vp8x(0, 255), vp8()),
+    webp(vp8x(0)),
+    webp(vp8(), vp8l()),
+    png({ width: 255 }),
+    png({ interlace: 1 }),
+  ]) {
+    expect(checkImage(image, avatarSize)).toBeNull();
+  }
+  expect(checkImage(webp(vp8l(12, 34)), { width: 12, height: 34 })).toEqual({ format: "webp" });
+});
+
+test("末尾や長さが壊れた画像と、別の形式を断る", () => {
+  const pngBytes = png();
+  const webpBytes = webp(vp8());
+  for (const image of [
+    pngBytes.subarray(0, -1),
+    Uint8Array.of(...pngBytes, 0),
+    webpBytes.subarray(0, -1),
+    webp(vp8l().subarray(0, -1)),
+    new TextEncoder().encode('<svg width="256" height="256"/>'),
+    new TextEncoder().encode("GIF89a000000"),
+  ]) {
+    expect(checkImage(image, avatarSize)).toBeNull();
+  }
+});

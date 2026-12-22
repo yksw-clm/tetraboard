@@ -13,13 +13,14 @@ export async function findPublicPlayer(db: D1Database, id: string, byHandle = fa
             : "?1"
         } AS id
       )
-      SELECT a.id, p.display_name, p.avatar_preset, p.handle,
+      SELECT a.id, p.display_name, image.id AS avatar_image, p.avatar_preset, p.handle,
         d.account_id IS NOT NULL OR target_deleted.account_id IS NOT NULL AS deleted,
         EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
       FROM requested r
       LEFT JOIN account_merges m ON m.source_account_id = r.id
       LEFT JOIN accounts a ON a.id = COALESCE(m.target_account_id, r.id)
       LEFT JOIN profiles p ON p.account_id = a.id
+      LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
       LEFT JOIN deleted_accounts d ON d.account_id = r.id
       LEFT JOIN deleted_accounts target_deleted ON target_deleted.account_id = m.target_account_id
       WHERE NOT EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id IN (r.id, a.id))

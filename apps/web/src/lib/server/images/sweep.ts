@@ -1,0 +1,52 @@
+import { avatarKey, avatarUploadWindow } from "./avatars";
+import type { ImageFormat } from "./check";
+
+type ImageRow = { id: string; format: ImageFormat };
+
+async function deleteImages(db: D1Database, bucket: R2Bucket, images: ImageRow[]) {
+  if (images.length === 0) return;
+  await bucket.delete(images.map(({ id, format }) => avatarKey(id, format)));
+  await db
+    .prepare(
+      `DELETE FROM avatar_images WHERE state = 'retired' AND id IN (SELECT value FROM json_each(?))`,
+    )
+    .bind(JSON.stringify(images.map(({ id }) => id)))
+    .run();
+}
+
+export async function deleteRetiredAccountImages(db: D1Database, bucket: R2Bucket, ids: string[]) {
+  while (true) {
+    const { results } = await db
+      .prepare(`
+      SELECT id, format FROM avatar_images WHERE state = 'retired'
+        AND account_id IN (SELECT value FROM json_each(?))
+      LIMIT 1000
+    `)
+      .bind(JSON.stringify(ids))
+      .all<ImageRow>();
+    await deleteImages(db, bucket, results);
+    if (results.length < 1000) return;
+  }
+}
+
+export async function sweepAvatarImages(db: D1Database, bucket: R2Bucket, now: number) {
+  // 先に退役させ、R2 を消す途中で選ばれないようにする。
+  const { results } = await db
+    .prepare(`
+    UPDATE avatar_images SET state = 'retired', retired_at = COALESCE(retired_at, ?1)
+    WHERE id IN (
+      SELECT image.id FROM avatar_images image
+      WHERE state = 'retired' OR (
+        state = 'pending' AND created_at <= ?2 AND NOT EXISTS (
+          SELECT 1 FROM profiles WHERE avatar_image = image.id
+        )
+      )
+      ORDER BY COALESCE(retired_at, created_at), id
+      LIMIT 20
+    )
+    RETURNING id, format
+  `)
+    .bind(now, now - avatarUploadWindow)
+    .all<ImageRow>();
+  await deleteImages(db, bucket, results);
+}

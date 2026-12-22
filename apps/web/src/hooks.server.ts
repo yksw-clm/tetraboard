@@ -57,7 +57,11 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   // ルートのグループに移しても判定が外れないよう、ルートの ID ではなく URL のパスで見る。
   const { pathname } = event.url;
   const adminPath = pathname === "/admin" || pathname.startsWith("/admin/");
-  if (!allowsOrigin(event.request, event.url)) {
+  // 画像の受付は開いているかを先に確かめるので、Origin はルートで断る。
+  const avatarUpload =
+    event.route?.id === "/api/account/images/avatars" && event.request.method === "POST";
+  const originAllowed = allowsOrigin(event.request, event.url);
+  if (!avatarUpload && !originAllowed) {
     const response = new Response(null, { status: 403 });
     if (staging) response.headers.set("X-Robots-Tag", "noindex, nofollow");
     return response;
@@ -72,7 +76,13 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
     }
   }
 
-  const { session, setCookie } = await resolveSession(env.DB, event.request, Date.now());
+  // 配信する画像は誰にでも同じ。Cookie を読まず、更新もしない。
+  const publicImage = event.route?.id === "/api/images/avatars/[id]";
+  const skipSession =
+    publicImage || (avatarUpload && (env.AVATAR_UPLOADS !== "open" || !originAllowed));
+  const { session, setCookie } = skipSession
+    ? { session: null, setCookie: undefined }
+    : await resolveSession(env.DB, event.request, Date.now());
   event.locals.session = session;
   const admin =
     adminPath && (await isAdmin(env.DB, adminAccountIds(env.ADMIN_ACCOUNT_IDS), session));

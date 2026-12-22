@@ -30,6 +30,10 @@
 6. <https://next.tetraboard.net> でゲストとして入り、1 局指して、対局を終えられることを確かめます。
 7. 準備を終えたら、GitHub の **Settings → Secrets and variables → Actions → Variables** の **Repository variables** に `STAGING_DEPLOY_ENABLED` を追加し、値を `true` にします。PR がマージされて workflow が `main` に入ったら、**Actions → Deploy staging → Run workflow** で `main` を選び、手動で 1 回実行して成功を確かめます。以後は `main` へのマージ後、CI が成功したコミットを GitHub Actions がデプロイします。
 
+## 画像のバケット
+
+画面の Worker を上げる前に、Cloudflare の R2 に `tetraboard-staging-images` を作ります。本番では切り替え前に `tetraboard-prod-images` を作ります。どちらも公開の設定はしません。バケットがないと画面の Worker の版を上げられません。 [ADR 0099](adr/0099-avatar-images.md)
+
 ## ログインの設定
 
 画面の Worker は Google、X、Discord のクライアント ID とシークレットを秘密として宣言しています（[ADR 0029](adr/0029-login-and-guest-merge.md)、[ADR 0032](adr/0032-discord-x-login.md)）。ステージングでログインを有効にする手段の値は、リポジトリのルートから登録します。値はファイルやシェルの履歴に残さず、標準入力で渡します。それぞれのコマンドの直前に、対応する値をクリップボードにコピーします。

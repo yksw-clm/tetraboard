@@ -216,10 +216,9 @@ test("名前を戻すと統合先の表示名だけを消し、不適切な名�
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(current),
     env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(old, current),
-    env.DB.prepare("INSERT INTO profiles VALUES (?, '元の名前', 'reset_id', ?, 0)").bind(
-      current,
-      avatar,
-    ),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, handle, avatar_preset, updated_at) VALUES (?, '元の名前', 'reset_id', ?, 0)",
+    ).bind(current, avatar),
     fixture("reset-report-1", "reporter-reset-1", now, "account", old, "inappropriate_name"),
     fixture("reset-report-2", "reporter-reset-2", now, "account", old, "inappropriate_name"),
     fixture("reset-report-3", "reporter-reset-3", now, "account", old, "harassment"),

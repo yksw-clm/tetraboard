@@ -7,7 +7,7 @@
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
   import type { Account } from "#lib/auth.ts";
-  import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
+  import { autoAvatar, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
   import { nameLength } from "#lib/profile/rules.ts";
 
   let { account, close }: { account: Exclude<Account, { state: "none" }>; close: () => void } =
@@ -32,7 +32,8 @@
   onMount(() => {
     name = account.profile.nameSet ? account.profile.name : "";
     handle = account.profile.handle ?? "";
-    avatar = account.profile.avatar;
+    avatar =
+      account.profile.avatar.kind === "preset" ? account.profile.avatar.id : autoAvatar(account.id);
     const media = matchMedia("(min-width: 1024px)");
     const update = () => (desktop = media.matches);
     update();
@@ -88,7 +89,7 @@
               bind:group={avatar}
               aria-label={preset.name}
             />
-            <Avatar image={avatarUrl(preset.id)} />
+            <Avatar image={avatarUrl({ kind: "preset", id: preset.id })} />
             {#if avatar === preset.id}<span aria-hidden="true">✓</span>{/if}
           </label>
         {/each}

@@ -125,7 +125,13 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
   );
   expect(first.matches[0]?.opponents).toEqual([
     { seat: 0, kind: "cpu", name: "CPU（ふつう）" },
-    { seat: 2, kind: "human", name: "ゲストabcd", avatar: autoAvatar(other), accountId: other },
+    {
+      seat: 2,
+      kind: "human",
+      name: "ゲストabcd",
+      avatar: { kind: "preset", id: autoAvatar(other) },
+      accountId: other,
+    },
     { seat: 3, kind: "cpu", name: "CPU（ふつう）" },
   ]);
   expect(first.before).toBe("50.history.02");
@@ -146,7 +152,7 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
     seat: 2,
     kind: "human",
     name: "退会したプレイヤー",
-    avatar: autoAvatar(other),
+    avatar: { kind: "preset", id: autoAvatar(other) },
   });
 });
 
@@ -190,7 +196,7 @@ test("最近の対局では記録だけの相手にリンクを付けず、旧�
   ]);
   const page = await readMypage(env.DB, own);
   expect(page.recent.matches[0]?.opponents).toEqual([
-    { seat: 1, kind: "human", name: "四つ葉", avatar: autoAvatar(other) },
+    { seat: 1, kind: "human", name: "四つ葉", avatar: { kind: "preset", id: autoAvatar(other) } },
     { seat: 2, kind: "cpu", name: "CPU" },
     { seat: 3, kind: "cpu", name: "CPU（ふつう）" },
   ]);

@@ -7,8 +7,20 @@ import ResultSheet from "./ResultSheet.svelte";
 import type { Chair } from "./presentation";
 
 const chairs: Chair[] = [
-  { kind: "other", connected: true, avatar: autoAvatar("1"), name: "ゲスト1", host: true },
-  { kind: "other", connected: true, avatar: autoAvatar("2"), name: "ゲスト2", host: false },
+  {
+    kind: "other",
+    connected: true,
+    avatar: { kind: "preset", id: autoAvatar("1") },
+    name: "ゲスト1",
+    host: true,
+  },
+  {
+    kind: "other",
+    connected: true,
+    avatar: { kind: "preset", id: autoAvatar("2") },
+    name: "ゲスト2",
+    host: false,
+  },
 ];
 
 test.each([
@@ -154,7 +166,7 @@ test.each(["same-tab", "new-tab"] as const)(
           accountId: "player01",
           name: "ゲスト1",
           host: true,
-          avatar: autoAvatar("1"),
+          avatar: { kind: "preset", id: autoAvatar("1") },
           connected: true,
         },
         {
@@ -162,7 +174,7 @@ test.each(["same-tab", "new-tab"] as const)(
           accountId: "player02",
           name: "ゲスト2",
           host: false,
-          avatar: autoAvatar("2"),
+          avatar: { kind: "preset", id: autoAvatar("2") },
           connected: true,
         },
       ],

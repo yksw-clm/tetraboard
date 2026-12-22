@@ -21,7 +21,7 @@ const player = {
   accountId: "player01",
   handle: "clover_4",
   host: false,
-  avatar: autoAvatar("player01"),
+  avatar: { kind: "preset" as const, id: autoAvatar("player01") },
   connected: true,
 };
 const chairs: Chair[] = [

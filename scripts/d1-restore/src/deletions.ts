@@ -23,7 +23,12 @@ export function replayDeletions(
   show({ count: pending.length, ids: pending.map(({ account_id }) => account_id) });
   if (!apply) return;
 
-  const statements = deletionSql(true);
+  // 書き出しと復元先の移行の履歴は checkExport で照合済み。
+  const avatarImages =
+    source
+      .prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'avatar_images'")
+      .get() !== undefined;
+  const statements = deletionSql({ replay: true, avatarImages });
   for (const { account_id, deleted_at } of pending) {
     target.batch(
       statements.map((sql) =>

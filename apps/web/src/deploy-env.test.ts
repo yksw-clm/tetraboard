@@ -38,6 +38,12 @@ test.each([
   expect(config.gateName).toBe(`tetraboard-${environment}-gate`);
   expect(config.database.name).toBe(dbName);
   expect(worker.env.DB.name).toBe(dbName);
+  expect(config.imageBucket).toBe(`tetraboard-${environment}-images`);
+  expect(worker.env.IMAGE_BUCKET.name).toBe(config.imageBucket);
+  expect(worker.env.IMAGE_UPLOAD_RATE_LIMITER).toMatchObject({
+    namespace: staging ? "2013" : "1013",
+    simple: { limit: 10, period: 60 },
+  });
   for (const name of [worker.name, config.realtimeName, worker.env.DB.name]) {
     expect(legacyNames).not.toContain(name);
     expect(name).not.toMatch(/^tetraboard-ai-/);
@@ -47,9 +53,10 @@ test.each([
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
-  expect(Object.values(config.rateLimit)).toEqual(
-    Array.from({ length: 11 }, (_, i) => String((staging ? 2001 : 1001) + i)),
-  );
+  expect(Object.values(config.rateLimit)).toEqual([
+    ...Array.from({ length: 11 }, (_, i) => String((staging ? 2001 : 1001) + i)),
+    staging ? "2013" : "1013",
+  ]);
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);
   expect(worker.previewUrls).toBe(exposed);

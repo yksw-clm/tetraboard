@@ -28,6 +28,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     webName: `tetraboard-${environment}-web`,
     gateName: `tetraboard-${environment}-gate`,
     realtimeName,
+    imageBucket: `tetraboard-${environment}-images`,
     gameRoom: { worker: realtimeName, exportName: "GameRoom" },
     database: {
       name: environment === "local" ? "tetraboard" : `tetraboard-${environment}`,
@@ -45,6 +46,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       feedback: staging ? "2009" : "1009",
       startSwitch: staging ? "2010" : "1010",
       gateOwner: staging ? "2011" : "1011",
+      imageUpload: staging ? "2013" : "1013",
     },
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,

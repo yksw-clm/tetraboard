@@ -12,6 +12,11 @@ export default defineConfig(({ mode }) => {
       ...(config.webDomains ? { domains: config.webDomains } : {}),
       env: {
         DB: bindings.d1(config.database),
+        IMAGE_BUCKET: bindings.r2({ name: config.imageBucket }),
+        IMAGE_UPLOAD_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.imageUpload,
+          simple: { limit: 10, period: 60 },
+        }),
         ADMIN_ACCOUNT_IDS: bindings.secret(),
         GOOGLE_CLIENT_ID: bindings.secret(),
         GOOGLE_CLIENT_SECRET: bindings.secret(),

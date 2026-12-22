@@ -1,10 +1,12 @@
-import { env } from "cloudflare:workers";
-import { expect, test } from "vitest";
+import { env, withEnv } from "cloudflare:workers";
+import { expect, test, vi } from "vitest";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { DELETE } from "../../../routes/api/account/+server";
 import { isAdmin } from "../admin/auth";
 import { findAdminUser } from "../admin/user-detail";
 import { completeLogin } from "../auth/login";
+import { avatarKey } from "../images/avatars";
+import { png } from "../images/test-image";
 import { loadOwnProfile, loadPlayers } from "../profile/players";
 import { createGuest, resolveSession } from "./session";
 
@@ -59,7 +61,7 @@ async function fixture(subject: string) {
     env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(other),
     env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, id),
     env.DB.prepare(
-      "INSERT INTO profiles VALUES (?, '設定した名前', ?, NULL, 0), (?, '統合元の名前', NULL, NULL, 0)",
+      "INSERT INTO profiles (account_id, display_name, handle, avatar_preset, updated_at) VALUES (?, '設定した名前', ?, NULL, 0), (?, '統合元の名前', NULL, NULL, 0)",
     ).bind(id, subject, source),
     env.DB.prepare("INSERT INTO ratings VALUES (?, 'reversi', 1500, NULL, 1, 0)").bind(id),
     env.DB.prepare(`
@@ -162,13 +164,18 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     new Map(
       [id, source].map((accountId) => [
         accountId,
-        { name: "退会したプレイヤー", avatar: autoAvatar(accountId), handle: null, deleted: true },
+        {
+          name: "退会したプレイヤー",
+          avatar: { kind: "preset", id: autoAvatar(accountId) },
+          handle: null,
+          deleted: true,
+        },
       ]),
     ),
   );
   expect(await loadOwnProfile(env.DB, source)).toEqual({
     name: "退会したプレイヤー",
-    avatar: autoAvatar(source),
+    avatar: { kind: "preset", id: autoAvatar(source) },
     handle: null,
     nameSet: false,
   });
@@ -333,6 +340,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "account_merges.source_account_id",
     "account_merges.target_account_id",
     "accounts.id",
+    "avatar_images.account_id",
     "deleted_accounts.account_id",
     "feedback.account_id",
     "feedback.checked_by",
@@ -372,4 +380,43 @@ test("記録だけのアカウントの行は、アカウントがなければ�
       .bind(id)
       .first(),
   ).toBeNull();
+});
+
+test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 から消す", async () => {
+  const { id, source, cookie } = await fixture("deletion-images");
+  const images = [id, source].map((owner) => ({ owner, imageId: crypto.randomUUID() }));
+  for (const { owner, imageId } of images) {
+    await env.DB.prepare("INSERT INTO avatar_images VALUES (?, ?, 'png', 'pending', 0, NULL)")
+      .bind(imageId, owner)
+      .run();
+    await env.IMAGE_BUCKET.put(avatarKey(imageId, "png"), png());
+  }
+  const bucket = env.IMAGE_BUCKET;
+  const states: { state: string; retired_at: number | null }[] = [];
+  const deletion = vi.fn<(keys: string[]) => Promise<void>>(async (keys) => {
+    const rows = await env.DB.prepare("SELECT state, retired_at FROM avatar_images").all<
+      (typeof states)[number]
+    >();
+    states.push(...rows.results);
+    await bucket.delete(keys);
+  });
+  const response = await (withEnv({ ...env, IMAGE_BUCKET: { delete: deletion } }, () =>
+    remove(cookie),
+  ) as Promise<Response>);
+  expect(response.status).toBe(204);
+  await vi.waitFor(async () => {
+    expect(await env.DB.prepare("SELECT id FROM avatar_images").first()).toBeNull();
+  });
+  expect(deletion).toHaveBeenCalledExactlyOnceWith(
+    expect.arrayContaining(images.map(({ imageId }) => avatarKey(imageId, "png"))),
+  );
+  expect(states).toEqual(
+    Array.from({ length: 2 }, () => ({
+      state: "retired",
+      retired_at: expect.any(Number),
+    })),
+  );
+  for (const { imageId } of images) {
+    expect(await bucket.head(avatarKey(imageId, "png"))).toBeNull();
+  }
 });

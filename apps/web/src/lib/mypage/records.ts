@@ -1,4 +1,4 @@
-import type { AvatarPresetId } from "#lib/profile/avatars.ts";
+import type { AvatarRef } from "#lib/profile/avatars.ts";
 
 import type { LobbyMode } from "#lib/lobby/catalog.ts";
 
@@ -23,7 +23,7 @@ export interface RecentMatch {
     seat: number;
     kind: "human" | "cpu";
     name: string;
-    avatar?: AvatarPresetId;
+    avatar?: AvatarRef;
     accountId?: string;
   }[];
 }

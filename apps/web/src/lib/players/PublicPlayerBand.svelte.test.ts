@@ -5,7 +5,12 @@ import PublicPlayerBand from "./PublicPlayerBand.svelte";
 
 const name = "四つ葉";
 const props = {
-  player: { name, avatar: autoAvatar(name), handle: "clover_4", guest: false },
+  player: {
+    name,
+    avatar: { kind: "preset" as const, id: autoAvatar(name) },
+    handle: "clover_4",
+    guest: false,
+  },
   createdAt: Date.UTC(2026, 11, 22),
   total: 3,
   own: true,

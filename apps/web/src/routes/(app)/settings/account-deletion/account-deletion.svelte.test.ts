@@ -13,7 +13,12 @@ test("確かめの文字が一致すると送信でき、着席中は退室を�
       account: {
         state: "guest",
         id: "example",
-        profile: { name: "ゲスト", avatar: autoAvatar("example"), handle: null, nameSet: false },
+        profile: {
+          name: "ゲスト",
+          avatar: { kind: "preset", id: autoAvatar("example") },
+          handle: null,
+          nameSet: false,
+        },
       },
       availableProviders: [],
     },
