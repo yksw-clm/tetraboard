@@ -299,3 +299,35 @@ export type ServerMessage =
       readonly requestId: string | null;
       readonly result: RoomResult<null>;
     };
+
+// ADR 0125 決定 4。心拍の途絶と置き換えはルームと同じ番号にする。
+export const ratedQueueClose = {
+  heartbeat_timeout: 4000,
+  replaced: 4001,
+  switched_game: 4003,
+  matching: 4004,
+  cancelled: 4005,
+  rated_in_progress: 4006,
+  account_deleted: 4007,
+} as const;
+
+export type RatedQueueMessage =
+  | { type: "waiting" }
+  | { type: "matched"; roomId: string }
+  | { type: "rated_in_progress"; roomId: string; status: "playing" | "finished" };
+
+export interface RatedTicketInput {
+  gameId: string;
+  accountId: PlayerId;
+  rating: { rating: number; sigma: number | null; games: number };
+}
+
+export interface MatchQueueRpc {
+  issueTicket(
+    input: RatedTicketInput,
+  ): Promise<
+    { ok: true; value: { ticket: string } } | { ok: false; error: { code: "rated_closed" } }
+  >;
+  ratedStarted(input: { roomId: string }): Promise<void>;
+  ratedAborted(input: { roomId: string; returnees: readonly PlayerId[] }): Promise<void>;
+}

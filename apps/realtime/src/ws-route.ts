@@ -12,6 +12,7 @@ interface StartSwitchDeps {
 interface RequestDeps {
   readonly limiter: Limiter;
   readonly rooms: { getByName(name: string): { fetch(request: Request): Promise<Response> } };
+  readonly queues?: RequestDeps["rooms"];
   readonly startSwitch?: StartSwitchDeps;
 }
 
@@ -77,7 +78,7 @@ async function handleStartSwitch(
 
 export async function handleRequest(
   request: Request,
-  { limiter, rooms, startSwitch }: RequestDeps,
+  { limiter, rooms, queues, startSwitch }: RequestDeps,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path === "/ws/_start-switch") return handleStartSwitch(request, startSwitch);
@@ -86,6 +87,9 @@ export async function handleRequest(
   const { success } = await limiter.limit({ key: rateLimitKey(request) });
   if (!success) return rateLimited();
 
+  if (request.method === "GET" && queues && /^\/ws\/rated\/[^/]+$/.test(path)) {
+    return queues.getByName("rated").fetch(request);
+  }
   const segment = /^\/ws\/rooms\/([^/]+)$/.exec(path)?.[1];
   if (request.method !== "GET" || segment === undefined) {
     return notFound();

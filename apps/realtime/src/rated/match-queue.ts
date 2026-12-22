@@ -1,0 +1,410 @@
+import { DurableObject, exports } from "cloudflare:workers";
+import { guard, logError } from "@tetraboard/error-log";
+import { isRatedOpen, ratedQueueSettings } from "@tetraboard/rating/public";
+import {
+  ratedQueueClose,
+  type RatedTicketInput,
+  type RatedQueueMessage,
+  type MatchQueueRpc,
+} from "@tetraboard/realtime-api";
+import { newShortId } from "@tetraboard/short-id";
+import { findGame } from "../games.ts";
+import { HEARTBEAT_TIMEOUT_MS } from "../room/presence.ts";
+import { blockingEntry, formRoom, matchStartPaused, shuffle } from "./formation.ts";
+import { pairPlayers } from "./pairing.ts";
+import { consume, issue, migrate, saveProgress, type Player, type Progress } from "./storage.ts";
+
+const graceMs = 45_000;
+const matchedMs = 90_000;
+const recentMs = 120_000;
+
+function open(gameId: string): gameId is keyof typeof ratedQueueSettings {
+  const game = findGame(gameId);
+  return (
+    game !== null &&
+    game.rating !== "none" &&
+    Object.hasOwn(ratedQueueSettings, gameId) &&
+    isRatedOpen(gameId)
+  );
+}
+
+function send(ws: WebSocket, message: RatedQueueMessage) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+}
+
+function close(ws: WebSocket, reason: keyof typeof ratedQueueClose) {
+  ws.close(ratedQueueClose[reason], reason);
+}
+
+type Attachment = { accountId: string; acceptedAt: number };
+
+export class MatchQueue extends DurableObject implements MatchQueueRpc {
+  readonly #sql: SqlStorage;
+  readonly #sockets = new Map<string, WebSocket>();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    migrate(ctx.storage);
+    this.#sql = ctx.storage.sql;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    for (const ws of ctx.getWebSockets()) {
+      if (ws.readyState === WebSocket.OPEN)
+        this.#sockets.set((ws.deserializeAttachment() as Attachment).accountId, ws);
+    }
+    const now = Date.now();
+    for (const { account_id } of this.#sql
+      .exec<Player>("SELECT account_id FROM players WHERE disconnected_at IS NULL")
+      .toArray()) {
+      if (!this.#sockets.has(account_id)) this.#disconnect(account_id, now);
+    }
+    if (this.#pending().length) ctx.waitUntil(this.#wake());
+  }
+
+  issueTicket(input: RatedTicketInput): ReturnType<MatchQueueRpc["issueTicket"]> {
+    return guard("MatchQueue.issueTicket", () =>
+      open(input.gameId)
+        ? { ok: true, value: { ticket: issue(this.#sql, input) } }
+        : { ok: false, error: { code: "rated_closed" } },
+    );
+  }
+
+  async fetch(request: Request) {
+    const url = new URL(request.url);
+    const gameId = /^\/ws\/rated\/([^/]+)$/.exec(url.pathname)?.[1];
+    if (!gameId || !open(gameId)) return new Response(null, { status: 404 });
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+      return new Response(null, { status: 426 });
+    const ticket = consume(this.#sql, url.searchParams.get("ticket") ?? "");
+    if (!ticket || ticket.gameId !== gameId) return new Response(null, { status: 401 });
+    const { accountId, rating, issuedAt } = ticket;
+    const now = Date.now();
+    this.#expire(now);
+    const [row] = this.#sql
+      .exec<Player>("SELECT * FROM players WHERE account_id = ?", accountId)
+      .toArray();
+    const { 0: client, 1: server } = new WebSocketPair();
+    const response = new Response(null, { status: 101, webSocket: client });
+    if (row?.state === "matching") {
+      server.accept();
+      close(server, "matching");
+      return response;
+    }
+    if (row?.state === "matched" && row.room_id) {
+      server.accept();
+      send(server, { type: "matched", roomId: row.room_id });
+      server.close(1000);
+      return response;
+    }
+    if (
+      this.#sql
+        .exec("SELECT 1 FROM recent WHERE account_id = ? AND matched_at > ?", accountId, issuedAt)
+        .toArray().length
+    ) {
+      const entry = await blockingEntry(this.env.DB, gameId, accountId);
+      server.accept();
+      if (entry)
+        send(server, { type: "rated_in_progress", roomId: entry.roomId, status: entry.status });
+      close(server, "rated_in_progress");
+      return response;
+    }
+    const same = row?.game_id === gameId;
+    this.ctx.storage.transactionSync(() => {
+      if (same) {
+        this.#sql.exec(
+          "UPDATE players SET disconnected_at = NULL, rating = ?, sigma = ?, games = ? WHERE account_id = ?",
+          rating.rating,
+          rating.sigma,
+          rating.games,
+          accountId,
+        );
+      } else {
+        this.#sql.exec("UPDATE sequence SET value = value + 1");
+        this.#sql.exec(
+          `INSERT OR REPLACE INTO players (account_id,game_id,seq,joined_at,rating,sigma,games)
+          SELECT ?,?,value,?,?,?,? FROM sequence`,
+          accountId,
+          gameId,
+          now,
+          rating.rating,
+          rating.sigma,
+          rating.games,
+        );
+      }
+    });
+    const previous = this.#sockets.get(accountId);
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ accountId, acceptedAt: now } satisfies Attachment);
+    this.#sockets.set(accountId, server);
+    if (previous) close(previous, same ? "replaced" : "switched_game");
+    send(server, { type: "waiting" });
+    await this.#wake();
+    return response;
+  }
+
+  #disconnect(id: string, now: number) {
+    this.#sockets.delete(id);
+    this.#sql.exec(
+      "UPDATE players SET disconnected_at = ? WHERE account_id = ? AND disconnected_at IS NULL",
+      now,
+      id,
+    );
+  }
+
+  webSocketClose(ws: WebSocket) {
+    const { accountId } = ws.deserializeAttachment() as Attachment;
+    if (this.#sockets.get(accountId) !== ws) return;
+    this.#disconnect(accountId, Date.now());
+    return this.#wake();
+  }
+
+  webSocketError(ws: WebSocket) {
+    return this.webSocketClose(ws);
+  }
+
+  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    const { accountId } = ws.deserializeAttachment() as Attachment;
+    if (message !== "cancel" || this.#sockets.get(accountId) !== ws) return;
+    this.#sql.exec("DELETE FROM players WHERE account_id = ? AND state = 'waiting'", accountId);
+    this.#sql.exec(
+      "UPDATE players SET cancelled = 1 WHERE account_id = ? AND state = 'matching'",
+      accountId,
+    );
+    this.#disconnect(accountId, Date.now());
+    close(ws, "cancelled");
+    return this.#wake();
+  }
+
+  #return(row: Player, now: number, retryAt: number | null = null) {
+    const ws = this.#sockets.get(row.account_id);
+    this.#sql.exec(
+      `UPDATE players SET state = 'waiting', room_id = NULL, matched_at = NULL, disconnected_at = ?, retry_at = ? WHERE account_id = ?`,
+      ws ? null : row.state === "matched" ? now : (row.disconnected_at ?? now),
+      retryAt,
+      row.account_id,
+    );
+    if (ws) send(ws, { type: "waiting" });
+  }
+
+  async ratedStarted({ roomId }: { roomId: string }) {
+    this.#sql.exec("DELETE FROM players WHERE state = 'matched' AND room_id = ?", roomId);
+  }
+
+  async ratedAborted({ roomId, returnees }: { roomId: string; returnees: readonly string[] }) {
+    const rows = this.#sql
+      .exec<Player>("SELECT * FROM players WHERE state = 'matched' AND room_id = ?", roomId)
+      .toArray();
+    if (!rows.length) return;
+    this.ctx.storage.transactionSync(() => {
+      for (const row of rows) {
+        if (!row.cancelled && returnees.includes(row.account_id)) this.#return(row, Date.now());
+      }
+      this.#sql.exec("DELETE FROM players WHERE state = 'matched' AND room_id = ?", roomId);
+    });
+    await this.#wake();
+  }
+
+  #expire(now: number) {
+    this.#sql.exec(
+      "DELETE FROM players WHERE state = 'waiting' AND disconnected_at <= ?",
+      now - graceMs,
+    );
+    this.#sql.exec(
+      "DELETE FROM players WHERE state = 'matched' AND matched_at <= ?",
+      now - matchedMs,
+    );
+    this.#sql.exec("DELETE FROM recent WHERE matched_at <= ?", now - recentMs);
+  }
+
+  #heartbeats(now: number) {
+    let next = Infinity;
+    for (const [id, ws] of this.#sockets) {
+      const { acceptedAt } = ws.deserializeAttachment() as Attachment;
+      const last = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+      const at = Math.max(acceptedAt, last) + HEARTBEAT_TIMEOUT_MS;
+      if (at <= now || ws.readyState !== WebSocket.OPEN) {
+        this.#disconnect(id, now);
+        close(ws, "heartbeat_timeout");
+      } else next = Math.min(next, at);
+    }
+    return next;
+  }
+
+  #pending() {
+    return this.#sql
+      .exec<{ room_id: string; progress: string }>("SELECT * FROM groups_pending")
+      .toArray();
+  }
+
+  #plan(now: number) {
+    const groups: Extract<Progress, { step: "entries" }>[] = [];
+    let next = Infinity;
+    const waiting = this.#sql
+      .exec<Player>(
+        "SELECT * FROM players WHERE state = 'waiting' AND disconnected_at IS NULL AND (retry_at IS NULL OR retry_at <= ?) ORDER BY seq",
+        now,
+      )
+      .toArray();
+    for (const [gameId, rows] of Map.groupBy(waiting, (p) => p.game_id)) {
+      if (!open(gameId)) continue;
+      const { seats, settings } = ratedQueueSettings[gameId];
+      const plan = pairPlayers(rows, seats, now);
+      next = Math.min(next, plan.widenAt ?? Infinity, plan.fillAt ?? Infinity);
+      for (const accountIds of plan.groups)
+        groups.push({ step: "entries", gameId, settings, accountIds });
+    }
+    return { groups, next };
+  }
+
+  #reserve(group: Extract<Progress, { step: "entries" }>) {
+    const roomId = newShortId();
+    const progress = { ...group, accountIds: shuffle(group.accountIds) };
+    this.ctx.storage.transactionSync(() => {
+      for (const id of group.accountIds) {
+        this.#sql.exec(
+          "UPDATE players SET state = 'matching', retry_at = NULL, room_id = ? WHERE account_id = ?",
+          roomId,
+          id,
+        );
+      }
+      saveProgress(this.#sql, roomId, progress);
+    });
+    return { roomId, progress };
+  }
+
+  async #finish(roomId: string, progress: Progress, recover: boolean) {
+    const outcome = await formRoom(this.env.DB, this.#sql, roomId, progress, recover);
+    const now = Date.now();
+    const rows = this.#sql
+      .exec<Player>("SELECT * FROM players WHERE room_id = ?", roomId)
+      .toArray();
+    const notices: (() => void)[] = [];
+    this.ctx.storage.transactionSync(() => {
+      for (const row of rows) {
+        const id = row.account_id;
+        const ws = this.#sockets.get(id);
+        const blocked = outcome.kind === "blocked" ? outcome.blocked.get(id) : null;
+        if (outcome.kind === "matched") {
+          this.#sql.exec(
+            "UPDATE players SET state = 'matched', matched_at = ?, disconnected_at = ?, leave_at = ? WHERE account_id = ?",
+            now,
+            now,
+            row.cancelled ? now : null,
+            id,
+          );
+          this.#sql.exec("INSERT OR REPLACE INTO recent VALUES (?, ?)", id, now);
+          if (ws)
+            notices.push(() => {
+              send(ws, { type: "matched", roomId });
+              ws.close(1000);
+            });
+        } else if (blocked) {
+          if (ws)
+            notices.push(() => {
+              send(ws, {
+                type: "rated_in_progress",
+                roomId: blocked.roomId,
+                status: blocked.status,
+              });
+              close(ws, "rated_in_progress");
+            });
+        } else if (outcome.kind === "release" && outcome.deleted.includes(id)) {
+          if (ws) notices.push(() => close(ws, "account_deleted"));
+        } else if (outcome.kind === "release" && outcome.discard) {
+          if (ws) notices.push(() => ws.close(1011, "create_failed"));
+        } else if (!row.cancelled) {
+          // ルームを作れなかった組だけ少し待ってから組み直す。
+          const retry = outcome.kind === "release" && !outcome.deleted.length;
+          this.#return(row, now, retry ? now + 2000 : null);
+          continue;
+        }
+        this.#sockets.delete(id);
+      }
+      this.#sql.exec("DELETE FROM players WHERE room_id = ? AND state = 'matching'", roomId);
+      this.#sql.exec("DELETE FROM groups_pending WHERE room_id = ?", roomId);
+    });
+    for (const notify of notices) notify();
+  }
+
+  async #leaveCancelled() {
+    for (const { room_id, account_id } of this.#sql
+      .exec<Player>("SELECT room_id, account_id FROM players WHERE leave_at <= ?", Date.now())
+      .toArray()) {
+      if (!room_id) continue;
+      let retryAt = null;
+      try {
+        await exports.GameRoom.getByName(room_id).leave({ playerId: account_id });
+      } catch (error) {
+        logError("background_failed", { entry: "MatchQueue.leave", roomId: room_id }, error);
+        retryAt = Date.now() + 2000;
+      }
+      this.#sql.exec(
+        "UPDATE players SET leave_at = ? WHERE room_id = ? AND account_id = ?",
+        retryAt,
+        room_id,
+        account_id,
+      );
+    }
+  }
+
+  // 同じ時刻の Alarm を入れ直さない（GameRoom と同じ）。
+  #wake() {
+    return this.ctx.storage.setAlarm(Date.now() + 1);
+  }
+
+  async alarm() {
+    const { storage } = this.ctx;
+    const now = Date.now();
+    this.#expire(now);
+    this.#heartbeats(now);
+    const pending = this.#pending();
+    let retry = storage.kv.get<number>("retry") ?? 0;
+    try {
+      for (const { room_id, progress } of pending) {
+        await this.#finish(room_id, JSON.parse(progress) as Progress, true);
+      }
+      if (retry <= Date.now() && this.#plan(Date.now()).groups.length) {
+        if (await matchStartPaused()) retry = Date.now() + 30_000;
+        else {
+          // スイッチを待つ間の接続の変化を反映してから、待たずに組を記録する。
+          this.#heartbeats(Date.now());
+          const groups = this.#plan(Date.now()).groups.map((group) => this.#reserve(group));
+          for (const { roomId, progress } of groups) {
+            await this.#finish(roomId, progress, false);
+          }
+        }
+      }
+    } catch (error) {
+      logError("background_failed", { entry: "MatchQueue.alarm" }, error);
+      retry = Date.now() + 2000;
+    }
+    await this.#leaveCancelled();
+    if (retry > Date.now()) storage.kv.put("retry", retry);
+    else storage.kv.delete("retry");
+    const end = Date.now();
+    const heartbeat = this.#heartbeats(end);
+    const plan = this.#plan(end);
+    const deadlines = this.#sql
+      .exec<{ at: number | null }>(
+        `SELECT MIN(at) AS at FROM (
+      SELECT MIN(disconnected_at) + ? AS at FROM players WHERE state = 'waiting'
+      UNION ALL SELECT MIN(matched_at) + ? FROM players WHERE state = 'matched'
+      UNION ALL SELECT MIN(retry_at) FROM players WHERE retry_at > ?
+      UNION ALL SELECT MIN(leave_at) FROM players
+      UNION ALL SELECT MIN(matched_at) + ? FROM recent)`,
+        graceMs,
+        matchedMs,
+        end,
+        recentMs,
+      )
+      .one();
+    const work = plan.groups.length || this.#pending().length;
+    const at = Math.min(
+      heartbeat,
+      deadlines.at ?? Infinity,
+      plan.next,
+      work ? Math.max(end, retry) : Infinity,
+    );
+    if (at === Infinity) await storage.deleteAlarm();
+    else await storage.setAlarm(Math.max(now + 1, at));
+  }
+}

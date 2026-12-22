@@ -1,0 +1,394 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { ratedQueueSettings } from "@tetraboard/rating/public";
+import {
+  ratedQueueClose,
+  type MatchQueueRpc,
+  type RatedQueueMessage,
+  type GameRoomRpc,
+} from "@tetraboard/realtime-api";
+import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { saveProgress, type Player } from "../src/rated/storage.ts";
+import { GameRoom } from "../src/room/game-room.ts";
+import { START_SWITCH_NAME } from "../src/start-switch.ts";
+import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
+import { snapshot, connect, pendingPlayer } from "./rated-room-fixture.ts";
+
+vi.hoisted(() => vi.resetModules());
+vi.mock("@tetraboard/rating/public", async (importOriginal) => {
+  const games = ["reversi", "shogi", "gomoku", "four-reversi"];
+  return {
+    ...(await importOriginal<typeof import("@tetraboard/rating/public")>()),
+    ratedOpenGames: games,
+    isRatedOpen: (id: string) => games.includes(id),
+  };
+});
+
+let queue: DurableObjectStub & MatchQueueRpc;
+let prefix: string;
+const startSwitch = () => exports.StartSwitch.getByName(START_SWITCH_NAME);
+const room = (roomId: string): DurableObjectStub & GameRoomRpc =>
+  exports.GameRoom.getByName(roomId);
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+
+  prefix = crypto.randomUUID();
+  queue = exports.MatchQueue.getByName(prefix);
+});
+
+function entries() {
+  return env.DB.prepare(
+    "SELECT account_id,room_id FROM rated_entries WHERE account_id LIKE ? ORDER BY account_id",
+  )
+    .bind(prefix + "%")
+    .all<{ account_id: string; room_id: string }>()
+    .then((r) => r.results);
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await startSwitch().resume();
+  for (const { account_id, room_id } of await entries()) {
+    const status = await room(room_id).ratedEntryStatus({ accountId: account_id });
+    assert(status === "playing" || status === "finished", status);
+  }
+  vi.useRealTimers();
+});
+
+async function ticket(id: string, gameId = "reversi", rating = 1600) {
+  const result = await queue.issueTicket({
+    gameId,
+    accountId: prefix + id,
+    rating: { rating, sigma: null, games: 5 },
+  });
+  assert(result.ok, JSON.stringify(result));
+  return result.value.ticket;
+}
+
+function fetchTicket(token: string, gameId = "reversi") {
+  return queue.fetch("https://example.com/ws/rated/" + gameId + "?ticket=" + token, {
+    headers: { Upgrade: "websocket" },
+  });
+}
+
+async function join(id: string, gameId = "reversi", token?: string) {
+  const { webSocket: ws } = await fetchTicket(token ?? (await ticket(id, gameId)), gameId);
+  assert(ws);
+  const messages: RatedQueueMessage[] = [];
+  ws.addEventListener("message", (event) => {
+    messages.push(JSON.parse(String(event.data)));
+  });
+  const closed = new Promise<CloseEvent>((resolve) => ws.addEventListener("close", resolve));
+  ws.accept();
+  onTestFinished(() => ws.close());
+  return { ws, messages, closed };
+}
+
+function rows() {
+  return runInDurableObject(queue, (_, ctx) =>
+    ctx.storage.sql.exec<Player & { seq: number }>("SELECT * FROM players ORDER BY seq").toArray(),
+  );
+}
+
+async function tick() {
+  vi.setSystemTime(Date.now() + 1);
+  expect(await runAlarmLikeProduction(queue)).toBe(true);
+}
+
+async function match() {
+  const a = await join("a"),
+    b = await join("b");
+  await tick();
+  const [first, second] = await rows();
+  assert(first?.room_id);
+  const roomId = first.room_id;
+  expect(second?.room_id).toBe(roomId);
+  await Promise.all([a.closed, b.closed]);
+  for (const socket of [a, b])
+    expect(socket.messages).toEqual([{ type: "waiting" }, { type: "matched", roomId }]);
+  expect(await entries()).toEqual(
+    ["a", "b"].map((id) => ({ account_id: prefix + id, room_id: roomId })),
+  );
+  return roomId;
+}
+
+test("券はゲームを確かめて 60 秒、1 回だけ受け付ける", async () => {
+  expect(
+    await queue.issueTicket({
+      accountId: "a",
+      gameId: "gomoku",
+      rating: { rating: 0, sigma: null, games: 0 },
+    }),
+  ).toEqual({ ok: false, error: { code: "rated_closed" } });
+  expect((await fetchTicket(await ticket("a"), "shogi")).status).toBe(401);
+  const token = await ticket("a");
+  await join("a", "reversi", token);
+  expect((await fetchTicket(token)).status).toBe(401);
+  const expired = await ticket("b");
+  vi.setSystemTime(Date.now() + 60_000);
+  expect((await fetchTicket(expired)).status).toBe(401);
+});
+
+test("ルームの開始で行が消え、組む前の券は断る", async () => {
+  queue = exports.MatchQueue.getByName("rated");
+  const old = await ticket("a");
+  const id = await match();
+  const game = room(id);
+  expect((await snapshot(game)).rated?.seats).toEqual(
+    Array.from({ length: 2 }, () => ({ rating: 1500, games: 0 })),
+  );
+  const again = await join("a");
+  await again.closed;
+  expect(again.messages).toEqual([{ type: "matched", roomId: id }]);
+  for (const p of ["a", "b"]) await connect(game, prefix + p);
+  const { startsAt } = await snapshot(game);
+  assert(startsAt);
+  vi.setSystemTime(startsAt);
+  await runAlarmLikeProduction(game);
+  expect(await rows()).toEqual([]);
+  const stale = await join("a", "reversi", old);
+  expect(await stale.closed).toMatchObject({
+    code: ratedQueueClose.rated_in_progress,
+  });
+  expect(stale.messages).toEqual([{ type: "rated_in_progress", roomId: id, status: "playing" }]);
+});
+
+test("取りやめで戻す人の順番だけを残し、90 秒たつと知らせを待たない", async () => {
+  const id = await match();
+  await room(id).leave({ playerId: prefix + "a" });
+  await runAlarmLikeProduction(room(id));
+  await queue.ratedAborted({ roomId: id, returnees: [prefix + "b"] });
+  expect(await rows()).toMatchObject([{ seq: 2, state: "waiting", disconnected_at: Date.now() }]);
+  await queue.ratedStarted({ roomId: id });
+  expect(await rows()).toHaveLength(1);
+  await join("c");
+  await join("d");
+  await tick();
+  const other = (await entries())[0]?.room_id;
+  assert(other);
+  vi.setSystemTime(Date.now() + 90_000);
+  await runAlarmLikeProduction(room(other));
+  await tick();
+  expect(await rows()).toEqual([]);
+});
+
+test("同じゲームは置き換え、別のゲームでは並び直し、cancel で抜ける", async () => {
+  const a = await join("a");
+  const b = await join("a");
+  expect(await a.closed).toMatchObject({ code: 4001, reason: "replaced" });
+  expect(await rows()).toMatchObject([{ seq: 1 }]);
+  const c = await join("a", "shogi");
+  expect(await b.closed).toMatchObject({ reason: "switched_game" });
+  expect(await rows()).toMatchObject([{ seq: 2, game_id: "shogi" }]);
+  c.ws.send("cancel");
+  expect(await c.closed).toMatchObject({ reason: "cancelled" });
+  expect(await rows()).toEqual([]);
+});
+
+test("心拍の途絶から 45 秒は順番を保つ", async () => {
+  const a = await join("a");
+  await tick();
+  vi.setSystemTime(Date.now() + 45_000);
+  await tick();
+  expect(await a.closed).toMatchObject({ reason: "heartbeat_timeout" });
+  vi.setSystemTime(Date.now() + 44_999);
+  const b = await join("a");
+  expect(await rows()).toMatchObject([{ seq: 1, disconnected_at: null }]);
+  b.ws.close();
+  await tick();
+  vi.setSystemTime(Date.now() + 45_000);
+  await tick();
+  expect(await rows()).toEqual([]);
+});
+
+test("退会した人だけを外し、書いた印を消す", async () => {
+  await env.DB.prepare("INSERT INTO deleted_accounts (account_id,deleted_at) VALUES (?,0)")
+    .bind(prefix + "b")
+    .run();
+  await join("a");
+  const b = await join("b");
+  await tick();
+  expect(await b.closed).toMatchObject({ reason: "account_deleted" });
+  expect(await rows()).toMatchObject([{ seq: 1, state: "waiting" }]);
+  expect(await entries()).toEqual([]);
+});
+
+test("スイッチで止めている間は 30 秒待つ", async () => {
+  await startSwitch().pause(Date.now() + 60_000);
+  await join("a");
+  await join("b");
+  await tick();
+  expect(await readAlarm(queue)).toBe(Date.now() + 30_000);
+  expect(await entries()).toEqual([]);
+  await startSwitch().resume();
+  vi.setSystemTime(Date.now() + 30_000);
+  await tick();
+  expect(await rows()).toMatchObject([{ state: "matched" }, { state: "matched" }]);
+});
+
+// 組を決めた直後の状態を作る。印を書き始める前に割り込む操作もここで試す。
+async function reserve() {
+  const a = await join("a");
+  const b = await join("b");
+  const id = crypto.randomUUID();
+  const accountIds = [prefix + "a", prefix + "b"];
+  await runInDurableObject(queue, (_, { storage }) => {
+    storage.sql.exec("UPDATE players SET state='matching',room_id=?", id);
+    saveProgress(storage.sql, id, {
+      step: "entries",
+      gameId: "reversi",
+      settings: ratedQueueSettings.reversi.settings,
+      accountIds,
+    });
+  });
+  return { id, a, b, accountIds };
+}
+
+test("印を書いたあとに起き直すと、同じ組の控えを読んでルームを作る", async () => {
+  const { id, accountIds } = await reserve();
+  await env.DB.batch(
+    accountIds.map((account) =>
+      env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', ?, 0)").bind(account, id),
+    ),
+  );
+  await env.DB.prepare("INSERT INTO accounts(id,created_at) VALUES (?,0)")
+    .bind(prefix + "a")
+    .run();
+  await env.DB.prepare("INSERT INTO ratings VALUES (?, 'reversi', 1750, NULL, 12, 0)")
+    .bind(prefix + "a")
+    .run();
+  await evictDurableObject(queue);
+  await tick();
+  expect(await rows()).toMatchObject([
+    { state: "matched", room_id: id },
+    { state: "matched", room_id: id },
+  ]);
+  expect((await snapshot(room(id))).rated?.seats).toEqual([
+    { rating: 1750, games: 12 },
+    { rating: 1500, games: 0 },
+  ]);
+});
+
+test("組んでいる間の別ゲームへの接続を断り、cancel した人は成立後に退室する", async () => {
+  const { id, a } = await reserve();
+  const other = await join("a", "shogi");
+  expect(await other.closed).toMatchObject({ reason: "matching" });
+  a.ws.send("cancel");
+  expect(await a.closed).toMatchObject({ reason: "cancelled" });
+  await tick();
+  expect((await snapshot(room(id))).rated?.aborted).toBe(true);
+  await runAlarmLikeProduction(room(id));
+  expect(await entries()).toEqual([]);
+});
+
+test("組んだあとに停止されたら、cancel の行だけを消して印を片付ける", async () => {
+  const { a } = await reserve();
+  await startSwitch().pause(Date.now() + 60_000);
+  a.ws.send("cancel");
+  await a.closed;
+  await tick();
+  expect(await rows()).toMatchObject([{ state: "waiting", seq: 2 }]);
+  expect(await entries()).toEqual([]);
+});
+
+test.each([2, 3])("createRated が %i 回失敗しても同じ入力で 3 回まで呼ぶ", async (failures) => {
+  const { id } = await reserve();
+  const create = vi.spyOn(GameRoom.prototype, "createRated");
+  for (let i = 0; i < failures; i++) create.mockRejectedValueOnce(new Error("届かない"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await tick();
+  expect(create).toHaveBeenCalledTimes(3);
+  for (const call of create.mock.calls) expect(call).toEqual(create.mock.calls[0]);
+  const state = failures === 3 ? "waiting" : "matched";
+  expect(await rows()).toMatchObject([{ state }, { state }]);
+  expect(await entries()).toHaveLength(failures === 3 ? 0 : 2);
+  expect(await room(id).ratedEntryStatus({ accountId: prefix + "a" })).toBe(
+    failures === 3 ? "room_not_found" : "playing",
+  );
+});
+
+test.each(["playing", "finished"])(
+  "印が %s の人にルームを知らせて外し、相手の順番を保つ",
+  async (status) => {
+    const id = crypto.randomUUID();
+    const game = room(id);
+    const accountId = prefix + "a";
+    const ids = [accountId, prefix + "other"];
+    const created = await game.createRated({
+      roomId: id,
+      gameId: "reversi",
+      settings: ratedQueueSettings.reversi.settings,
+      seats: ids.map((playerId) => ({
+        kind: "human",
+        playerId,
+        rating: 1500,
+        games: 0,
+        sigma: null,
+      })),
+    });
+    assert(created.ok);
+    await env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', ?, 0)")
+      .bind(accountId, id)
+      .run();
+    if (status === "finished") {
+      for (const p of ids) await connect(game, p);
+      const { startsAt } = await snapshot(game);
+      assert(startsAt, JSON.stringify(await snapshot(game)));
+      vi.setSystemTime(startsAt);
+      await runAlarmLikeProduction(game);
+      const resigned = await game.resign({ playerId: pendingPlayer(await snapshot(game)) });
+      assert(resigned.ok, JSON.stringify(resigned));
+    }
+    const a = await join("a");
+    await join("b");
+    await tick();
+    expect(await rows()).toMatchObject([{ state: "waiting", seq: 2 }]);
+    expect(await a.closed).toMatchObject({ reason: "rated_in_progress" });
+    expect(a.messages.at(-1)).toEqual({ type: "rated_in_progress", roomId: id, status });
+    expect(await entries()).toEqual([{ account_id: accountId, room_id: id }]);
+  },
+);
+
+test("4 人用のルームを作り、取りやめの知らせでつながった人を待ち順に戻す", async () => {
+  queue = exports.MatchQueue.getByName("rated");
+  for (const id of ["a", "b", "c", "d"]) await join(id, "four-reversi");
+  await tick();
+  const id = (await entries())[0]?.room_id;
+  assert(id);
+  const game = room(id);
+  expect((await snapshot(game)).rated?.seats).toHaveLength(4);
+  for (const player of ["d", "b"]) await connect(game, prefix + player);
+  await game.leave({ playerId: prefix + "a" });
+  await runAlarmLikeProduction(game);
+  expect(await entries()).toEqual([]);
+  expect(await rows()).toMatchObject([
+    { account_id: prefix + "b", state: "waiting" },
+    { account_id: prefix + "d", state: "waiting" },
+  ]);
+});
+
+test("相手とのレート差が幅に入る時刻に Alarm で組む", async () => {
+  const now = Date.now();
+  await join("a");
+  await join("b", "reversi", await ticket("b", "reversi", 1400));
+  await tick();
+  expect(await readAlarm(queue)).toBe(now + 5000);
+  vi.setSystemTime(now + 5000);
+  await runAlarmLikeProduction(queue);
+  expect(await rows()).toMatchObject([{ state: "matched" }, { state: "matched" }]);
+});
+
+test("ルームが設定を断ったら行と印を消して記録する", async () => {
+  const { a } = await reserve();
+  vi.spyOn(GameRoom.prototype, "createRated").mockResolvedValueOnce({
+    ok: false,
+    error: { code: "invalid_rated_room" },
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await tick();
+  expect(await rows()).toEqual([]);
+  expect(await entries()).toEqual([]);
+  expect(await a.closed).toMatchObject({ code: 1011 });
+  expect(log).toHaveBeenCalledWith(expect.objectContaining({ code: "invalid_rated_room" }));
+});

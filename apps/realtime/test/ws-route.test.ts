@@ -20,15 +20,18 @@ function fakeDeps(success: boolean) {
   return { limiter: { limit }, rooms: { getByName }, fetch, response };
 }
 
-test.each(["/ws/rooms/x", "/ws/other"])("上限を超えた %s はルームを呼ぶ前に断る", async (path) => {
-  const deps = fakeDeps(false);
-  const response = await handleRequest(requestFor(path), deps);
-  expect(response.status).toBe(429);
-  expect(response.headers.get("Retry-After")).toBe("60");
-  expect(response.body).toBeNull();
-  expect(deps.limiter.limit).toHaveBeenCalledOnce();
-  expect(deps.rooms.getByName).not.toHaveBeenCalled();
-});
+test.each(["/ws/rooms/x", "/ws/rated/reversi", "/ws/other"])(
+  "上限を超えた %s はルームを呼ぶ前に断る",
+  async (path) => {
+    const deps = fakeDeps(false);
+    const response = await handleRequest(requestFor(path), deps);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect(response.body).toBeNull();
+    expect(deps.limiter.limit).toHaveBeenCalledOnce();
+    expect(deps.rooms.getByName).not.toHaveBeenCalled();
+  },
+);
 
 test("上限内のリクエストをルームに渡す", async () => {
   const deps = fakeDeps(true);
@@ -177,3 +180,13 @@ test.each(["{", '{"paused":"true"}', "{}"])(
     );
   },
 );
+
+test("レート戦は上限を確かめてから 1 つの待ち行列に渡す", async () => {
+  const deps = fakeDeps(true);
+  const queues = fakeDeps(true);
+  const request = requestFor("/ws/rated/reversi?ticket=x");
+  expect(await handleRequest(request, { ...deps, queues: queues.rooms })).toBe(queues.response);
+  expect(deps.limiter.limit).toHaveBeenCalledOnce();
+  expect(queues.rooms.getByName).toHaveBeenCalledExactlyOnceWith("rated");
+  expect(queues.fetch).toHaveBeenCalledExactlyOnceWith(request);
+});

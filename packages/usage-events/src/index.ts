@@ -51,6 +51,12 @@ export type Device = "smartphone" | "tablet" | "pc";
 export type PracticeResult = "finished" | "abandoned";
 
 export type UsageEvent =
+  | {
+      readonly name: "rated_aborted";
+      readonly gameId: UsageGameId | "";
+      readonly reason: "deadline" | "left" | "paused";
+      readonly returnees: number;
+    }
   | { readonly name: "room_created"; readonly gameId: UsageGameId | ""; readonly seatCount: number }
   | { readonly name: "room_seated"; readonly gameId: UsageGameId | ""; readonly seatCount: number }
   | {
@@ -136,6 +142,7 @@ export const doubleColumns = {
   firstToday: 7,
   firstMatch: 8,
   rated: 9,
+  returnees: 10,
 } as const;
 
 type BlobValues = Partial<Record<keyof typeof blobColumns, string>>;
@@ -143,6 +150,11 @@ type DoubleValues = Partial<Record<keyof typeof doubleColumns, number>>;
 
 function values(event: UsageEvent): { blobs: BlobValues; doubles: DoubleValues } {
   switch (event.name) {
+    case "rated_aborted":
+      return {
+        blobs: { game: event.gameId, result: event.reason },
+        doubles: { returnees: event.returnees },
+      };
     case "room_created":
     case "room_seated":
       return { blobs: { game: event.gameId }, doubles: { seatCount: event.seatCount } };
@@ -214,7 +226,11 @@ export function usageDataPoint(event: UsageEvent): UsageDataPoint {
   for (const [key, value] of Object.entries(blobs) as [keyof BlobValues, string][]) {
     blobList[blobColumns[key] - 1] = value.slice(0, 64);
   }
-  const doubleList = Array.from({ length: Math.max(...Object.values(doubleColumns)) }, () => 0);
+  // 既存の出来事は double9 まで。取りやめのときだけ double10 も送る。
+  const doubleList = Array.from(
+    { length: event.name === "rated_aborted" ? doubleColumns.returnees : doubleColumns.rated },
+    () => 0,
+  );
   for (const [key, value] of Object.entries(doubles) as [keyof DoubleValues, number][]) {
     doubleList[doubleColumns[key] - 1] = finite(value);
   }

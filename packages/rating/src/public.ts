@@ -62,3 +62,19 @@ export function minRawForPublic(system: RatingSystem, value: number): number {
     else lower = middle;
   }
 }
+
+const singles = { mode: "singles", timeControl: { mainMs: 0, byoyomiMs: 30_000 } } as const;
+const fiveMinutes = { timeControl: { mainMs: 300_000, byoyomiMs: 0 } } as const;
+const pair = { seats: 2, fillAfterMs: 15_000 } as const;
+const four = { seats: 4, fillAfterMs: 20_000 } as const;
+
+/** ADR 0125 決定 2。設定を変えるときは版も上げる。 */
+export const ratedQueueVersion = 1;
+export const ratedQueueSettings = {
+  shogi: { ...pair, settings: { timeControl: { mainMs: 600_000, byoyomiMs: 0 } } },
+  reversi: { ...pair, settings: fiveMinutes },
+  gomoku: { ...pair, settings: { ...fiveMinutes, forbiddenRules: true } },
+  "four-shogi": { ...four, settings: { ...singles, threePlayerAttackProhibited: true } },
+  "four-reversi": { ...four, settings: singles },
+  "four-gomoku": { ...four, settings: singles },
+} as const;
