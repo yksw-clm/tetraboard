@@ -37,6 +37,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     premiumCheckout: "closed" as const,
     imageBucket: `tetraboard-${environment}-images`,
     gameRoom: { worker: realtimeName, exportName: "GameRoom" },
+    matchQueue: { worker: realtimeName, exportName: "MatchQueue" },
     database: {
       name: databaseName,
       ...(databaseId ? { id: databaseId } : {}),
@@ -58,6 +59,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       favorite: staging ? "2014" : "1014",
       usage: staging ? "2015" : "1015",
       usageVisit: staging ? "2016" : "1016",
+      ratedTicket: staging ? "2017" : "1017",
     },
     // 利用状況の計測のデータセット。本番は、プライバシーポリシーの改定が出てから足す（docs/cutover.md）。
     // データセットがない Worker は何も書かない。
