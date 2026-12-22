@@ -318,6 +318,9 @@ test("分類、棋譜、席とアカウントを変換し、同じファイル�
     expect(
       state.board.map((seat) => (seat === null ? null : record.participants[seat].color)),
     ).toEqual(record.game.board.flat());
+    expect(
+      players.filter(({ match_id }) => match_id === match.id).map(({ turn_order }) => turn_order),
+    ).toEqual(reversi.turnOrder?.(state));
     const outcome = reversi.outcome(state)!;
     expect(JSON.parse(String(match.outcome_detail))).toEqual(outcome.detail);
     expect(players.filter(({ match_id }) => match_id === match.id).map(({ rank }) => rank)).toEqual(

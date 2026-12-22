@@ -339,3 +339,20 @@ for (const { record, expected } of [agreement, lastPlayer, repetition, teamElimi
     expect({ board, hands, discardedHands, eliminations, result }).toEqual(expected);
   });
 }
+
+test("開始時に席ごとの手番を記録する", () => {
+  const before = game.initialState(game.defaultSettings, 4);
+  expect(game.turnOrder?.(before)).toBeNull();
+  const setup = game.setup(before, { now: 10, random: () => 0 });
+  let state = setup.reduce(game.apply, before);
+  let [seat] = game.pendingSeats(state);
+  const order = game.turnOrder?.(state);
+  expect(order?.[seat!]).toBe(1);
+  expect(order?.toSorted()).toEqual([1, 2, 3, 4]);
+  for (let next = 2; next <= 3; next++) {
+    state = game.forfeit(state, seat!, "resigned", ctx(11)).reduce(game.apply, state);
+    [seat] = game.pendingSeats(state);
+    expect(order?.[seat!]).toBe(next);
+    expect(game.turnOrder?.(state)).toEqual(order);
+  }
+});

@@ -1011,6 +1011,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         settingsJson: settings,
         eventsJson: "[" + events.map(({ event }) => event).join(",") + "]",
         players: room.matchPlayers,
+        turnOrder: room.game.turnOrder?.(room.state) ?? null,
         outcome,
       });
     } catch (error) {

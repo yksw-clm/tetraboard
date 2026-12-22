@@ -252,6 +252,7 @@ export const fourShogi = defineGame<
   },
   apply,
 
+  turnOrder: (state) => state.sides?.map((side) => sides.indexOf(side) + 1) ?? null,
   pendingSeats,
   decide: (state, seat, action, ctx) => {
     if (state.status === "finished") return { ok: false, reason: "game_finished" };
