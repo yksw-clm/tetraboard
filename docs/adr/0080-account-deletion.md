@@ -1,6 +1,7 @@
 # 0080 退会
 
 - 状態: 採用
+- 一部を [0128](0128-premium-billing.md) で変更: 決定 10 の一覧に、アカウントの削除で連鎖する `premium_customers` と `premium_subscriptions` を足す
 - 一部を [0124](0124-premium.md) で変更: 決定 1 の batch の前に、Stripe の顧客を消して Premium の契約を止める。止められないときは退会を断る
 - 一部を [0109](0109-lobby-favorites.md) で変更: 決定 10 の一覧に、アカウントの削除で連鎖するお気に入り（`account_favorite_games`）を足す
 - 一部を [0101](0101-avatar-images.md) で変更: 決定 10 の表に `avatar_images` を足し、退会後に R2 と D1 から消す

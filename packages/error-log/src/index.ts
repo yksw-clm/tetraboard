@@ -14,7 +14,9 @@ export type ErrorEvent =
   | "uncaught_error"
   | "background_failed"
   | "usage_event_failed"
-  | "usage_read_failed";
+  | "usage_read_failed"
+  | "premium_config_invalid"
+  | "premium_stripe_failed";
 
 const fieldNames = [
   "route",

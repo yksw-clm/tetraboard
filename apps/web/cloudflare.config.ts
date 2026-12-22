@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
       env: {
         DB: bindings.d1(config.database),
         AVATAR_UPLOADS: bindings.text(config.avatarUploads),
+        PREMIUM_CHECKOUT: bindings.text(config.premiumCheckout),
         ...(config.usageDataset
           ? { USAGE_EVENTS: bindings.analyticsEngineDataset({ name: config.usageDataset }) }
           : {}),
