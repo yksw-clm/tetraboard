@@ -395,6 +395,7 @@ test.each([
   [true, "tetraboard-staging", false],
   [true, "fictional-db", false],
   [false, "tetraboard-staging-apac", false],
+  [false, "tetraboard-staging", false],
   [false, "fictional-db", true],
 ])("cf が返した D1 名と作り物の印を照合する", async (synthetic, name, allowed) => {
   const { work } = await fixture();
@@ -409,7 +410,7 @@ test.each([
   expect(result instanceof Error ? result.message : result).toBe(
     allowed
       ? "ok"
-      : "D1:1: 作り物は tetraboard-staging-apac にだけ投入し、実データは tetraboard-staging-apac に入れない",
+      : "D1:1: 作り物は tetraboard-staging-apac にだけ投入し、実データはステージングの D1 に入れない",
   );
   expect(call).toHaveBeenCalledExactlyOnceWith(["d1", "get", "fictional-db-id", "--quiet"]);
   const clean = await Promise.resolve()
@@ -418,7 +419,7 @@ test.each([
   const expected = synthetic
     ? allowed
       ? true
-      : "D1:1: 作り物は tetraboard-staging-apac にだけ投入し、実データは tetraboard-staging-apac に入れない"
+      : "D1:1: 作り物は tetraboard-staging-apac にだけ投入し、実データはステージングの D1 に入れない"
     : "manifest.json:1: 後片付けは作り物に限る";
   expect(clean instanceof Error ? clean.message : clean).toBe(expected);
 });

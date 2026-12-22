@@ -45,7 +45,7 @@
 
 手元の接続先は `--local` で指定する。`apps/web` の `bun run db:migrate` と同じ D1 を使う。リモートの接続先は `--database <ID> --database-name <名前> --remote` で指定する。道具は、D1 の名前が一致したときだけ接続する。リモートへの `--apply` には `--yes` も付ける。
 
-書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物は `tetraboard-staging-apac` にだけ入れ、実データは `tetraboard-staging-apac` 以外に入れる。`cleanup` は作り物だけで使う。
+書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物は `tetraboard-staging-apac` にだけ入れ、実データはステージングの D1（`tetraboard-staging-apac` と、戻すために残す古い `tetraboard-staging`）に入れない。`cleanup` は作り物だけで使う。
 
 移行はアカウントの段（`accounts`、`handle_history`、`profiles`、`account_identities`、`account_merges`、`sessions`、`legacy_profile_ids`）から始め、次に対局の段を流す。今の道具で投入・検算・後片付けができるのはアカウントの段。後片付けは投入の逆順に行う。アカウントの段を投入し直す、検算し直す、または後片付けするときは、先に対局の段を後片付けする。同じ D1 に後ろの段の控えが残っている間は、前の段の `load --apply`、`verify`、`cleanup --apply` を断る。
 

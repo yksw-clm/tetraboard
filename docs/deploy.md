@@ -1,6 +1,6 @@
 # ステージングへのデプロイ
 
-ステージングは `next.tetraboard.net` で公開します。画面は `tetraboard-staging-web`、同じホストの `/ws/*` は `tetraboard-staging-realtime` が受け、2 つの Worker は アジア（APAC）に置く D1 の `tetraboard-staging-apac` を使います。画面の応答には検索に載せないためのヘッダーを付けます。構成の理由は [ADR 0016](adr/0016-staging-deploy.md) にあります。本番への切り替えの手順は [切り替えの手順書](cutover.md) にあります。
+ステージングは `next.tetraboard.net` で公開します。画面は `tetraboard-staging-web`、同じホストの `/ws/*` は `tetraboard-staging-realtime` が受け、2 つの Worker はアジア（APAC）に置く D1 の `tetraboard-staging-apac` を使います。画面の応答には検索に載せないためのヘッダーを付けます。構成の理由は [ADR 0016](adr/0016-staging-deploy.md) にあります。本番への切り替えの手順は [切り替えの手順書](cutover.md) にあります。
 
 ## 初回の準備（オーナー）
 

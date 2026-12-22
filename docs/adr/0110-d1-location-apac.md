@@ -12,7 +12,7 @@
 オーナーが 2026-12-22 に次のように決めた。
 
 1. 本番の D1 `tetraboard-prod` は、置き場所のヒントを `apac` にして作る。
-2. ステージングはアジア（APAC）に `tetraboard-staging-apac` を作り、いまのデータを写して付け替える。古い `tetraboard-staging` は戻すために残し、消すかはオーナーが決める。
+2. ステージングはアジア（APAC）に `tetraboard-staging-apac` を作り、いまのデータを写して付け替える。古い `tetraboard-staging` は戻すために残し、消すかはオーナーが決める。残すあいだ、移行の道具は古い D1 に作り物も実データも入れない。
 3. 名前はあとから変えられず、古い D1 が元の名前を使っているため、ステージングの D1 の名前は `tetraboard-staging-apac` とする。
 4. 置き場所のヒントは希望である。作ったら `cf d1 get <ID>` の `running_in_region` を確かめる。`APAC` でなければ、何も入れないうちに消して作り直す。
 
