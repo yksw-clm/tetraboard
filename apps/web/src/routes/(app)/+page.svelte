@@ -101,6 +101,7 @@
   }
 
   async function repeat(previous: PreviousMatch, withCpus: boolean) {
+    if (previous.kind === "rated") return;
     const game = lobbyGame(previous.gameId);
     if (busy || !game) return;
     busy = true;
