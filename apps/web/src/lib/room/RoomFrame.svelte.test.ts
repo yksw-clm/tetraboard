@@ -46,6 +46,7 @@ const snapshot: RoomSnapshot = {
   gameId: "test",
   settings: null,
   hostId: "player0000",
+  rated: null,
   seatCount: 2,
   seats: [
     { kind: "human", playerId: "player0000" },
@@ -404,6 +405,7 @@ test("練習では本人名と棋譜・ルームのタブを出し、共有・�
     snapshot: {
       ...snapshot,
       hostId: "practice-host",
+      rated: null,
       seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }],
     },
     chat: () => true,

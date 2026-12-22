@@ -28,6 +28,7 @@ const snapshot: RoomSnapshot = {
   gameId: "test",
   settings: null,
   hostId: "host",
+  rated: null,
   seatCount: 2,
   seats: [null, null],
   status: "playing",

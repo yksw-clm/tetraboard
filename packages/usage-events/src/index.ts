@@ -61,6 +61,7 @@ export type UsageEvent =
       readonly cpus: number;
       /** 計測を入れたあとに作ったルームの、最初の対局なら true。 */
       readonly firstMatch: boolean;
+      readonly rated: boolean;
     }
   | {
       readonly name: "match_ended";
@@ -71,6 +72,7 @@ export type UsageEvent =
       readonly durationMs: number;
       readonly left: number;
       readonly dropped: number;
+      readonly rated: boolean;
     }
   | {
       readonly name: "room_closed_unstarted";
@@ -133,6 +135,7 @@ export const doubleColumns = {
   seatCount: 6,
   firstToday: 7,
   firstMatch: 8,
+  rated: 9,
 } as const;
 
 type BlobValues = Partial<Record<keyof typeof blobColumns, string>>;
@@ -151,6 +154,7 @@ function values(event: UsageEvent): { blobs: BlobValues; doubles: DoubleValues }
           humans: event.humans,
           cpus: event.cpus,
           firstMatch: Number(event.firstMatch),
+          rated: Number(event.rated),
         },
       };
     case "match_ended":
@@ -163,6 +167,7 @@ function values(event: UsageEvent): { blobs: BlobValues; doubles: DoubleValues }
           durationMs: event.durationMs,
           left: event.left,
           dropped: event.dropped,
+          rated: Number(event.rated),
         },
       };
     case "room_closed_unstarted":

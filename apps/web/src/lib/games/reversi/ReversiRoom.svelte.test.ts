@@ -35,6 +35,7 @@ const waiting: RoomSnapshot = {
   gameId: reversi.id,
   settings: null,
   hostId: "player0000",
+  rated: null,
   seatCount: 2,
   seats: [
     { kind: "human", playerId: "player0000" },

@@ -19,6 +19,7 @@ const snapshot: RoomSnapshot = {
   gameId: "reversi",
   settings: null,
   hostId: session.accountId,
+  rated: null,
   seatCount: 2,
   seats: [{ kind: "human", playerId: session.accountId }, null],
   status: "waiting",

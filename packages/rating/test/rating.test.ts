@@ -10,6 +10,19 @@ import {
   type SkillEntrant,
   type SkillResult,
 } from "../src/index.ts";
+import { minRawForPublic, publicRating } from "../src/public.ts";
+
+test.each(["elo", "skill"] as const)("%s の公開レートが切り替わる境目", (system) => {
+  for (const value of [-12345, -1, 0, 1, 250, 251, 1499, 1500, 1501, 12345]) {
+    const raw = minRawForPublic(system, value);
+    // 境目の直前にある浮動小数点数を作る。
+    const bits = new DataView(new ArrayBuffer(8));
+    bits.setFloat64(0, raw);
+    bits.setBigUint64(0, bits.getBigUint64(0) + (raw < 0 ? 1n : -1n));
+    expect(publicRating(system, raw)).toBeGreaterThanOrEqual(value);
+    expect(publicRating(system, bits.getFloat64(0))).toBeLessThan(value);
+  }
+});
 
 // 期待値は旧版（tetraboard-2026 の packages/contexts/rating）をリポジトリの外で動かして作った。入力は作り物
 const eloCases: [number, number, EloEntrant["kind"], number, number, number][] = [

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./public": "./src/public.ts",
     "./calibration": "./src/calibration.ts"
   },
   "scripts": {

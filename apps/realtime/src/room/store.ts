@@ -1,6 +1,6 @@
 import type { Seat } from "@tetraboard/game-core";
 import type { PlayerId, SeatOccupant } from "@tetraboard/realtime-api";
-import type { LoadedRoom, RoomValues } from "./room.ts";
+import type { LoadedRoom, RatedRoom, RatedSeat, RoomValues } from "./room.ts";
 
 export function readRoom(sql: SqlStorage): RoomValues | null {
   const [row] = sql.exec<{
@@ -24,7 +24,7 @@ export function readRoom(sql: SqlStorage): RoomValues | null {
     rulesVersion: row.rules_version,
     settings: JSON.parse(row.settings),
     seatCount: row.seat_count,
-    hostId: row.host_id,
+    hostId: row.host_id || null,
     hostLeft: row.host_left === 1,
     cpuMoveDelayMs: row.cpu_move_delay_ms,
   };
@@ -119,7 +119,7 @@ export function insertRoom(
     room.rulesVersion,
     settingsJson,
     room.seatCount,
-    room.hostId,
+    room.hostId ?? "",
     now,
     room.cpuMoveDelayMs,
     room.name,
@@ -171,5 +171,54 @@ export function appendEvents(
 ): void {
   for (const [index, eventJson] of eventsJson.entries()) {
     sql.exec("INSERT INTO events (seq, event) VALUES (?, ?)", previousCount + index + 1, eventJson);
+  }
+}
+
+export function readRatedRoom(sql: SqlStorage): RatedRoom | null {
+  const row = sql
+    .exec<{
+      deadline_at: number;
+      started_at: number | null;
+      aborted_at: number | null;
+      abort_reason: RatedRoom["abortReason"];
+      returnees: string | null;
+      release_retry_at: number | null;
+      release_attempts: number;
+      released_at: number | null;
+      exclusion: RatedRoom["exclusion"];
+      result: string | null;
+    }>("SELECT * FROM rated WHERE id = 1")
+    .toArray()[0];
+  if (row === undefined) return null;
+  return {
+    deadlineAt: row.deadline_at,
+    startedAt: row.started_at,
+    abortedAt: row.aborted_at,
+    abortReason: row.abort_reason,
+    returnees: row.returnees === null ? [] : (JSON.parse(row.returnees) as PlayerId[]),
+    releaseRetryAt: row.release_retry_at,
+    releaseAttempts: row.release_attempts,
+    releasedAt: row.released_at,
+    exclusion: row.exclusion,
+    result: row.result === null ? null : (JSON.parse(row.result) as RatedRoom["result"]),
+    seats: sql
+      .exec<RatedSeat>(
+        "SELECT account_id AS accountId, rating, sigma, games FROM rated_seats ORDER BY seat",
+      )
+      .toArray(),
+  };
+}
+
+export function insertRatedRoom(sql: SqlStorage, rated: RatedRoom): void {
+  sql.exec("INSERT INTO rated (id, deadline_at) VALUES (1, ?)", rated.deadlineAt);
+  for (const [seat, { accountId, rating, sigma, games }] of rated.seats.entries()) {
+    sql.exec(
+      "INSERT INTO rated_seats VALUES (?, ?, ?, ?, ?)",
+      seat,
+      accountId,
+      rating,
+      sigma,
+      games,
+    );
   }
 }

@@ -89,6 +89,7 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
   /** 席の数として認める範囲。 */
   readonly seats: { readonly min: number; readonly max: number };
   readonly rating: RatingMethod;
+  readonly ratedRejects?: (action: T["action"]) => boolean;
   readonly defaultSettings: T["settings"];
 
   // --- 外から来た値の確認 ---

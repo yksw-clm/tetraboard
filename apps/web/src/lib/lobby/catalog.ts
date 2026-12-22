@@ -21,6 +21,7 @@ const stoneSides = { first: "黒（先手）", second: "白（後手）" } as co
 export const lobbyGames = [
   {
     id: "four-shogi",
+    rating: "skill",
     name: "四人将棋",
     seats: 4,
     modes: both,
@@ -30,6 +31,7 @@ export const lobbyGames = [
   },
   {
     id: "four-reversi",
+    rating: "skill",
     name: "四人リバーシ",
     seats: 4,
     modes: both,
@@ -39,6 +41,7 @@ export const lobbyGames = [
   },
   {
     id: "gomoku",
+    rating: "none",
     name: "五目並べ",
     seats: 2,
     modes: singles,
@@ -48,6 +51,7 @@ export const lobbyGames = [
   },
   {
     id: "shogi",
+    rating: "elo",
     name: "将棋",
     seats: 2,
     modes: singles,
@@ -57,6 +61,7 @@ export const lobbyGames = [
   },
   {
     id: "reversi",
+    rating: "elo",
     name: "リバーシ",
     seats: 2,
     modes: singles,
@@ -66,6 +71,7 @@ export const lobbyGames = [
   },
   {
     id: "four-gomoku",
+    rating: "none",
     name: "四人五目並べ",
     seats: 4,
     modes: both,

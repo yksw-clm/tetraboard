@@ -1,7 +1,12 @@
+import type { RatingChange, RatingExclusion } from "@tetraboard/rating-store";
+import { ratedCpuTier } from "@tetraboard/game-core";
+import { publicEloRating, publicSkillRating, skillPolicy } from "@tetraboard/rating/public";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
 import { gameVersion, parseRoomName } from "@tetraboard/realtime-api";
 import type {
+  CreateRatedRoomInput,
   CreateRoomInput,
+  RoomEntryStatus,
   PlayerId,
   RoomErrorCode,
   RoomRecord,
@@ -18,7 +23,7 @@ export interface RoomValues {
   readonly rulesVersion: number;
   readonly settings: unknown;
   readonly seatCount: number;
-  readonly hostId: PlayerId;
+  readonly hostId: PlayerId | null;
   /** ホストが退室し、まだ移す先がいない。作っただけで座っていないホストとは区別する。 */
   readonly hostLeft: boolean;
   readonly cpuMoveDelayMs: number;
@@ -26,10 +31,34 @@ export interface RoomValues {
 
 /** 全員がそろってから対局を始めるまでの秒読みの長さ（ADR 0085 の決定 2）。 */
 export const COUNTDOWN_MS = 3000;
+export const RATED_COUNTDOWN_MS = 5000;
+const RATED_DEADLINE_MS = 30_000;
 const PLAYING_DISCONNECT_MS = 60_000;
 const OUTSIDE_PLAY_DISCONNECT_MS = 180_000;
 
+export type RatedSeat = {
+  readonly accountId: PlayerId | null;
+  readonly rating: number;
+  readonly sigma: number | null;
+  readonly games: number | null;
+};
+
+export interface RatedRoom {
+  readonly deadlineAt: number;
+  readonly startedAt: number | null;
+  readonly abortedAt: number | null;
+  readonly abortReason: "deadline" | "left" | "paused" | null;
+  readonly returnees: readonly PlayerId[];
+  readonly releaseRetryAt: number | null;
+  readonly releaseAttempts: number;
+  readonly releasedAt: number | null;
+  readonly seats: readonly RatedSeat[];
+  readonly exclusion: RatingExclusion | null;
+  readonly result: readonly (RatingChange | null)[] | null;
+}
+
 export interface LoadedRoom {
+  readonly rated: RatedRoom | null;
   readonly values: RoomValues;
   readonly game: AnyGame;
   readonly seats: readonly (SeatOccupant | null)[];
@@ -123,6 +152,19 @@ function isStarted(room: LoadedRoom): boolean {
 }
 
 function canStart(room: LoadedRoom): boolean {
+  if (room.rated !== null) {
+    return (
+      !isStarted(room) &&
+      room.rated.abortedAt === null &&
+      room.seats.every(
+        (occupant, seat) =>
+          occupant?.kind === "cpu" ||
+          (occupant?.kind === "human" &&
+            !room.leftSeats.has(seat) &&
+            room.disconnectedAt[seat] === null),
+      )
+    );
+  }
   return (
     !isStarted(room) &&
     room.seats.some((occupant) => occupant?.kind === "human") &&
@@ -134,7 +176,8 @@ function canStart(room: LoadedRoom): boolean {
 }
 
 export function updateCountdown(room: LoadedRoom, now: number): LoadedRoom {
-  const startsAt = canStart(room) ? (room.startsAt ?? now + COUNTDOWN_MS) : null;
+  const countdown = room.rated === null ? COUNTDOWN_MS : RATED_COUNTDOWN_MS;
+  const startsAt = canStart(room) ? (room.startsAt ?? now + countdown) : null;
   return startsAt === room.startsAt ? room : { ...room, startsAt };
 }
 
@@ -143,7 +186,8 @@ export function disconnectedSeats(room: LoadedRoom): readonly Seat[] {
 }
 
 function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot {
-  const { values, state, seats, game } = room;
+  const { values, state, seats, game, rated } = room;
+  const publicRating = game.rating === "elo" ? publicEloRating : publicSkillRating;
   const yourSeat = seatOf(room, playerId);
   const started = isStarted(room);
   const outcome = started ? game.outcome(state) : null;
@@ -155,14 +199,43 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     gameId: values.gameId,
     settings: values.settings,
     hostId: values.hostId,
+    rated:
+      rated === null
+        ? null
+        : {
+            startDeadline: started || rated.abortedAt !== null ? null : rated.deadlineAt,
+            seats: rated.seats.map(({ rating, games }) => ({
+              rating: publicRating(rating),
+              games,
+            })),
+            result:
+              outcome === null
+                ? null
+                : rated.exclusion !== null
+                  ? { excluded: true }
+                  : rated.result === null
+                    ? null
+                    : {
+                        excluded: false,
+                        changes: rated.result.map((change) =>
+                          change === null
+                            ? null
+                            : {
+                                rating: publicRating(change.rating),
+                                games: change.games,
+                              },
+                        ),
+                      },
+          },
     seatCount: values.seatCount,
     seats,
     status: !started ? "waiting" : outcome === null ? "playing" : "finished",
-    readySeats: started
-      ? []
-      : seats.flatMap((occupant, seat) =>
-          occupant?.kind === "cpu" || room.readySeats.has(seat) ? [seat] : [],
-        ),
+    readySeats:
+      started || room.rated !== null
+        ? []
+        : seats.flatMap((occupant, seat) =>
+            occupant?.kind === "cpu" || room.readySeats.has(seat) ? [seat] : [],
+          ),
     startsAt: room.startsAt,
     leftSeats: [...room.leftSeats].toSorted((left, right) => left - right),
     disconnectedSeats: disconnectedSeats(room),
@@ -224,6 +297,7 @@ export function passDeadline(room: LoadedRoom, ctx: DecideContext): RoomDecision
 }
 
 function disconnectExpirations(room: LoadedRoom) {
+  if (room.rated !== null && !isStarted(room)) return { playing: false, seats: [] };
   const playing = isStarted(room) && room.game.outcome(room.state) === null;
   const delay = playing ? PLAYING_DISCONNECT_MS : OUTSIDE_PLAY_DISCONNECT_MS;
   const seats = room.seats.flatMap((occupant, seat) => {
@@ -302,6 +376,7 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
         cpuMoveDelayMs,
       },
       game,
+      rated: null,
       seats: Array.from({ length: seatCount }, () => null),
       seatJoinedAt: Array.from({ length: seatCount }, () => null),
       leftSeats: new Set(),
@@ -318,12 +393,137 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
   );
 }
 
+export function createRatedRoom(
+  room: LoadedRoom | null,
+  input: CreateRatedRoomInput,
+  now: number,
+): RoomDecision {
+  if (room !== null) return reject("room_exists");
+  const game = findGame(input.gameId);
+  if (
+    game === null ||
+    game.rating === "none" ||
+    !Array.isArray(input.seats) ||
+    input.seats.length !== game.seats.max
+  )
+    return reject("invalid_rated_room");
+  const settings = game.parseSettings(input.settings);
+  if (settings === null) return reject("invalid_rated_room");
+
+  const accounts = new Set<PlayerId>();
+  const seats: SeatOccupant[] = [];
+  const ratedSeats: RatedSeat[] = [];
+  const inputs: CreateRatedRoomInput["seats"] = input.seats;
+  for (const seat of inputs) {
+    if (seat?.kind === "cpu") {
+      const tier = ratedCpuTier(game, seat.tierId);
+      if (tier === null) return reject("invalid_rated_room");
+      seats.push({ kind: "cpu", level: { rated: tier.id } });
+      ratedSeats.push({
+        accountId: null,
+        rating: tier.rating,
+        sigma: game.rating === "skill" ? skillPolicy.cpuSigma : null,
+        games: null,
+      });
+    } else if (seat?.kind === "human") {
+      const { playerId, rating, sigma, games } = seat;
+      if (
+        typeof playerId !== "string" ||
+        playerId.length === 0 ||
+        accounts.has(playerId) ||
+        !Number.isFinite(rating) ||
+        !Number.isInteger(games) ||
+        games < 0 ||
+        (game.rating === "elo"
+          ? sigma !== null
+          : sigma === null || !Number.isFinite(sigma) || sigma <= 0)
+      ) {
+        return reject("invalid_rated_room");
+      }
+      accounts.add(playerId);
+      seats.push({ kind: "human", playerId });
+      ratedSeats.push({ accountId: playerId, rating, sigma, games });
+    } else {
+      return reject("invalid_rated_room");
+    }
+  }
+  if (accounts.size === 0) return reject("invalid_rated_room");
+
+  const settingsJson = encodeJson(settings);
+  return changed(
+    {
+      values: {
+        name: "レート戦",
+        roomId: input.roomId,
+        gameId: game.id,
+        rulesVersion: game.rulesVersion,
+        settings: JSON.parse(settingsJson),
+        seatCount: seats.length,
+        hostId: null,
+        hostLeft: false,
+        cpuMoveDelayMs: 1000,
+      },
+      game,
+      rated: {
+        deadlineAt: now + RATED_DEADLINE_MS,
+        startedAt: null,
+        abortedAt: null,
+        abortReason: null,
+        returnees: [],
+        releaseRetryAt: null,
+        releaseAttempts: 0,
+        releasedAt: null,
+        seats: ratedSeats,
+        exclusion: null,
+        result: null,
+      },
+      seats,
+      seatJoinedAt: seats.map(() => now),
+      leftSeats: new Set(),
+      disconnectedAt: seats.map(() => null),
+      readySeats: new Set(),
+      startsAt: null,
+      droppedSeats: new Set(),
+      matchPlayers: [],
+      events: [],
+      state: null,
+    },
+    null,
+    { kind: "create", settingsJson },
+  );
+}
+
+export function ratedEntryStatus(
+  room: LoadedRoom | null,
+  accountId: PlayerId,
+  archived: boolean,
+  ctx: DecideContext,
+): RoomEntryStatus {
+  if (room === null) return "room_not_found";
+  const { rated, game, state } = room;
+  if (rated === null || rated.abortedAt !== null || archived) return "none";
+  const seat = rated.seats.findIndex(({ accountId: id }) => id === accountId);
+  if (seat === -1) return "none";
+  if (!isStarted(room)) return "playing";
+  if (game.outcome(state) !== null) return "finished";
+  return hasActiveRatedSeat(room, seat, ctx) ? "playing" : "finished";
+}
+
+export function hasActiveRatedSeat(room: LoadedRoom, seat: Seat, ctx: DecideContext): boolean {
+  return (
+    !room.leftSeats.has(seat) &&
+    !room.droppedSeats.has(seat) &&
+    room.game.forfeit(room.state, seat, "left", ctx).length > 0
+  );
+}
+
 export function joinRoom(
   room: LoadedRoom | null,
   { playerId, seat }: { readonly playerId: PlayerId; readonly seat?: Seat },
   now: number,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
+  if (room.rated !== null) return reject("rated_room");
   if (isStarted(room)) return reject("already_started");
   const seated = seatOf(room, playerId);
   if (seated !== null) {
@@ -417,6 +617,7 @@ function isHost(room: LoadedRoom, playerId: PlayerId): boolean {
 
 function waitingHost(room: LoadedRoom | null, playerId: PlayerId): RoomResult<LoadedRoom> {
   if (room === null) return reject("room_not_found");
+  if (room.rated !== null) return reject("rated_room");
   if (!isHost(room, playerId)) return reject("not_host");
   if (isStarted(room)) return reject("already_started");
   return ok(room);
@@ -480,6 +681,7 @@ export function setReady(
   now: number,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
+  if (room.rated !== null) return reject("rated_room");
   const seat = seatOf(room, playerId);
   if (seat === null) return reject("not_seated");
   if (isStarted(room)) return reject("already_started");
@@ -540,6 +742,7 @@ export function startRoom(
     {
       ...room,
       matchPlayers,
+      rated: room.rated === null ? null : { ...room.rated, startedAt: ctx.now },
       readySeats: new Set(),
       startsAt: null,
       // 待機中から続く切断は、開始の時刻から猶予を数え直す（ADR 0044 決定 5）。
@@ -554,6 +757,7 @@ export function startRoom(
 }
 
 function playingSeat(room: LoadedRoom, playerId: PlayerId): RoomResult<Seat> {
+  if (room.rated?.abortedAt != null) return reject("rated_room");
   if (!isStarted(room)) return reject("not_started");
   const seat = seatOf(room, playerId);
   if (seat === null) return reject("not_seated");
@@ -596,6 +800,7 @@ function actAtSeat(
   const { game, state } = room;
   const parsed = game.parseAction(action);
   if (parsed === null) return reject("invalid_action");
+  if (room.rated !== null && game.ratedRejects?.(parsed)) return reject("rated_room");
 
   if (version !== undefined && version !== gameVersion(game.view(state, { kind: "seat", seat }))) {
     return reject("stale");

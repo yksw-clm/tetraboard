@@ -25,6 +25,7 @@ const snapshot: RoomSnapshot = {
   gameId: "four-shogi",
   settings: null,
   hostId: "host",
+  rated: null,
   seatCount: 4,
   seats: [],
   status: "waiting",

@@ -95,6 +95,7 @@ export function snapshotOf(match: PracticeMatch): RoomSnapshot {
     yourSeat,
     seatCount,
     hostId: "practice-host",
+    rated: null,
     status: outcome === null ? "playing" : "finished",
     leftSeats: [],
     readySeats: [],

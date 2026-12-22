@@ -33,7 +33,7 @@ interface ReportSnapshot {
   name?: string;
   avatarImage?: string | null;
   roomName?: string;
-  hostId?: string;
+  hostId?: string | null;
   seat?: number;
   /** 発言（chat_message）の写し。 */
   playerId?: string;
