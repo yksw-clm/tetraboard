@@ -1,5 +1,7 @@
+import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import type { BatchD1 } from "../../legacy-migration/src/d1.ts";
+import { violation } from "../../legacy-migration/src/errors.ts";
 import { literal } from "./sql.ts";
 
 type RoomVersion = { room_id: string; updated_at: number };
@@ -27,13 +29,33 @@ const columns = [
   "updated_at",
 ] as const;
 
-type LobbyPlan = { insert: string[]; replace: string[]; remove: string[] };
+type LobbyPlan = { insert: string[]; replace: string[]; remove: string[]; skipped: string[] };
+
+function restoredRooms(file: string, apply: boolean, current: RoomVersion[]): Set<string> {
+  if (!lstatSync(file, { throwIfNoEntry: false })) {
+    if (apply) violation("--rooms-file", 1, "先に dry-run で戻した直後の部屋を保存する");
+    const ids = current.map(({ room_id }) => room_id);
+    writeFileSync(file, JSON.stringify(ids) + "\n", { flag: "wx", mode: 0o600 });
+    return new Set(ids);
+  }
+
+  let ids: unknown;
+  try {
+    ids = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    violation("--rooms-file", 1, "戻した直後の部屋の一覧を読めること");
+  }
+  if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === "string"))
+    violation("--rooms-file", 1, "部屋の ID の配列を指定する");
+  return new Set(ids);
+}
 
 export function repairLobby(
   source: DatabaseSync,
   target: BatchD1,
   apply: boolean,
-  exportedAt: number | undefined,
+  exportedAt: number,
+  roomsFile: string,
   show: (plan: LobbyPlan) => void,
 ): void {
   const rooms = source
@@ -42,29 +64,26 @@ export function repairLobby(
   `)
     .all() as Room[];
   const exported = new Set(rooms.map(({ room_id }) => room_id));
-  const cutoff =
-    exportedAt ??
-    rooms.reduce<number | undefined>(
-      (latest, room) =>
-        latest === undefined ? room.updated_at : Math.max(latest, room.updated_at),
-      undefined,
-    );
   const current = target.query<RoomVersion>(
     "SELECT room_id, updated_at FROM open_rooms ORDER BY room_id",
     [],
   );
   const versions = new Map(current.map(({ room_id, updated_at }) => [room_id, updated_at]));
-  const insert = rooms.filter((room) => !versions.has(room.room_id));
+  const restored = restoredRooms(roomsFile, apply, current);
+  const missing = rooms.filter(({ room_id }) => !versions.has(room_id));
+  const insert = missing.filter(({ room_id }) => !restored.has(room_id));
+  const skipped = missing.filter(({ room_id }) => restored.has(room_id));
   const replace = rooms.filter(
     (room) => room.updated_at > (versions.get(room.room_id) ?? Infinity),
   );
   const remove = current.filter(
-    (room) => cutoff !== undefined && room.updated_at <= cutoff && !exported.has(room.room_id),
+    (room) => room.updated_at <= exportedAt && !exported.has(room.room_id),
   );
   show({
     insert: insert.map(({ room_id }) => room_id),
     replace: replace.map(({ room_id }) => room_id),
     remove: remove.map(({ room_id }) => room_id),
+    skipped: skipped.map(({ room_id }) => room_id),
   });
   if (!apply) return;
 

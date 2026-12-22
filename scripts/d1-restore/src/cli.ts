@@ -3,6 +3,7 @@ import process from "node:process";
 import { DatabaseSync } from "node:sqlite";
 import { connectCf, type Destination } from "../../legacy-migration/src/d1.ts";
 import { MigrationError, violation } from "../../legacy-migration/src/errors.ts";
+import { checkExport } from "./check.ts";
 import { replayDeletions } from "./deletions.ts";
 import { repairLobby } from "./lobby.ts";
 
@@ -11,8 +12,8 @@ function parse(argv: string[]) {
   if (command !== "deletions" && command !== "lobby")
     violation("CLI", 1, "deletions または lobby を指定する");
   const switches = new Set(["--local", "--remote", "--apply", "--yes"]);
-  const options = new Set(["--export", "--database", "--database-name"]);
-  if (command === "lobby") options.add("--exported-at");
+  const options = new Set(["--export", "--database", "--database-name", "--exported-at"]);
+  if (command === "lobby") options.add("--rooms-file");
   const flags = new Map<string, string>();
   for (let index = 0; index < args.length; index++) {
     const flag = args[index];
@@ -46,19 +47,25 @@ function parse(argv: string[]) {
   }
 
   const at = flags.get("--exported-at");
-  const exportedAt = at === undefined ? undefined : Number(at);
-  if (at !== undefined && (!/^\d+$/u.test(at) || !Number.isSafeInteger(exportedAt)))
+  const exportedAt = Number(at);
+  if (!at || !/^\d+$/u.test(at) || !Number.isSafeInteger(exportedAt))
     violation("--exported-at", 1, "書き出しの時刻を Unix 時刻のミリ秒で指定する");
-  return { command, apply, file, destination, exportedAt };
+  const optionsForBoth = { apply, file, destination, exportedAt };
+  if (command === "deletions") return { command: "deletions" as const, ...optionsForBoth };
+  const roomsFile = flags.get("--rooms-file");
+  if (!roomsFile) violation("--rooms-file", 1, "戻した直後の部屋を保存するファイルを指定する");
+  return { command: "lobby" as const, roomsFile, ...optionsForBoth };
 }
 
 function run(): number {
-  const { command, apply, file, destination, exportedAt } = parse(process.argv.slice(2));
+  const options = parse(process.argv.slice(2));
+  const { command, apply, file, destination, exportedAt } = options;
   // 書き出しは読むためだけに使う。外部キーの参照先があとに出てきても読み込む。
   const source = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
   try {
     source.exec(readFileSync(file, "utf8"));
     const target = connectCf(destination);
+    checkExport(source, target, exportedAt);
     if (command === "deletions") {
       const remaining = replayDeletions(source, target, apply, (plan) =>
         console.log(JSON.stringify(plan)),
@@ -67,7 +74,7 @@ function run(): number {
       console.log(JSON.stringify({ remaining }));
       return remaining === 0 ? 0 : 1;
     }
-    repairLobby(source, target, apply, exportedAt, (plan) => {
+    repairLobby(source, target, apply, exportedAt, options.roomsFile, (plan) => {
       console.log(
         JSON.stringify(
           Object.fromEntries(
