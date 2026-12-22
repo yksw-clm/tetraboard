@@ -532,15 +532,19 @@ test("Alarm で足した時間切れの出来事を、つないでいる全員�
 });
 
 test("同じ人の 5 本目の接続で一番古い接続を閉じ、席の人を切断にしない", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
   const name = "connection limit player";
   const { room, stub } = await createRoom(name);
   unwrap(await room.join({ playerId: hostId }));
   const sockets = [];
   for (let index = 0; index < 4; index++) {
+    // 受け付けた順が分かるよう、1 本ごとに時刻を進める。
+    vi.setSystemTime(Date.now() + 1);
     const socket = await connect(name, room, hostId);
     await socket.nextSnapshot();
     sockets.push(socket);
   }
+  vi.setSystemTime(Date.now() + 1);
   const newest = await connect(name, room, hostId);
   await newest.nextSnapshot();
   const closed = await sockets[0]!.closed;
@@ -576,4 +580,29 @@ test("ログインしていない接続は、接続元のまとまりごとに 2
   for (const source of sources) {
     expect(source).toMatch(/^[A-Za-z0-9+/]{12}$/);
   }
+});
+
+test("心拍の途絶えた観戦者の接続は数えず、場所が要るときに古い順に閉じる", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const name = "connection limit stale";
+  const { room } = await createRoom(name);
+  const sockets = [];
+  for (let index = 0; index < 20; index++) {
+    // 受け付けた順が分かるよう、1 本ごとに時刻を進める。
+    vi.setSystemTime(Date.now() + 1);
+    const socket = await connect(name, room, null);
+    await socket.nextSnapshot();
+    sockets.push(socket);
+  }
+  vi.setSystemTime(Date.now() + 45_000);
+  const next = await connect(name, room, null);
+  await next.nextSnapshot();
+  const closed = await sockets[0]!.closed;
+  expect({ code: closed.code, reason: closed.reason }).toEqual({
+    code: 4000,
+    reason: "heartbeat_timeout",
+  });
+  // 1 本だけ閉じ、ほかの途絶えた接続は場所が要るまで残す。
+  sockets[1]!.sendRaw("{}");
+  expect(await sockets[1]!.nextMessage()).toEqual(resultMessage(null, "invalid_message"));
 });
