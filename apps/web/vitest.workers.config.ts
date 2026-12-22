@@ -9,6 +9,7 @@ const { realtimeName, rateLimit } = deployConfig("test");
 export default defineProject({
   plugins: [
     cloudflareTest({
+      // 画面の Worker の設定から、お気に入りを含む回数制限の binding を読む。
       config: true,
       miniflare: {
         d1Databases: { DB: localD1Id },
