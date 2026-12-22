@@ -4,7 +4,7 @@ import { invalid, json, stringField, writeRows } from "./jsonl.ts";
 import type { InputRow, Row } from "./jsonl.ts";
 
 export const legacyTables = [
-  { table: "user", from: '"user"', key: "id", columns: ["id", "createdAt"] },
+  { table: "user", from: '"user"', key: "id", columns: ["id", "createdAt", "publicProfileId"] },
   {
     table: "account",
     from: "account",

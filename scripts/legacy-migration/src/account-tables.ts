@@ -21,6 +21,12 @@ export const accountTables = [
     strings: ["token_hash", "account_id"],
     integers: ["created_at", "expires_at", "max_age_ms"],
   },
+  {
+    table: "legacy_profile_ids",
+    key: "public_profile_id",
+    strings: ["public_profile_id", "account_id"],
+    integers: [],
+  },
 ] as const;
 
 export type AccountTable = (typeof accountTables)[number];
