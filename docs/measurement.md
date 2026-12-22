@@ -1,6 +1,6 @@
 # 計測の定義
 
-利用状況の数字を、何からどう数えるかをここにまとめます。決定の経緯は [ADR 0107](adr/0107-usage-measurement.md) にあります。数字の実績はリポジトリに書かず、Notion に控えます。
+利用状況の数字を、何からどう数えるかをここにまとめます。決定の経緯は [ADR 0107](adr/0107-usage-measurement.md) と、画面から送る出来事の [ADR 0113](adr/0113-usage-from-pages.md) にあります。数字の実績はリポジトリに書かず、Notion に控えます。
 
 - 日は日本時間の 0 時で、週は日本時間の月曜 0 時で区切ります。
 - 人ごとの数（遊んだ人、続けて来た人）は D1 の業務の表から数えます。Analytics Engine の出来事には ID を入れません。
@@ -20,12 +20,37 @@
 | `room_closed_unstarted` | 対局を一度も始めずにルームを片付けた（作ってから 24 時間か、全員がいなくなったとき） | ゲーム、席の数、作ってから片付けるまでの長さ               |
 | `guest_created`         | ゲストを作った（ルームを作る・入る・観戦する前）                                     | なし                                                       |
 | `login`                 | ログインした                                                                         | 手段（`google`・`discord`・`x`）、結果（下の表）           |
+| `visit`                 | ページを読み込んだ（画面の中の移動は数えない）。管理画面と開発用の画面は数えない     | 画面の種類とゲーム（下の表）、端末の区分、その日の最初か   |
+| `practice_started`      | 練習対局を始めた（もう一局を含む。続きから開いたときは数えない）                     | ゲーム、CPU の強さ、席の数、人間の数（1）、CPU の数        |
+| `practice_ended`        | 練習対局が終わった                                                                   | 上に加えて、終わり方（下の表）、長さ                       |
 
 | ログインの結果 | 意味                                   |
 | -------------- | -------------------------------------- |
 | `new`          | 手段もゲストもない人が、新しく登録した |
 | `guest`        | ゲストが、そのアカウントのまま登録した |
 | `existing`     | 登録済みの人がログインした             |
+
+| 画面の種類 | パス                                                                    |
+| ---------- | ----------------------------------------------------------------------- |
+| `lobby`    | `/`                                                                     |
+| `game`     | `/games/<ゲーム>`                                                       |
+| `practice` | `/games/<ゲーム>/practice`                                              |
+| `rules`    | `/games/<ゲーム>/rules`                                                 |
+| `room`     | `/rooms/…`                                                              |
+| `match`    | `/matches/…`                                                            |
+| `player`   | `/users/…`、`/players/…`                                                |
+| `account`  | `/account`、`/settings/…`                                               |
+| `login`    | `/login/…`                                                              |
+| `other`    | そのほか（規約、遊び方の一覧など）。`/admin`、`/dev`、`/api` は数えない |
+
+| 練習の終わり方 | 意味                                               |
+| -------------- | -------------------------------------------------- |
+| `finished`     | 終局した（投了と時間切れを含む）                   |
+| `abandoned`    | 終局の前に、退室のボタンで出たか、もう一局を始めた |
+
+練習対局で、タブを閉じたりほかのページへ移ったりした局は、続きから再開できるので終わりを数えません。続きから開いた局の長さは 0 です。
+
+訪問は、ブラウザーらしい User-Agent の要求だけを数えます。その日の最初かどうかは、ID のない Cookie `seen`（中身は日本時間の日付だけ）で見分けます。Cookie を消したブラウザーや、複数のブラウザーを使う人は、同じ日に 2 回以上数えます。
 
 ログインを断ったとき（ログイン中に別の未登録の手段で戻ったときなど）は数えません。投了は普通の終わり方なので、「途中で抜けた」に数えません。時間切れも数えません。
 
@@ -44,6 +69,9 @@
 | 始まったルーム           | その期間の、ルームの最初の対局の `match_started`（`double8 = 1`）の数。`room_created` と比べる                                   | Analytics Engine        |
 | 途中で抜けた割合         | その期間の `match_ended` の、途中で退室した人間と切断で脱落した人間の合計 ÷ 人間の席の合計                                       | Analytics Engine        |
 | ログイン                 | その期間の `login` の数。手段と結果ごとに分ける                                                                                  | Analytics Engine        |
+| 訪問                     | その期間の、その日の最初の `visit`（`double7 = 1`）の数。日ごとに来たブラウザーの数を足したもの                                  | Analytics Engine        |
+| ページの読み込み         | その期間の `visit` の数。画面の種類と端末の区分ごとに分ける                                                                      | Analytics Engine        |
+| 練習対局                 | その期間の `practice_started` の数と、`practice_ended` の終わり方ごとの数                                                        | Analytics Engine        |
 
 切り替えの前後で比べられるのは「人間 2 人以上」です。「CPU 戦だけ」は、切り替えの日に段差が出ます。
 
@@ -67,6 +95,16 @@ FROM tetraboard_staging_events
 WHERE timestamp >= NOW() - INTERVAL '7' DAY
 GROUP BY event
 ORDER BY event
+```
+
+```sql
+-- 直近 7 日の、日ごとの訪問（Analytics Engine。日本時間で区切る）
+SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY, 'Asia/Tokyo') AS day,
+  SUM(_sample_interval * double7) AS visits
+FROM tetraboard_staging_events
+WHERE blob1 = 'visit' AND timestamp >= NOW() - INTERVAL '7' DAY
+GROUP BY day
+ORDER BY day
 ```
 
 ```sql
