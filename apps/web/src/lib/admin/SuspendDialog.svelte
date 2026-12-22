@@ -145,7 +145,7 @@
         {mode === "suspend"
           ? suspensionPeriods[period].submit
           : mode === "change"
-            ? "期間を変える"
+            ? suspensionPeriods[period].change
             : "解除する"}
       </Button>
     </div>

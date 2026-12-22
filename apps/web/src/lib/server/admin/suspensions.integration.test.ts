@@ -69,8 +69,9 @@ test("利用を止めて期間を変え、期限切れを片付け、利用停�
   expect(
     await moderateSuspension(db, { ...options, now: changedAt, form: form("30d", "spam") }),
   ).toBeNull();
+  // 期間を変えても、止めた回数は増えない。
   expect(await readAdminSuspension(db, id, changedAt, operator)).toMatchObject({
-    count: 2,
+    count: 1,
     active: {
       reason: "spam",
       startsAt: changedAt,
@@ -93,7 +94,11 @@ test("利用を止めて期間を変え、期限切れを片付け、利用停�
         { action: "unsuspend", detail: null },
         {
           action: "suspend",
-          detail: JSON.stringify({ reason: "spam", endsAt: changedAt + 30 * suspensionDayMs }),
+          detail: JSON.stringify({
+            reason: "spam",
+            endsAt: changedAt + 30 * suspensionDayMs,
+            changed: true,
+          }),
         },
         {
           action: "suspend",
@@ -210,5 +215,64 @@ test("発言の通報から統合先の利用を止め、対象の通報をま�
   ).toEqual({ target_id: id, report_count: 2 });
   expect(await reportDetails(db, "resolved", target, Date.now())).toMatchObject({
     actions: [{ action: "suspend", admin_id: operator.adminId }],
+  });
+});
+
+test("通報の画面から解除しても、対象の未対応の通報は残す", async () => {
+  const target = { kind: "account", id: crypto.randomUUID() } as const;
+  await account(target.id).run();
+  expect(
+    await moderateSuspension(db, {
+      ...operator,
+      id: target.id,
+      action: "suspend",
+      now,
+      form: form(),
+    }),
+  ).toBeNull();
+  await db
+    .prepare(`INSERT INTO reports
+    (id, reporter_id, target_kind, target_id, target_account_id, snapshot, reason, status, dedup_key, created_at)
+    VALUES (?, 'reporter', 'account', ?, ?, '{}', 'other', 'open', ?, ?)`)
+    .bind(crypto.randomUUID(), target.id, target.id, target.id, now)
+    .run();
+  const body = new FormData();
+  body.set("target", target.kind + ":" + target.id);
+  body.set("accountId", target.id);
+  await expect(
+    reportActions.unsuspend({
+      request: new Request("https://example.com/admin/reports?/unsuspend", {
+        method: "POST",
+        body,
+      }),
+      locals: { admin: operator.adminId, session: null },
+    } as Parameters<typeof reportActions.unsuspend>[0]),
+  ).rejects.toMatchObject({ status: 303 });
+  expect(
+    await db
+      .prepare("SELECT status, action_id FROM reports WHERE target_id = ?")
+      .bind(target.id)
+      .first(),
+  ).toEqual({ status: "open", action_id: null });
+  expect(
+    await db
+      .prepare(
+        "SELECT report_count FROM moderation_actions WHERE action = 'unsuspend' AND target_id = ?",
+      )
+      .bind(target.id)
+      .first("report_count"),
+  ).toBe(0);
+});
+
+test("止めている間は、止める記録を 1 年を過ぎても消さない", async () => {
+  const id = crypto.randomUUID();
+  await account(id).run();
+  expect(
+    await moderateSuspension(db, { ...operator, id, action: "suspend", now, form: form("none") }),
+  ).toBeNull();
+  const later = now + 400 * suspensionDayMs;
+  await db.batch(cleanupReports(db, later));
+  expect(await readAdminSuspension(db, id, later, operator)).toMatchObject({
+    active: { reason: "harassment", endsAt: null, memo: "運営メモ" },
   });
 });

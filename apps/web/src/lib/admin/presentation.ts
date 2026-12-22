@@ -99,9 +99,10 @@ export function resetName(gameId: string): string {
 export function suspensionActionDetail(detail: string | null): string | null {
   if (!detail) return null;
   try {
-    const { reason, endsAt } = JSON.parse(detail) as Suspension;
+    const { reason, endsAt, changed } = JSON.parse(detail) as Suspension & { changed?: boolean };
     if (!Object.hasOwn(suspensionReasons, reason)) return null;
     return (
+      (changed ? "期間を変更・" : "") +
       suspensionReasons[reason] +
       "・" +
       (endsAt === null ? "期限なし" : adminTime(endsAt, true) + " まで")

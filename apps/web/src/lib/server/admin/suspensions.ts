@@ -16,6 +16,7 @@ import { accountIds, readAdminSeats } from "./user-detail";
 const accountFlags = `EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = a.id) AS deleted,
   EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id = a.id) AS record_only,
   EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = a.id) AS merged`;
+const notChanged = "COALESCE(json_extract(detail, '$.changed'), 0) = 0";
 
 type AccountFlags = { deleted: number; record_only: number; merged: number };
 type Operator = { adminId: string; admins: ReadonlySet<string> };
@@ -39,8 +40,8 @@ export async function readAdminSuspension(
     .prepare(`
     SELECT ${accountFlags}, s.reason, s.ends_at, s.starts_at, s.admin_id,
       (SELECT COUNT(*) FROM moderation_actions
-        WHERE action = 'suspend' AND target_kind = 'account' AND target_id IN (${accountIds})
-          AND created_at >= ?3) AS count,
+        WHERE action = 'suspend' AND ${notChanged} AND target_kind = 'account'
+          AND target_id IN (${accountIds}) AND created_at >= ?3) AS count,
       (SELECT memo FROM moderation_actions
         WHERE action = 'suspend' AND target_kind = 'account' AND target_id = a.id
           AND created_at = s.starts_at AND admin_id = s.admin_id
@@ -151,16 +152,21 @@ export async function moderateSuspension(
   }
 
   const account = await db
-    .prepare(`SELECT ${accountFlags} FROM accounts a WHERE a.id = ?`)
-    .bind(id)
-    .first<AccountFlags>();
+    .prepare(`SELECT ${accountFlags}, EXISTS (
+      SELECT 1 FROM account_suspensions s WHERE s.account_id = a.id
+        AND ${activeSuspension("s.ends_at", "?2")}
+    ) AS active FROM accounts a WHERE a.id = ?1`)
+    .bind(id, now)
+    .first<AccountFlags & { active: number }>();
   if (!account) return fail(400, { message: "利用を止められるユーザーを選んでください。" });
   const blocked = blockedReason(id, account, input);
   if (blocked) return fail(400, { message: blocked });
 
-  const reportArgs = report ? reportBindings(report, now) : [];
-  const openReports = report ? `(SELECT COUNT(*) FROM reports WHERE ${openReportScope})` : "0";
-  const stillOpen = report ? `AND EXISTS (SELECT 1 FROM reports WHERE ${openReportScope})` : "";
+  // 解除は通報への対応ではないので、通報の状態は変えない（ADR 0130 決定 7）。
+  const resolves = report && action === "suspend" ? report : undefined;
+  const reportArgs = resolves ? reportBindings(resolves, now) : [];
+  const openReports = resolves ? `(SELECT COUNT(*) FROM reports WHERE ${openReportScope})` : "0";
+  const stillOpen = resolves ? `AND EXISTS (SELECT 1 FROM reports WHERE ${openReportScope})` : "";
   const actionId = crypto.randomUUID();
   const write = suspension
     ? db
@@ -202,11 +208,13 @@ export async function moderateSuspension(
         id,
         ...reportArgs,
         memo,
-        suspension ? JSON.stringify(suspension) : null,
+        suspension
+          ? JSON.stringify(account.active ? { ...suspension, changed: true } : suspension)
+          : null,
         now,
       ),
   ];
-  if (report) {
+  if (resolves) {
     statements.push(
       db
         .prepare(`
@@ -222,7 +230,7 @@ export async function moderateSuspension(
       message:
         action === "unsuspend"
           ? "すでに解除されています。"
-          : report
+          : resolves
             ? "すでに対応されています。"
             : "利用を止められるユーザーを選んでください。",
     });
