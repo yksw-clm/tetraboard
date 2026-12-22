@@ -1,7 +1,7 @@
 import { primaryKey, tableColumns } from "./account-tables.ts";
 import { readBaseline, saveBaseline, tableCounts } from "./baseline.ts";
 import { compareRows } from "./compare-rows.ts";
-import type { TableRows } from "./compare-rows.ts";
+import type { Comparison, TableRows } from "./compare-rows.ts";
 import type { D1 } from "./d1.ts";
 import { json } from "./jsonl.ts";
 import { publishFile } from "./paths.ts";
@@ -31,6 +31,11 @@ export function preflight(
   }
 
   const report: Record<string, Record<string, number>> = {};
+  const comparisons: (Comparison & {
+    label: string;
+    count: Record<string, number>;
+    columns: string[];
+  })[] = [];
   for (const schema of definition.tables) {
     const { table } = schema;
     const rows = rowsByTable.get(table) ?? [];
@@ -38,22 +43,32 @@ export function preflight(
     const count: Record<string, number> = {};
     report[table] = count;
     for (const key of [primaryKey(schema), ...(schema.unique ?? [])]) {
-      let conflicts = 0;
-      const keyed = rows.filter(({ row }) => key.every((column) => row[column] !== null));
-      for (const { input, actual } of compareRows(d1, schema, keyed, key)) {
-        if (!actual) continue;
-        const same = columns.every((column, index) => actual[column] === input.values[index]);
-        const partial =
-          schema.events &&
-          typeof actual.events === "string" &&
-          typeof input.row.events === "string" &&
-          input.row.events.startsWith(actual.events);
-        if ((!baseline && definition.newRowsOnly) || (!same && !partial)) conflicts++;
-      }
       const label =
         table === "account_identities" && key[0] === "subject" ? "provider,subject" : key.join(",");
-      count[label] = conflicts;
+      count[label] = 0;
+      comparisons.push({
+        schema,
+        key,
+        label,
+        count,
+        columns,
+        rows: rows.filter(({ row }) => key.every((column) => row[column] !== null)),
+      });
     }
+  }
+  for (const {
+    comparison: { schema, columns, count, label },
+    input,
+    actual,
+  } of compareRows(d1, comparisons)) {
+    if (!actual) continue;
+    const same = columns.every((column, index) => actual[column] === input.values[index]);
+    const partial =
+      schema.events &&
+      typeof actual.events === "string" &&
+      typeof input.row.events === "string" &&
+      input.row.events.startsWith(actual.events);
+    if ((!baseline && definition.newRowsOnly) || (!same && !partial)) count[label]!++;
   }
   publishFile(work, "reports", name, json({ ...conversion, ...report }), true);
   if (Object.values(report).some((counts) => Object.values(counts).some((count) => count !== 0)))

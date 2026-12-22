@@ -12,6 +12,7 @@ import {
   applyStatements,
   literal,
   matchEventStatements,
+  matchEventUpsert,
   statementLimit,
   statements,
 } from "./sql.ts";
@@ -24,7 +25,7 @@ import { conversionItems } from "./verify/match-report.ts";
 
 function eventStatements(rows: TableRows): string[] {
   const prefix = "INSERT INTO match_events (match_id, events) VALUES ";
-  const suffix = " ON CONFLICT (match_id) DO UPDATE SET events = excluded.events;";
+  const suffix = matchEventUpsert;
   const encoder = new TextEncoder();
   const overhead = encoder.encode(prefix + suffix + "\n").length;
   const output: string[] = [];
@@ -116,7 +117,8 @@ export async function load(
   if (d1) {
     const result = preflight(work, d1, rows, requireEmpty, stage, checks);
     if (result !== "ok") return result;
-    applyStatements(d1, files);
+    // 重複を無視する INSERT と、先頭を置き直す upsert、長さを確かめる UPDATE は流し直せる。
+    applyStatements(d1, files, "replay-safe");
   }
   return "ok";
 }
