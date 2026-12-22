@@ -19,7 +19,7 @@ const options = {
   export: ["--exported-at"],
   synth: ["--seed", "--accounts"],
   convert: ["--bots"],
-  "convert-matches": ["--bots"],
+  "convert-matches": ["--bots", "--tournament-choices"],
   load: [...targets, "--apply", "--yes", "--require-empty"],
   cleanup: [...targets, "--apply", "--yes"],
   verify: targets,
@@ -94,7 +94,12 @@ async function run(): Promise<number> {
       await convertAccounts(work, required(flags, "--bots"), force);
       break;
     case "convert-matches":
-      await convertMatches(work, required(flags, "--bots"), force);
+      await convertMatches(
+        work,
+        required(flags, "--bots"),
+        force,
+        flags.get("--tournament-choices"),
+      );
       break;
     case "load":
     case "cleanup": {

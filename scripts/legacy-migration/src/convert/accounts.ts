@@ -19,7 +19,7 @@ import {
 } from "../jsonl.ts";
 import { checkSubject } from "../guards.ts";
 import { identity } from "../legacy.ts";
-import { checkOutputFile, publishFile, publishStage, stagePath } from "../paths.ts";
+import { checkOutputFile, publishStage, stagePath } from "../paths.ts";
 import { createdAt } from "../time.ts";
 
 import { readBots, toolVersion } from "./common.ts";
@@ -33,7 +33,6 @@ export async function convertAccounts(
 ): Promise<void> {
   const source = stagePath(work, "export");
   checkOutputFile(work, "reports", "convert.json", force);
-  let report = "";
   await publishStage(work, "convert", force, (directory) => {
     const { exportedAt: timestamp, synthetic } = manifest(source, 2);
     const bots = readBots(botsPath);
@@ -239,7 +238,8 @@ export async function convertAccounts(
     const result = { format: 1, exportedAt: timestamp, synthetic, tables, excluded };
     const unknownBots = [...bots].filter((bot) => !users.has(bot)).length;
     writeFileSync(join(directory, "manifest.json"), json(result), { mode: 0o600 });
-    report = json({ ...result, unknownBots, tool: toolVersion() });
+    return [
+      { file: "convert.json", content: json({ ...result, unknownBots, tool: toolVersion() }) },
+    ];
   });
-  publishFile(work, "reports", "convert.json", report, force);
 }

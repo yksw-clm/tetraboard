@@ -36,7 +36,10 @@
 ### 本番の資源
 
 1. 【オーナー】`cf d1 create --name tetraboard-prod --primary-location-hint apac` で D1 を作る。置き場所は作ったあとに変えられないので、`cf d1 get <ID>` の `running_in_region` が `APAC` であることを確かめて ID を控え、違えば何も入れないうちに消して作り直す。リハーサルのあとや[戻し方](#戻し方)の A・B で D1 を作り直すときも、同じヒントで作り、同じように確かめる。非公開の R2 バケット `tetraboard-prod-images` も作る。
-   本番の画像の受付（`AVATAR_UPLOADS`）は閉じて始める。開くのは、プライバシーポリシー（TB-78）を出すときにする。
+   本番の画像の受付（`AVATAR_UPLOADS`）は閉じて始める。
+   - 【作業者】開くときは `packages/deploy-env/index.ts` の本番の `avatarUploads` を `"open"` にする PR を出し、`apps/web/src/deploy-env.test.ts` の期待も直す。
+   - 【オーナー】プライバシーポリシー（TB-78）の公開と同時か、公開後にマージする。【作業者】本番へのデプロイ後、マイページで画像を選べることを確かめる。
+   - 【オーナー】すぐ止めるときは、デプロイを待たず管理画面の「画像」で受付を止める（`image_switch`）。【作業者】本番の設定を閉じた状態に戻すときは `avatarUploads` を `"closed"` に戻す PR を出す。
 2. 【オーナー】Environment `production` を作り、ブランチを `main` に絞る。Required reviewers にオーナーを指定する。
 3. 【オーナー】本番の API トークンは本番のアカウントの Workers Scripts と D1 の編集だけを許す。旧版の D1 を読むトークンは旧版のアカウントの D1 の読み取りだけを許す。Environment の Secrets に本番の `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`、Variables に `D1_DATABASE_ID` を置く。値はリポジトリにも PR にも書かない。
 
@@ -110,7 +113,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
      2. `load --apply --database <ID> --database-name tetraboard-prod --remote --yes --require-empty`
      3. `verify --database <ID> --database-name tetraboard-prod --remote`
    - 投入先は 3 回目のリハーサルの後に作り直した空の D1 とする。リハーサルのログイン確認にはステージングを使う。本番で投入前に試した行があれば消すか D1 を作り直す。
-   - 戦績・棋譜・レートの段には TB-94 で作る道具を使う。詳しい手順と所要時間は TB-94 のリハーサルで埋める。
+   - 対局の段では `bun run legacy-migration convert-matches --work <dir A> --bots <file>` で変換する。大会の重なりについてオーナーが選んだ内容は `--tournament-choices <file>` で渡す。入力の書き方は [対局とレート](legacy-migration.md#対局とレート) を参照する。投入と検算の手順、所要時間は TB-94 のリハーサルで埋める。
 8. 【作業者】付け替えの直前に、手順 6 と同じように `<dir C>` へ書き出し、`<dir A>` と比べる。「[許す違い](#比べ合わせで許す違い)」のほかの違う行を控えてオーナーに渡す。付け替えは遅らせない。
    - 【オーナー】検算が通ったら、[合言葉のフォーム](gatekeeper.md#オーナーが付け替え前に新版を確かめる)で新版に入る。「[切り替えのあとに確かめること](#切り替えのあとに確かめること)」のログインと表示を、付け替え前に確認する。Google・Discord・X の各手段で `GET /api/session` の `account.id` を旧版と照合する。新しいアカウントができたら消し、照合の結果を付け替えの判断に使う。確認後は `/_gate/owner/leave` を開いて確認を終え、門番の Cookie を消す。
 9. 【オーナー】検算がすべて通ったら付け替える（5 分）。realtime の `tetraboard.net/ws/*` の route がまだなければ当てる。Workers Routes で `tetraboard.net/*` の Worker を門番から `tetraboard-prod-web` に変える。付け替えた時刻を S として控える。画面の Worker の「戻す判断の期間の終わり」に S + 2 時間 30 分を入れる（ADR 0086 の決定 5。戻すと決める期限 S + 2 時間より 30 分あとにする）。
