@@ -8,6 +8,7 @@ import { goto, invalidateAll } from "$app/navigation";
 import type { Account } from "#lib/auth.ts";
 import { startLobbyLoad } from "#lib/lobby/lobby-loads.ts";
 import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
+import type { RatingPoint } from "#lib/mypage/records.ts";
 import Page from "./+page.svelte";
 
 vi.mock("$app/state", () => ({ page: { url: new URL("/", location.origin) } }));
@@ -38,11 +39,35 @@ const previous: PreviousMatch = {
   cpus: [{ seat: 0, level: 1 }],
 };
 
-function lobby(account: Account, match: PreviousMatch | null = null, favorites: string[] = []) {
+function lobby(
+  account: Account,
+  match: PreviousMatch | null = null,
+  favorites: string[] = [],
+  ratings: RatingPoint[] = [],
+) {
   return render(Page, {
-    data: { account, previous: match, rooms: [], availableProviders: [], favorites },
+    data: { account, previous: match, rooms: [], availableProviders: [], favorites, ratings },
   });
 }
+
+test("ゲームのカードは公開レートと認定中の局数を表示し、読み上げに説明を付ける", async () => {
+  const screen = await lobby(
+    member,
+    null,
+    [],
+    [
+      { gameId: "shogi", rating: 1523, games: 5 },
+      { gameId: "reversi", rating: 1460, games: 2 },
+    ],
+  );
+  const rated = screen.getByRole("link", { name: "2人 将棋 レート 1523", exact: true });
+  const placing = screen.getByRole("link", { name: "2人 リバーシ 認定中 2/5局", exact: true });
+  await expect.element(rated.getByText("1523", { exact: true })).toBeVisible();
+  await expect.element(placing.getByText("2/5局", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "4人 四人将棋", exact: true }))
+    .toBeVisible();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -77,6 +102,7 @@ test("公開ルームがあるときだけ見出しを出す", async () => {
       account: guest,
       previous: null,
       favorites: [],
+      ratings: [],
       availableProviders: [],
       rooms: [
         {
@@ -276,6 +302,7 @@ test("ゲストを一度だけ作り、作成を待って最後の状態を保�
       rooms: [],
       previous: null,
       favorites: ["shogi"],
+      ratings: [],
     },
   });
   await expect.element(shogi).toHaveAttribute("aria-pressed", "true");
@@ -305,6 +332,7 @@ test("同じゲームは送信を重ねず、三度押した結果と異なる�
       rooms: [],
       previous: null,
       favorites: ["reversi"],
+      ratings: [],
     },
   });
   await expect.element(star(screen, "リバーシ")).toHaveAttribute("aria-pressed", "true");
@@ -334,7 +362,14 @@ test("保存より前に始まった読み直しは★を戻さず、保存の�
   const screen = await lobby(member);
   const shogi = star(screen, "将棋");
   const data = (favorites: string[]) => ({
-    data: { account: member, availableProviders: [], rooms: [], previous: null, favorites },
+    data: {
+      account: member,
+      availableProviders: [],
+      rooms: [],
+      previous: null,
+      favorites,
+      ratings: [],
+    },
   });
   startLobbyLoad();
   await pressStar(shogi);

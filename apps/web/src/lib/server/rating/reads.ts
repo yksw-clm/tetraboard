@@ -7,11 +7,19 @@ const ratedGameIds = () => ratedGames().map(({ id }) => id);
 
 type RatingRow = { game_id: string; rating: number; games: number };
 
-export function ownRatingsStatement(db: D1Database, accountId: string): D1PreparedStatement {
+export function ownRatingsStatement(
+  db: D1Database,
+  accountId: string,
+  { membersOnly = false }: { membersOnly?: boolean } = {},
+): D1PreparedStatement {
+  // ロビーでは親のプロフィールを待たず、ログイン手段があるときだけ ratings の索引を引く。
+  const owner = membersOnly
+    ? "(SELECT ?1 WHERE EXISTS (SELECT 1 FROM account_identities WHERE account_id = ?1))"
+    : "?1";
   return db
     .prepare(`
       SELECT game_id, rating, games FROM ratings
-      WHERE account_id = ? AND game_id IN (SELECT value FROM json_each(?))
+      WHERE account_id = ${owner} AND game_id IN (SELECT value FROM json_each(?2))
       ORDER BY game_id
     `)
     .bind(accountId, JSON.stringify(ratedGameIds()));

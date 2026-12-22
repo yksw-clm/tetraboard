@@ -201,6 +201,8 @@
               href={gameEntry(game.id) ? `/games/${game.id}` : undefined}
               favorite={favorites.selected.has(game.id)}
               onfavorite={(event) => toggleFavorite(game.id, event)}
+              rating={data.ratings.find(({ gameId }) => gameId === game.id)}
+              ratedList={data.ratings.length > 0}
             />
           </li>
         {/each}

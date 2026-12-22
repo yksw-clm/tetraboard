@@ -16,11 +16,11 @@ type Row = {
   mine: number;
 };
 
-export async function readOpenRooms(
+export function openRoomsStatement(
   db: D1Database,
   accountId: PlayerId | null,
   game: string | readonly string[],
-): Promise<OpenRoom[]> {
+): D1PreparedStatement {
   const lobby = typeof game !== "string";
   const gameFilter = lobby ? "game_id IN (SELECT value FROM json_each(?2))" : "game_id = ?2";
   const hasHuman = activeHumanSeatSql("open_rooms.seats");
@@ -47,11 +47,17 @@ export async function readOpenRooms(
       updated_at DESC, room_id
     LIMIT ?3
   `);
-  const { results } = await query
-    .bind(accountId, lobby ? JSON.stringify(game) : game, lobby ? 4 : 50)
-    .all<Row>();
+  return query.bind(accountId, lobby ? JSON.stringify(game) : game, lobby ? 4 : 50);
+}
 
-  const rooms = results.map((row) => ({ ...row, seats: JSON.parse(row.seats) as IndexedSeat[] }));
+export async function readOpenRoomRows(
+  db: D1Database,
+  rows: readonly unknown[],
+): Promise<OpenRoom[]> {
+  const rooms = (rows as readonly Row[]).map((row) => ({
+    ...row,
+    seats: JSON.parse(row.seats) as IndexedSeat[],
+  }));
   const players = await loadPlayers(
     db,
     rooms.flatMap(({ seats }) =>
@@ -80,4 +86,13 @@ export async function readOpenRooms(
       },
     ];
   });
+}
+
+export async function readOpenRooms(
+  db: D1Database,
+  accountId: PlayerId | null,
+  game: string | readonly string[],
+): Promise<OpenRoom[]> {
+  const { results } = await openRoomsStatement(db, accountId, game).all();
+  return readOpenRoomRows(db, results);
 }
