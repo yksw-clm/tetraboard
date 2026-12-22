@@ -23,6 +23,7 @@
   import "../admin.css";
 
   let { data, form }: PageProps = $props();
+  let busy = $state(false);
   let confirming = $state<"reset" | "resetPlayer" | "resetAvatar">();
   const roomStatuses = { waiting: "待機中", playing: "対局中", finished: "終局後" };
 
@@ -173,8 +174,20 @@
             id="moderation-form"
             method="POST"
             action={actionUrl("resolve", target)}
-            use:enhance={() => {
-              confirming = undefined;
+            use:enhance={({ cancel }) => {
+              if (busy) {
+                cancel();
+                return;
+              }
+              busy = true;
+              return async ({ update }) => {
+                try {
+                  await update();
+                } finally {
+                  confirming = undefined;
+                  busy = false;
+                }
+              };
             }}
           >
             <input type="hidden" name="target" value={target} />
@@ -206,7 +219,12 @@
                 : confirming === "resetPlayer"
                   ? "名前を戻す"
                   : "ルーム名を戻す"}
-            <Dialog label={resetLabel} close={() => (confirming = undefined)} focusTarget="h2">
+            <Dialog
+              {busy}
+              label={resetLabel}
+              close={() => (confirming = undefined)}
+              focusTarget="h2"
+            >
               <h2>
                 {item.kind === "room_name"
                   ? `ルーム名を「${resetName(item.gameId)}」に戻しますか？`
@@ -222,11 +240,12 @@
                 </p>
               {/if}
               <div class="buttons">
-                <Button onclick={() => (confirming = undefined)}>戻る</Button>
+                <Button onclick={() => (confirming = undefined)} disabled={busy}>戻る</Button>
                 <Button
                   type="submit"
                   variant="danger"
                   form="moderation-form"
+                  disabled={busy}
                   formaction={actionUrl(confirming, target)}
                 >
                   {resetLabel}
@@ -347,7 +366,7 @@
     display: block;
     min-height: var(--control);
     font: inherit;
-    font-size: var(--fs-body);
+    font-size: max(var(--input-font-size-min, 0px), var(--fs-body));
     width: 100%;
     margin-block: var(--s2) var(--s3);
     padding: var(--s2);

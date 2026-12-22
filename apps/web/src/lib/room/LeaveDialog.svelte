@@ -9,7 +9,7 @@
   }: { close: () => void; confirm: () => void; practice?: boolean } = $props();
 </script>
 
-<Dialog label="退室しますか？" {close}>
+<Dialog dismissOnBackdrop={false} label="退室しますか？" {close}>
   <h2>退室しますか？</h2>
   <p>
     {practice
