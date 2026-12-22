@@ -1,3 +1,5 @@
+import { activeSuspensionSql, type GameRoomRpc } from "@tetraboard/realtime-api";
+import { logError } from "@tetraboard/error-log";
 import { fail } from "@sveltejs/kit";
 import { parseReportNote } from "#lib/report/reasons.ts";
 import {
@@ -8,10 +10,9 @@ import {
   type SuspensionPeriod,
   type SuspensionReason,
 } from "#lib/suspension/options.ts";
-import { activeSuspension } from "../account/suspension";
 import { ACTION_RETENTION_MS, cleanupReports, REPORT_RETENTION_MS } from "../report/retention";
 import type { ReportTarget } from "./reports";
-import { accountIds, readAdminSeats } from "./user-detail";
+import { accountIds } from "./user-detail";
 
 const accountFlags = `EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = a.id) AS deleted,
   EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id = a.id) AS record_only,
@@ -47,7 +48,7 @@ export async function readAdminSuspension(
           AND created_at = s.starts_at AND admin_id = s.admin_id
         ORDER BY rowid DESC LIMIT 1) AS memo
     FROM accounts a LEFT JOIN account_suspensions s
-      ON s.account_id = a.id AND ${activeSuspension("s.ends_at", "?2")}
+      ON s.account_id = a.id AND ${activeSuspensionSql("s.ends_at", "?2")}
     WHERE a.id = ?1
   `)
     .bind(id, now, now - ACTION_RETENTION_MS)
@@ -77,17 +78,49 @@ export async function readAdminSuspension(
 export type AdminSuspension = NonNullable<Awaited<ReturnType<typeof readAdminSuspension>>>;
 
 export async function readSuspensionSeats(db: D1Database, id: string) {
-  const [seats, rated] = await Promise.all([
-    readAdminSeats(db, id),
-    db
-      .prepare(`SELECT DISTINCT room_id, game_id FROM rated_entries WHERE account_id IN (${accountIds})
-      ORDER BY room_id`)
-      .bind(id)
-      .all<{ room_id: string; game_id: string }>(),
-  ]);
-  return [
-    ...new Map([...seats.results, ...rated.results].map((room) => [room.room_id, room])).values(),
-  ];
+  const { results } = await db
+    .prepare(`WITH seats AS (
+      SELECT s.room_id, r.game_id, s.account_id
+      FROM open_room_seats s JOIN open_rooms r ON r.room_id = s.room_id
+      WHERE s.account_id IN (${accountIds})
+      UNION
+      SELECT room_id, game_id, account_id FROM rated_entries WHERE account_id IN (${accountIds})
+    )
+    SELECT room_id, MIN(game_id) AS game_id, json_group_array(DISTINCT account_id) AS accounts
+    FROM seats GROUP BY room_id ORDER BY room_id`)
+    .bind(id)
+    .all<{ room_id: string; game_id: string; accounts: string }>();
+  return results.map(({ accounts, ...room }) => ({
+    ...room,
+    playerIds: JSON.parse(accounts) as string[],
+  }));
+}
+
+type SuspensionRooms = { getByName(name: string): Pick<GameRoomRpc, "suspendPlayer"> };
+
+async function suspendSeats(db: D1Database, rooms: SuspensionRooms, id: string) {
+  let seats: Awaited<ReturnType<typeof readSuspensionSeats>>;
+  try {
+    seats = await readSuspensionSeats(db, id);
+  } catch {
+    logError("room_suspend_failed", { entry: "readSuspensionSeats" });
+    return false;
+  }
+  let succeeded = true;
+  for (const { room_id: roomId, playerIds } of seats) {
+    for (const playerId of playerIds) {
+      try {
+        const result = await rooms.getByName(roomId).suspendPlayer({ playerId });
+        // 閉じたルームには、外す席がもうない。
+        if (result.ok || result.error.code === "room_not_found") continue;
+      } catch {
+        // ほかの席の処理も続ける。
+      }
+      logError("room_suspend_failed", { roomId });
+      succeeded = false;
+    }
+  }
+  return succeeded;
 }
 
 const reportScope = "target_kind = ? AND target_id = ? AND created_at >= ?";
@@ -118,6 +151,7 @@ type SuspensionAction = "suspend" | "unsuspend";
 
 export async function moderateSuspension(
   db: D1Database,
+  rooms: SuspensionRooms,
   input: Operator & {
     id: string;
     action: SuspensionAction;
@@ -152,12 +186,9 @@ export async function moderateSuspension(
   }
 
   const account = await db
-    .prepare(`SELECT ${accountFlags}, EXISTS (
-      SELECT 1 FROM account_suspensions s WHERE s.account_id = a.id
-        AND ${activeSuspension("s.ends_at", "?2")}
-    ) AS active FROM accounts a WHERE a.id = ?1`)
-    .bind(id, now)
-    .first<AccountFlags & { active: number }>();
+    .prepare(`SELECT ${accountFlags} FROM accounts a WHERE a.id = ?`)
+    .bind(id)
+    .first<AccountFlags>();
   if (!account) return fail(400, { message: "利用を止められるユーザーを選んでください。" });
   const blocked = blockedReason(id, account, input);
   if (blocked) return fail(400, { message: blocked });
@@ -168,52 +199,58 @@ export async function moderateSuspension(
   const openReports = resolves ? `(SELECT COUNT(*) FROM reports WHERE ${openReportScope})` : "0";
   const stillOpen = resolves ? `AND EXISTS (SELECT 1 FROM reports WHERE ${openReportScope})` : "";
   const actionId = crypto.randomUUID();
-  const write = suspension
-    ? db
-        .prepare(`
-      INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id)
-      SELECT id, ?, ?, ?, ? FROM accounts
-      WHERE id = ?
-        AND NOT EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = accounts.id)
-        ${stillOpen}
-      ON CONFLICT (account_id) DO UPDATE SET reason = excluded.reason,
-        starts_at = excluded.starts_at, ends_at = excluded.ends_at, admin_id = excluded.admin_id
-    `)
-        .bind(suspension.reason, now, suspension.endsAt, adminId, id, ...reportArgs)
-    : db
-        .prepare(
-          `DELETE FROM account_suspensions WHERE account_id = ? AND ${activeSuspension("ends_at", "?")}`,
-        )
-        .bind(id, now);
   const cleanup = [
     db
       .prepare(`DELETE FROM account_suspensions WHERE account_id IN (
-      SELECT account_id FROM account_suspensions WHERE NOT ${activeSuspension("ends_at", "?")} LIMIT 100
+      SELECT account_id FROM account_suspensions WHERE NOT ${activeSuspensionSql("ends_at", "?")} LIMIT 100
     )`)
       .bind(now),
     ...cleanupReports(db, now),
   ];
-  const statements = [
-    ...cleanup,
-    write,
-    db
-      .prepare(`
-      INSERT INTO moderation_actions (id, admin_id, action, target_kind, target_id, report_count, memo, detail, created_at)
-      SELECT ?, ?, ?, 'account', ?, ${openReports}, ?, ?, ? WHERE changes() = 1
-    `)
-      .bind(
-        actionId,
-        adminId,
-        action,
-        id,
-        ...reportArgs,
-        memo,
-        suspension
-          ? JSON.stringify(account.active ? { ...suspension, changed: true } : suspension)
-          : null,
-        now,
-      ),
-  ];
+  const insertAction = `INSERT INTO moderation_actions
+    (id, admin_id, action, target_kind, target_id, report_count, memo, detail, created_at)`;
+  const statements = [...cleanup];
+  if (suspension) {
+    const detail = JSON.stringify(suspension);
+    // 今の停止を記録してから同じ batch で書き換える。
+    statements.push(
+      db
+        .prepare(`
+        ${insertAction}
+        SELECT ?, ?, 'suspend', 'account', a.id, ${openReports}, ?,
+          CASE WHEN EXISTS (
+            SELECT 1 FROM account_suspensions s WHERE s.account_id = a.id
+              AND ${activeSuspensionSql("s.ends_at", "?")}
+          ) THEN json_set(?, '$.changed', json('true')) ELSE ? END, ?
+        FROM accounts a WHERE a.id = ?
+          AND NOT EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = a.id)
+          ${stillOpen}
+      `)
+        .bind(actionId, adminId, ...reportArgs, memo, now, detail, detail, now, id, ...reportArgs),
+      db
+        .prepare(`
+        INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id)
+        SELECT ?, ?, ?, ?, ? WHERE changes() = 1
+        ON CONFLICT (account_id) DO UPDATE SET reason = excluded.reason,
+          starts_at = excluded.starts_at, ends_at = excluded.ends_at, admin_id = excluded.admin_id
+      `)
+        .bind(id, suspension.reason, now, suspension.endsAt, adminId),
+    );
+  } else {
+    statements.push(
+      db
+        .prepare(
+          `DELETE FROM account_suspensions WHERE account_id = ? AND ${activeSuspensionSql("ends_at", "?")}`,
+        )
+        .bind(id, now),
+      db
+        .prepare(`
+        ${insertAction}
+        SELECT ?, ?, 'unsuspend', 'account', ?, 0, ?, NULL, ? WHERE changes() = 1
+      `)
+        .bind(actionId, adminId, id, memo, now),
+    );
+  }
   if (resolves) {
     statements.push(
       db
@@ -234,6 +271,10 @@ export async function moderateSuspension(
             ? "すでに対応されています。"
             : "利用を止められるユーザーを選んでください。",
     });
+  }
+  // 期間を変えたときも外し直す。席がなければ何もしない。
+  if (suspension && !(await suspendSeats(db, rooms, id))) {
+    return { seatRemovalFailed: true } as const;
   }
   return null;
 }

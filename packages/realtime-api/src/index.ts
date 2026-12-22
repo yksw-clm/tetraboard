@@ -130,6 +130,7 @@ export type RoomErrorCode =
   | "already_seated"
   /** 退会した内部 ID では席に着けない（ADR 0080）。 */
   | "account_deleted"
+  | "account_suspended"
   | "invalid_cpu_level"
   | "invalid_cpu_move_delay"
   | "cpu_unavailable"
@@ -224,6 +225,8 @@ export interface GameRoomRpc {
   }): Promise<RoomResult<RoomSnapshot>>;
   /** 退室する。対局中なら脱落し、席がない場合や退室済みの場合も成功する。 */
   leave(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>>;
+  /** 退室させ、本人の接続を閉じる。 */
+  suspendPlayer(input: { readonly playerId: PlayerId }): Promise<RoomResult<null>>;
   /** ホストが対局前に CPU を座らせる。 */
   addCpu(input: {
     readonly playerId: PlayerId;
@@ -299,6 +302,12 @@ export type ServerMessage =
       readonly requestId: string | null;
       readonly result: RoomResult<null>;
     };
+
+export function activeSuspensionSql(endsAt: string, now: string): string {
+  return `(${endsAt} IS NULL OR ${endsAt} > ${now})`;
+}
+
+export const ACCOUNT_SUSPENDED_CLOSE = { code: 4008, reason: "account_suspended" } as const;
 
 // ADR 0125 決定 4。心拍の途絶と置き換えはルームと同じ番号にする。
 export const ratedQueueClose = {

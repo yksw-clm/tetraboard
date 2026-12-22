@@ -116,7 +116,7 @@
     {/if}
     <label class="memo" for={memoId}>運営メモ（任意・500 文字まで）</label>
     <textarea id={memoId} name="memo" rows="2"></textarea>
-    {#if mode !== "unsuspend"}
+    {#if mode === "suspend"}
       <div class="effect">
         <strong>止めるとすぐに</strong>
         <ul>
@@ -125,9 +125,21 @@
           </li>
           <li>
             {seats.length
-              ? `いま席のあるルーム ${seats.length} つ（${games}）`
+              ? `いま席のあるルーム ${seats.length} つ（${games}）は、本人が退室したことになります`
               : "いま席のあるルームはありません"}
           </li>
+          {#if reportCount !== undefined}<li>
+              この対象の通報 {reportCount} 件を対応済みにします
+            </li>{/if}
+        </ul>
+      </div>
+    {:else if mode === "change" && (seats.length || reportCount !== undefined)}
+      <div class="effect">
+        <strong>保存するとすぐに</strong>
+        <ul>
+          {#if seats.length}<li>
+              いま席のあるルーム {seats.length} つ（{games}）は、本人が退室したことになります
+            </li>{/if}
           {#if reportCount !== undefined}<li>
               この対象の通報 {reportCount} 件を対応済みにします
             </li>{/if}

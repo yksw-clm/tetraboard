@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from "$app/state";
   import { enhance } from "$app/forms";
   import Button from "@tetraboard/ui/Button";
   import SuspendDialog from "#lib/admin/SuspendDialog.svelte";
@@ -45,6 +46,10 @@
     </a>
   {/each}
 </nav>
+
+{#if page.url?.searchParams.get("seatRemovalFailed") === "1"}<p role="status">
+    ルームの席を外せませんでした。ユーザーのページで期間をもう一度保存すると、外し直します。
+  </p>{/if}
 
 {#if form?.message}
   <p class="error" role="alert">{form.message}</p>

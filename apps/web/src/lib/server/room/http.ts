@@ -59,6 +59,8 @@ function limited(): Response {
 
 function roomError(error: RoomError): Response {
   switch (error.code) {
+    case "account_suspended":
+      return json({ error }, 403);
     case "room_not_found":
       return json({ error }, 404);
     case "unknown_game":

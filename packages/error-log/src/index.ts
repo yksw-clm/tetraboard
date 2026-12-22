@@ -11,6 +11,8 @@ export type ErrorEvent =
   | "cpu_move_save_failed"
   | "ws_message_limited"
   | "start_switch_unavailable"
+  | "room_suspensions_unavailable"
+  | "room_suspend_failed"
   | "uncaught_error"
   | "background_failed"
   | "usage_event_failed"

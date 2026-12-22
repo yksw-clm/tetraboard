@@ -1,5 +1,6 @@
-import { env } from "cloudflare:workers";
-import { expect, test } from "vitest";
+import type { GameRoomRpc } from "@tetraboard/realtime-api";
+import { env, withEnv } from "cloudflare:workers";
+import { expect, test, vi } from "vitest";
 import { actions as userActions } from "../../../routes/admin/users/[id]/+page.server";
 import { actions as reportActions } from "../../../routes/admin/reports/+page.server";
 import { createGuest, resolveSession } from "../account/session";
@@ -33,7 +34,7 @@ test("セッションに利用停止の理由と期限を返す", async () => {
     headers: { Cookie: guest.setCookie.split(";")[0]! },
   });
   const options = { ...operator, id: guest.accountId, action: "suspend" as const, now };
-  expect(await moderateSuspension(db, { ...options, form: form("1d") })).toBeNull();
+  expect(await moderateSuspension(db, env.GAME_ROOM, { ...options, form: form("1d") })).toBeNull();
   expect((await resolveSession(db, sessionRequest, now)).session?.suspension).toEqual({
     reason: "harassment",
     endsAt: now + suspensionDayMs,
@@ -41,7 +42,9 @@ test("セッションに利用停止の理由と期限を返す", async () => {
   expect(
     (await resolveSession(db, sessionRequest, now + suspensionDayMs)).session?.suspension,
   ).toBeNull();
-  expect(await moderateSuspension(db, { ...options, form: form("none", "spam") })).toBeNull();
+  expect(
+    await moderateSuspension(db, env.GAME_ROOM, { ...options, form: form("none", "spam") }),
+  ).toBeNull();
   expect(
     (await resolveSession(db, sessionRequest, now + suspensionDayMs)).session?.suspension,
   ).toEqual({ reason: "spam", endsAt: null });
@@ -57,7 +60,7 @@ test("利用を止めて期間を変え、期限切れを片付け、利用停�
       .bind(now - suspensionDayMs, now, operator.adminId),
   ]);
   const options = { ...operator, id, action: "suspend" as const, now, form: form() };
-  expect(await moderateSuspension(db, options)).toBeNull();
+  expect(await moderateSuspension(db, env.GAME_ROOM, options)).toBeNull();
   expect(
     await db
       .prepare("SELECT 1 FROM account_suspensions WHERE account_id = 'expired-suspension'")
@@ -67,7 +70,11 @@ test("利用を止めて期間を変え、期限切れを片付け、利用停�
 
   const changedAt = now + 10;
   expect(
-    await moderateSuspension(db, { ...options, now: changedAt, form: form("30d", "spam") }),
+    await moderateSuspension(db, env.GAME_ROOM, {
+      ...options,
+      now: changedAt,
+      form: form("30d", "spam"),
+    }),
   ).toBeNull();
   // 期間を変えても、止めた回数は増えない。
   expect(await readAdminSuspension(db, id, changedAt, operator)).toMatchObject({
@@ -81,8 +88,8 @@ test("利用を止めて期間を変え、期限切れを片付け、利用停�
   });
 
   const release = { ...options, action: "unsuspend" as const, now: changedAt + 10 };
-  expect(await moderateSuspension(db, release)).toBeNull();
-  expect(await moderateSuspension(db, release)).toMatchObject({
+  expect(await moderateSuspension(db, env.GAME_ROOM, release)).toBeNull();
+  expect(await moderateSuspension(db, env.GAME_ROOM, release)).toMatchObject({
     status: 409,
     data: { message: "すでに解除されています。" },
   });
@@ -154,11 +161,17 @@ test("管理者、本人、退会、旧版の記録、統合元への操作と�
     "merged-suspension",
     "unknown",
   ]) {
-    expect(await moderateSuspension(db, { ...options, id })).toMatchObject({ status: 400 });
+    expect(await moderateSuspension(db, env.GAME_ROOM, { ...options, id })).toMatchObject({
+      status: 400,
+    });
   }
   for (const data of [form("unknown"), form("7d", "unknown")]) {
     expect(
-      await moderateSuspension(db, { ...options, id: "valid-suspension", form: data }),
+      await moderateSuspension(db, env.GAME_ROOM, {
+        ...options,
+        id: "valid-suspension",
+        form: data,
+      }),
     ).toMatchObject({ status: 400 });
   }
 });
@@ -222,7 +235,7 @@ test("通報の画面から解除しても、対象の未対応の通報は残�
   const target = { kind: "account", id: crypto.randomUUID() } as const;
   await account(target.id).run();
   expect(
-    await moderateSuspension(db, {
+    await moderateSuspension(db, env.GAME_ROOM, {
       ...operator,
       id: target.id,
       action: "suspend",
@@ -268,7 +281,13 @@ test("止めている間は、止める記録を 1 年を過ぎても消さな�
   const id = crypto.randomUUID();
   await account(id).run();
   expect(
-    await moderateSuspension(db, { ...operator, id, action: "suspend", now, form: form("none") }),
+    await moderateSuspension(db, env.GAME_ROOM, {
+      ...operator,
+      id,
+      action: "suspend",
+      now,
+      form: form("none"),
+    }),
   ).toBeNull();
   const later = now + 400 * suspensionDayMs;
   await db.batch(cleanupReports(db, later));
@@ -281,8 +300,10 @@ test("解除したあとは、止める記録も記録の時刻から 1 年で�
   const id = crypto.randomUUID();
   await account(id).run();
   const options = { ...operator, id, now, form: form("none") };
-  expect(await moderateSuspension(db, { ...options, action: "suspend" })).toBeNull();
-  expect(await moderateSuspension(db, { ...options, action: "unsuspend" })).toBeNull();
+  expect(await moderateSuspension(db, env.GAME_ROOM, { ...options, action: "suspend" })).toBeNull();
+  expect(
+    await moderateSuspension(db, env.GAME_ROOM, { ...options, action: "unsuspend" }),
+  ).toBeNull();
   await db.batch(cleanupReports(db, now + 366 * suspensionDayMs));
   expect(
     await db
@@ -291,3 +312,98 @@ test("解除したあとは、止める記録も記録の時刻から 1 年で�
       .first("count"),
   ).toBe(0);
 });
+
+test("止めたときと保存し直したときに本人と統合元の席を外し、閉じたルームは外せたことにする", async () => {
+  const id = crypto.randomUUID();
+  const source = "suspend-rpc-source";
+  const roomId = "0000000321";
+  const ratedId = "0000000322";
+  await db.batch([
+    account(id),
+    db.prepare("INSERT INTO account_merges VALUES (?, ?, ?)").bind(source, id, now),
+    db
+      .prepare(`INSERT INTO open_rooms
+      (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
+      VALUES (?, 'reversi', 'ルーム', '{}', 'waiting', '[]', ?, 0, 0, 0)`)
+      .bind(roomId, id),
+    db.prepare("INSERT INTO open_room_seats VALUES (?, ?)").bind(roomId, id),
+    db.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', ?, 0)").bind(id, roomId),
+    db.prepare("INSERT INTO rated_entries VALUES (?, 'shogi', ?, 0)").bind(source, ratedId),
+  ]);
+  const suspendPlayer = vi.fn<GameRoomRpc["suspendPlayer"]>(async () => {
+    const persisted = await db
+      .prepare("SELECT reason FROM account_suspensions WHERE account_id = ?")
+      .bind(id)
+      .first("reason");
+    expect(persisted).toBe("harassment");
+    return { ok: true, value: null };
+  });
+  const getByName = vi.fn<(roomId: string) => { suspendPlayer: GameRoomRpc["suspendPlayer"] }>(
+    () => ({ suspendPlayer }),
+  );
+  const options = { ...operator, id, action: "suspend" as const, form: form(), now };
+  expect(await moderateSuspension(db, { getByName }, options)).toBeNull();
+  expect(getByName.mock.calls).toEqual([[roomId], [ratedId]]);
+  expect(suspendPlayer.mock.calls).toEqual([[{ playerId: id }], [{ playerId: source }]]);
+
+  // 期間を変えずに保存し直しても外し直す。ルームが閉じていれば、外す席はもうない。
+  suspendPlayer.mockClear();
+  suspendPlayer.mockResolvedValue({ ok: false, error: { code: "room_not_found" } });
+  expect(await moderateSuspension(db, { getByName }, { ...options, now: now + 10 })).toBeNull();
+  expect(suspendPlayer.mock.calls).toEqual([[{ playerId: id }], [{ playerId: source }]]);
+});
+
+test.each(["user", "report"] as const)(
+  "退室の RPC が失敗しても利用停止を保存し、画面に知らせる (%s)",
+  async (entry) => {
+    const id = crypto.randomUUID();
+    const roomId = crypto.randomUUID();
+    await db.batch([
+      account(id),
+      db.prepare("INSERT INTO rated_entries VALUES (?, 'shogi', ?, 0)").bind(id, roomId),
+      db
+        .prepare(`INSERT INTO reports
+      (id, reporter_id, target_kind, target_id, target_account_id, snapshot, reason, status, dedup_key, created_at)
+      VALUES (?, 'reporter', 'account', ?, ?, '{}', 'other', 'open', ?, ?)`)
+        .bind(id, id, id, id, now),
+    ]);
+    const suspendPlayer = vi
+      .fn<GameRoomRpc["suspendPlayer"]>()
+      .mockRejectedValue(new Error("席を外せませんでした"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const body = form("none");
+    body.set("target", "account:" + id);
+    body.set("accountId", id);
+    const path = entry === "user" ? "/admin/users/" + id : "/admin/reports";
+    const url = new URL(path + "?/suspend", "https://example.com");
+    const request = new Request(url, { method: "POST", body });
+    const action = entry === "user" ? userActions.suspend : reportActions.suspend;
+    try {
+      await expect(
+        withEnv({ ...env, GAME_ROOM: { getByName: () => ({ suspendPlayer }) } }, () =>
+          action({
+            request,
+            url,
+            params: { id },
+            locals: { admin: operator.adminId, session: null },
+          } as never),
+        ),
+      ).rejects.toMatchObject({
+        status: 303,
+        location: expect.stringContaining("seatRemovalFailed=1"),
+      });
+      expect(suspendPlayer).toHaveBeenCalledExactlyOnceWith({ playerId: id });
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "room_suspend_failed", roomId }),
+      );
+      expect(await readAdminSuspension(db, id, Date.now(), operator)).toMatchObject({
+        active: { reason: "harassment", endsAt: null },
+      });
+      expect(
+        await db.prepare("SELECT status FROM reports WHERE id = ?").bind(id).first("status"),
+      ).toBe(entry === "report" ? "resolved" : "open");
+    } finally {
+      log.mockRestore();
+    }
+  },
+);

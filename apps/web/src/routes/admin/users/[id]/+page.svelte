@@ -20,6 +20,9 @@
 <svelte:head><title>ユーザー | TetraBoard 管理</title></svelte:head>
 
 <p class="back"><a href={userSearchHref(data.from)}>← ユーザーの検索へ</a></p>
+{#if page.url.searchParams.get("seatRemovalFailed") === "1"}<p role="status">
+    ルームの席を外せませんでした。期間をもう一度保存すると、外し直します。
+  </p>{/if}
 {#if data.user.kind === "user"}
   {#if data.merged}<p class="admin-muted merged">
       統合元 <code>{data.merged}</code> から移りました

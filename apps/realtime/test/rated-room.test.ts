@@ -1,3 +1,4 @@
+import { ACCOUNT_SUSPENDED_CLOSE } from "@tetraboard/realtime-api";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { fourReversi } from "@tetraboard/four-reversi";
@@ -377,4 +378,44 @@ test("期限を過ぎた始まる前の印は、取りやめの Alarm を待た�
   expect(await room.ratedEntryStatus({ accountId: "p0" })).toBe("playing");
   vi.setSystemTime(now + 30_000);
   expect(await room.ratedEntryStatus({ accountId: "p0" })).toBe("none");
+});
+
+test("レート戦の秒読みが終わる時点で利用停止中の席があれば取りやめる", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { room, input } = fixture("rated-suspend-before-start");
+  const id = "rated-suspended";
+  unwrap(
+    await room.createRated({
+      ...input,
+      seats: input.seats.map((seat, i) =>
+        seat.kind === "human" && i === 0 ? { ...seat, playerId: id } : seat,
+      ),
+    }),
+  );
+  await markEntries(input.roomId);
+  const player = await connect(room, id);
+  const other = await connect(room, "p1");
+  const closed = new Promise<CloseEvent>((resolve) => player.addEventListener("close", resolve));
+  const aborted = new Promise<unknown>((resolve) => {
+    other.addEventListener("message", ({ data }) => {
+      const message = JSON.parse(data as string);
+      if (message.type === "rated_aborted") resolve(message);
+    });
+  });
+  const { startsAt } = await snapshot(room);
+  assert(startsAt !== null);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(id),
+    env.DB.prepare("INSERT INTO account_suspensions VALUES (?, 'spam', 0, NULL, 'admin')").bind(id),
+  ]);
+  try {
+    vi.setSystemTime(startsAt);
+    await runAlarmLikeProduction(room);
+    expect(await closed).toMatchObject(ACCOUNT_SUSPENDED_CLOSE);
+    expect(await aborted).toMatchObject({ type: "rated_aborted" });
+    expect(await entries(input.roomId)).toEqual(["other"]);
+    expect(await room.ratedEntryStatus({ accountId: "p1" })).toBe("room_not_found");
+  } finally {
+    await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id).run();
+  }
 });
