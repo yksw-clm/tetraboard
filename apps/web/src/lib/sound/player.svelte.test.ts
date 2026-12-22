@@ -1,6 +1,7 @@
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { settings } from "#lib/settings/settings.svelte.ts";
 import { settingsKey } from "#lib/settings/read.ts";
+import { soundUrls } from "./assets";
 import { createPlayer } from "./player";
 
 afterEach(() => {
@@ -13,6 +14,8 @@ afterEach(() => {
 
 function fakePlayer() {
   settings.setSound("low");
+  vi.spyOn(window, "requestIdleCallback").mockReturnValue(1);
+  vi.spyOn(window, "cancelIdleCallback").mockImplementation(() => {});
   const starts = vi.fn<(when: number, offset: number, duration: number) => void>();
   const stops = vi.fn<() => void>();
   const gains: { value: number }[] = [];
@@ -52,11 +55,10 @@ test("音源は一度だけ先読みし、操作後にデコードして終局�
   expect(fetchAudio).not.toHaveBeenCalled();
   player.prepare();
   player.prepare();
-  expect(fetchAudio).toHaveBeenCalledTimes(6);
+  expect(fetchAudio.mock.calls).toEqual([[soundUrls.move, undefined]]);
   expect(audio.decodeAudioData).not.toHaveBeenCalled();
   expect(open).not.toHaveBeenCalled();
   document.dispatchEvent(new Event("pointerdown"));
-  player.play(["move"]);
   expect(starts).not.toHaveBeenCalled();
   await expect.poll(() => audio.decodeAudioData.mock.calls.length).toBe(6);
   expect(fetchAudio).toHaveBeenCalledTimes(6);
@@ -91,8 +93,44 @@ test.each(["pointerup", "click"])("%s でも先読みせずに音声を有効に
   expect(fetchAudio).not.toHaveBeenCalled();
 
   player.prepare();
-  await expect.poll(() => audio.decodeAudioData.mock.calls.length).toBe(6);
+  await expect.poll(() => audio.decodeAudioData.mock.calls.length).toBe(1);
+  expect(fetchAudio).toHaveBeenCalledTimes(1);
+});
+
+test("load 後のアイドルで残りを指定順に一度だけ読み込む", () => {
+  const { player, open, fetchAudio } = fakePlayer();
+  const state = vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
+  const idle = vi.mocked(window.requestIdleCallback);
+  player.prepare();
+  expect(idle).not.toHaveBeenCalled();
+  state.mockReturnValue("complete");
+  window.dispatchEvent(new Event("load"));
+  expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 3000 });
+  expect(fetchAudio).toHaveBeenCalledTimes(1);
+  idle.mock.calls[0]![0]({ didTimeout: false, timeRemaining: () => 10 });
+  expect(fetchAudio.mock.calls.slice(1)).toEqual(
+    [soundUrls.join, soundUrls.cpu, soundUrls.start, soundUrls.end, soundUrls.clock].map((url) => [
+      url,
+      { priority: "low" },
+    ]),
+  );
+  expect(open).not.toHaveBeenCalled();
+  document.dispatchEvent(new Event("click"));
   expect(fetchAudio).toHaveBeenCalledTimes(6);
+});
+
+test("最初の着手音はデコードが終わった時点で一度だけ鳴らす", async () => {
+  const { player, audio, starts } = fakePlayer();
+  const decoded = Promise.withResolvers<{ duration: number }>();
+  audio.decodeAudioData.mockReturnValue(decoded.promise);
+  player.prepare();
+  player.play(["move"]);
+  document.dispatchEvent(new Event("click"));
+  player.play(["move"]);
+  expect(starts).not.toHaveBeenCalled();
+  await expect.poll(() => audio.decodeAudioData.mock.calls.length).toBe(6);
+  decoded.resolve({ duration: 0.25 });
+  await expect.poll(() => starts.mock.calls.length).toBe(1);
 });
 
 test.each([
@@ -106,7 +144,6 @@ test.each([
   audio.decodeAudioData.mockReturnValue(decoded.promise);
   player.prepare();
   document.dispatchEvent(new Event("click"));
-  player.play(["move"]);
   player.preview("low");
   player.preview(level);
   expect(starts).not.toHaveBeenCalled();
