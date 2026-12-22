@@ -111,7 +111,8 @@ async function suspendSeats(db: D1Database, rooms: SuspensionRooms, id: string) 
     for (const playerId of playerIds) {
       try {
         const result = await rooms.getByName(roomId).suspendPlayer({ playerId });
-        if (result.ok) continue;
+        // 閉じたルームには、外す席がもうない。
+        if (result.ok || result.error.code === "room_not_found") continue;
       } catch {
         // ほかの席の処理も続ける。
       }
@@ -224,7 +225,6 @@ export async function moderateSuspension(
         FROM accounts a WHERE a.id = ?
           AND NOT EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = a.id)
           ${stillOpen}
-        RETURNING json_extract(detail, '$.changed') AS changed
       `)
         .bind(actionId, adminId, ...reportArgs, memo, now, detail, detail, now, id, ...reportArgs),
       db
@@ -261,7 +261,7 @@ export async function moderateSuspension(
         .bind(actionId, now, ...reportArgs, actionId),
     );
   }
-  const results = await db.batch<{ changed: number | null }>(statements);
+  const results = await db.batch(statements);
   if (results[cleanup.length]?.meta.changes !== 1) {
     return fail(409, {
       message:
@@ -272,11 +272,8 @@ export async function moderateSuspension(
             : "利用を止められるユーザーを選んでください。",
     });
   }
-  if (
-    suspension &&
-    !results[cleanup.length]?.results[0]?.changed &&
-    !(await suspendSeats(db, rooms, id))
-  ) {
+  // 期間を変えたときも外し直す。席がなければ何もしない。
+  if (suspension && !(await suspendSeats(db, rooms, id))) {
     return { seatRemovalFailed: true } as const;
   }
   return null;

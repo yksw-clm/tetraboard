@@ -541,20 +541,16 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       return;
     }
     if (startsAt === null || startsAt > now) return;
-    const paused = await this.#matchStartPaused("GameRoom.alarm");
-    let room = this.#room;
+    // 席の表はルームが後から書くので、開始の前にも確かめる。スイッチと並べて読む。
+    const [paused, suspended] = await Promise.all([
+      this.#matchStartPaused("GameRoom.alarm"),
+      canStart(current) ? this.#readSeatSuspensions(current) : new Set<PlayerId>(),
+    ]);
+    const room = this.#room;
     if (room?.startsAt !== startsAt) return;
-
-    if (!paused && canStart(room)) {
-      // 席の表はルームが後から書くので、開始の前にも確かめる。
-      const seats = room.seats;
-      const suspended = await this.#readSeatSuspensions(room);
-      room = this.#room;
-      if (room?.startsAt !== startsAt || room.seats !== seats) return;
-      if (suspended.size) {
-        this.#suspendPlayers(suspended, decideContext());
-        return;
-      }
+    if (!paused && suspended.size) {
+      if (room.seats === current.seats) this.#suspendPlayers(suspended, decideContext());
+      return;
     }
 
     const ctx = decideContext();
@@ -588,17 +584,26 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const players = room.seats.flatMap((seat, index) =>
       seat?.kind === "human" && !room.leftSeats.has(index) ? [seat.playerId] : [],
     );
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const { results } = await this.env.DB.prepare(`
-        SELECT account_id FROM account_suspensions
-        WHERE account_id IN (SELECT value FROM json_each(?)) AND ${activeSuspensionSql("ends_at", "?")}
-      `)
-        .bind(JSON.stringify(players), Date.now())
-        .all<{ account_id: PlayerId }>();
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("suspensions timeout")), START_SWITCH_TIMEOUT_MS);
+      });
+      const { results } = await Promise.race([
+        this.env.DB.prepare(`
+          SELECT account_id FROM account_suspensions
+          WHERE account_id IN (SELECT value FROM json_each(?)) AND ${activeSuspensionSql("ends_at", "?")}
+        `)
+          .bind(JSON.stringify(players), Date.now())
+          .all<{ account_id: PlayerId }>(),
+        timeout,
+      ]);
       return new Set(results.map(({ account_id }) => account_id));
     } catch {
       logError("room_suspensions_unavailable", { roomId: room.values.roomId });
       return new Set();
+    } finally {
+      clearTimeout(timer);
     }
   }
 

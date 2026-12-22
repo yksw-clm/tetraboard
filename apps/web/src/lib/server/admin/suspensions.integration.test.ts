@@ -313,7 +313,7 @@ test("解除したあとは、止める記録も記録の時刻から 1 年で�
   ).toBe(0);
 });
 
-test("初回の利用停止で本人と統合元の席を外し、期間変更で呼び直さない", async () => {
+test("止めたときと保存し直したときに本人と統合元の席を外し、閉じたルームは外せたことにする", async () => {
   const id = crypto.randomUUID();
   const source = "suspend-rpc-source";
   const roomId = "0000000321";
@@ -343,10 +343,13 @@ test("初回の利用停止で本人と統合元の席を外し、期間変更�
   );
   const options = { ...operator, id, action: "suspend" as const, form: form(), now };
   expect(await moderateSuspension(db, { getByName }, options)).toBeNull();
-  expect(
-    await moderateSuspension(db, { getByName }, { ...options, now: now + 10, form: form("30d") }),
-  ).toBeNull();
   expect(getByName.mock.calls).toEqual([[roomId], [ratedId]]);
+  expect(suspendPlayer.mock.calls).toEqual([[{ playerId: id }], [{ playerId: source }]]);
+
+  // 期間を変えずに保存し直しても外し直す。ルームが閉じていれば、外す席はもうない。
+  suspendPlayer.mockClear();
+  suspendPlayer.mockResolvedValue({ ok: false, error: { code: "room_not_found" } });
+  expect(await moderateSuspension(db, { getByName }, { ...options, now: now + 10 })).toBeNull();
   expect(suspendPlayer.mock.calls).toEqual([[{ playerId: id }], [{ playerId: source }]]);
 });
 

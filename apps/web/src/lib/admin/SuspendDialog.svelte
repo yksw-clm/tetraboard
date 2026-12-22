@@ -133,8 +133,18 @@
             </li>{/if}
         </ul>
       </div>
-    {:else if mode === "change" && reportCount !== undefined}
-      <p class="effect">この対象の通報 {reportCount} 件を対応済みにします</p>
+    {:else if mode === "change" && (seats.length || reportCount !== undefined)}
+      <div class="effect">
+        <strong>保存するとすぐに</strong>
+        <ul>
+          {#if seats.length}<li>
+              いま席のあるルーム {seats.length} つ（{games}）は、本人が退室したことになります
+            </li>{/if}
+          {#if reportCount !== undefined}<li>
+              この対象の通報 {reportCount} 件を対応済みにします
+            </li>{/if}
+        </ul>
+      </div>
     {/if}
     {#if message}<p role="alert">{message}</p>{/if}
     <div class="buttons">

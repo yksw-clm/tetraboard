@@ -686,26 +686,31 @@ test("対局の開始前に席の利用停止を一度読み、止めた人を�
   }
 });
 
-test("開始前の利用停止の読み取りが失敗しても記録して対局を始める", async () => {
-  const name = "suspend-check-unavailable";
-  const room = roomByName(name);
-  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
-  unwrap(await room.join({ playerId: hostId }));
-  unwrap(await room.join({ playerId: guestId }));
-  const prepare = env.DB.prepare.bind(env.DB);
-  const check = vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
-    if (sql.includes("account_suspensions")) throw new Error("読み取りに失敗");
-    return prepare(sql);
-  });
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    expect((await startReadyMatch(room, hostId)).status).toBe("playing");
-    expect(log).toHaveBeenCalledExactlyOnceWith({
-      event: "room_suspensions_unavailable",
-      roomId: name,
+test.each(["failed", "stalled"] as const)(
+  "開始前の利用停止を読めなくても記録して対局を始める (%s)",
+  async (mode) => {
+    const name = "suspend-check-" + mode;
+    const room = roomByName(name);
+    unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+    unwrap(await room.join({ playerId: hostId }));
+    unwrap(await room.join({ playerId: guestId }));
+    const prepare = env.DB.prepare.bind(env.DB);
+    const check = vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+      if (!sql.includes("account_suspensions")) return prepare(sql);
+      if (mode === "failed") throw new Error("読み取りに失敗");
+      const stalled = { all: () => new Promise(() => {}) };
+      return { bind: () => stalled } as unknown as D1PreparedStatement;
     });
-  } finally {
-    log.mockRestore();
-    check.mockRestore();
-  }
-});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await startReadyMatch(room, hostId)).status).toBe("playing");
+      expect(log).toHaveBeenCalledExactlyOnceWith({
+        event: "room_suspensions_unavailable",
+        roomId: name,
+      });
+    } finally {
+      log.mockRestore();
+      check.mockRestore();
+    }
+  },
+);

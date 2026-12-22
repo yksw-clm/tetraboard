@@ -48,7 +48,7 @@
 </nav>
 
 {#if page.url?.searchParams.get("seatRemovalFailed") === "1"}<p role="status">
-    ルームの席を外せませんでした（席に着き直すときと対局の開始の前に断られます）。
+    ルームの席を外せませんでした。ユーザーのページで期間をもう一度保存すると、外し直します。
   </p>{/if}
 
 {#if form?.message}
