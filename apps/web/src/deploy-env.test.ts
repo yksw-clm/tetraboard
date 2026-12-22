@@ -96,6 +96,7 @@ test("画面の Worker の接続元の上限", async () => {
     PLAYERS_RATE_LIMITER: perMinute(60),
     FEEDBACK_RATE_LIMITER: perMinute(5),
     PROFILE_RATE_LIMITER: perMinute(20),
+    IMAGE_UPLOAD_RATE_LIMITER: perMinute(10),
   });
 });
 
