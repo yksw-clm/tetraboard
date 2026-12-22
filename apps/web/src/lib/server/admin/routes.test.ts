@@ -50,6 +50,7 @@ test("管理者でなければ、/admin 以下のすべての load、form action
       "/admin/reports/+page.server.ts load",
       "/admin/reports/+page.server.ts ?/resolve",
       "/admin/users/+page.server.ts load",
+      "/admin/users/[id]/+page.server.ts load",
     ]),
   );
   const statuses = await Promise.all(
