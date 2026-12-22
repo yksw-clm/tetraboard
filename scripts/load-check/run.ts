@@ -38,6 +38,9 @@ class Run {
   private cleanupLeft = 0;
   private cleanupFailed = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
+  // 片付けて終える途中も、すぐ止める理由（制御ファイルの stop と自分で止まる条件）を見る。
+  private finishWatch: ReturnType<typeof setInterval> | undefined;
+  private finishing = false;
 
   constructor(
     private readonly plan: Plan,
@@ -295,10 +298,25 @@ class Run {
   }
 
   stop(reason: string) {
-    if (this.stopReason !== undefined) return;
+    if (this.stopReason !== undefined) {
+      if (this.finishing && !finishReasons.has(reason)) this.abortCleanup(reason);
+      return;
+    }
     this.stopReason = reason;
     clearInterval(this.timer);
     this.normal.abort();
+    this.finishing = finishReasons.has(reason);
+    if (this.finishing) {
+      this.finishWatch = setInterval(() => {
+        const control = readJson(controlPath) as { command?: unknown } | string | undefined;
+        const command = typeof control === "string" ? control : control?.command;
+        if (command === "stop") this.stop("control_stop");
+        else {
+          const automatic = this.metrics.stopReason(performance.now());
+          if (automatic) this.stop(automatic);
+        }
+      }, 1000);
+    }
     const statusTimer = setInterval(() => this.publish(performance.now()), 10_000);
     const watchdog = setTimeout(
       () => {
@@ -324,6 +342,23 @@ class Run {
         clearInterval(statusTimer);
         this.finish(1, "cleanup_error");
       });
+  }
+
+  /** 片付けの途中ですぐ止める。退室を打ち切り、接続を閉じて終える。 */
+  private abortCleanup(reason: string) {
+    this.finishing = false;
+    clearInterval(this.finishWatch);
+    this.metrics.record({ kind: "stop", reason });
+    this.cleanup.abort();
+    const peers = this.rooms.flatMap((room) => room.peers);
+    for (const peer of peers) peer.close();
+    // 閉じ終わるのを少しだけ待つ。待ちきれなくても、終了で OS が閉じる。
+    const until = performance.now() + 2000;
+    const wait = setInterval(() => {
+      if (peers.some((peer) => !peer.closed) && performance.now() < until) return;
+      clearInterval(wait);
+      this.finish(1, `cleanup_aborted:${reason}`);
+    }, 50);
   }
 
   private async drain() {

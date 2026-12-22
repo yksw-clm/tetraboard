@@ -2,9 +2,7 @@ import { endpoint } from "./config.ts";
 import type { HttpKind, Metrics } from "./metrics.ts";
 
 const minute = 60_000;
-// apps/web/cloudflare.config.ts の GUEST / PROFILE / ROOM_CREATE / ROOM_ACCESS と
-// apps/realtime/cloudflare.config.ts の WS の各 60 秒枠の半分。
-// ロビー load に専用 limiter はないため、ROOM_SHAPE の半分を自主上限にする。
+// 送る速さ（1 分あたり）。apps/web/cloudflare.config.ts と apps/realtime/cloudflare.config.ts の値の半分以下にする。
 const perMinute = { guest: 10, profile: 10, create: 5, access: 30, ws: 30, lobby: 30 };
 type BucketKind = keyof typeof perMinute;
 
