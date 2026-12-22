@@ -53,7 +53,7 @@
 
 手元の接続先は `--local` で指定する。`apps/web` の `bun run db:migrate` と同じ D1 を使う。リモートの接続先は `--database <ID> --database-name <名前> --remote` で指定する。道具は、D1 の名前が一致したときだけ接続する。リモートへの `--apply` には `--yes` も付ける。
 
-書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物は `tetraboard-staging-apac` にだけ入れ、実データはステージングの D1（`tetraboard-staging-apac` と、戻すために残す古い `tetraboard-staging`）に入れない。`cleanup` は作り物だけで使う。
+書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物の書き込み先は `tetraboard-staging-apac`、実データは `tetraboard-prod` に限る。旧版の読み取り元と同じ D1 には書き込めない。実データをリモートに入れるときは、読み取り元の D1 の指紋が入った書き出しを使う。`cleanup` は作り物だけで使う。
 
 移行はアカウントの段（`accounts`、`handle_history`、`profiles`、`account_identities`、`account_merges`、`sessions`、`legacy_profile_ids`）から始め、画像の段、対局の段の順に流す（ADR 0114）。段の順は道具の `stages.ts` の `migrationStages` で決める。段は `load`、`verify`、`cleanup` の `--stage accounts`、`--stage avatars`、`--stage matches` で選ぶ。省くとアカウントの段を使う。`load-avatars`、`verify-avatars`、`cleanup-avatars` は `--stage avatars` と同じ。対局の段の SQL は `load-matches/`、レポートは `reports/preflight-matches.json`、`reports/verify-matches.json`、`reports/cleanup-matches.json` に書く。後片付けは投入の逆順（対局、画像、アカウント）に行う。前の段を投入し直す、検算し直す、または後片付けするときは、先に後ろの段を後片付けする。同じ D1 に後ろの段の控えが残っている間は、前の段の `load --apply`、`verify`、`cleanup --apply` を断る。
 
@@ -303,7 +303,7 @@
 
 旧版を読み取り専用にした同じ時点の `export/` に、`export-avatars` で画像キーの書き出しを足す。小文字の UUID を持つ `avatars/<UUID>.webp` のうち、アカウントを移せてログイン手段がある人の画像を候補にする。退会・削除の表にあるキーとゲストの画像は移さない。旧版の URL からの転送に同じ UUID を使う。
 
-`copy-avatars` の接続先は `--local` か `--remote`。実データの取得には `LEGACY_CF_ACCOUNT_ID`、`LEGACY_R2_BUCKET`、`LEGACY_R2_TOKEN` を環境変数で渡す。旧版の R2 を読むだけの権限を使う。新版のバケットは `cf` の通常の認証で確認し、リモートの書き込み用に `AVATAR_R2_WRITE_TOKEN` を渡せる。付加情報を取り除き、新版のアップロードと同じ寸法と長さの検査を通った WebP を置く。通らないものはプリセット（なければ自動の絵柄）に戻り、理由ごとの数が `reports/` に残る。端末には判断と該当項目名を出す。再実行時は同じ中身を置き直さない。
+`copy-avatars` の接続先は `--local` か `--remote`。実データの取得には `LEGACY_CF_ACCOUNT_ID`、`LEGACY_R2_BUCKET`、`LEGACY_R2_TOKEN` を環境変数で渡す。旧版の R2 を読むだけの権限を使う。新版のバケットは `cf` の通常の認証で確認する。リモートの書き込み先は、作り物は `tetraboard-staging-images`、実データは `tetraboard-prod-images` に限り、旧版の読み取り元（`LEGACY_R2_BUCKET`）と同じ名前には書き込めない。`tetraboard-prod-images` への書き込みは `AVATAR_R2_WRITE_TOKEN` でだけ行い、渡さなければ書く前に止まる。付加情報を取り除き、新版のアップロードと同じ寸法と長さの検査を通った WebP を置く。通らないものはプリセット（なければ自動の絵柄）に戻り、理由ごとの数が `reports/` に残る。端末には判断と該当項目名を出す。再実行時は同じ中身を置き直さない。
 
 画像は `origin = 'legacy'` で投入し、アップロードの回数から外す。既存のプリセットを残し、プロフィールの行がなければ画像だけのプロフィールを作る。アカウントの投入と検算を済ませて画像の段を流す。作り物の後片付けは画像の段から始める。画像の控えが残る接続先では、アカウントの投入、検算、後片付けは止まる。
 

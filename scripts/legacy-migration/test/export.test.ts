@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readdirSync } from "node:fs";
 import { expect, test, vi } from "vitest";
@@ -195,10 +196,12 @@ test("対局と大会を 2 回書き出すと、全表が同じ順と値にな�
   expect(files["tournament_scores.jsonl"]).toBe(
     '{"entry_id":"a","tournament_key":"past","points_units":12,"games":1,"final_rank":1}\n',
   );
+  expect(files["manifest.json"]).not.toContain(env.LEGACY_D1_DATABASE_ID);
   expect(JSON.parse(files["manifest.json"]!)).toEqual({
     format: 2,
     exportedAt: Date.UTC(2026, 11, 20),
     synthetic: false,
+    sourceD1Fingerprint: createHash("sha256").update(env.LEGACY_D1_DATABASE_ID).digest("hex"),
     tables: {
       user: 0,
       account: 0,
