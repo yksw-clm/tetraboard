@@ -200,7 +200,10 @@ test("直近 30 日で新しい @ID を 2 回まで数え、マイページに�
 test("移行した @ID を全部の回数に数え、再使用・削除・名前の保存は数えない", async () => {
   const id = "profile-total";
   await addMember(id);
-  await env.DB.prepare("INSERT INTO handle_history VALUES ('legacy_handle', ?, 0)").bind(id).run();
+  // 旧版の登録の時刻が 30 日より前なら、30 日の数に入らない。
+  await env.DB.prepare("INSERT INTO handle_history VALUES ('legacy_handle', ?, ?)")
+    .bind(id, Date.now() - HANDLE_WINDOW_MS - 60_000)
+    .run();
   await env.DB.prepare(
     "INSERT INTO profiles (account_id, handle, updated_at) VALUES (?, 'legacy_handle', 0)",
   )
@@ -235,10 +238,29 @@ test("移行した @ID を全部の回数に数え、再使用・削除・名前
     nextAt: null,
     pastHandles: [
       "total_tenth",
-      ...Array.from({ length: 8 }, (_, i) => `total_old_${8 - i}`),
       "legacy_handle",
+      ...Array.from({ length: 8 }, (_, i) => `total_old_${8 - i}`),
     ],
   });
+});
+
+test("切り替えの前 30 日以内に旧版で登録した人の @ID は 30 日の 1 回に数え、もう 1 回変えられる", async () => {
+  const id = "profile-recent-legacy";
+  await addMember(id);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO handle_history VALUES ('recent_legacy', ?, ?)").bind(
+      id,
+      Date.now() - 60_000,
+    ),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, handle, updated_at) VALUES (?, 'recent_legacy', 0)",
+    ).bind(id),
+  ]);
+  expect((await loadAccountPage(id)).handleChange).toMatchObject({ windowUsed: 1, totalUsed: 1 });
+  expect((await put(id, { ...profile, handle: "recent_second" })).status).toBe(200);
+  const denied = await put(id, { ...profile, handle: "recent_third" });
+  expect(denied.status).toBe(409);
+  expect(await denied.json()).toMatchObject({ error: { limit: "window" } });
 });
 
 test("プロフィール保存は本人ごとに 60 秒で 20 回まで数える", async () => {
