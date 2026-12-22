@@ -46,7 +46,15 @@ function lobby(
   ratings: RatingPoint[] = [],
 ) {
   return render(Page, {
-    data: { account, previous: match, rooms: [], availableProviders: [], favorites, ratings },
+    data: {
+      account,
+      previous: match,
+      rooms: [],
+      suspension: null,
+      availableProviders: [],
+      favorites,
+      ratings,
+    },
   });
 }
 
@@ -117,6 +125,7 @@ test("公開ルームがあるときだけ見出しを出す", async () => {
       previous: null,
       favorites: [],
       ratings: [],
+      suspension: null,
       availableProviders: [],
       rooms: [
         {
@@ -312,6 +321,7 @@ test("ゲストを一度だけ作り、作成を待って最後の状態を保�
   await screen.rerender({
     data: {
       account: guest,
+      suspension: null,
       availableProviders: [],
       rooms: [],
       previous: null,
@@ -342,6 +352,7 @@ test("同じゲームは送信を重ねず、三度押した結果と異なる�
   await screen.rerender({
     data: {
       account: member,
+      suspension: null,
       availableProviders: [],
       rooms: [],
       previous: null,
@@ -378,6 +389,7 @@ test("保存より前に始まった読み直しは★を戻さず、保存の�
   const data = (favorites: string[]) => ({
     data: {
       account: member,
+      suspension: null,
       availableProviders: [],
       rooms: [],
       previous: null,

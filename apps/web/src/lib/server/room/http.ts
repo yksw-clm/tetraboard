@@ -106,6 +106,7 @@ export async function createRoomResponse(
   session: Session | null,
   { rooms, createLimiter, newRoomId, accountName }: CreateDeps,
 ): Promise<Response> {
+  if (session?.suspension) return json({ error: { code: "account_suspended" } }, 403);
   const body = await readBody(request, false);
   if (
     body === null ||
@@ -164,6 +165,7 @@ export async function joinRoomResponse(
   session: Session | null,
   { rooms, accessLimiter }: AccessDeps,
 ): Promise<Response> {
+  if (session?.suspension) return json({ error: { code: "account_suspended" } }, 403);
   if (!isRoomId(roomId)) return roomError({ code: "room_not_found" });
   const body = await readBody(request, true);
   if (body === null || (body.seat !== undefined && typeof body.seat !== "number")) {
@@ -213,8 +215,9 @@ export async function ticketResponse(
 
   const issued = await rooms
     .getByName(roomId)
-    .issueTicket({ playerId: session?.accountId ?? null });
-  return issued.ok ? json(issued.value, 201) : roomError(issued.error);
+    .issueTicket({ playerId: session?.suspension ? null : (session?.accountId ?? null) });
+  if (!issued.ok) return roomError(issued.error);
+  return json(session?.suspension ? { ...issued.value, spectator: true } : issued.value, 201);
 }
 
 /**

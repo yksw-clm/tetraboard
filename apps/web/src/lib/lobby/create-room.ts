@@ -1,3 +1,4 @@
+import { isSuspensionResponse } from "#lib/suspension/context.ts";
 import { goto } from "$app/navigation";
 import type { Account } from "#lib/auth.ts";
 import { post } from "#lib/room/connection.ts";
@@ -15,17 +16,19 @@ export async function createRoom(
     cpus?: PreviousRoom["cpus"];
   },
   openShare = false,
-): Promise<void> {
+): Promise<"account_suspended" | undefined> {
   if (account.state === "none") {
     const guest = await post("/api/session/guest");
     if (!guest.ok) throw new Error("guest");
   }
   const response = await post("/api/rooms", body);
+  if (await isSuspensionResponse(response)) return "account_suspended";
   if (!response.ok) throw new Error("create");
   const { roomId } = (await response.json()) as CreateRoomResponse;
   if (openShare) setArrivalShare(roomId);
   try {
     await goto(`/rooms/${roomId}`);
+    return undefined;
   } catch (error) {
     if (openShare) takeArrivalShare(roomId);
     throw error;

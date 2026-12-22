@@ -62,7 +62,8 @@ export async function feedbackResponse(
   const input = await readBody(request, false);
   const kind = parseFeedbackKind(input?.kind);
   const body = parseFeedbackBody(input?.body);
-  if (!kind || !body) return json({ error: { code: "invalid_request" } }, 400);
+  if (!kind || !body || (kind === "suspension" && !session?.suspension))
+    return json({ error: { code: "invalid_request" } }, 400);
   if (!session) return json({ error: { code: "unauthenticated" } }, 401);
 
   const { success } = await limiter.limit({

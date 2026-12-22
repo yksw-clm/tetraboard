@@ -10,7 +10,10 @@ import "@tetraboard/ui/tokens.css";
 const transport = vi.hoisted(() => ({
   snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
 }));
-vi.mock("$app/navigation", () => ({ goto: vi.fn<() => void>() }));
+vi.mock("$app/navigation", () => ({
+  goto: vi.fn<() => void>(),
+  afterNavigate: vi.fn<typeof import("$app/navigation").afterNavigate>(),
+}));
 vi.mock("$app/state", () => ({
   page: { params: { roomId: "abc" }, url: new URL("https://tetraboard.net/rooms/abc") },
 }));
@@ -269,7 +272,7 @@ test("共通の読み込み画面から登録されたゲームの見出しと�
 
 test("ルームのメタデータはサーバーで読んだゲームを使い、ルーム名を含めない", async () => {
   const screen = await render(RoomPage, {
-    data: { shape: shogiShape, players: new Map() },
+    data: { suspension: null, shape: shogiShape, players: new Map() },
     params: { roomId: "abc" },
     form: undefined,
   });

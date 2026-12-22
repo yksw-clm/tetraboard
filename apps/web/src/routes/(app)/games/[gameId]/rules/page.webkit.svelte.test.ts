@@ -9,7 +9,12 @@ import Page from "./+page.svelte";
 test("375×548 で札と順番の番号が盤の図の枠に収まり、横スクロールしない", async () => {
   await page.viewport(375, 548);
   const screen = await render(Page, {
-    data: { game: lobbyGames[0], account: { state: "none" }, availableProviders: [] },
+    data: {
+      game: lobbyGames[0],
+      account: { state: "none" },
+      suspension: null,
+      availableProviders: [],
+    },
   });
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(375);
   const figures = screen.container.querySelectorAll<HTMLElement>(

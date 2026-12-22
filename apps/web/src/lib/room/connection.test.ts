@@ -360,3 +360,27 @@ test("入室券でルームが見つからなければつなぎ直さない", as
   await vi.advanceTimersByTimeAsync(10_000);
   expect(request).toHaveBeenCalledOnce();
 });
+
+test("観戦用の入室券で開いたあと、着席できたら券を取り直す", async () => {
+  const events = setup();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "watch", spectator: true }))
+    .mockResolvedValueOnce(new Response(null, { status: 200 }))
+    .mockResolvedValueOnce(Response.json({ ticket: "player" }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  await room.join(0);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(Socket.instances).toHaveLength(2);
+  expect(socket.readyState).toBe(3);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    "/api/rooms/abc/tickets",
+    "/api/rooms/abc/join",
+    "/api/rooms/abc/tickets",
+  ]);
+  room.close();
+});

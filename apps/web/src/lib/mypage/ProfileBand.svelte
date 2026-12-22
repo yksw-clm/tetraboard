@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import FitText from "@tetraboard/ui/FitText";
   import { providerLabels, type Account } from "#lib/auth.ts";
   import ProfileEditor from "./ProfileEditor.svelte";
@@ -8,6 +9,7 @@
   import { joinedMonth } from "./records";
   import type { HandleChange } from "#lib/profile/handle-quota.ts";
 
+  const suspensionNotice = useSuspensionNotice();
   let {
     account,
     createdAt,
@@ -48,7 +50,12 @@
         {/if}
         <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
         <div class="actions">
-          <button type="button" onclick={() => (editing = true)}>
+          <button
+            type="button"
+            onclick={() => {
+              if (!suspensionNotice?.block("いまはプロフィールを変えられません")) editing = true;
+            }}
+          >
             {account.profile.nameSet ? "プロフィールを編集" : "名前とアイコンを決める"}
           </button>
           {#if account.state === "guest"}

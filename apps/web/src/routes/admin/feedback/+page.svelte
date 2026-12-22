@@ -3,7 +3,7 @@
   import Button from "@tetraboard/ui/Button";
   import { feedbackHref, feedbackStatuses, feedbackStatusLabels } from "#lib/admin/feedback.ts";
   import { adminTime, usersHref } from "#lib/admin/presentation.ts";
-  import { feedbackKinds } from "#lib/feedback/kinds.ts";
+  import { feedbackKinds, suspensionFeedback } from "#lib/feedback/kinds.ts";
   import type { PageProps } from "./$types";
   // oxlint-disable-next-line import/no-unassigned-import -- 管理画面の共通の枠。
   import "../admin.css";
@@ -11,6 +11,7 @@
   let { data, form }: PageProps = $props();
 
   function kindLabel(kind: string) {
+    if (kind === suspensionFeedback.value) return "利用停止";
     return feedbackKinds.find(({ value }) => value === kind)?.label ?? kind;
   }
 
@@ -38,7 +39,7 @@
 </nav>
 <nav class="tabs" aria-label="フィードバックの種類">
   <a href={feedbackHref(data.status)} aria-current={!data.kind ? "page" : undefined}>すべて</a>
-  {#each feedbackKinds as { value, label } (value)}
+  {#each [...feedbackKinds, { value: suspensionFeedback.value, label: "利用停止" }] as { value, label } (value)}
     <a
       href={feedbackHref(data.status, value)}
       aria-current={data.kind === value ? "page" : undefined}

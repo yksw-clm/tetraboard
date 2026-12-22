@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import type { PlayerProfile } from "#lib/profile/players.ts";
   import { goto } from "$app/navigation";
   import {
@@ -16,6 +17,7 @@
   import type { GameView } from "./game-view";
   import RoomFrame from "./RoomFrame.svelte";
 
+  const suspensionNotice = useSuspensionNotice();
   let {
     roomId,
     shape = null,
@@ -120,6 +122,7 @@
       stopped: (reason) => {
         stopped = reason;
       },
+      suspended: () => suspensionNotice?.rejected(),
       stale: () => {
         error = "";
         selectionEpoch++;
@@ -163,6 +166,7 @@
   }
 
   function join(seat: number) {
+    if (suspensionNotice?.block()) return;
     error = "";
     void connection?.join(seat);
   }

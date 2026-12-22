@@ -609,3 +609,40 @@ test.each([
   expect((await runRoute(incoming, resolve)).status).toBe(403);
   expect(resolve).not.toHaveBeenCalled();
 });
+
+test.each([
+  { from: 3000, to: undefined, keep: "guest" },
+  { from: 3000, to: 2000, keep: "guest" },
+  { from: 2000, to: 3000, keep: "member" },
+  { from: null, to: 3000, keep: "guest" },
+  { from: 3000, to: null, keep: "member" },
+  { from: -1, to: undefined, keep: "none" },
+] as const)("統合で期限の遅い利用停止を残す ($from, $to)", async ({ from, to, keep }) => {
+  const { member, source, sessionCookie, mergeCookie } = await existingLogin(crypto.randomUUID());
+  const stop = db.prepare("INSERT INTO account_suspensions VALUES (?, ?, ?, ?, 'admin')");
+  await stop.bind(source.accountId, "spam", now - 100, from === null ? null : now + from).run();
+  if (to !== undefined) {
+    await stop.bind(member.accountId, "harassment", now - 100, to === null ? null : now + to).run();
+  }
+  const response = await runRoute(
+    request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST"),
+    merge,
+  );
+  expect(response.status).toBe(204);
+  const { session } = await resolveSession(db, request("/", sessionCookie), now);
+  const end = keep === "guest" ? from : to;
+  expect(session?.suspension).toEqual(
+    keep === "none"
+      ? null
+      : {
+          reason: keep === "guest" ? "spam" : "harassment",
+          endsAt: end == null ? null : now + end,
+        },
+  );
+  expect(
+    await db
+      .prepare("SELECT 1 FROM account_suspensions WHERE account_id = ?")
+      .bind(source.accountId)
+      .first(),
+  ).toBeNull();
+});

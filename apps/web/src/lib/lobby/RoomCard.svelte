@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { avatarImage } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
@@ -11,6 +12,7 @@
   import { joinRoom } from "./join-room";
   import type { OpenRoom } from "./open-rooms";
 
+  const suspensionNotice = useSuspensionNotice();
   let {
     room,
     account,
@@ -40,10 +42,11 @@
     if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return;
     event.preventDefault();
-    if (joining) return;
+    if (joining || suspensionNotice?.block()) return;
     joining = true;
     try {
-      await joinRoom(account, room.roomId);
+      if ((await joinRoom(account, room.roomId)) === "account_suspended")
+        suspensionNotice?.rejected();
     } finally {
       joining = false;
     }

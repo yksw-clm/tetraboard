@@ -71,6 +71,7 @@ export async function reportResponse(
   session: Session | null,
   { db, rooms, limiter, now, newId }: ReportDeps,
 ): Promise<Response> {
+  if (session?.suspension) return json({ error: { code: "account_suspended" } }, 403);
   const body = await readBody(request, false);
   const target = parseTarget(body?.target);
   const reason = target && reportReasons[target.kind].find((value) => value === body?.reason);

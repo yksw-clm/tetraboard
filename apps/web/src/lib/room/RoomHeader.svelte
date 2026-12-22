@@ -202,7 +202,7 @@
   }
   header {
     --control: var(--control-sm);
-    height: var(--top-height);
+    height: var(--room-header-height, var(--top-height));
     display: flex;
     align-items: center;
     gap: var(--s2);

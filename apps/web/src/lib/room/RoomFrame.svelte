@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { SvelteMap } from "svelte/reactivity";
   import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
   import { onMount, untrack, type Snippet } from "svelte";
@@ -10,6 +11,7 @@
   import ChatSheet from "#lib/chat/ChatSheet.svelte";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
+  import SuspensionBanner from "#lib/suspension/SuspensionBanner.svelte";
   import ReportSheet from "#lib/report/ReportSheet.svelte";
   import { reportTargets, type ReportTarget } from "#lib/report/targets.ts";
   import LeaveDialog from "./LeaveDialog.svelte";
@@ -36,6 +38,7 @@
   import { clockWarning, type ClockState } from "#lib/sound/clock.ts";
   import { soundPlayer } from "#lib/sound/player.ts";
 
+  const suspensionNotice = useSuspensionNotice();
   let {
     roomId,
     gameId,
@@ -170,6 +173,7 @@
   let leave = $state(false);
   const rulesGame = $derived(lobbyGame(gameId ?? snapshot?.gameId ?? ""));
   let rulesOpen = $state(false);
+  let suspensionBannerHeight = $state(0);
   let reporting = $state(false);
   let reportInitial = $state<ReportTarget>();
   let chatOpen = $state(false);
@@ -293,6 +297,7 @@
   });
 
   function reportMessage(message: ChatMessage) {
+    if (suspensionNotice?.block("いまは通報できません")) return;
     reportInitial = {
       kind: "chat_message",
       messageId: message.id,
@@ -400,7 +405,11 @@
   />
 {/snippet}
 
-<div class="room" class:result-open={resultOpen}>
+<div
+  class="room"
+  class:result-open={resultOpen}
+  style:--suspension-banner-height={suspensionBannerHeight + "px"}
+>
   <RoomHeader
     header={view.header}
     roomName={practice ? "CPU と練習" : snapshot?.name}
@@ -412,10 +421,15 @@
     home={leaveFromHeader}
     soundMenu
     rules={rulesGame ? () => (rulesOpen = true) : undefined}
-    report={snapshot && !practice ? () => (reporting = true) : undefined}
+    report={snapshot && !practice
+      ? () => {
+          if (!suspensionNotice?.block("いまは通報できません")) reporting = true;
+        }
+      : undefined}
     chat={!practice && chat ? openChat : undefined}
     {unread}
   />
+  {#if !practice}<div bind:clientHeight={suspensionBannerHeight}><SuspensionBanner /></div>{/if}
   <RoomStage
     playerLinks={practice ? undefined : "new-tab"}
     {view}
@@ -518,7 +532,8 @@
 <style>
   .room {
     display: contents;
-    --top-height: 48px;
+    --room-header-height: 48px;
+    --top-height: calc(var(--room-header-height) + var(--suspension-banner-height, 0px));
     --side-width: 300px;
   }
   /*

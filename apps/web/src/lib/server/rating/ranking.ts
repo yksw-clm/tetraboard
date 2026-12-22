@@ -6,9 +6,15 @@ import {
 } from "@tetraboard/rating/public";
 import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
+import { activeSuspension } from "../account/suspension";
 import { ratingSystem } from "./reads.ts";
 
 const hasIdentity = "EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = r.account_id)";
+
+const notSuspended = `NOT EXISTS (
+  SELECT 1 FROM account_suspensions s WHERE s.account_id = r.account_id
+    AND ${activeSuspension("s.ends_at", "?3")}
+)`;
 
 export type RankingEntry = {
   rank: number;
@@ -28,33 +34,35 @@ export function rankingTopStatement(
   db: D1Database,
   gameId: string,
   limit = rankingSize,
+  now = Date.now(),
 ): D1PreparedStatement {
   return profileRows(
     db,
     `
     SELECT r.account_id AS source_id, r.rating
     FROM ratings r
-    WHERE r.game_id = ? AND r.games >= 5 AND ${hasIdentity}
+    WHERE r.game_id = ?1 AND r.games >= 5 AND ${hasIdentity} AND ${notSuspended}
     ORDER BY r.rating DESC, r.account_id
-    LIMIT ?
+    LIMIT ?2
   `,
     "ORDER BY ids.rating DESC, ids.source_id",
-  ).bind(ratingSystem(gameId) ? gameId : null, limit);
+  ).bind(ratingSystem(gameId) ? gameId : null, limit, now);
 }
 
 function rankingViewerStatement(
   db: D1Database,
   gameId: string,
   accountId: string,
+  now: number,
 ): D1PreparedStatement {
   return profileRows(
     db,
     `
     SELECT r.account_id AS source_id, r.rating, r.games, ${hasIdentity} AS eligible
     FROM ratings r
-    WHERE r.game_id = ? AND r.account_id = ?
+    WHERE r.game_id = ?1 AND r.account_id = ?2 AND ${notSuspended}
   `,
-  ).bind(gameId, accountId);
+  ).bind(gameId, accountId, now);
 }
 
 export function rankingAboveStatement(
@@ -62,6 +70,7 @@ export function rankingAboveStatement(
   gameId: string,
   accountId: string,
   system: RatingSystem,
+  now = Date.now(),
 ): D1PreparedStatement {
   const { mu, publicBase, publicScale } = skillPolicy;
   const unrounded = (raw: string) =>
@@ -77,7 +86,7 @@ export function rankingAboveStatement(
     WITH viewer AS (
       SELECT ${unrounded("r.rating")} AS value
       FROM ratings r
-      WHERE r.game_id = ?1 AND r.account_id = ?2 AND r.games >= 5 AND ${hasIdentity}
+      WHERE r.game_id = ?1 AND r.account_id = ?2 AND r.games >= 5 AND ${hasIdentity} AND ${notSuspended}
     ), parts AS (
       SELECT value, CAST(value AS INTEGER) AS whole FROM viewer
     ), boundary AS (
@@ -92,9 +101,9 @@ export function rankingAboveStatement(
     SELECT COUNT(*) AS above
     FROM raw_boundary b CROSS JOIN ratings r
     WHERE r.game_id = ?1 AND r.games >= 5 AND r.rating >= ${lowerBound}
-      AND ${unrounded("r.rating")} >= b.cutoff AND ${hasIdentity}
+      AND ${unrounded("r.rating")} >= b.cutoff AND ${hasIdentity} AND ${notSuspended}
   `)
-    .bind(gameId, accountId);
+    .bind(gameId, accountId, now);
 }
 
 /** `rankingStatements` と同じ順番の batch の結果から順位を組み立てる。 */
@@ -136,14 +145,15 @@ export function rankingStatements(
   db: D1Database,
   gameId: string,
   viewerId: string | null,
+  now = Date.now(),
 ): D1PreparedStatement[] {
   const system = ratingSystem(gameId);
   if (!system) return [];
-  const statements = [rankingTopStatement(db, gameId)];
+  const statements = [rankingTopStatement(db, gameId, rankingSize, now)];
   if (viewerId !== null) {
     statements.push(
-      rankingViewerStatement(db, gameId, viewerId),
-      rankingAboveStatement(db, gameId, viewerId, system),
+      rankingViewerStatement(db, gameId, viewerId, now),
+      rankingAboveStatement(db, gameId, viewerId, system, now),
     );
   }
   return statements;
@@ -153,7 +163,8 @@ export async function readRanking(
   db: D1Database,
   gameId: string,
   viewerId: string | null,
+  now = Date.now(),
 ): Promise<Ranking> {
-  const statements = rankingStatements(db, gameId, viewerId);
+  const statements = rankingStatements(db, gameId, viewerId, now);
   return readRankingResults(gameId, statements.length ? await db.batch(statements) : []);
 }
