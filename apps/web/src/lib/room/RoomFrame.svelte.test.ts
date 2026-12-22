@@ -9,9 +9,15 @@ import { settings } from "#lib/settings/settings.svelte.ts";
 import { soundPlayer } from "#lib/sound/player.ts";
 import { settingsKey } from "#lib/settings/read.ts";
 import type { PlayerProfile } from "#lib/profile/players.ts";
+import { autoAvatar } from "#lib/profile/avatars.ts";
 import type { RoomCommand } from "./connection";
 import RoomFrame from "./RoomFrame.svelte";
 import type { GameView } from "./game-view";
+
+vi.mock("@tetraboard/rating/public", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
+  return { ...actual, isRatedOpen: (id: string) => id === "shogi" };
+});
 
 beforeEach(() => {
   vi.spyOn(soundPlayer, "prepare").mockImplementation(() => {});
@@ -243,6 +249,99 @@ const resultView: GameView = {
   ...view,
   result: { reason: () => "対局が終わりました", draw: false, notes: new Map() },
 };
+
+test("レート戦の秒読みで対局者を紹介し、開始後は CPU の札を開ける", async () => {
+  await page.viewport(375, 548);
+  const rated: RoomSnapshot = {
+    ...snapshot,
+    gameId: "shogi",
+    status: "waiting",
+    startsAt: 4000,
+    seats: [snapshot.seats[0]!, { kind: "cpu", level: { rated: "example" } }],
+    rated: {
+      aborted: false,
+      startDeadline: 5000,
+      seats: [
+        { rating: 1523, games: 2 },
+        { rating: 1550, games: null },
+      ],
+      result: null,
+    },
+  };
+  const orientedView = { ...view, seats: { ...view.seats, order: [0, 1] } };
+  const screen = await render(RoomFrame, { ...props, view: orientedView, snapshot: rated });
+  const intro = screen.getByRole("region", { name: "対局者の紹介" });
+  await expect.element(intro.getByRole("timer")).toHaveTextContent("4 秒後に始まります");
+  await expect.element(intro.getByText("認定中 2/5局")).toBeVisible();
+  await expect.element(intro.getByText("1550")).toBeVisible();
+  expect(screen.container.querySelector(".lobby")).toBeNull();
+  await screen.rerender({ serverTime: 1100 });
+  await expect.element(intro.getByRole("timer")).toHaveTextContent("3 秒後に始まります");
+  await screen.rerender({ snapshot: { ...rated, status: "playing", startsAt: null } });
+  await expect.element(intro).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "CPU", exact: true }).click();
+  const menu = screen.getByRole("group", { name: "プレイヤー" });
+  await expect.element(menu.getByText("レート戦の CPU")).toBeVisible();
+  await expect.element(menu.getByText("1550")).toBeVisible();
+  await expect.element(menu.getByRole("link")).not.toBeInTheDocument();
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/rating?"))).toBe(false);
+});
+
+test("ふつうの対局は札を開いたときだけレートを取得し、結果が出るまでメニューを保つ", async () => {
+  await page.viewport(390, 664);
+  const opponent = "player0001";
+  const url = `/api/players/${opponent}/rating?game=shogi`;
+  let ratingResponse = new Response(null, { status: 429 });
+  const fetchMock = vi
+    .mocked(fetch)
+    .mockImplementation(async (input) => (input === url ? ratingResponse : Response.json({})));
+  const ratedRequests = () => fetchMock.mock.calls.filter(([input]) => input === url);
+  const ordinary = { ...snapshot, gameId: "shogi" };
+  const screen = await render(RoomFrame, {
+    ...props,
+    view: { ...resultView, seats: { ...view.seats, order: [0, 1] } },
+    snapshot: ordinary,
+    initialPlayers: new Map([
+      [
+        opponent,
+        {
+          name: "対局相手",
+          avatar: { kind: "preset" as const, id: autoAvatar(opponent) },
+          handle: null,
+          deleted: false,
+        },
+      ],
+    ]),
+  });
+  const trigger = screen.getByRole("button", { name: "対局相手", exact: true });
+  const menu = screen.getByRole("group", { name: "プレイヤー" });
+  await expect.element(trigger).toBeVisible();
+  expect(ratedRequests()).toHaveLength(0);
+  await trigger.click();
+  await expect.element(menu.getByRole("link")).toBeVisible();
+  await expect.poll(() => ratedRequests().length).toBe(1);
+  await expect.element(menu.getByText("認定中 2/5局")).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(menu).not.toBeInTheDocument();
+  ratingResponse = Response.json({ rating: 1530, games: 2 });
+  await trigger.click();
+  await expect.element(menu.getByText("認定中 2/5局")).toBeVisible();
+  await screen.rerender({ snapshot: { ...ordinary, pendingSeats: [1] } });
+  await expect.element(menu.getByRole("link")).toHaveAttribute("target", "_blank");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect.element(menu.getByText("認定中 2/5局")).toBeVisible();
+  expect(ratedRequests()).toHaveLength(2);
+  await screen.rerender({ snapshot: { ...finished, gameId: "shogi" } });
+  const result = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(result).toBeVisible();
+  await expect.element(menu).not.toBeInTheDocument();
+  await result.getByRole("button", { name: "対局相手", exact: true }).click();
+  await expect.element(result.getByRole("link", { name: "プレイヤーページを見る" })).toBeVisible();
+  await expect.element(result.getByText("認定中 2/5局")).not.toBeInTheDocument();
+  expect(ratedRequests()).toHaveLength(2);
+});
 
 test("閉じたルームの注記を結果のシートと開き直したシートに出す", async () => {
   const screen = await render(RoomFrame, { ...props, view: resultView, snapshot: finished });

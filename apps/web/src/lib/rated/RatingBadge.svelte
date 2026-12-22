@@ -6,11 +6,11 @@
     rating,
     pill = false,
   }: {
-    rating: { rating: number; games: number } | null;
+    rating: { rating: number; games: number | null } | null;
     pill?: boolean;
   } = $props();
   const games = $derived(rating?.games ?? 0);
-  const placement = $derived(isPlacement(games));
+  const placement = $derived(rating?.games !== null && isPlacement(games));
 </script>
 
 <span class="rating" class:pill>
@@ -24,6 +24,7 @@
     align-items: center;
     gap: var(--s1);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     --trophy-size: var(--fs-note);
   }
   .pill {

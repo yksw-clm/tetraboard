@@ -4,11 +4,20 @@
   import "./layout.css";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import PlayerMenu from "#lib/players/PlayerMenu.svelte";
+  import { ratingSystem } from "#lib/rating/open-games.ts";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
   import { onMount, tick, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { GameView } from "./game-view";
-  import { chairName, cpuLabel, formatTime, remainingTime, type Chair } from "./presentation";
+  import {
+    chairName,
+    cpuLabel,
+    formatTime,
+    remainingTime,
+    seatAt,
+    seatPositions,
+    type Chair,
+  } from "./presentation";
 
   let {
     view,
@@ -21,6 +30,7 @@
     statusActions = false,
     inert = false,
     playerLinks,
+    roomId,
   }: {
     view: GameView;
     chairs: readonly Chair[];
@@ -33,13 +43,18 @@
     statusActions?: boolean;
     inert?: boolean;
     playerLinks?: "same-tab" | "new-tab";
+    roomId?: string;
   } = $props();
   const { seats, board, cpuOptions } = $derived(view);
   const { render, panel, layoutClass } = $derived(board);
   const waiting = $derived(snapshot?.status === "waiting");
   const twoSeats = $derived(view.seatCount === 2);
   const desktop = new MediaQuery("min-width: 1024px");
-  const top = $derived(twoSeats ? 1 : 2);
+  const ratingGame = $derived(
+    roomId !== undefined && snapshot && !snapshot.rated && ratingSystem(snapshot.gameId)
+      ? snapshot.gameId
+      : undefined,
+  );
   /*
    * 焦点と読み上げの順は DOM の順で決まるので、札・駒台・盤・待合せの板は見た目の順（グリッドの上の行から、
    * 同じ行では左から）で DOM に置く。置く場所は CSS の grid-area が決めるので、この順は見た目を変えない。
@@ -52,7 +67,7 @@
   type Slot = `${Side}-card` | `${Side}-stand` | "board";
   const sideOf = (slot: Exclude<Slot, "board">) => slot.split("-")[0] as Side;
   /** 辺ごとの札の場所の番号。上の席は、2 席では席 1、4 席では席 2。 */
-  const position = $derived({ top, right: 3, left: 1, bottom: 0 });
+  const position = $derived(seatPositions(view.seatCount));
   const standAngle = { top: 180, right: 270, left: 90, bottom: 0 } as const;
   const mobileOrder: readonly Slot[] = [
     "left-card",
@@ -110,13 +125,13 @@
     });
   });
   const standLabel = (side: Side) => {
-    const chair = chairs[seats.order[position[side]] ?? position[side]];
+    const chair = chairs[seatAt(seats.order, position[side])];
     return chair ? `${chairName(chair)}の駒台` : undefined;
   };
 </script>
 
 {#snippet card(position: number)}
-  {@const seat = seats.order[position] ?? position}
+  {@const seat = seatAt(seats.order, position)}
   {@const chair = chairs[seat]}
   {@const ms = seats.clock
     ? remainingTime(seats.clock, seat, serverTime)
@@ -124,6 +139,8 @@
       ? view.waiting.startingTime
       : undefined}
   {@const note = seats.notes[seat]}
+  {@const menuSide = position === 0 || (position === 3 && !desktop.current) ? "above" : "below"}
+  {@const rating = snapshot?.rated?.seats[seat]}
   {#snippet badge()}{@render seats.badge?.(seat)}{/snippet}
   <PlayerCard
     {...avatarImage(chair?.kind === "self" || chair?.kind === "other" ? chair.avatar : undefined)}
@@ -147,15 +164,32 @@
           : "offline"
       : undefined}
   />
-  {#if playerLinks && chair?.kind === "other" && chair.accountId && !chair.deleted && !chair.recordOnly}
+  {#if playerLinks && roomId !== undefined && chair?.kind === "cpu"}
     <PlayerMenu
-      accountId={chair.accountId}
-      name={chair.name}
-      avatar={chair.avatar}
-      handle={chair.handle}
-      newTab={playerLinks === "new-tab"}
-      side={position === 0 || (position === 3 && !desktop.current) ? "above" : "below"}
+      name="CPU"
+      cpu={snapshot?.rated ? "レート戦の CPU" : (cpuLabel(cpuOptions, chair.level) ?? "CPU")}
+      {rating}
+      disabled={inert}
+      newTab={false}
+      side={menuSide}
     />
+  {:else if playerLinks && chair?.kind === "other" && chair.accountId && !chair.deleted && !chair.recordOnly}
+    {@const ratingUrl = ratingGame
+      ? `/api/players/${encodeURIComponent(chair.accountId)}/rating?game=${encodeURIComponent(ratingGame)}`
+      : undefined}
+    {#key JSON.stringify([roomId, chair.accountId, ratingUrl])}
+      <PlayerMenu
+        accountId={chair.accountId}
+        name={chair.name}
+        avatar={chair.avatar}
+        handle={chair.handle}
+        {rating}
+        {ratingUrl}
+        disabled={inert}
+        newTab={playerLinks === "new-tab"}
+        side={menuSide}
+      />
+    {/key}
   {/if}
 {/snippet}
 

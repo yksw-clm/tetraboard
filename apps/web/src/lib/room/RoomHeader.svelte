@@ -28,6 +28,7 @@
     homeIcon,
     rightLabel,
     mobileSubtitle,
+    inert = false,
   }: {
     roomName?: string;
     header: GameView["header"];
@@ -35,6 +36,7 @@
     waiting: boolean;
     waitingSubtitle: string;
     layoutClass?: string;
+    inert?: boolean;
     home: () => void;
     share?: () => void;
     shareLabel?: string;
@@ -118,7 +120,7 @@
   </Menu>
 {/snippet}
 
-<header class={layoutClass} class:with-menu={soundMenu || report || rules}>
+<header {inert} class={layoutClass} class:with-menu={soundMenu || report || rules}>
   <div class="desktop exit">
     <Button onclick={home}>{@render (homeIcon ?? exitIcon)()}{homeLabel}</Button>
   </div>

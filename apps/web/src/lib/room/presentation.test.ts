@@ -1,7 +1,31 @@
 import { expect, test } from "vitest";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { autoAvatar, avatarPresets } from "#lib/profile/avatars.ts";
-import { formatTime, readSeats, remainingTime, statusText } from "./presentation";
+import {
+  formatTime,
+  ratedIntroCountdown,
+  ratedIntroSeats,
+  readSeats,
+  remainingTime,
+  statusText,
+} from "./presentation";
+
+test("対局者の紹介は盤と同じ向きで、2 人では相手が上、4 人では左・上・自分・右の順", () => {
+  expect(ratedIntroSeats([1, 0], 2)).toEqual([0, 1]);
+  expect(ratedIntroSeats([3, 2, 0, 1], 4)).toEqual([2, 0, 3, 1]);
+  expect(ratedIntroSeats([], 4)).toEqual([1, 2, 0, 3]);
+});
+
+test("取りやめていないレート戦の開始待ちだけ秒読みを出す", () => {
+  const rated = { startDeadline: 6000, aborted: false, seats: [], result: null };
+  const waiting = { status: "waiting" as const, rated, startsAt: 5000 };
+  expect(ratedIntroCountdown(waiting, 1100)).toBe(4);
+  expect(ratedIntroCountdown(waiting, 5001)).toBe(0);
+  expect(ratedIntroCountdown({ ...waiting, rated: null }, 1100)).toBeNull();
+  expect(ratedIntroCountdown({ ...waiting, startsAt: null }, 1100)).toBeNull();
+  expect(ratedIntroCountdown({ ...waiting, status: "playing" }, 1100)).toBeNull();
+  expect(ratedIntroCountdown({ ...waiting, rated: { ...rated, aborted: true } }, 1100)).toBeNull();
+});
 
 test("席を空き、自分、ほかの人、CPU に分類する", () => {
   const snapshot: RoomSnapshot = {
