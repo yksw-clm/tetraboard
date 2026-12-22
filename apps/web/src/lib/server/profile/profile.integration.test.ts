@@ -401,10 +401,9 @@ test("有効な画像だけをプリセットに優先して出す", async () =>
   const id = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(owner),
-    env.DB.prepare(`INSERT INTO avatar_images VALUES (?, ?, 'png', 'active', 0, NULL)`).bind(
-      id,
-      owner,
-    ),
+    env.DB.prepare(
+      `INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, 'png', 'active', 0, NULL)`,
+    ).bind(id, owner),
     env.DB.prepare(`
       INSERT INTO profiles (account_id, avatar_image, avatar_preset, updated_at)
       VALUES (?, ?, ?, 0)

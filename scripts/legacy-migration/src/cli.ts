@@ -1,4 +1,10 @@
 import process from "node:process";
+import { connectBucket } from "./avatars/bucket.ts";
+import { copyAvatars } from "./avatars/copy.ts";
+import { cleanupAvatars, loadAvatars, verifyAvatars } from "./avatars/database.ts";
+import { convertAvatars, exportAvatars } from "./avatars/input.ts";
+import { reconcileImages } from "./avatars/reconcile.ts";
+import { synthAvatars } from "./avatars/synth.ts";
 import { checkIdentities } from "./check-identities.ts";
 import { cleanup } from "./cleanup.ts";
 import { convertAccounts } from "./convert/accounts.ts";
@@ -24,6 +30,14 @@ const options = {
   cleanup: [...targets, "--apply", "--yes"],
   verify: targets,
   "check-identities": targets,
+  "export-avatars": [],
+  "synth-avatars": ["--seed"],
+  "convert-avatars": [],
+  "copy-avatars": ["--bucket", "--local", "--remote", "--from-dir"],
+  "load-avatars": [...targets, "--apply", "--yes"],
+  "verify-avatars": [...targets, "--bucket"],
+  "cleanup-avatars": [...targets, "--apply", "--yes", "--bucket"],
+  "reconcile-images": [...targets, "--bucket", "--apply", "--yes"],
 };
 const switches = new Set(["--force", "--local", "--remote", "--apply", "--yes", "--require-empty"]);
 
@@ -134,6 +148,60 @@ async function run(): Promise<number> {
       for (const line of checkIdentities(work, force, connectCf(destination(flags, false))))
         console.log(line);
       break;
+    case "export-avatars":
+      await exportAvatars(work, force, process.env);
+      break;
+    case "synth-avatars":
+      await synthAvatars(work, force, natural(flags, "--seed"));
+      break;
+    case "convert-avatars":
+      await convertAvatars(work, force);
+      break;
+    case "copy-avatars": {
+      const local = flags.has("--local");
+      if (local === flags.has("--remote")) violation(command, 1, "--local または --remote が必要");
+      const bucket = connectBucket({ local, name: required(flags, "--bucket") });
+      await copyAvatars(work, bucket, process.env, flags.get("--from-dir"));
+      break;
+    }
+    case "load-avatars":
+    case "cleanup-avatars": {
+      const apply = flags.has("--apply");
+      if (!apply && [...targets, "--yes", "--bucket"].some((flag) => flags.has(flag)))
+        violation(command, 1, "接続先を指定する場合は --apply が必要");
+      const target = apply ? destination(flags, true) : undefined;
+      if (command === "load-avatars") {
+        const success = loadAvatars(work, force, target && connectCf(target));
+        console.log(success ? "画像の投入: 成功" : "画像の投入: 事前の確かめに失敗");
+        return success ? 0 : 1;
+      }
+      const bucket =
+        target && connectBucket({ local: target.local, name: required(flags, "--bucket") });
+      const success = await cleanupAvatars(
+        work,
+        force,
+        target && bucket && { d1: connectCf(target), bucket },
+      );
+      console.log(success ? "画像の後片付け: 成功" : "画像の後片付け: 控えと行数が違う");
+      return success ? 0 : 1;
+    }
+    case "verify-avatars":
+    case "reconcile-images": {
+      const apply = flags.has("--apply");
+      if (flags.has("--yes") && !apply) violation(command, 1, "--yes は --apply と一緒に使う");
+      if (apply && !flags.has("--yes")) violation(command, 1, "書き込みには --yes が必要");
+      if (apply && flags.has("--local")) flags.delete("--yes");
+      const target = destination(flags, apply);
+      const bucket = connectBucket({ local: target.local, name: required(flags, "--bucket") });
+      const d1 = connectCf(target);
+      if (command === "verify-avatars") {
+        const success = verifyAvatars(work, d1, bucket);
+        console.log(success ? "画像の検算: 成功" : "画像の検算: 失敗");
+        return success ? 0 : 1;
+      }
+      reconcileImages(work, d1, bucket, apply);
+      break;
+    }
   }
   return 0;
 }

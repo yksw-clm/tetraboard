@@ -10,7 +10,7 @@ function tag(view: DataView, offset: number): string {
   );
 }
 
-function checkWebp(view: DataView, { width, height }: Size): boolean {
+function checkWebp(view: DataView, size: Size | null): boolean {
   if (view.getUint32(4, true) !== view.byteLength - 8 || tag(view, 8) !== "WEBP") return false;
 
   let image = false;
@@ -28,8 +28,9 @@ function checkWebp(view: DataView, { width, height }: Size): boolean {
       case "VP8X":
         if (extended || data !== 20 || length !== 10 || view.getUint8(data) & 0x2e) return false;
         if (
-          (view.getUint32(data + 3, true) >>> 8) + 1 !== width ||
-          (view.getUint32(data + 6, true) >>> 8) + 1 !== height
+          size &&
+          ((view.getUint32(data + 3, true) >>> 8) + 1 !== size.width ||
+            (view.getUint32(data + 6, true) >>> 8) + 1 !== size.height)
         )
           return false;
         extended = true;
@@ -42,8 +43,9 @@ function checkWebp(view: DataView, { width, height }: Size): boolean {
         if (image || length < 10 || view.getUint8(data) & 1) return false;
         if (view.getUint8(data + 3) !== 0x9d || view.getUint16(data + 4) !== 0x012a) return false;
         if (
-          (view.getUint16(data + 6, true) & 0x3fff) !== width ||
-          (view.getUint16(data + 8, true) & 0x3fff) !== height
+          size &&
+          ((view.getUint16(data + 6, true) & 0x3fff) !== size.width ||
+            (view.getUint16(data + 8, true) & 0x3fff) !== size.height)
         )
           return false;
         image = true;
@@ -51,7 +53,11 @@ function checkWebp(view: DataView, { width, height }: Size): boolean {
       case "VP8L": {
         if (image || alpha || length < 5 || view.getUint8(data) !== 0x2f) return false;
         const bits = view.getUint32(data + 1, true);
-        if (bits >>> 29 || (bits & 0x3fff) + 1 !== width || ((bits >>> 14) & 0x3fff) + 1 !== height)
+        if (
+          bits >>> 29 ||
+          (size &&
+            ((bits & 0x3fff) + 1 !== size.width || ((bits >>> 14) & 0x3fff) + 1 !== size.height))
+        )
           return false;
         image = true;
         break;
@@ -63,7 +69,7 @@ function checkWebp(view: DataView, { width, height }: Size): boolean {
   return image && offset === view.byteLength;
 }
 
-function checkPng(view: DataView, { width, height }: Size): boolean {
+function checkPng(view: DataView, size: Size | null): boolean {
   let data = false;
   let offset = 8;
   while (offset + 12 <= view.byteLength) {
@@ -78,8 +84,8 @@ function checkPng(view: DataView, { width, height }: Size): boolean {
         if (
           start !== 16 ||
           length !== 13 ||
-          view.getUint32(start) !== width ||
-          view.getUint32(start + 4) !== height ||
+          (size &&
+            (view.getUint32(start) !== size.width || view.getUint32(start + 4) !== size.height)) ||
           view.getUint8(start + 12) !== 0
         )
           return false;
@@ -100,6 +106,15 @@ function checkPng(view: DataView, { width, height }: Size): boolean {
 }
 
 export function checkImage(bytes: Uint8Array, size: Size): { format: ImageFormat } | null {
+  return checkBytes(bytes, size);
+}
+
+/** 寸法を見ずに、形式とチャンクの並びだけを確かめる。受け付けるかの判断には `checkImage` を使う。 */
+export function checkImageFormat(bytes: Uint8Array): { format: ImageFormat } | null {
+  return checkBytes(bytes, null);
+}
+
+function checkBytes(bytes: Uint8Array, size: Size | null): { format: ImageFormat } | null {
   if (bytes.byteLength < 12) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (tag(view, 0) === "RIFF" && checkWebp(view, size)) return { format: "webp" };
