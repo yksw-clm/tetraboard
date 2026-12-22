@@ -44,28 +44,40 @@ function compare(state: FourShogiState, verifyMate = false) {
 
 // 速い局面の比べ合わせを確かめるテストなので、局面へは CPU で指さずに、決まった種で合法手から
 // 選んで進める。CPU に指させると、比べ合わせより CPU の読みに時間がかかり、CI が混むと時間切れになる。
-// CPU の手は cpu.test.ts で確かめる（ADR 0054）。
+// CPU の手は cpu.test.ts で確かめる（ADR 0054）。駒を取る手と王手を多めに選び、脱落のあとの局面と
+// 持ち駒を打つ手の多い局面を通す。種や手数を変えて通らなくなったら気づけるよう、その数も確かめる。
 test.each([
-  ["singles", true, 31, [0, 19, 39]],
-  ["singles", true, 102, [7, 24, 42]],
-  ["singles", false, 30, [10, 38]],
-  ["doubles", true, 51, [5, 28]],
-  ["doubles", false, 82, [7, 26]],
+  { mode: "singles", restricted: true, seed: 15, plies: [0, 19, 24], eliminated: 2, manyDrops: 2 },
+  { mode: "singles", restricted: true, seed: 3, plies: [6, 17, 22], eliminated: 1, manyDrops: 3 },
+  { mode: "singles", restricted: false, seed: 40, plies: [12, 32], eliminated: 1, manyDrops: 2 },
+  { mode: "doubles", restricted: true, seed: 2, plies: [13, 29], eliminated: 0, manyDrops: 2 },
+  { mode: "doubles", restricted: false, seed: 1, plies: [6, 20], eliminated: 0, manyDrops: 2 },
 ] as const)(
-  "%s / 三人攻撃禁止 %s / 種 %s で指し進めた局面が一致する",
-  (mode, restricted, seed, plies) => {
+  "$mode / 三人攻撃禁止 $restricted / 種 $seed で指し進めた局面が一致する",
+  ({ mode, restricted, seed, plies, eliminated, manyDrops }) => {
     const random = seededRandom(seed);
-    let state: FourShogiState = initial(mode, restricted);
-    let sampled = 0;
+    let state: FourShogiState = { ...initial(mode, restricted), repetitions: {} };
+    const seen = { sampled: 0, eliminated: 0, manyDrops: 0 };
     while (state.status === "playing" && state.moveNumber <= plies.at(-1)!) {
+      const expected = getLegalMoves(state);
       if (plies.some((ply) => ply === state.moveNumber)) {
         compare(state);
-        sampled++;
+        seen.sampled++;
+        if (state.eliminations.length > 0) seen.eliminated++;
+        if (expected.filter(({ action }) => action.type === "dropPiece").length >= 30) {
+          seen.manyDrops++;
+        }
       }
-      const moves = getLegalMoves(state);
-      state = applyLegalMove(state, state.turn!, moves[Math.floor(random() * moves.length)]!).state;
+      const fast = new FastPosition(state, new FastWork());
+      const actual = fast.legalMoves();
+      const tactical = actual.flatMap((candidate, index) =>
+        candidate.captured || fast.checksAfter(candidate) ? [index] : [],
+      );
+      const pool = tactical.length && random() < 0.6 ? tactical : actual.map((_, index) => index);
+      const index = pool[Math.floor(random() * pool.length)]!;
+      state = { ...applyLegalMove(state, state.turn!, expected[index]!).state, repetitions: {} };
     }
-    expect(sampled).toBe(plies.length);
+    expect(seen).toEqual({ sampled: plies.length, eliminated, manyDrops });
   },
 );
 
