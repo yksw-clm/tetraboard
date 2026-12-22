@@ -85,9 +85,11 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
       if (claims.some(({ account_id }) => account_id !== account.id)) {
         return failure("handle_taken", 409);
       }
-      const quota = summarizeHandleChange(claims, account.profile.handle, now);
+      const limit = handleLimit(summarizeHandleChange(claims, account.profile.handle, now));
+      // 読み直しで理由が決められないときは、上限と決めつけず、もう一度試せる失敗にする。
+      if (limit === null) return failure("profile_conflict", 409);
       return Response.json(
-        { error: { code: "handle_change_limited", ...(handleLimit(quota) ?? { limit: "total" }) } },
+        { error: { code: "handle_change_limited", ...limit } },
         { status: 409, headers },
       );
     }
