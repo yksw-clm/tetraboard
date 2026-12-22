@@ -30,9 +30,16 @@ export default defineProject({
             compatibilityDate: "2026-12-01",
             // 画面の Worker と同じ ID の D1 を使う。
             d1Databases: { DB: localD1Id },
-            durableObjects: { GameRoom: { className: "GameRoom", useSQLite: true } },
+            durableObjects: {
+              GameRoom: { className: "GameRoom", useSQLite: true },
+              StartSwitch: { className: "StartSwitch", useSQLite: true },
+            },
             ratelimits: {
               WS_RATE_LIMITER: { namespace_id: rateLimit.ws, simple: { limit: 60, period: 60 } },
+              START_SWITCH_RATE_LIMITER: {
+                namespace_id: rateLimit.startSwitch,
+                simple: { limit: 5, period: 60 },
+              },
             },
           },
         ],

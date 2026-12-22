@@ -1,5 +1,7 @@
-import { exports } from "cloudflare:workers";
-import { expect, test, vi } from "vitest";
+import { env, exports } from "cloudflare:workers";
+import { expect, onTestFinished, test, vi } from "vitest";
+import worker from "../src/index.ts";
+import { START_SWITCH_NAME } from "../src/start-switch.ts";
 import { handleRequest } from "../src/ws-route.ts";
 
 function requestFor(path: string, ip?: string, method = "GET"): Request {
@@ -68,3 +70,92 @@ test("Worker の binding が実際に上限をかける", async () => {
   }
   expect(status).toBe(429);
 });
+
+const switchPath = "/ws/_start-switch";
+
+function randomKey(): string {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+function switchRequest(ip: string, key?: string, body?: string, path = switchPath): Request {
+  const headers = new Headers({ "CF-Connecting-IP": ip });
+  if (key !== undefined) headers.set("Authorization", `Bearer ${key}`);
+  if (body !== undefined) headers.set("Content-Type", "application/json");
+  return new Request(`https://example.com${path}`, {
+    headers,
+    ...(body === undefined ? {} : { method: "POST", body }),
+  });
+}
+
+test("秘密がないか短いと、スイッチの入口を開けない", async () => {
+  const key = randomKey().slice(1);
+  const request = switchRequest("203.0.113.10", key);
+  for (const START_SWITCH_KEY of [undefined, key]) {
+    const response = await worker.fetch(request, { ...env, START_SWITCH_KEY } as Env);
+    expect(response.status).toBe(404);
+    expect(response.body).toBeNull();
+  }
+});
+
+test("合言葉は Authorization で確かめ、停止と再開の状態を返す", async () => {
+  const key = randomKey();
+  const ip = "203.0.113.11";
+  const bindings = { ...env, START_SWITCH_KEY: key };
+  const startSwitch = exports.StartSwitch.getByName(START_SWITCH_NAME);
+  await startSwitch.resume();
+  onTestFinished(async () => {
+    await startSwitch.resume();
+  });
+
+  const wrong = await worker.fetch(switchRequest(ip, randomKey()), bindings);
+  expect(wrong.status).toBe(404);
+  const query = await worker.fetch(
+    switchRequest(ip, undefined, undefined, `${switchPath}?key=${key}`),
+    bindings,
+  );
+  expect(query.status).toBe(404);
+
+  const now = Date.now();
+  const stopped = await worker.fetch(switchRequest(ip, key, '{"paused":true}'), bindings);
+  expect(stopped.status).toBe(200);
+  expect(stopped.headers.get("Cache-Control")).toBe("no-store");
+  const state = await stopped.json<{ paused: boolean; pausedUntil: number }>();
+  expect(state.paused).toBe(true);
+  expect(state.pausedUntil).toBeGreaterThanOrEqual(now + 43_200_000);
+  expect(state.pausedUntil).toBeLessThanOrEqual(Date.now() + 43_200_000);
+
+  const current = await worker.fetch(switchRequest(ip, key), bindings);
+  expect(current.status).toBe(200);
+  expect(current.headers.get("Cache-Control")).toBe("no-store");
+  expect(await current.json()).toEqual(state);
+
+  const resumed = await worker.fetch(switchRequest(ip, key, '{"paused":false}'), bindings);
+  expect(resumed.status).toBe(200);
+  expect(resumed.headers.get("Cache-Control")).toBe("no-store");
+  expect(await resumed.json()).toEqual({ paused: false, pausedUntil: null });
+});
+
+test("認証前に接続元ごとに数え、6 回目で断る。WebSocket の上限は別に数える", async () => {
+  const key = randomKey();
+  const ip = "203.0.113.12";
+  const bindings = { ...env, START_SWITCH_KEY: key };
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    expect((await worker.fetch(switchRequest(ip), bindings)).status).toBe(404);
+  }
+  const limited = await worker.fetch(switchRequest(ip, key), bindings);
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("Retry-After")).toBe("60");
+  expect((await worker.fetch(switchRequest("203.0.113.13", key), bindings)).status).toBe(200);
+  expect((await worker.fetch(requestFor("/ws/rooms/unknown-room", ip), bindings)).status).toBe(426);
+});
+
+test.each(["{", '{"paused":"true"}', "{}"])(
+  "停止するかどうかが読めない本文は 400 を返す（%s）",
+  async (body) => {
+    const key = randomKey();
+    const bindings = { ...env, START_SWITCH_KEY: key };
+    expect((await worker.fetch(switchRequest("203.0.113.14", key, body), bindings)).status).toBe(
+      400,
+    );
+  },
+);

@@ -133,6 +133,7 @@ export type RoomErrorCode =
   | "not_cpu_seat"
   | "not_host"
   | "already_started"
+  | "match_start_paused"
   | "not_started"
   | "not_seated"
   | "game_finished"

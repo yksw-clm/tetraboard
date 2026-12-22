@@ -10,6 +10,7 @@ import type {
 } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
 import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { START_SWITCH_NAME } from "../src/start-switch.ts";
 
 const hostId = "host";
 const guestId = "guest";
@@ -115,6 +116,42 @@ function resultMessage(requestId: string | null, error?: string) {
     result: error === undefined ? { ok: true, value: null } : { ok: false, error: { code: error } },
   };
 }
+
+test("WebSocket で準備を断り、停止中に秒読みが終わると取り消しを配る", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const name = "WebSocket start switch";
+  const { room, stub } = await createRoom(name);
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  const host = await connect(name, room, hostId);
+  const guest = await connect(name, room, guestId);
+  await host.nextSnapshot();
+  await guest.nextSnapshot();
+  // ゲストがつながったときのスナップショットも読む。
+  await host.nextSnapshot();
+
+  unwrap(await room.ready({ playerId: hostId, ready: true }));
+  const { startsAt } = unwrap(await room.ready({ playerId: guestId, ready: true }));
+  assert(startsAt !== null);
+  await host.nextSnapshot();
+  expect(await host.nextSnapshot()).toMatchObject({ startsAt });
+
+  const startSwitch = exports.StartSwitch.getByName(START_SWITCH_NAME);
+  await startSwitch.pause(startsAt + 60_000);
+  onTestFinished(async () => {
+    await startSwitch.resume();
+  });
+  host.send({ type: "ready", ready: true, requestId: "paused-ready" });
+  expect(await host.nextMessage()).toEqual(resultMessage("paused-ready", "match_start_paused"));
+
+  vi.setSystemTime(startsAt);
+  expect(await runAlarmLikeProduction(stub)).toBe(true);
+  expect(await host.nextSnapshot()).toMatchObject({
+    status: "waiting",
+    readySeats: [],
+    startsAt: null,
+  });
+});
 
 test("WebSocket でホストが CPU を座らせ、外す", async () => {
   const name = "WebSocket CPU";

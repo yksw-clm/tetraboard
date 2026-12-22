@@ -37,6 +37,12 @@ test.each([
   expect(worker.env.DB.name).toBe(dbName);
   expect(worker.env.DB.id).toBe(dbId);
   expect(worker.env.WS_RATE_LIMITER.namespace).toBe(staging ? "2001" : "1001");
+  expect(worker.env.START_SWITCH_RATE_LIMITER).toMatchObject({
+    namespace: staging ? "2010" : "1010",
+    simple: { limit: 5, period: 60 },
+  });
+  expect(worker.env.START_SWITCH_KEY).toEqual(expect.objectContaining({ type: "secret" }));
+  expect(worker.exports.StartSwitch).toEqual(expect.objectContaining({ storage: "sqlite" }));
 });
 
 test("staging の D1 ID がなければ設定の評価で失敗する", () => {
