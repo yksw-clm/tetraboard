@@ -1,6 +1,6 @@
 import type { Outcome } from "../../../../packages/game-core/src/index.ts";
 import { newShortId } from "../../../../packages/short-id/src/index.ts";
-import { writeFileSync } from "node:fs";
+import { closeSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { violation } from "../errors.ts";
 import {
@@ -9,10 +9,13 @@ import {
   json,
   manifest,
   object,
+  readRange,
   readRows,
+  scanRows,
   stringField,
   writeRows,
   type Row,
+  type RowRange,
 } from "../jsonl.ts";
 import { checkOutputFile, publishFile, publishStage, stagePath } from "../paths.ts";
 import { readBots, toolVersion } from "./common.ts";
@@ -23,6 +26,11 @@ import {
   participants,
   type Participant,
 } from "./match-input.ts";
+import { readShogi } from "./shogi.ts";
+import { ratedFourShogi, readFourShogi } from "./four-shogi.ts";
+import { exceedsMatchRowLimit } from "../sql.ts";
+import { readGomoku } from "./gomoku.ts";
+import { readFourGomoku } from "./four-gomoku.ts";
 import { ratedFourReversi, readFourReversi } from "./four-reversi.ts";
 import { readReversi, ratedReversi } from "./reversi.ts";
 
@@ -34,9 +42,11 @@ export type ShapeDetail =
   | "chunks"
   | "seats"
   | "settings"
+  | "rated_settings"
   | "initial"
   | "result"
-  | "event";
+  | "event"
+  | "too_large";
 export type MismatchDetail =
   | "initial_board"
   | "rejected"
@@ -46,7 +56,9 @@ export type MismatchDetail =
   | "final_board"
   | "result"
   | "replay";
+type Exception = "mutual_perpetual_check" | "no_humans";
 type Details = {
+  exceptions?: Partial<Record<Exception, number>>;
   unknown_shape?: Partial<Record<ShapeDetail, number>>;
   replay_mismatch?: Partial<Record<MismatchDetail, number>>;
 };
@@ -62,6 +74,7 @@ type Rebuilt = {
   settings: unknown;
   events: readonly unknown[];
   outcome: Outcome<unknown>;
+  exception?: Exception | undefined;
 };
 export type ReadGame = (
   record: Row,
@@ -77,7 +90,7 @@ const games = new Map<
     read: ReadGame;
     rated: (record: Row) => boolean;
     fallback: (record: Row) => boolean;
-    ratingChanges: string;
+    ratingChanges: string | null;
   }
 >([
   [
@@ -97,6 +110,31 @@ const games = new Map<
       rated: ratedFourReversi,
       fallback: ({ fourReversiRating }) =>
         object(fourReversiRating) && fourReversiRating.usedFallback === true,
+      ratingChanges: "skill_rating_changes.jsonl",
+    },
+  ],
+  // 五目並べ 2 種は旧版にレート戦がない（ADR 0024、0025）。
+  ["gomoku", { read: readGomoku, rated: () => false, fallback: () => false, ratingChanges: null }],
+  [
+    "four-gomoku",
+    { read: readFourGomoku, rated: () => false, fallback: () => false, ratingChanges: null },
+  ],
+  [
+    "shogi",
+    {
+      read: readShogi,
+      rated: ratedReversi,
+      fallback: ({ rating }) => object(rating) && rating.usedFallback === true,
+      ratingChanges: "elo_rating_changes.jsonl",
+    },
+  ],
+  [
+    "four-shogi",
+    {
+      read: readFourShogi,
+      rated: ratedFourShogi,
+      fallback: ({ fourShogiRating }) =>
+        object(fourShogiRating) && fourShogiRating.usedFallback === true,
       ratingChanges: "skill_rating_changes.jsonl",
     },
   ],
@@ -135,13 +173,15 @@ function classify(
   const players = participants(saved.participants);
   if (!players) return unknownShape("participants");
   // 将棋系は format/version ではなく rulesVersion で出来事の形を表す。
-  const storedReplay =
-    (game === "shogi" || game === "four-shogi") &&
-    saved.replay.rulesVersion === 1 &&
-    saved.replay.format === undefined
+  const shogi = game === "shogi" || game === "four-shogi";
+  if (shogi && (saved.replay.rulesVersion !== 1 || saved.game.rulesVersion !== 1))
+    return unknownShape("replay_format");
+  const events = chunkEvents(
+    shogi && saved.replay.format === undefined && saved.replay.version === undefined
       ? { ...saved.replay, format: "events", version: 1 }
-      : saved.replay;
-  const events = chunkEvents(storedReplay, chunks);
+      : saved.replay,
+    chunks,
+  );
   if (typeof events === "string") return unknownShape(events);
   const adapter = games.get(game);
   if (!adapter) return { exclusion: "unsupported_game" } as const;
@@ -211,10 +251,16 @@ export async function convertMatches(
     ]),
   );
   const reserved = new Set([...ids, ...merges.keys(), ...merges.values(), ...bots]);
-  const chunks = groupRows(
-    readRows(source, "match_event_chunks.jsonl").map(({ row }) => row),
-    "match_id",
-  );
+  const eventFile = "match_event_chunks.jsonl";
+  const matchFile = "matches.jsonl";
+  const chunks = new Map<unknown, RowRange[]>();
+  for await (const { row, offset, size, line } of scanRows(source, eventFile)) {
+    const ranges = chunks.get(row.match_id) ?? [];
+    const last = ranges.at(-1);
+    if (last && last.offset + last.size === offset) last.size += size;
+    else ranges.push({ offset, size, line });
+    chunks.set(row.match_id, ranges);
+  }
   const links = groupRows(
     readRows(source, "match_participant_accounts.jsonl").map(({ row }) => row),
     "match_id",
@@ -223,27 +269,30 @@ export async function convertMatches(
     [...games].map(([game, adapter]) => [
       game,
       new Set(
-        readRows(source, adapter.ratingChanges)
+        (adapter.ratingChanges === null ? [] : readRows(source, adapter.ratingChanges))
           .filter(({ row }) => row.game === game)
           .map((row) => stringField(row, "match_id")),
       ),
     ]),
   );
-  const input = readRows(source, "matches.jsonl")
-    .map((row) => ({
+  const input: (RowRange & { id: string; game: string; started_at: number; ended_at: number })[] =
+    [];
+  for await (const row of scanRows(source, matchFile)) {
+    input.push({
       line: row.line,
+      offset: row.offset,
+      size: row.size,
       id: stringField(row, "id"),
       game: stringField(row, "game"),
       started_at: integer(row.row.started_at_ms, row, "started_at_ms"),
       ended_at: integer(row.row.ended_at_ms, row, "ended_at_ms"),
-      saved: row.row.record_json,
-    }))
-    .toSorted((a, b) => a.started_at - b.started_at || compare(a.id, b.id));
+    });
+  }
+  input.sort((a, b) => a.started_at - b.started_at || compare(a.id, b.id));
   const byGame = new Map<string, Counts>();
   const rows = {
     matches: [] as Row[],
     match_players: [] as Row[],
-    match_events: [] as Row[],
     accounts: [] as Row[],
     legacy_record_accounts: [] as Row[],
     deleted_accounts: [] as Row[],
@@ -253,140 +302,178 @@ export async function convertMatches(
   const played = new Map<string, number>();
   const publicIds = new Set<string>();
   let retiredSeats = 0;
+  const mismatchedRatings: Row[] = [];
   checkOutputFile(work, "reports", stage + ".json", force);
-  for (const { id, game, started_at, ended_at, saved, line } of input) {
-    const key = gameIds.has(game) ? game : "unknown";
-    const counts: Counts = byGame.get(key) ?? {
-      moved: 0,
-      unknown_shape: 0,
-      unsupported_game: 0,
-      cpu_game: 0,
-      replay_mismatch: 0,
-      details: {},
-      ratingMismatch: { ratedWithoutChanges: 0, changesWithoutRated: 0 },
-    };
-    byGame.set(key, counts);
-    const result = classify(
-      game,
-      id,
-      started_at,
-      parseJson(saved),
-      chunks.get(id) ?? [],
-      groupRows(links.get(id) ?? [], "player_id"),
-      bots,
-      merges,
-    );
-    if ("exclusion" in result) {
-      const { exclusion } = result;
-      counts[exclusion]++;
-      if (exclusion === "unknown_shape") {
-        const details = (counts.details.unknown_shape ??= {});
-        details[result.detail] = (details[result.detail] ?? 0) + 1;
-      } else if (exclusion === "replay_mismatch") {
-        const details = (counts.details.replay_mismatch ??= {});
-        details[result.detail] = (details[result.detail] ?? 0) + 1;
-      }
-      continue;
-    }
-    counts.moved++;
-    const { result: kifu, seats, rated, fallback } = result;
-    const hasChanges = ratingChanges.get(game)?.has(id) === true;
-    if (rated && !fallback) {
-      if (!hasChanges) counts.ratingMismatch.ratedWithoutChanges++;
-    } else if (hasChanges) {
-      counts.ratingMismatch.changesWithoutRated++;
-    }
-    const public_id = await publicId(id);
-    const stop = (reason: string, rule: string): never => {
-      publishFile(work, "reports", stage + "-stopped.json", json({ id, public_id, reason }), true);
-      return violation(stage, line, rule);
-    };
-    if (publicIds.has(public_id)) stop("duplicate_public_id", "公開 ID が重ならないこと");
-    publicIds.add(public_id);
-    rows.matches.push({
-      id,
-      public_id,
-      room_id: null,
-      game_id: kifu.gameId,
-      rules_version: kifu.rulesVersion,
-      seat_count: kifu.seatCount,
-      settings: JSON.stringify(kifu.settings),
-      started_at,
-      ended_at,
-      outcome_detail: JSON.stringify(kifu.outcome.detail),
-      origin: "legacy",
-      rated: Number(rated),
-      rating_exclusion: rated && fallback ? "cpu_error" : null,
-    });
-    rows.match_events.push({ match_id: id, events: JSON.stringify(kifu.events) });
-    const people = new Set<string>();
-    for (const { p, account, bot } of seats) {
-      const placement =
-        kifu.outcome.placements.find(({ seat }) => seat === p.seat) ??
-        stop("missing_placement", "全席の順位があること");
-      let account_id = null;
-      let cpu_level = null;
-      if (p.kind === "cpu" || bot) {
-        cpu_level = JSON.stringify({ legacy: p.kind === "cpu" ? String(p.level) : "bot" });
-      } else {
-        if (account !== null && !ids.has(account) && !merges.has(account))
-          stop("missing_account", "人間の席のアカウントがアカウントの変換結果にあること");
-        account_id = account ?? p.id;
-        if (account === null) {
-          if (reserved.has(p.id) || (p.retired ? records.has(p.id) : deleted.has(p.id)))
-            stop("duplicate_participant_id", "参加者 ID が重ならないこと");
-          if (p.retired) {
-            retiredSeats++;
-            // ADR 0080: 退会した席の deleted_at は移行した時刻。決定的にするため書き出しの時刻を使う。
-            deleted.set(p.id, original.exportedAt);
-          } else {
-            records.set(p.id, {
-              created_at: records.get(p.id)?.created_at ?? started_at,
-              display_name: p.name,
+  let matchEvents = 0;
+  const stageMetadata = () => ({
+    format: 1,
+    ...original,
+    tables: {
+      ...Object.fromEntries(Object.entries(rows).map(([table, values]) => [table, values.length])),
+      match_events: matchEvents,
+    },
+  });
+  await publishStage(work, stage, force, async (directory) => {
+    writeRows(directory, "match_events.jsonl", []);
+    const matchFd = openSync(join(source, matchFile), "r");
+    try {
+      const eventFd = openSync(join(source, eventFile), "r");
+      try {
+        for (const entry of input) {
+          const { id, game, started_at, ended_at, line } = entry;
+          const [record] = readRange(matchFd, matchFile, entry);
+          const key = gameIds.has(game) ? game : "unknown";
+          const counts: Counts = byGame.get(key) ?? {
+            moved: 0,
+            unknown_shape: 0,
+            unsupported_game: 0,
+            cpu_game: 0,
+            replay_mismatch: 0,
+            details: {},
+            ratingMismatch: { ratedWithoutChanges: 0, changesWithoutRated: 0 },
+          };
+          byGame.set(key, counts);
+          const result = classify(
+            game,
+            id,
+            started_at,
+            parseJson(record?.record_json),
+            (chunks.get(id) ?? []).flatMap((range) => readRange(eventFd, eventFile, range)),
+            groupRows(links.get(id) ?? [], "player_id"),
+            bots,
+            merges,
+          );
+          if ("exclusion" in result) {
+            const { exclusion } = result;
+            counts[exclusion]++;
+            if (exclusion === "unknown_shape") {
+              const details = (counts.details.unknown_shape ??= {});
+              details[result.detail] = (details[result.detail] ?? 0) + 1;
+            } else if (exclusion === "replay_mismatch") {
+              const details = (counts.details.replay_mismatch ??= {});
+              details[result.detail] = (details[result.detail] ?? 0) + 1;
+            }
+            continue;
+          }
+          const { result: kifu, seats, rated, fallback } = result;
+          const match = {
+            id,
+            room_id: null,
+            game_id: kifu.gameId,
+            rules_version: kifu.rulesVersion,
+            seat_count: kifu.seatCount,
+            settings: JSON.stringify(kifu.settings),
+            started_at,
+            ended_at,
+            outcome_detail: JSON.stringify(kifu.outcome.detail),
+            origin: "legacy",
+            rated: Number(rated),
+            rating_exclusion: rated && fallback ? "cpu_error" : null,
+          };
+          const events = { match_id: id, events: JSON.stringify(kifu.events) };
+          if (exceedsMatchRowLimit(match) || exceedsMatchRowLimit(events)) {
+            counts.unknown_shape++;
+            const details = (counts.details.unknown_shape ??= {});
+            details.too_large = (details.too_large ?? 0) + 1;
+            continue;
+          }
+          const public_id = await publicId(id);
+          const hasChanges = ratingChanges.get(game)?.has(id) === true;
+          const recordsRating = rated && !fallback;
+          if (recordsRating !== hasChanges) {
+            const reason = recordsRating ? "ratedWithoutChanges" : "changesWithoutRated";
+            counts.ratingMismatch[reason]++;
+            mismatchedRatings.push({ id, public_id, game, reason });
+          }
+          const stop = (reason: string, rule: string): never => {
+            publishFile(
+              work,
+              "reports",
+              stage + "-stopped.json",
+              json({ id, public_id, reason }),
+              true,
+            );
+            return violation(stage, line, rule);
+          };
+          if (publicIds.has(public_id)) stop("duplicate_public_id", "公開 ID が重ならないこと");
+          publicIds.add(public_id);
+          counts.moved++;
+          if (kifu.exception) {
+            const exceptions = (counts.details.exceptions ??= {});
+            exceptions[kifu.exception] = (exceptions[kifu.exception] ?? 0) + 1;
+          }
+          rows.matches.push({ ...match, public_id });
+          writeRows(directory, "match_events.jsonl", [events], true);
+          matchEvents++;
+          const people = new Set<string>();
+          for (const { p, account, bot } of seats) {
+            const placement =
+              kifu.outcome.placements.find(({ seat }) => seat === p.seat) ??
+              stop("missing_placement", "全席の順位があること");
+            let account_id = null;
+            let cpu_level = null;
+            if (p.kind === "cpu" || bot) {
+              cpu_level = JSON.stringify({ legacy: p.kind === "cpu" ? String(p.level) : "bot" });
+            } else {
+              if (account !== null && !ids.has(account) && !merges.has(account))
+                stop("missing_account", "人間の席のアカウントがアカウントの変換結果にあること");
+              account_id = account ?? p.id;
+              if (account === null) {
+                if (reserved.has(p.id) || (p.retired ? records.has(p.id) : deleted.has(p.id)))
+                  stop("duplicate_participant_id", "参加者 ID が重ならないこと");
+                if (p.retired) {
+                  retiredSeats++;
+                  // ADR 0080: 退会した席の deleted_at は移行した時刻。決定的にするため書き出しの時刻を使う。
+                  deleted.set(p.id, original.exportedAt);
+                } else {
+                  records.set(p.id, {
+                    created_at: records.get(p.id)?.created_at ?? started_at,
+                    display_name: p.name,
+                  });
+                }
+              }
+              people.add(account_id);
+            }
+            rows.match_players.push({
+              match_id: id,
+              seat: p.seat,
+              kind: cpu_level === null ? "human" : "cpu",
+              account_id,
+              rank: placement.rank,
+              team: placement.team ?? null,
+              cpu_level,
+              ended_at,
             });
           }
+          for (const person of people) played.set(person, (played.get(person) ?? 0) + 1);
         }
-        people.add(account_id);
+      } finally {
+        closeSync(eventFd);
       }
-      rows.match_players.push({
-        match_id: id,
-        seat: p.seat,
-        kind: cpu_level === null ? "human" : "cpu",
-        account_id,
-        rank: placement.rank,
-        team: placement.team ?? null,
-        cpu_level,
-        ended_at,
-      });
+    } finally {
+      closeSync(matchFd);
     }
-    for (const person of people) played.set(person, (played.get(person) ?? 0) + 1);
-  }
 
-  for (const id of Array.from(records.keys()).toSorted(compare)) {
-    const { created_at, display_name } = records.get(id)!;
-    rows.accounts.push({ id, created_at });
-    rows.legacy_record_accounts.push({ account_id: id, display_name });
-  }
-  for (const account_id of Array.from(deleted.keys()).toSorted(compare))
-    rows.deleted_accounts.push({ account_id, deleted_at: deleted.get(account_id)! });
-  rows.match_players = rows.match_players.toSorted(
-    (a, b) => compare(String(a.match_id), String(b.match_id)) || Number(a.seat) - Number(b.seat),
-  );
-  const tables = Object.fromEntries(
-    Object.entries(rows).map(([table, values]) => [table, values.length]),
-  );
-  const metadata = { format: 1, ...original, tables };
-  await publishStage(work, stage, force, (directory) => {
+    for (const id of Array.from(records.keys()).toSorted(compare)) {
+      const { created_at, display_name } = records.get(id)!;
+      rows.accounts.push({ id, created_at });
+      rows.legacy_record_accounts.push({ account_id: id, display_name });
+    }
+    for (const account_id of Array.from(deleted.keys()).toSorted(compare))
+      rows.deleted_accounts.push({ account_id, deleted_at: deleted.get(account_id)! });
+    rows.match_players = rows.match_players.toSorted(
+      (a, b) => compare(String(a.match_id), String(b.match_id)) || Number(a.seat) - Number(b.seat),
+    );
     for (const [table, values] of Object.entries(rows))
       writeRows(directory, table + ".jsonl", values);
-    writeFileSync(join(directory, "manifest.json"), json(metadata), { mode: 0o600 });
+    writeFileSync(join(directory, "manifest.json"), json(stageMetadata()), { mode: 0o600 });
   });
   publishFile(
     work,
     "reports",
     stage + ".json",
     json({
-      ...metadata,
+      ...stageMetadata(),
       byGame: Object.fromEntries([...byGame].toSorted(([a], [b]) => compare(a, b))),
       recordAccounts: records.size,
       retiredSeats,
@@ -395,4 +482,15 @@ export async function convertMatches(
     }),
     force,
   );
+  const mismatchReport = stage + "-rating-mismatch.jsonl";
+  if (mismatchedRatings.length)
+    publishFile(
+      work,
+      "reports",
+      mismatchReport,
+      mismatchedRatings.map((row) => JSON.stringify(row) + "\n").join(""),
+      true,
+    );
+  else rmSync(join(work, "reports", mismatchReport), { force: true });
+  rmSync(join(work, "reports", stage + "-stopped.json"), { force: true });
 }

@@ -25,6 +25,7 @@ export type Participant = {
   name: string;
   seat: number;
   color: unknown;
+  side: unknown;
 } & (
   | { kind: "human"; accountId: string | null; retired: boolean }
   | { kind: "cpu"; level: string | number }
@@ -35,7 +36,7 @@ export function participants(value: unknown): Participant[] | null {
   const players: Participant[] = [];
   for (const player of value) {
     if (!object(player)) return null;
-    const { id, name, seat, color, kind, accountId, retired, level } = player;
+    const { id, name, seat, color, side, kind, accountId, retired, level } = player;
     if (
       typeof id !== "string" ||
       !id ||
@@ -44,7 +45,7 @@ export function participants(value: unknown): Participant[] | null {
       !Number.isSafeInteger(seat)
     )
       return null;
-    const common = { id, name, seat, color };
+    const common = { id, name, seat, color, side };
     if (
       kind === "human" &&
       (accountId == null || typeof accountId === "string") &&
@@ -108,6 +109,12 @@ export function readBoard(value: unknown, size: number, isColor: (cell: unknown)
   return value.flat() as unknown[];
 }
 
+export function isForfeitReason(reason: unknown): reason is ForfeitReason {
+  return (
+    reason === "resigned" || reason === "left" || reason === "timeout" || reason === "disconnected"
+  );
+}
+
 export function readReversiEvent<Color>(
   value: Row,
   isColor: (color: unknown) => color is Color,
@@ -126,13 +133,7 @@ export function readReversiEvent<Color>(
     typeof n === "number" && Number.isInteger(n) && n >= 0 && n < size;
   if (type === "place" && object(position) && coordinate(position.x) && coordinate(position.y))
     return { type, side: color, passedColors, x: position.x, y: position.y } as const;
-  if (
-    type === "eliminate" &&
-    (reason === "resigned" ||
-      reason === "left" ||
-      reason === "timeout" ||
-      reason === "disconnected")
-  )
-    return { type, side: color, passedColors, reason: reason satisfies ForfeitReason } as const;
+  if (type === "eliminate" && isForfeitReason(reason))
+    return { type, side: color, passedColors, reason } as const;
   return null;
 }

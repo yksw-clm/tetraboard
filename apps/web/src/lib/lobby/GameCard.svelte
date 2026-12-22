@@ -1,8 +1,19 @@
 <script lang="ts">
+  import FitText from "@tetraboard/ui/FitText";
   import GameArt from "./GameArt.svelte";
   import type { LobbyGame } from "./catalog";
 
-  let { game, href }: { game: LobbyGame; href?: string } = $props();
+  let {
+    game,
+    href,
+    favorite,
+    onfavorite,
+  }: {
+    game: LobbyGame;
+    href?: string;
+    favorite: boolean;
+    onfavorite: (event: MouseEvent) => void;
+  } = $props();
 </script>
 
 {#snippet content()}
@@ -11,19 +22,45 @@
     <span class="seats">{game.seats}人</span>
     {#if !href}<span class="badge">準備中</span>{/if}
   </div>
-  <span class="name">{game.name}</span>
+  <span class="name"><FitText text={game.name} /></span>
   {#if !href}<span class="note">もうすぐ遊べます</span>{/if}
 {/snippet}
 
-{#if href}
-  <a class="card" {href}>
-    {@render content()}
-  </a>
-{:else}
-  <div class="card">{@render content()}</div>
-{/if}
+<div class="wrap">
+  {#if href}
+    <a class="card" {href}>
+      {@render content()}
+    </a>
+  {:else}
+    <div class="card">{@render content()}</div>
+  {/if}
+  <button
+    type="button"
+    class="star"
+    data-favorite-game={game.id}
+    aria-pressed={favorite}
+    aria-label={`${game.name}をお気に入りにする`}
+    onclick={onfavorite}
+  >
+    <span class="star-disc">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path
+          d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"
+          fill={favorite ? "currentColor" : "none"}
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </span>
+  </button>
+</div>
 
 <style>
+  .wrap {
+    position: relative;
+    height: 100%;
+  }
   .card {
     display: flex;
     flex-direction: column;
@@ -82,12 +119,54 @@
   }
   .name {
     padding: var(--s2) var(--s3) 0;
-    font-size: var(--fs-lobby-game);
-    font-weight: var(--fw-strong);
+    --fit-base: var(--fs-lobby-game);
+    line-height: var(--lobby-game-name-height);
   }
   .note {
     padding: 0 var(--s3);
     color: var(--c-muted);
     font-size: var(--fs-small);
+  }
+  .star {
+    position: absolute;
+    top: var(--s1);
+    right: var(--s1);
+    display: grid;
+    place-items: center;
+    width: var(--lobby-favorite-hit);
+    height: var(--lobby-favorite-hit);
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--c-muted);
+    cursor: pointer;
+  }
+  .star-disc {
+    display: grid;
+    place-items: center;
+    width: var(--lobby-favorite-disc);
+    height: var(--lobby-favorite-disc);
+    border-radius: inherit;
+    background: var(--c-surface);
+    box-shadow: var(--shadow-panel);
+    transition: transform var(--dur-fast) var(--ease-enter);
+  }
+  .star svg {
+    width: var(--lobby-favorite-icon);
+    height: var(--lobby-favorite-icon);
+  }
+  .star[aria-pressed="true"] {
+    color: var(--c-crown);
+  }
+  .star:focus-visible {
+    outline: none;
+  }
+  .star:focus-visible .star-disc {
+    outline: var(--bw-strong) solid var(--focus-color);
+    outline-offset: var(--bw-strong);
+  }
+  .star:active .star-disc {
+    transform: scale(var(--press-scale));
   }
 </style>

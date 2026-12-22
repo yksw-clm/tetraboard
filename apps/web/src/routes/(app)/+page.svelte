@@ -3,33 +3,102 @@
   import { websiteJsonLd } from "#lib/seo/structured-data.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { homeMeta } from "#lib/shell/page-meta.ts";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
+  import { flip as svelteFlip } from "svelte/animate";
   import FitText from "@tetraboard/ui/FitText";
+  import { readDuration, readEase } from "@tetraboard/ui/motion";
   import { gameEntry } from "#lib/games/index.ts";
   import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
   import ContinueCard from "#lib/lobby/ContinueCard.svelte";
   import GameCard from "#lib/lobby/GameCard.svelte";
+  import { createFavorites } from "#lib/lobby/favorites.svelte.ts";
   import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
   import RoomList from "#lib/lobby/RoomList.svelte";
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
+  import Button from "@tetraboard/ui/Button";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import type { PageProps } from "./$types";
 
   let { data }: Pick<PageProps, "data"> = $props();
   onMount(refreshOpenRooms);
-  let filter = $state<0 | 2 | 4>(0);
+  let filter = $state<"all" | "favorites" | 2 | 4>("all");
+  const favorites = createFavorites(
+    () => data.favorites,
+    () => (data.account.state === "none" ? null : data.account.id),
+  );
+  let filterGroup: HTMLDivElement;
   let busy = $state(false);
   let previousError = $state("");
   const filters = [
-    { seats: 0, label: "すべて" },
-    { seats: 2, label: "2人" },
-    { seats: 4, label: "4人" },
+    { value: "all", label: "すべて" },
+    { value: "favorites", label: "お気に入り" },
+    { value: 2, label: "2人" },
+    { value: 4, label: "4人" },
   ] as const;
-  const games = $derived(lobbyGames.filter((game) => filter === 0 || filter === game.seats));
+  const sorted = $derived([
+    ...lobbyGames.filter(({ id }) => favorites.selected.has(id)),
+    ...lobbyGames.filter(({ id }) => !favorites.selected.has(id)),
+  ]);
+  const games = $derived(
+    sorted.filter(({ id, seats }) =>
+      filter === "favorites" ? favorites.selected.has(id) : filter === "all" || filter === seats,
+    ),
+  );
   const previousGame = $derived(data.previous && lobbyGame(data.previous.gameId));
+
+  // 並べ替えで指の下に来た別の★を続けて押してしまうのを防ぐ。
+  const POINTER_GUARD_MS = 400;
+  let pointerGuardUntil = 0;
+  let lastFilter: typeof filter = "all";
+  let lastGames: typeof games | undefined;
+
+  function focusFilter(value: "all" | "favorites") {
+    filterGroup.querySelector<HTMLButtonElement>(`[data-filter="${value}"] button`)?.focus();
+  }
+
+  $effect.pre(() => {
+    const visible = games;
+    const currentFilter = filter;
+    const moved =
+      lastGames &&
+      (lastGames.length !== visible.length || lastGames.some((game, i) => game !== visible[i]));
+    const reordered = lastFilter === currentFilter && moved;
+    lastGames = visible;
+    lastFilter = currentFilter;
+    if (!reordered) return;
+    pointerGuardUntil = performance.now() + POINTER_GUARD_MS;
+    const button = document.activeElement;
+    if (!(button instanceof HTMLButtonElement) || !button.dataset.favoriteGame) return;
+    void tick().then(() => {
+      if (document.activeElement !== document.body) return;
+      if (button.isConnected) button.focus({ preventScroll: true });
+      else if (filter === "favorites") focusFilter("favorites");
+    });
+  });
+
+  function toggleFavorite(id: string, event: MouseEvent) {
+    if (event.detail !== 0 && performance.now() < pointerGuardUntil) return;
+    favorites.toggle(id);
+    if (filter === "favorites" && !favorites.selected.has(id)) {
+      focusFilter("favorites");
+    }
+  }
+
+  function flip(node: HTMLElement, positions: Parameters<typeof svelteFlip>[1]) {
+    const style = getComputedStyle(node);
+    try {
+      return svelteFlip(node, positions, {
+        duration: readDuration(style.getPropertyValue("--dur-base")),
+        easing: readEase(style.getPropertyValue("--ease-move")),
+      });
+    } catch (error) {
+      console.error(error);
+      return { duration: 0 };
+    }
+  }
 
   async function repeat(previous: PreviousMatch, withCpus: boolean) {
     const game = lobbyGame(previous.gameId);
@@ -90,21 +159,53 @@
     </section>
   {/if}
   <section class="games" aria-labelledby="lobby-games">
-    <h2 id="lobby-games">ゲーム</h2>
-    <div class="filters" role="group" aria-label="人数で絞り込む">
-      {#each filters as { seats, label } (seats)}
-        <ChoiceChip check pressed={filter === seats} onclick={() => (filter = seats)}>
-          {label}
-        </ChoiceChip>
+    <div class="section-heading">
+      <h2 id="lobby-games">ゲーム</h2>
+      {#if favorites.selected.size === 0}<span>★を付けると先頭に</span>{/if}
+    </div>
+    <div class="filters" role="group" aria-label="絞り込む" bind:this={filterGroup}>
+      {#each filters as { value, label } (value)}
+        <span data-filter={value}>
+          <ChoiceChip check pressed={filter === value} onclick={() => (filter = value)}>
+            {label}
+          </ChoiceChip>
+        </span>
       {/each}
     </div>
-    <ul class="grid" role="list">
-      {#each games as game (game.id)}
-        <li>
-          <GameCard {game} href={gameEntry(game.id) ? `/games/${game.id}` : undefined} />
-        </li>
-      {/each}
-    </ul>
+    <div role="status">
+      {#if favorites.failed}
+        <p class="favorite-error">お気に入りを保存できませんでした。</p>
+      {/if}
+    </div>
+    {#if filter === "favorites" && games.length === 0}
+      <div class="empty">
+        <p>★を付けたゲームが、ここに並びます。</p>
+        <p class="empty-note">カードの右上の☆を押すと付けられます。</p>
+        <Button
+          size="small"
+          class="show-all"
+          onclick={() => {
+            filter = "all";
+            focusFilter("all");
+          }}
+        >
+          すべてのゲームを見る
+        </Button>
+      </div>
+    {:else}
+      <ul class="grid" role="list">
+        {#each games as game (game.id)}
+          <li animate:flip>
+            <GameCard
+              {game}
+              href={gameEntry(game.id) ? `/games/${game.id}` : undefined}
+              favorite={favorites.selected.has(game.id)}
+              onfavorite={(event) => toggleFavorite(game.id, event)}
+            />
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </section>
 </main>
 
@@ -143,19 +244,48 @@
   .rooms {
     padding: var(--s5) var(--s4) 0;
   }
-  .room-heading {
+  .room-heading,
+  .section-heading {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
   }
-  .room-heading span {
+  .room-heading span,
+  .section-heading span {
     color: var(--c-muted);
     font-size: var(--fs-note);
   }
   .filters {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--s2);
     margin-bottom: var(--s4);
+  }
+  .favorite-error {
+    color: var(--c-danger);
+    margin-bottom: var(--s3);
+  }
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--s2);
+    padding: var(--s6) var(--s4);
+    border: var(--bw-strong) dashed var(--c-border);
+    border-radius: var(--r-panel);
+    text-align: center;
+  }
+  .empty p:first-child {
+    font-size: var(--fs-body);
+    font-weight: var(--fw-strong);
+  }
+  .empty-note {
+    color: var(--c-muted);
+  }
+  .empty :global(.show-all) {
+    border-width: var(--bw-badge);
+    border-radius: var(--r-pill);
+    padding-inline: var(--s4);
+    font-size: var(--fs-note);
   }
   .grid {
     display: grid;

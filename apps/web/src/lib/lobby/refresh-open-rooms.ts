@@ -1,7 +1,11 @@
 import { invalidate } from "$app/navigation";
+import { startLobbyLoad } from "./lobby-loads";
 import { openRoomsDependency } from "./open-rooms";
 
-const refresh = () => void invalidate(openRoomsDependency).catch(() => {});
+const refresh = () => {
+  startLobbyLoad();
+  void invalidate(openRoomsDependency).catch(() => {});
+};
 
 export function refreshOpenRooms(): () => void {
   let timer: ReturnType<typeof setInterval> | undefined;

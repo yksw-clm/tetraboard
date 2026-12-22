@@ -18,7 +18,7 @@ import { readCookie } from "../account/cookie";
 import { readLogin, safeReturnTo } from "./flow";
 import { callback, startLogin } from "./http";
 import { completeLogin } from "./login";
-import { canMerge } from "./merge";
+import { canMerge, mergeGuest } from "./merge";
 import { loginProviders } from "./providers";
 import type { UsageDataPoint, UsageDataset } from "@tetraboard/usage-events";
 
@@ -386,6 +386,13 @@ async function existingLogin(subject: string) {
 test("統合すると移し先が記録され、ゲストのアカウントと資格が消える", async () => {
   const { member, source, guestCookie, result, sessionCookie, mergeCookie } =
     await existingLogin("merge-subject");
+  await db
+    .prepare(`
+    INSERT INTO account_favorite_games VALUES
+      (?1, 'shogi', 1), (?1, 'gomoku', 2), (?2, 'shogi', 3)
+  `)
+    .bind(source.accountId, member.accountId)
+    .run();
   expect(result.headers.get("Location")).toBe("/login/merge");
   expect(result.headers.getSetCookie()).toContain(
     `${mergeCookie}; HttpOnly; SameSite=Lax; Path=/; Max-Age=3600; Secure`,
@@ -409,7 +416,49 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
   ).toBeNull();
   expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
   expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual(member);
+  const { results: favorites } = await db
+    .prepare(`
+    SELECT account_id, game_id, created_at FROM account_favorite_games
+    WHERE account_id IN (?, ?) ORDER BY game_id
+  `)
+    .bind(source.accountId, member.accountId)
+    .all();
+  expect(favorites).toEqual([
+    { account_id: member.accountId, game_id: "gomoku", created_at: 2 },
+    { account_id: member.accountId, game_id: "shogi", created_at: 3 },
+  ]);
   expect((await runRoute(incoming, merge)).status).toBe(409);
+});
+
+test("候補の確認後に統合の条件を外れると、お気に入りもゲストもそのまま残す", async () => {
+  const { member, source, sessionCookie, mergeCookie } = await existingLogin("merge-race");
+  await db
+    .prepare("INSERT INTO account_favorite_games VALUES (?, 'shogi', 0)")
+    .bind(source.accountId)
+    .run();
+  const incoming = request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST");
+  expect(await canMerge(db, incoming, member, now)).toBe(true);
+  const racingDb = {
+    prepare: db.prepare.bind(db),
+    async batch<T>(statements: D1PreparedStatement[]) {
+      await db
+        .prepare("INSERT INTO account_merges VALUES (?, ?, ?)")
+        .bind(source.accountId, member.accountId, now)
+        .run();
+      return db.batch<T>(statements);
+    },
+  } as D1Database;
+  expect((await mergeGuest(racingDb, incoming, member, now)).status).toBe(409);
+  expect(
+    await db.prepare("SELECT id FROM accounts WHERE id = ?").bind(source.accountId).first("id"),
+  ).toBe(source.accountId);
+  const { results } = await db
+    .prepare(`
+    SELECT account_id FROM account_favorite_games WHERE account_id IN (?, ?)
+  `)
+    .bind(source.accountId, member.accountId)
+    .all();
+  expect(results).toEqual([{ account_id: source.accountId }]);
 });
 
 test("片方の資格だけ、または期限切れの候補では統合できない", async () => {
@@ -434,6 +483,10 @@ test("片方の資格だけ、または期限切れの候補では統合でき�
 test("引き継がないと、ゲストのアカウントを残してその資格だけを消す", async () => {
   const { member, source, guestCookie, sessionCookie, mergeCookie } =
     await existingLogin("discard-subject");
+  await db
+    .prepare("INSERT INTO account_favorite_games VALUES (?, 'shogi', 0)")
+    .bind(source.accountId)
+    .run();
   const response = await runRoute(
     request(mergePath, `${sessionCookie}; ${mergeCookie}`, "DELETE"),
     discard,
@@ -451,6 +504,13 @@ test("引き継がないと、ゲストのアカウントを残してその資�
   ).toBeNull();
   expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
   expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual(member);
+  const { results } = await db
+    .prepare(`
+    SELECT account_id FROM account_favorite_games WHERE account_id IN (?, ?)
+  `)
+    .bind(source.accountId, member.accountId)
+    .all();
+  expect(results).toEqual([{ account_id: source.accountId }]);
 });
 
 test("ログイン中は未登録の本人 ID を断り、同じ本人または登録済みの別の本人なら資格を作り直す", async () => {

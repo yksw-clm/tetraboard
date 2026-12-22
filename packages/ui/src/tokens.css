@@ -131,6 +131,10 @@
   --fs-lobby-title: 22px;
   --fs-lobby-greeting: 24px;
   --fs-lobby-game: 17px;
+  --lobby-game-name-height: 22px;
+  --lobby-favorite-hit: 44px;
+  --lobby-favorite-disc: 36px;
+  --lobby-favorite-icon: 22px;
   --lobby-resume-art: 96px;
   --lobby-dialog-art: 72px;
   --lobby-room-art: 48px;
