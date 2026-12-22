@@ -43,6 +43,7 @@ export function deployConfig(mode: string | undefined) {
       players: staging ? "2008" : "1008",
       feedback: staging ? "2009" : "1009",
       startSwitch: staging ? "2010" : "1010",
+      profile: staging ? "2012" : "1012",
     },
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,

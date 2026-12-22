@@ -1,13 +1,45 @@
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { autoAvatar } from "#lib/profile/avatars.ts";
+import { HANDLE_WINDOW_MS } from "#lib/profile/handle-quota.ts";
+import { load } from "../../../routes/(app)/account/+page.server";
 import { PUT } from "../../../routes/api/account/profile/+server";
+import { getAccount } from "../account/account";
 import { loadOwnProfile, loadPlayers } from "./players";
 
 const avatar = autoAvatar("profile");
 const guest = "profile-guest";
 const member = "profile-member";
 const another = "profile-another";
+const profile = { name: "すずめ", avatar };
+
+async function addMember(id: string) {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(id),
+    env.DB.prepare("INSERT INTO account_identities VALUES ('google', ?, ?, 0)").bind(id, id),
+  ]);
+}
+
+function readHistory(id: string) {
+  return env.DB.prepare(
+    "SELECT handle, claimed_at FROM handle_history WHERE account_id = ? ORDER BY claimed_at DESC, handle",
+  )
+    .bind(id)
+    .all<{ handle: string; claimed_at: number }>();
+}
+
+async function loadAccountPage(id: string | null) {
+  const event = { locals: { session: id ? { accountId: id } : null } } as Parameters<
+    typeof load
+  >[0];
+  return load({
+    ...event,
+    parent: async () => ({
+      account: await getAccount(env.DB, event.locals.session),
+      availableProviders: [],
+    }),
+  });
+}
 
 async function put(
   accountId: string | null,
@@ -126,6 +158,103 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
       [unknown, { name: "ゲストabcd", avatar: autoAvatar(unknown), handle: null, deleted: false }],
     ]),
   );
+});
+
+test("直近 30 日で新しい @ID を 2 回まで数え、マイページに利用状況を返す", async () => {
+  const id = "profile-window";
+  const guestId = "profile-window-guest";
+  await addMember(id);
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(guestId).run();
+  expect((await put(id, { ...profile, handle: "window_first" })).status).toBe(200);
+  const firstAt = Date.now() - 60_000;
+  await env.DB.prepare("UPDATE handle_history SET claimed_at = ? WHERE handle = 'window_first'")
+    .bind(firstAt)
+    .run();
+  expect((await put(id, { ...profile, handle: "window_second" })).status).toBe(200);
+
+  const denied = await put(id, { ...profile, handle: "window_third" });
+  expect(denied.status).toBe(409);
+  const nextAt = firstAt + HANDLE_WINDOW_MS;
+  expect(await denied.json()).toEqual({
+    error: { code: "handle_change_limited", limit: "window", nextAt },
+  });
+  expect((await loadAccountPage(id)).handleChange).toEqual({
+    windowUsed: 2,
+    totalUsed: 2,
+    nextAt,
+    pastHandles: ["window_first"],
+  });
+  expect(await loadAccountPage(guestId)).not.toHaveProperty("handleChange");
+  expect(await loadAccountPage(null)).not.toHaveProperty("handleChange");
+
+  await env.DB.prepare("UPDATE handle_history SET claimed_at = ? WHERE handle = 'window_first'")
+    .bind(Date.now() - HANDLE_WINDOW_MS)
+    .run();
+  const concurrent = await Promise.all(
+    ["window_third", "window_fourth"].map((handle) => put(id, { ...profile, handle })),
+  );
+  expect(concurrent.map(({ status }) => status).toSorted()).toEqual([200, 409]);
+  expect((await readHistory(id)).results).toHaveLength(3);
+});
+
+test("移行した @ID を全部の回数に数え、再使用・削除・名前の保存は数えない", async () => {
+  const id = "profile-total";
+  await addMember(id);
+  await env.DB.prepare("INSERT INTO handle_history VALUES ('legacy_handle', ?, 0)").bind(id).run();
+  await env.DB.prepare(
+    "INSERT INTO profiles (account_id, handle, updated_at) VALUES (?, 'legacy_handle', 0)",
+  )
+    .bind(id)
+    .run();
+  expect((await loadAccountPage(id)).handleChange).toEqual({
+    windowUsed: 0,
+    totalUsed: 1,
+    nextAt: null,
+    pastHandles: [],
+  });
+  await env.DB.prepare(`
+    WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM ids WHERE n < 8)
+    INSERT INTO handle_history SELECT 'total_old_' || n, ?, n FROM ids
+  `)
+    .bind(id)
+    .run();
+  expect((await put(id, { ...profile, handle: "total_tenth" })).status).toBe(200);
+  const before = (await readHistory(id)).results;
+  expect(before).toHaveLength(10);
+
+  const denied = await put(id, { ...profile, handle: "total_eleventh" });
+  expect(denied.status).toBe(409);
+  expect(await denied.json()).toEqual({ error: { code: "handle_change_limited", limit: "total" } });
+  expect((await put(id, { ...profile, handle: "legacy_handle" })).status).toBe(200);
+  expect((await put(id, { ...profile, handle: "legacy_handle", name: "つばめ" })).status).toBe(200);
+  expect((await put(id, { ...profile, handle: "" })).status).toBe(200);
+  expect((await readHistory(id)).results).toEqual(before);
+  expect((await loadAccountPage(id)).handleChange).toEqual({
+    windowUsed: 1,
+    totalUsed: 10,
+    nextAt: null,
+    pastHandles: [
+      "total_tenth",
+      ...Array.from({ length: 8 }, (_, i) => `total_old_${8 - i}`),
+      "legacy_handle",
+    ],
+  });
+});
+
+test("プロフィール保存は本人ごとに 60 秒で 20 回まで数える", async () => {
+  const id = "profile-rate-limit";
+  const other = "profile-rate-other";
+  await addMember(id);
+  await addMember(other);
+  for (let i = 0; i < 19; i++) {
+    await env.PROFILE_RATE_LIMITER.limit({ key: `profile:${id}` });
+  }
+  expect((await put(id, profile)).status).toBe(400);
+  const denied = await put(id, {});
+  expect(denied.status).toBe(429);
+  expect(denied.headers.get("Retry-After")).toBe("60");
+  expect(await denied.json()).toEqual({ error: { code: "profile_limit" } });
+  expect((await put(other, { ...profile, handle: null })).status).toBe(200);
 });
 
 test("今の決まりを通らない保存済みの名前は表示で未設定として扱う", async () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Account } from "#lib/auth.ts";
+  import type { HandleChange } from "#lib/profile/handle-quota.ts";
   import ProfileBand from "./ProfileBand.svelte";
   import PlayerRecords from "./PlayerRecords.svelte";
   import type { MatchPage, Standing } from "./records";
@@ -8,15 +9,17 @@
     account,
     mypage,
     now,
+    handleChange,
   }: {
     account: Account;
     mypage: { createdAt: number | null; total: number; standings: Standing[]; recent: MatchPage };
     now: number;
+    handleChange?: HandleChange;
   } = $props();
 </script>
 
 <main>
-  <ProfileBand {account} createdAt={mypage.createdAt} total={mypage.total} />
+  <ProfileBand {account} createdAt={mypage.createdAt} total={mypage.total} {handleChange} {now} />
   <PlayerRecords
     {mypage}
     {now}
