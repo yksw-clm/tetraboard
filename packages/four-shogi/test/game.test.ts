@@ -1,4 +1,4 @@
-import { createClock, passTurn, replay } from "@tetraboard/game-core";
+import { createClock, passTurn, replay, stopClock } from "@tetraboard/game-core";
 import { assert, expect, test } from "vitest";
 import {
   fourShogi as game,
@@ -260,6 +260,71 @@ test("千日手の数え表以外を全員へ公開し、JSON の棋譜から時
   expect(
     replay(game, { gameId: game.id, rulesVersion: 1, seatCount: 4, settings, events: restored }),
   ).toEqual(decision.events.reduce(game.apply, state));
+});
+
+const legacyEnded = { type: "legacyEnded", at: 40, reason: "no_humans" } as const;
+
+test("着手と脱落のあとに旧版の棋譜を終局し、残った陣営を同率 1 位にする", () => {
+  const { started, state: playing } = start();
+  let state = playing;
+  const events: FourShogiEvent[] = [started];
+  for (const at of [20, 25, 30]) {
+    const [seat] = game.pendingSeats(state);
+    const [action] = game.view(state, spectator).legalActions;
+    assert(seat !== undefined && action !== undefined);
+    const decision = game.decide(state, seat, action, ctx(at));
+    assert(decision.ok);
+    const [played] = decision.events;
+    assert(played?.type === "played");
+    events.push(played);
+    state = game.apply(state, played);
+  }
+  const [left] = game.forfeit(state, 0, "left", ctx(35));
+  assert(left?.type === "forfeited");
+  events.push(left, legacyEnded);
+  state = game.apply(state, left);
+  const finished = game.apply(state, legacyEnded);
+  expect(finished.status).toBe("finished");
+  expect(finished.clock).toEqual(stopClock(state.clock, legacyEnded.at));
+  expect(game.nextDeadline(finished)).toBeNull();
+  expect(game.outcome(finished)).toEqual({
+    placements: [
+      { seat: 0, rank: 4 },
+      { seat: 1, rank: 1 },
+      { seat: 2, rank: 1 },
+      { seat: 3, rank: 1 },
+    ],
+    detail: {
+      mode: "singles",
+      reason: "no_humans",
+      eliminations: [{ seat: 0, rank: 4, group: 1, reason: "left" }],
+    },
+  });
+  expect(
+    replay(game, { gameId: game.id, rulesVersion: 1, seatCount: 4, settings, events }),
+  ).toEqual(finished);
+});
+
+test("脱落なしで旧版の棋譜を終局すると 4 陣営とも 1 位になる", () => {
+  const { state } = start();
+  const finished = game.apply(state, legacyEnded);
+  expect(game.outcome(finished)?.placements).toEqual([
+    { seat: 0, rank: 1 },
+    { seat: 1, rank: 1 },
+    { seat: 2, rank: 1 },
+    { seat: 3, rank: 1 },
+  ]);
+});
+
+test("開始前・終局後・ダブルス・理由の違う旧版の終局を断る", () => {
+  const { state } = start();
+  const finished = game.apply(state, legacyEnded);
+  const { state: doubles } = start({ ...settings, mode: "doubles" });
+  expect(() => game.apply(initial(), legacyEnded)).toThrow("まだ始まっていない");
+  expect(() => game.apply(finished, legacyEnded)).toThrow("対局中のシングルスではない");
+  expect(() => game.apply(doubles, legacyEnded)).toThrow("対局中のシングルスではない");
+  const invalidReason = { ...legacyEnded, reason: "agreement" } as unknown as FourShogiEvent;
+  expect(() => game.apply(state, invalidReason)).toThrow("旧版の終局の理由が不正");
 });
 
 for (const { record, expected } of [agreement, lastPlayer, repetition, teamEliminated]) {
