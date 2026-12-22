@@ -36,10 +36,13 @@ export async function sweepAvatarImages(db: D1Database, bucket: R2Bucket, now: n
     UPDATE avatar_images SET state = 'retired', retired_at = COALESCE(retired_at, ?1)
     WHERE id IN (
       SELECT image.id FROM avatar_images image
-      WHERE state = 'retired' OR (
-        state = 'pending' AND created_at <= ?2 AND NOT EXISTS (
-          SELECT 1 FROM profiles WHERE avatar_image = image.id
-        )
+      -- アップロードの回数は作ってから 24 時間の行で数えるので、それまでは行を残す。
+      -- 退会した人の行は数えないので、待たずに消す。
+      WHERE state = 'retired' AND (
+        created_at <= ?2
+        OR EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
+      ) OR state = 'pending' AND created_at <= ?2 AND NOT EXISTS (
+        SELECT 1 FROM profiles WHERE avatar_image = image.id
       )
       ORDER BY COALESCE(retired_at, created_at), id
       LIMIT 20

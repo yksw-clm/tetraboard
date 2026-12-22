@@ -3,7 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { handle } from "../../../hooks.server";
 import { POST } from "../../../routes/api/account/images/avatars/+server";
 import { GET } from "../../../routes/api/images/avatars/[id]/+server";
-import { avatarKey, avatarMaxBytes, avatarUploadWindow } from "./avatars";
+import { avatarPresets } from "#lib/profile/avatars.ts";
+import { PUT } from "../../../routes/api/account/profile/+server";
+import { avatarKey, avatarMaxBytes, avatarUploadLimit, avatarUploadWindow } from "./avatars";
 import { sweepAvatarImages } from "./sweep";
 import { png, vp8, webp } from "./test-image";
 
@@ -31,12 +33,17 @@ async function accounts(label: string) {
   return { member, source, guest };
 }
 
-function post(accountId: string | null, body = png(), origin = uploadUrl.origin) {
+function post(
+  accountId: string | null,
+  body = png(),
+  origin = uploadUrl.origin,
+  address = "192.0.2.1",
+) {
   const request = new Request(uploadUrl, {
     method: "POST",
     headers: {
       Origin: origin,
-      "CF-Connecting-IP": "192.0.2.1",
+      "CF-Connecting-IP": address,
       "Content-Type": "application/octet-stream",
     },
     body,
@@ -46,6 +53,21 @@ function post(accountId: string | null, body = png(), origin = uploadUrl.origin)
     url: uploadUrl,
     locals: { session: accountId ? { accountId } : null },
   } as Parameters<typeof POST>[0]);
+}
+
+function putProfile(accountId: string, imageId: string) {
+  const url = new URL("https://example.com/api/account/profile");
+  const request = new Request(url, {
+    method: "PUT",
+    headers: { Origin: url.origin, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: "すずめ",
+      avatar: avatarPresets[0].id,
+      handle: null,
+      image: imageId,
+    }),
+  });
+  return PUT({ request, url, locals: { session: { accountId } } } as Parameters<typeof PUT>[0]);
 }
 
 async function error(response: Response, status: number, code: string) {
@@ -178,6 +200,7 @@ test("配信は有効な画像だけを返し、画像用の CSP と ETag を保
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(response.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
   expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600");
+  expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
   expect(response.headers.get("ETag")).toBe(active.etag);
   expect(response.headers.has("Set-Cookie")).toBe(false);
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(webp(vp8()));
@@ -219,6 +242,8 @@ test("古い pending と retired を古い順で 20 件まで片付ける", asyn
   const referenced = await image("pending", member, 0);
   const recent = await image("pending", member, 1001);
   const active = await image("active", member, 0);
+  // 作ってから 24 時間たたない退役の行は、回数を数えるので残す。
+  const counted = await image("retired", member, 1001, 1002);
   await env.DB.prepare(
     "INSERT INTO profiles (account_id, updated_at, avatar_image) VALUES (?, 0, ?)",
   )
@@ -227,7 +252,7 @@ test("古い pending と retired を古い順で 20 件まで片付ける", asyn
   await env.DB.prepare(`
     WITH RECURSIVE numbers(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM numbers WHERE n < 19)
     INSERT INTO avatar_images
-      SELECT 'old-' || n, ?, 'webp', 'retired', 1100, 1100 + n FROM numbers
+      SELECT 'old-' || n, ?, 'webp', 'retired', 900, 1100 + n FROM numbers
   `)
     .bind(member)
     .run();
@@ -243,8 +268,21 @@ test("古い pending と retired を古い順で 20 件まで片付ける", asyn
     (await env.DB.prepare("SELECT id FROM avatar_images").all<{ id: string }>()).results
       .map(({ id }) => id)
       .toSorted(),
-  ).toEqual([referenced.id, recent.id, active.id, "old-19"].toSorted());
-  for (const { key } of [referenced, recent, active]) {
+  ).toEqual([referenced.id, recent.id, active.id, counted.id, "old-19"].toSorted());
+  for (const { key } of [referenced, recent, active, counted]) {
     expect(await env.IMAGE_BUCKET.head(key)).not.toBeNull();
   }
+});
+
+test("上げては選び直しても、24 時間の回数は戻らない", async () => {
+  const { member } = await accounts("cycle");
+  for (let i = 0; i < avatarUploadLimit; i++) {
+    const uploaded = await post(member, png(), uploadUrl.origin, "192.0.2.2");
+    expect(uploaded.status).toBe(201);
+    const { id } = (await uploaded.json()) as { id: string };
+    const chosen = await putProfile(member, id);
+    expect(chosen.status).toBe(200);
+    await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, Date.now());
+  }
+  await error(await post(member, png(), uploadUrl.origin, "192.0.2.2"), 429, "image_limit");
 });
