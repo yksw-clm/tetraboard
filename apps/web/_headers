@@ -10,3 +10,7 @@ https://next.tetraboard.net/*
 
 https://tetraboard.net/*
   Strict-Transport-Security: max-age=86400
+
+# 中身を変えるときは新しい版のパス（v2）にする。
+/avatars/v1/*
+  Cache-Control: public, max-age=31536000, immutable
