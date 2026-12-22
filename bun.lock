@@ -255,6 +255,9 @@
     },
     "scripts/legacy-migration": {
       "name": "@tetraboard/legacy-migration",
+      "dependencies": {
+        "@tetraboard/realtime-api": "workspace:*",
+      },
       "devDependencies": {
         "typescript": "^6.0.3",
         "vitest": "^5.1.2",

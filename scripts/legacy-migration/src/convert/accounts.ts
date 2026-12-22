@@ -1,5 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isAvatarPresetId } from "../../../../apps/web/src/lib/profile/avatars.ts";
+import { parseDisplayName, parseHandle } from "../../../../apps/web/src/lib/profile/rules.ts";
 import {
   compare,
   manifest,
@@ -42,6 +44,13 @@ export async function convertAccounts(
       bot_identity: 0,
       profile_id_of_bot: 0,
       profile_id_null: 0,
+      profile_of_excluded_account: 0,
+      profile_display_name_invalid: 0,
+      profile_handle_invalid: 0,
+      profile_handle_reserved: 0,
+      profile_handle_of_guest: 0,
+      profile_avatar_preset_unknown: 0,
+      profile_empty: 0,
       session_registered: 0,
       session_expired: 0,
       session_of_excluded_account: 0,
@@ -65,12 +74,19 @@ export async function convertAccounts(
     });
 
     const profileIds = new Map<string, string>();
-    const accounts = readRows(source, "user.jsonl").flatMap((input) => {
+    const includedUsers = readRows(source, "user.jsonl").flatMap((input) => {
+      if (
+        ["name", "username", "avatarPresetId", "updatedAt"].some(
+          (field) => !Object.hasOwn(input.row, field),
+        )
+      )
+        invalid(input, "プロフィールの列を含む書き出しが必要");
       const id = stringField(input, "id");
       if (users.has(id)) invalid(input, "id は一意");
       users.add(id);
       if (bots.has(id)) {
         excluded.bot++;
+        excluded.profile_of_excluded_account++;
         if (input.row.publicProfileId !== null) excluded.profile_id_of_bot++;
         return [];
       }
@@ -85,9 +101,10 @@ export async function convertAccounts(
       }
       if (merged.has(id)) {
         excluded.merged_guest++;
+        excluded.profile_of_excluded_account++;
         return [];
       }
-      return [{ id, created_at: createdAt(input.row.createdAt, input) }];
+      return [{ input, account: { id, created_at: createdAt(input.row.createdAt, input) } }];
     });
 
     const subjects = new Set<string>();
@@ -113,11 +130,50 @@ export async function convertAccounts(
       return [{ provider, subject, account_id, created_at: createdAt(input.row.createdAt, input) }];
     });
 
+    const accounts = includedUsers.map(({ account }) => account);
     const included = new Set(accounts.map(({ id }) => id));
     for (const { input, row } of merges) {
       if (!included.has(row.target_account_id)) invalid(input, "統合先を移すこと");
       if (!registered.has(row.target_account_id)) invalid(input, "統合先にログイン手段があること");
     }
+
+    const handles = new Map<string, { handle: string; account_id: string; claimed_at: number }>();
+    const profiles = includedUsers.flatMap(({ input, account }) => {
+      const { name, username, avatarPresetId, updatedAt } = input.row;
+      const display_name = parseDisplayName(name);
+      if (display_name === null && name !== null) excluded.profile_display_name_invalid++;
+      let handle: string | null = null;
+      if (registered.has(account.id)) {
+        const result = parseHandle(username);
+        if ("handle" in result) handle = result.handle;
+        else if (result.error === "reserved") excluded.profile_handle_reserved++;
+        else excluded.profile_handle_invalid++;
+      } else if (username !== null) {
+        excluded.profile_handle_of_guest++;
+      }
+      const avatar_preset = isAvatarPresetId(avatarPresetId) ? avatarPresetId : null;
+      if (avatar_preset === null && avatarPresetId !== null)
+        excluded.profile_avatar_preset_unknown++;
+      if (display_name === null && handle === null && avatar_preset === null) {
+        excluded.profile_empty++;
+        return [];
+      }
+      const account_id = account.id;
+      if (handle !== null) {
+        if (handles.has(handle)) invalid(input, "handle は小文字にそろえて一意");
+        // 旧版のプロフィールの更新では @ID を取った時刻が分からないので、アカウントの作成時刻を使う。
+        handles.set(handle, { handle, account_id, claimed_at: account.created_at });
+      }
+      return [
+        {
+          account_id,
+          display_name,
+          handle,
+          avatar_preset,
+          updated_at: createdAt(updatedAt, input, "updatedAt"),
+        },
+      ];
+    });
 
     const tokens = new Set<string>();
     const sessions = readRows(source, "guest_sessions.jsonl").flatMap((input) => {
@@ -145,6 +201,8 @@ export async function convertAccounts(
 
     const rows = {
       accounts: accounts.toSorted((a, b) => compare(a.id, b.id)),
+      handle_history: [...handles.values()].toSorted((a, b) => compare(a.handle, b.handle)),
+      profiles: profiles.toSorted((a, b) => compare(a.account_id, b.account_id)),
       account_identities: identities.toSorted(
         (a, b) => compare(a.provider, b.provider) || compare(a.subject, b.subject),
       ),

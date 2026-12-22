@@ -1,4 +1,4 @@
-import { accountTables } from "./account-tables.ts";
+import { accountTables, tableColumns } from "./account-tables.ts";
 import type { AccountTable, tableRows } from "./account-tables.ts";
 import { saveBaseline, tableCounts } from "./baseline.ts";
 import type { D1 } from "./d1.ts";
@@ -19,13 +19,19 @@ export function preflight(
   }
 
   const report: Record<string, Record<string, number>> = {};
-  for (const { table, key, strings, integers } of accountTables) {
+  for (const schema of accountTables) {
+    const { table, key } = schema;
     const rows = rowsByTable.get(table) ?? [];
-    const columns = [...strings, ...integers];
+    const columns = tableColumns(schema);
     const count: Record<string, number> = {};
     report[table] = count;
     const compound = table === "account_identities";
-    for (const column of compound ? ["subject", "account_id"] : [key]) {
+    const keys = compound
+      ? ["subject", "account_id"]
+      : table === "profiles"
+        ? [key, "handle"]
+        : [key];
+    for (const column of keys) {
       const label = compound
         ? column === "subject"
           ? "provider,subject"
@@ -34,8 +40,9 @@ export function preflight(
       const rowKey = (row: Row) =>
         JSON.stringify(compound ? [row[column], row.provider] : [row[column]]);
       let conflicts = 0;
-      for (let start = 0; start < rows.length; start += 100) {
-        const batch = rows.slice(start, start + 100);
+      const keyed = rows.filter(({ row }) => row[column] !== null);
+      for (let start = 0; start < keyed.length; start += 100) {
+        const batch = keyed.slice(start, start + 100);
         const params = batch.map(({ row }) => String(row[column]));
         const found = d1.query<Row>(
           `SELECT ${columns.join(", ")} FROM ${table} WHERE ${column} IN (${params.map(() => "?").join(", ")})`,
