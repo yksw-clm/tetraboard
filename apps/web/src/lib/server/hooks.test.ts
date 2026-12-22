@@ -2,6 +2,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { handle } from "../../hooks.server";
+import { GET as robots } from "../../routes/robots.txt/+server";
 import { hashSessionToken, SESSION_LIFETIME_MS } from "./account/session";
 
 function runHandle(options: Parameters<typeof handle>[0], deployEnv = "staging", admins?: string) {
@@ -172,4 +173,65 @@ test("staging では Cookie を付け直した応答も検索から除外する"
     mergeCookie,
   ]);
   expect(await response.text()).toBe("ok");
+});
+
+test.each([
+  ["GET", "/account/settings/", 301],
+  ["HEAD", "/account/settings/", 301],
+  ["GET", "/daily/123/", 410],
+] as const)("staging の %s %s に検索除外ヘッダーを付ける", async (method, path, status) => {
+  const resolve = vi.fn<() => Promise<Response>>();
+  const event = requestEvent(path + "?from=old", {
+    method,
+    headers: { Cookie: "__Host-session=invalid" },
+  });
+  const response = await runHandle({ event, resolve });
+  expect(resolve).not.toHaveBeenCalled();
+  expect(event.locals.session).toBeUndefined();
+  expect(response.status).toBe(status);
+  expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  expect(response.headers.get("Location")).toBe(status === 301 ? "/settings?from=old" : null);
+});
+
+test("旧 URL への POST は転送しない", async () => {
+  const response = await runHandle(
+    {
+      event: requestEvent("/account/settings", {
+        method: "POST",
+        headers: { Origin: "https://next.tetraboard.net" },
+      }),
+      resolve: async () => new Response(null, { status: 404 }),
+    },
+    "production",
+  );
+  expect(response.status).toBe(404);
+});
+
+test.each(["/account", "/login", "/login/merge", "/settings", "/settings/account-deletion"])(
+  "%s の応答に noindex を付ける",
+  async (path) => {
+    const response = await runHandle(
+      {
+        event: requestEvent(path),
+        resolve: async () => new Response(),
+      },
+      "production",
+    );
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+  },
+);
+
+test.each(["production", "staging"])("robots.txt の sitemap の案内（%s）", async (deployEnv) => {
+  const event = requestEvent("/robots.txt");
+  const response = await runHandle(
+    { event, resolve: async (request) => robots(request) },
+    deployEnv,
+  );
+  expect(await response.text()).toBe(
+    "User-agent: *\nDisallow: /dev/ogp/\n" +
+      (deployEnv === "staging" ? "" : "\nSitemap: https://next.tetraboard.net/sitemap.xml\n"),
+  );
+  expect(response.headers.get("X-Robots-Tag")).toBe(
+    deployEnv === "staging" ? "noindex, nofollow" : null,
+  );
 });

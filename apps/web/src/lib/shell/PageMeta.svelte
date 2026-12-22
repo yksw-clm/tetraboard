@@ -1,8 +1,9 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { jsonLdScript } from "#lib/seo/structured-data.ts";
   import { ogpHeight, ogpWidth, pageMeta } from "./page-meta.ts";
 
-  let props: Parameters<typeof pageMeta>[1] = $props();
+  let props: Parameters<typeof pageMeta>[1] & { jsonLd?: object } = $props();
   const meta = $derived(pageMeta(page.url, props));
 </script>
 
@@ -11,6 +12,11 @@
   <meta name="description" content={meta.description} />
   {#if props.noindex}
     <meta name="robots" content="noindex" />
+  {:else}
+    <link rel="canonical" href={meta.url} />
+  {/if}
+  {#if props.jsonLd}
+    {@html jsonLdScript(props.jsonLd)}
   {/if}
   <meta property="og:title" content={props.ogTitle ?? meta.title} />
   <meta property="og:description" content={meta.description} />

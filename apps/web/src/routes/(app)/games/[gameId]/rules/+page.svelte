@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from "$app/state";
+  import { rulesBreadcrumbJsonLd, rulesBreadcrumbName } from "#lib/seo/structured-data.ts";
   import Button from "@tetraboard/ui/Button";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import HowToPlay from "#lib/how-to-play/HowToPlay.svelte";
@@ -12,14 +14,14 @@
   const gamePath = $derived(`/games/${game.id}`);
 </script>
 
-<PageMeta {...rulesMeta(game)} />
+<PageMeta {...rulesMeta(game)} jsonLd={rulesBreadcrumbJsonLd(page.url.origin, game)} />
 
 <main>
   <GreenBand compact>
     <nav aria-label="パンくず">
       <a href={gamePath}>{game.name}</a>
       <span aria-hidden="true">›</span>
-      <span aria-current="page">ルールと遊び方</span>
+      <span aria-current="page">{rulesBreadcrumbName}</span>
     </nav>
     <h1>{game.name}のルールと遊び方</h1>
     <p>{rulesContent[game.id].lead}</p>

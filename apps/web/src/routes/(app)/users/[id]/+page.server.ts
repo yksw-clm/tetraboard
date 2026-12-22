@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { error, redirect } from "@sveltejs/kit";
+import { deletedPlayerMessage } from "#lib/profile/public-player-copy.ts";
 import { readMypage } from "#lib/server/account/mypage.ts";
 import { isPublicPlayerOwner, resolvePublicPlayer } from "#lib/server/profile/public-player.ts";
 import type { PageServerLoad } from "./$types";
@@ -11,7 +12,7 @@ export const load: PageServerLoad = async ({ params, url, locals, setHeaders }) 
   setHeaders({ "X-Robots-Tag": "noindex" });
   const player = await resolvePublicPlayer(env.DB, params.id, url.pathname);
   if (player.kind === "unknown") error(404);
-  if (player.kind === "deleted") error(404, "このプレイヤーは退会しました。");
+  if (player.kind === "deleted") error(404, deletedPlayerMessage);
   if (player.kind === "redirect") redirect(player.status, player.path + url.search);
   const [mypage, own] = await Promise.all([
     readMypage(env.DB, player.id),

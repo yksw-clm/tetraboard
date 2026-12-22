@@ -96,6 +96,9 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
   await env.DB.prepare("INSERT INTO handle_history VALUES (?, ?, 1)")
     .bind("former_player", id)
     .run();
+  await env.DB.prepare("INSERT INTO legacy_profile_ids VALUES (?, ?)")
+    .bind("00000000-0000-4000-8000-0000000000aa", source)
+    .run();
   const response = await remove(cookie);
   expect(response.status).toBe(204);
   expect(response.headers.getSetCookie()).toEqual([
@@ -116,6 +119,11 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
       .bind("former_player")
       .first("account_id"),
   ).toBe(id);
+  expect(
+    await env.DB.prepare("SELECT account_id FROM legacy_profile_ids WHERE public_profile_id = ?")
+      .bind("00000000-0000-4000-8000-0000000000aa")
+      .first("account_id"),
+  ).toBe(source);
   expect(deletedRows.map(({ results }) => results.length)).toEqual(Array(7).fill(0));
 
   const [reports, matches, players, events, changes, feedback, markers] = await env.DB.batch([
@@ -329,6 +337,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "feedback.account_id",
     "feedback.checked_by",
     "handle_history.account_id", // 予約を残す。
+    "legacy_profile_ids.account_id", // 旧 URL でも退会したことを出す。
     "match_players.account_id",
     "moderation_actions.admin_id",
     "moderation_actions.target_id",
