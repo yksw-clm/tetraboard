@@ -120,13 +120,18 @@ test("読み取りの束は全て SELECT で、応答も文ごとに成功して
   );
 });
 
-test("darwin は環境と余裕を引き、棋譜 10 文を 1 束にする", () => {
-  const env = { TEST_FIXTURE: "棋".repeat(1_000) };
-  const mac = cfArgumentLimit("darwin", env);
-  const linux = cfArgumentLimit("linux", env);
-  expect(cfArgumentLimit("darwin", {}) - mac).toBe(
-    Buffer.byteLength("TEST_FIXTURE=" + env.TEST_FIXTURE) + 9,
+test("darwin は 600 KB と、環境と余裕を引いた大きさの小さいほうにする", () => {
+  const huge = { TEST_FIXTURE: "棋".repeat(150_000) };
+  expect(cfArgumentLimit("darwin", {})).toBe(600_000);
+  expect(cfArgumentLimit("darwin", huge)).toBe(
+    1024 * 1024 - 32 * 1024 - (Buffer.byteLength("TEST_FIXTURE=" + huge.TEST_FIXTURE) + 9),
   );
+});
+
+test("darwin は棋譜 10 文を 1 束にできる大きさの束を作る", () => {
+  const env = { TEST_FIXTURE: "棋".repeat(1_000) };
+  const mac = 1024 * 1024 - 32 * 1024 - (Buffer.byteLength("TEST_FIXTURE=" + env.TEST_FIXTURE) + 9);
+  const linux = cfArgumentLimit("linux", env);
   expect(linux).toBe(120_000);
   for (const [argumentLimit, counts] of [
     [mac, [10]],

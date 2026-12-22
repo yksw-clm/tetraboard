@@ -35,7 +35,8 @@ test.each([false, true])("作り物の対局をまとめたあとの cf の往�
   const d1 = connectCf({ local: true }, call, { argumentLimit });
   const report = (kind: "load" | "verify" | "cleanup") => {
     const roundTrips = {
-      load: [1, 2],
+      // 600 KB の上限では、長い棋譜を分けた文が 2 束になる。
+      load: [large ? 2 : 1, 2],
       verify: [0, 2],
       cleanup: [1, 1],
     };

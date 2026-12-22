@@ -32,6 +32,7 @@ const web = join(repository, "apps/web");
 const localId = "00000000-0000-4000-8000-000000000008";
 // Linux の単一引数は 128 KiB まで。その他の OS でも従来の上限を使う。
 export const defaultArgumentLimit = 120_000;
+export const darwinArgumentCap = 600_000;
 // リハーサルで書き込みは 1 文あたり数 ms。90 KB の棋譜 10 文でも要求の 30 秒に余裕がある。
 // 短い文も無制限には束ねず、1 回の要求と流し直しの範囲を抑える。
 export const batchStatementLimit = 24;
@@ -46,7 +47,9 @@ export function cfArgumentLimit(platform = process.platform, env = process.env):
     0,
   );
   // macOS の ARG_MAX は 1 MiB。環境に加え、実行パス、固定の引数、cf の起動にも 32 KiB 残す。
-  return 1024 * 1024 - 32 * 1024 - envBytes;
+  // ただし引数が 900 KB ほどを超えると、cf（Node.js）が起動の直後にスタックの上限で落ちた
+  // （ステージングでの測定。850 KB は通り、920 KB から落ちた）。落ちる手前から 3 割ほど離す。
+  return Math.min(darwinArgumentCap, 1024 * 1024 - 32 * 1024 - envBytes);
 }
 
 function spawnCf(
