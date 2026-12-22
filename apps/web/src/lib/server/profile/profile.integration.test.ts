@@ -275,20 +275,37 @@ test("切り替えの前 30 日以内に旧版で登録した人の @ID は 30 �
   expect(await denied.json()).toMatchObject({ error: { limit: "window" } });
 });
 
-test("プロフィール保存は本人ごとに 60 秒で 20 回まで数える", async () => {
+/**
+ * 本物の binding は壁時計の分にそろえた窓で数えるため、埋める途中で分をまたぐと数が戻る（TB-95）。
+ * キーごとに `limit` 回まで通す limiter に差し替え、数えたキーも確かめる。回数と窓の長さは
+ * `deploy-env.test.ts` が設定で確かめる。
+ */
+function countingLimiter(limit: number) {
+  const keys: string[] = [];
+  return {
+    keys,
+    async limit({ key }: { key: string }) {
+      keys.push(key);
+      return { success: keys.filter((counted) => counted === key).length <= limit };
+    },
+  };
+}
+
+test("プロフィール保存は本人ごとに数え、上限を超えたら断る", async () => {
   const id = "profile-rate-limit";
   const other = "profile-rate-other";
   await addMember(id);
   await addMember(other);
-  for (let i = 0; i < 19; i++) {
-    await env.PROFILE_RATE_LIMITER.limit({ key: `profile:${id}` });
-  }
-  expect((await put(id, profile)).status).toBe(400);
-  const denied = await put(id, {});
-  expect(denied.status).toBe(429);
-  expect(denied.headers.get("Retry-After")).toBe("60");
-  expect(await denied.json()).toEqual({ error: { code: "profile_limit" } });
-  expect((await put(other, { ...profile, handle: null })).status).toBe(200);
+  const limiter = countingLimiter(1);
+  await (withEnv({ ...env, PROFILE_RATE_LIMITER: limiter }, async () => {
+    expect((await put(id, profile)).status).toBe(400);
+    const denied = await put(id, {});
+    expect(denied.status).toBe(429);
+    expect(denied.headers.get("Retry-After")).toBe("60");
+    expect(await denied.json()).toEqual({ error: { code: "profile_limit" } });
+    expect((await put(other, { ...profile, handle: null })).status).toBe(200);
+  }) as Promise<void>);
+  expect(limiter.keys).toEqual([`profile:${id}`, `profile:${id}`, `profile:${other}`]);
 });
 
 test("今の決まりを通らない保存済みの名前は表示で未設定として扱う", async () => {
