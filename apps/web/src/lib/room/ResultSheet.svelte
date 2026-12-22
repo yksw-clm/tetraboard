@@ -1,5 +1,6 @@
 <script lang="ts">
   import { avatarUrl } from "#lib/profile/avatars.ts";
+  import PlayerMenu from "#lib/players/PlayerMenu.svelte";
   import Avatar from "@tetraboard/ui/Avatar";
   import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
@@ -28,6 +29,7 @@
     close,
     home,
     rematch,
+    playerLinks,
   }: {
     keyboard: boolean;
     /** ルームが閉じたか。真なら見出しの下に一文を出す。 */
@@ -45,6 +47,7 @@
     close: () => void;
     home: () => void;
     rematch?: () => void;
+    playerLinks?: "same-tab" | "new-tab";
   } = $props();
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
@@ -91,7 +94,19 @@
           {#if badge}<SeatBadge>{@render badge(seat)}</SeatBadge>{/if}
         </Avatar>
       </div>
-      <div class="player-name"><FitText text={chairName(chair)} /></div>
+      <div class="player-name">
+        <FitText text={chairName(chair)} />
+        {#if seat !== ownSeat && playerLinks && (chair.kind === "self" || chair.kind === "other") && chair.accountId && !chair.deleted}
+          <PlayerMenu
+            accountId={chair.accountId}
+            name={chair.name}
+            avatar={chair.avatar}
+            handle={chair.handle}
+            newTab={playerLinks === "new-tab"}
+            side="above"
+          />
+        {/if}
+      </div>
       {#if stat !== undefined}<strong class="stat">{stat}</strong>{/if}
       {#if twoPlayer}
         {#if note}<span class="note">{note}</span>{/if}
@@ -203,7 +218,6 @@
     padding: 0;
     background: var(--c-row);
     border-radius: var(--r-panel);
-    overflow: hidden;
     --avatar-size: var(--result-avatar);
     --seat-badge-size: 16px;
     --column-space: 10px;
@@ -217,8 +231,14 @@
     padding: 0 var(--s3);
     border-bottom: var(--bw) solid var(--c-border);
   }
+  li:first-child {
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+  }
   li:last-child {
     border-bottom: 0;
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
   }
   li > span {
     color: var(--c-muted);
@@ -231,6 +251,7 @@
     padding-right: var(--column-space);
   }
   .player-name {
+    position: relative;
     grid-column: 3;
   }
   .stat {

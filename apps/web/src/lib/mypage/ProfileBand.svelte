@@ -19,7 +19,7 @@
   let editing = $state(false);
 </script>
 
-<GreenBand --band-bottom="var(--s5)">
+<GreenBand compact>
   <div class="profile">
     <span class="avatar-frame"><AccountAvatar {account} /></span>
     <div class="details">

@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import type { MatchPage } from "#lib/mypage/records.ts";
 import { GET } from "../../../routes/api/account/matches/+server";
+import { GET as getPublicMatches } from "../../../routes/api/users/[id]/matches/+server";
 import type { Session } from "./session";
 import { readMypage } from "./mypage";
 
@@ -97,10 +98,12 @@ function get(session: Session | null, before?: string) {
 test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の名前と CPU の強さで出す", async () => {
   const own = "history-own";
   const other = "history-other-abcd";
+  const mergedOwn = "history-own-merged";
   const source = "history-merged-wxyz";
   const ids = Array.from({ length: 22 }, (_, index) => `history.${String(index).padStart(2, "0")}`);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(other),
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0), (?, 0)").bind(other, own),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(mergedOwn, own),
     env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, other),
     ...ids.flatMap((id, index) =>
       saveMatch(id, index === 0 ? 49 : 50, [cpu(3), person(own, 1), person(source, 2), cpu(4)]),
@@ -119,7 +122,7 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
   );
   expect(first.matches[0]?.opponents).toEqual([
     { seat: 0, kind: "cpu", name: "CPU（ふつう）" },
-    { seat: 2, kind: "human", name: "ゲストabcd", avatar: autoAvatar(other) },
+    { seat: 2, kind: "human", name: "ゲストabcd", avatar: autoAvatar(other), accountId: other },
     { seat: 3, kind: "cpu", name: "CPU（ふつう）" },
   ]);
   expect(first.before).toBe("50.history.02");
@@ -129,4 +132,41 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
     "public-history.00",
   ]);
   expect(second.before).toBeNull();
+  expect(await (await publicMatches(mergedOwn)).json()).toEqual(first);
+  expect(await (await publicMatches(mergedOwn, first.before!)).json()).toEqual(second);
+  await expect(publicMatches("unknown-user")).rejects.toMatchObject({ status: 404 });
+  await env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(own).run();
+  await expect(publicMatches(own)).rejects.toMatchObject({ status: 404 });
+  await env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(other).run();
+  const retired = (await (await get({ accountId: own })).json()) as MatchPage;
+  expect(retired.matches[0]?.opponents[1]).toEqual({
+    seat: 2,
+    kind: "human",
+    name: "退会したプレイヤー",
+    avatar: autoAvatar(other),
+  });
+});
+
+function publicMatches(id: string, before?: string, address = "192.0.2.31") {
+  const url = new URL(`https://example.com/api/users/${id}/matches`);
+  if (before !== undefined) url.searchParams.set("before", before);
+  return getPublicMatches({
+    url,
+    params: { id },
+    request: new Request(url, { headers: { "CF-Connecting-IP": address } }),
+    setHeaders(values) {
+      expect(values["Cache-Control"]).toBe("no-store");
+    },
+  } as Parameters<typeof getPublicMatches>[0]);
+}
+
+test("公開対局 API は接続元の制限を超えると再試行までの時間を返す", async () => {
+  const address = "192.0.2.32";
+  for (let i = 0; i < 60; i++) {
+    await env.PLAYERS_RATE_LIMITER.limit({ key: `user-matches:${address}` });
+  }
+  const response = await publicMatches("unknown-user", undefined, address);
+  expect(response.status).toBe(429);
+  expect(response.headers.get("Retry-After")).toBe("60");
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
 });

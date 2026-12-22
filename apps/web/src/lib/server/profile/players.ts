@@ -29,12 +29,13 @@ async function loadRows(db: D1Database, ids: readonly string[]) {
     )
     SELECT ids.source_id, COALESCE(m.target_account_id, ids.source_id) AS id,
       p.display_name, p.avatar_preset, p.handle,
-      d.account_id IS NOT NULL AS deleted,
+      d.account_id IS NOT NULL OR target_deleted.account_id IS NOT NULL AS deleted,
       EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = COALESCE(m.target_account_id, ids.source_id)) AS member
     FROM ids
     LEFT JOIN account_merges m ON m.source_account_id = ids.source_id
     LEFT JOIN profiles p ON p.account_id = COALESCE(m.target_account_id, ids.source_id)
     LEFT JOIN deleted_accounts d ON d.account_id = ids.source_id
+    LEFT JOIN deleted_accounts target_deleted ON target_deleted.account_id = m.target_account_id
   `)
     .bind(JSON.stringify(ids))
     .all<ProfileRow & { source_id: string; id: string; member: number }>();
@@ -48,8 +49,8 @@ export async function loadPlayers(
   if (ids.length === 0) return new Map();
   return new Map(
     (await loadRows(db, ids)).map((row) => {
-      const { name, avatar } = ownProfile(row.id, Boolean(row.member), row);
-      return [row.source_id, { name, avatar }];
+      const { name, avatar, handle } = ownProfile(row.id, Boolean(row.member), row);
+      return [row.source_id, { name, avatar, handle, deleted: Boolean(row.deleted) }];
     }),
   );
 }

@@ -147,3 +147,52 @@ test("練習の結果はもう一局が全幅で、盤とロビーへのボタ�
   expect(close).toHaveBeenCalledOnce();
   expect(home).toHaveBeenCalledOnce();
 });
+
+test.each(["same-tab", "new-tab"] as const)(
+  "結果の相手のメニューから公開ページを開く（%s）",
+  async (playerLinks) => {
+    const screen = await render(ResultSheet, {
+      keyboard: false,
+      playerLinks,
+      outcome: {
+        detail: null,
+        placements: [
+          { seat: 0, rank: 1 },
+          { seat: 1, rank: 2 },
+        ],
+      },
+      reason: "対局が終わりました",
+      draw: false,
+      notes: new Map(),
+      chairs: [
+        {
+          kind: "self",
+          accountId: "player01",
+          name: "ゲスト1",
+          host: true,
+          avatar: autoAvatar("1"),
+          connected: true,
+        },
+        {
+          kind: "other",
+          accountId: "player02",
+          name: "ゲスト2",
+          host: false,
+          avatar: autoAvatar("2"),
+          connected: true,
+        },
+      ],
+      ownSeat: 0,
+      close: vi.fn<() => void>(),
+      home: vi.fn<() => void>(),
+    });
+    await expect.element(screen.getByRole("button", { name: "ゲスト1" })).not.toBeInTheDocument();
+    await screen.getByText("ゲスト1", { exact: true }).click();
+    await expect.element(screen.getByRole("group", { name: "プレイヤー" })).not.toBeInTheDocument();
+    await screen.getByRole("button", { name: "ゲスト2" }).click();
+    const link = screen.getByRole("link", { name: "プレイヤーページを見る" });
+    await expect.element(link).toHaveAttribute("href", "/users/player02");
+    expect(link.element().getAttribute("target")).toBe(playerLinks === "new-tab" ? "_blank" : null);
+    expect(link.element().getAttribute("rel")).toBe(playerLinks === "new-tab" ? "noopener" : null);
+  },
+);

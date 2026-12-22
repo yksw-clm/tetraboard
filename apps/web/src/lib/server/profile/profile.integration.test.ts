@@ -55,7 +55,28 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
   expect(await (await put(member, { ...input, handle: "" })).json()).toMatchObject({
     profile: { handle: null },
   });
-  expect((await put(another, { ...input, handle: "EXAMPLE" })).status).toBe(200);
+  expect((await put(another, { ...input, handle: "EXAMPLE" })).status).toBe(409);
+  expect((await put(member, { ...input, handle: "example" })).status).toBe(200);
+
+  expect((await loadPlayers(env.DB, [member, guest])).get(member)).toMatchObject({
+    handle: "example",
+    deleted: false,
+  });
+
+  const concurrent = await Promise.all(
+    [member, another].map((id) => put(id, { ...input, handle: "concurrent" })),
+  );
+  expect(concurrent.map(({ status }) => status).toSorted()).toEqual([200, 409]);
+  expect(
+    await env.DB.prepare(`
+    SELECT p.account_id AS profile, h.account_id AS history
+    FROM profiles p JOIN handle_history h ON h.handle = p.handle
+    WHERE p.handle = 'concurrent'
+  `).first(),
+  ).toEqual({
+    profile: concurrent[0]?.ok ? member : another,
+    history: concurrent[0]?.ok ? member : another,
+  });
 });
 
 test("未設定の名前とアイコンは統合後の内部 ID とログイン状態から引く", async () => {
@@ -73,12 +94,55 @@ test("未設定の名前とアイコンは統合後の内部 ID とログイン�
       avatar,
     ),
   ]);
-  const fallback = { name: "プレイヤー5678", avatar: autoAvatar(target) };
+  const fallback = {
+    name: "プレイヤー5678",
+    avatar: autoAvatar(target),
+    handle: null,
+    deleted: false,
+  };
   expect(await loadPlayers(env.DB, [source, target, unknown])).toEqual(
     new Map([
       [source, fallback],
       [target, fallback],
-      [unknown, { name: "ゲストabcd", avatar: autoAvatar(unknown) }],
+      [unknown, { name: "ゲストabcd", avatar: autoAvatar(unknown), handle: null, deleted: false }],
     ]),
   );
+});
+
+test("profiles を直接書き込んでも @ID の最初の持ち主と取得時刻を守る", async () => {
+  const owner = "trigger-owner";
+  const other = "trigger-other";
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(owner, other).run();
+  const insert = env.DB.prepare(
+    "INSERT INTO profiles (account_id, handle, updated_at) VALUES (?, ?, ?)",
+  );
+  const update = env.DB.prepare(
+    "UPDATE profiles SET handle = ?, updated_at = ? WHERE account_id = ?",
+  );
+  const history = env.DB.prepare(
+    "SELECT handle, account_id, claimed_at FROM handle_history WHERE account_id IN (?, ?) ORDER BY handle",
+  ).bind(owner, other);
+
+  await insert.bind(owner, "first_handle", 10).run();
+  await env.DB.prepare("DELETE FROM profiles WHERE account_id = ?").bind(owner).run();
+  await expect(insert.bind(other, "first_handle", 20).run()).rejects.toThrow("handle_taken");
+  await insert.bind(owner, "first_handle", 30).run();
+
+  await update.bind("next_handle", 40, owner).run();
+  await insert.bind(other, null, 50).run();
+  await expect(update.bind("first_handle", 60, other).run()).rejects.toThrow("handle_taken");
+  await update.bind("first_handle", 70, owner).run();
+  const saved = await env.DB.prepare(
+    "SELECT account_id, handle FROM profiles WHERE account_id IN (?, ?) ORDER BY account_id",
+  )
+    .bind(owner, other)
+    .all();
+  expect(saved.results).toEqual([
+    { account_id: other, handle: null },
+    { account_id: owner, handle: "first_handle" },
+  ]);
+  expect((await history.all()).results).toEqual([
+    { handle: "first_handle", account_id: owner, claimed_at: 10 },
+    { handle: "next_handle", account_id: owner, claimed_at: 40 },
+  ]);
 });

@@ -171,18 +171,26 @@ export async function readRecentMatches(
     const { publicId, gameId, endedAt } = first;
     const opponents = rows
       .filter((row) => row.seat !== ownSeat && row.accountId !== accountId)
-      .map((row) => ({
-        seat: row.seat,
-        kind: row.kind,
-        ...(row.kind === "human"
-          ? playerProfile(row.accountId, profiles)
-          : {
-              name: matchName(
-                { kind: "cpu", level: parseCpuLevel(row.cpuLevel) },
-                cpuOptions.get(gameId) ?? [],
-              ),
-            }),
-      }));
+      .map((row) => {
+        if (row.kind === "human") {
+          const { name, avatar, deleted } = playerProfile(row.accountId, profiles);
+          return {
+            seat: row.seat,
+            kind: row.kind,
+            name,
+            avatar,
+            ...(deleted ? {} : { accountId: row.accountId }),
+          };
+        }
+        return {
+          seat: row.seat,
+          kind: row.kind,
+          name: matchName(
+            { kind: "cpu", level: parseCpuLevel(row.cpuLevel) },
+            cpuOptions.get(gameId) ?? [],
+          ),
+        };
+      });
     matches.push({ publicId, gameId, endedAt, ...matchResult(rows, ownSeat), opponents });
   }
   const last = page.at(-1)!;

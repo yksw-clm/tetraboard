@@ -31,20 +31,27 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
     return failure(parsed.error === "reserved" ? "reserved_handle" : "invalid_handle");
   }
   const { handle } = parsed;
-  try {
-    await env.DB.prepare(`
-      INSERT INTO profiles (account_id, display_name, avatar_preset, handle, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(account_id) DO UPDATE SET display_name = excluded.display_name,
-        avatar_preset = excluded.avatar_preset, handle = excluded.handle, updated_at = excluded.updated_at
-    `)
-      .bind(account.id, name, avatar, handle, Date.now())
-      .run();
-  } catch (error) {
-    if (String(error).includes("UNIQUE constraint failed: profiles.handle")) {
-      return failure("handle_taken", 409);
-    }
-    throw error;
+  const now = Date.now();
+  const save = env.DB.prepare(`
+    INSERT INTO profiles (account_id, display_name, avatar_preset, handle, updated_at)
+    SELECT ?1, ?2, ?3, ?4, ?5
+    WHERE ?4 IS NULL OR EXISTS (
+      SELECT 1 FROM handle_history WHERE handle = ?4 AND account_id = ?1
+    )
+    ON CONFLICT(account_id) DO UPDATE SET display_name = excluded.display_name,
+      avatar_preset = excluded.avatar_preset, handle = excluded.handle, updated_at = excluded.updated_at
+  `).bind(account.id, name, avatar, handle, now);
+  if (handle === null) {
+    await save.run();
+  } else {
+    const [, saved] = await env.DB.batch([
+      env.DB.prepare(`
+        INSERT INTO handle_history (handle, account_id, claimed_at)
+        VALUES (?, ?, ?) ON CONFLICT(handle) DO NOTHING
+      `).bind(handle, account.id, now),
+      save,
+    ]);
+    if (!saved?.meta.changes) return failure("handle_taken", 409);
   }
   return Response.json({ profile: { name, avatar, handle, nameSet: true } });
 };

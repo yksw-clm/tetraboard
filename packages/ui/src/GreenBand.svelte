@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  let { children }: { children: Snippet } = $props();
+  let { children, compact = false }: { children: Snippet; compact?: boolean } = $props();
 </script>
 
-<div class="band"><div class="body">{@render children()}</div></div>
+<div class="band" class:compact><div class="body">{@render children()}</div></div>
 
 <style>
   .band {
@@ -18,7 +18,10 @@
     color: var(--c-surface);
     /* 緑の地の上では緑の枠が見えないので、フォーカスの枠を白にする（ADR 0065 の決定 2）。 */
     --focus-color: var(--c-surface);
-    padding-block: var(--s5) var(--band-bottom, var(--s6));
+    padding-block: var(--s5) var(--s6);
+  }
+  .compact {
+    padding-block-end: var(--s5);
   }
   .body {
     padding-inline: var(--s4);

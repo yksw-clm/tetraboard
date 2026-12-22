@@ -18,7 +18,13 @@ export interface RecentMatch {
   mode: LobbyMode;
   result: MatchResult;
   endedAt: number;
-  opponents: { seat: number; kind: "human" | "cpu"; name: string; avatar?: AvatarPresetId }[];
+  opponents: {
+    seat: number;
+    kind: "human" | "cpu";
+    name: string;
+    avatar?: AvatarPresetId;
+    accountId?: string;
+  }[];
 }
 export interface MatchPage {
   matches: RecentMatch[];

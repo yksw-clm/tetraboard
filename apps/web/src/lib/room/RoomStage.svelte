@@ -3,8 +3,10 @@
   // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
   import "./layout.css";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
+  import PlayerMenu from "#lib/players/PlayerMenu.svelte";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
   import type { Snippet } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import type { GameView } from "./game-view";
   import { chairName, cpuLabel, formatTime, remainingTime, type Chair } from "./presentation";
 
@@ -18,6 +20,7 @@
     statusStart = false,
     statusActions = false,
     inert = false,
+    playerLinks,
   }: {
     view: GameView;
     chairs: readonly Chair[];
@@ -29,11 +32,13 @@
     /** 状態の帯にゲームのボタンが並ぶか。スマホでは帯を 2 段にするので高くする。 */
     statusActions?: boolean;
     inert?: boolean;
+    playerLinks?: "same-tab" | "new-tab";
   } = $props();
   const { seats, board, cpuOptions } = $derived(view);
   const { render, panel, layoutClass } = $derived(board);
   const waiting = $derived(snapshot?.status === "waiting");
   const twoSeats = $derived(view.seatCount === 2);
+  const desktop = new MediaQuery("min-width: 1024px");
   const top = $derived(twoSeats ? 1 : 2);
 </script>
 
@@ -68,6 +73,16 @@
           : "offline"
       : undefined}
   />
+  {#if playerLinks && chair?.kind === "other" && chair.accountId && !chair.deleted}
+    <PlayerMenu
+      accountId={chair.accountId}
+      name={chair.name}
+      avatar={chair.avatar}
+      handle={chair.handle}
+      newTab={playerLinks === "new-tab"}
+      side={position === 0 || (position === 3 && !desktop.current) ? "above" : "below"}
+    />
+  {/if}
 {/snippet}
 
 <main
@@ -138,6 +153,12 @@
   .stage {
     position: relative;
     display: grid;
+  }
+  [data-room-card] {
+    position: relative;
+  }
+  [data-room-card]:has(:global(button[aria-expanded="true"])) {
+    z-index: 3;
   }
   .board {
     width: var(--board-size);
