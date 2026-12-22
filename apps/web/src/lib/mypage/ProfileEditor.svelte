@@ -211,6 +211,8 @@
     void focusSelected();
   }
 
+  // 文字を打つ編集の画面なので、変えたまま × や Esc で閉じるときは同じシートの中で確かめる。
+  // 背景を押しても閉じないのは、ほかのシートと同じ。通報などの選ぶシートでは確かめない。
   function dismiss() {
     if (saving) return;
     if (bitmap) void back();
