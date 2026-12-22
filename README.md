@@ -55,22 +55,24 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 
 ## ディレクトリ
 
-| 場所                      | 中身                                         |
-| ------------------------- | -------------------------------------------- |
-| `apps/web`                | 画面と HTTP の入口（SvelteKit）              |
-| `apps/realtime`           | 状態を持つ処理（Durable Objects と定期処理） |
-| `packages/client-address` | Rate Limiting に使う接続元の正規化           |
-| `packages/short-id`       | ルームと対局の公開 ID                        |
-| `packages/game-core`      | ゲームの共通の型（契約）                     |
-| `packages/rating`         | レートの計算と表示用の換算                   |
-| `packages/realtime-api`   | 2 つの Worker の間の RPC の契約              |
-| `packages/four-shogi`     | 四人将棋                                     |
-| `packages/ui`             | 画面の共有部品とデザイントークン             |
-| `packages/shogi-ui`       | 将棋の盤、駒、駒台の共有部品                 |
-| `packages/stone-ui`       | 石の盤、石、席の印の共有部品                 |
-| `packages/reversi`        | リバーシ                                     |
-| `docs/rules/`             | ゲームの規則                                 |
-| `docs/adr/`               | 技術上の判断とその理由                       |
+| 場所                        | 中身                                                             |
+| --------------------------- | ---------------------------------------------------------------- |
+| `apps/web`                  | 画面と HTTP の入口（SvelteKit）                                  |
+| `apps/realtime`             | 状態を持つ処理（Durable Objects と定期処理）                     |
+| `packages/client-address`   | Rate Limiting に使う接続元の正規化                               |
+| `packages/short-id`         | ルームと対局の公開 ID                                            |
+| `packages/game-core`        | ゲームの共通の型（契約）                                         |
+| `packages/account-deletion` | 退会で消す行の SQL（画面と D1 の復旧の道具で共有）               |
+| `scripts/d1-restore`        | D1 を戻したあとの退会とロビーの直し（[手順](docs/d1-backup.md)） |
+| `packages/rating`           | レートの計算と表示用の換算                                       |
+| `packages/realtime-api`     | 2 つの Worker の間の RPC の契約                                  |
+| `packages/four-shogi`       | 四人将棋                                                         |
+| `packages/ui`               | 画面の共有部品とデザイントークン                                 |
+| `packages/shogi-ui`         | 将棋の盤、駒、駒台の共有部品                                     |
+| `packages/stone-ui`         | 石の盤、石、席の印の共有部品                                     |
+| `packages/reversi`          | リバーシ                                                         |
+| `docs/rules/`               | ゲームの規則                                                     |
+| `docs/adr/`                 | 技術上の判断とその理由                                           |
 
 ## 文書の案内
 
