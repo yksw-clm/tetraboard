@@ -2,6 +2,11 @@
   import type { PlayerProfile } from "#lib/profile/players.ts";
   // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
   import "#lib/room/layout.css";
+  import AdvantagePanel from "#lib/advantage/AdvantagePanel.svelte";
+  import { startAdvantage } from "#lib/advantage/client.ts";
+  import type { AdvantageAccess } from "#lib/advantage/access.ts";
+  import type { Advantage } from "#lib/advantage/protocol.ts";
+  import { MediaQuery } from "svelte/reactivity";
   import { tick } from "svelte";
   import { goto } from "$app/navigation";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
@@ -11,7 +16,7 @@
   import RoomAside from "#lib/room/RoomAside.svelte";
   import RoomHeader from "#lib/room/RoomHeader.svelte";
   import RoomStage from "#lib/room/RoomStage.svelte";
-  import type { ReplayPosition } from "./frames";
+  import type { ReplayPosition, ReplayStep } from "./frames";
   import type { MoveLabel } from "./moves";
   import MoveList from "./MoveList.svelte";
   import ReplayBar from "./ReplayBar.svelte";
@@ -27,6 +32,7 @@
     last,
     go,
     moves,
+    advantage,
   }: {
     publicId: string;
     endedAt: number;
@@ -38,6 +44,7 @@
     last: number;
     go: (step: number) => void;
     moves?: readonly MoveLabel[] | null;
+    advantage?: { access: AdvantageAccess; steps: readonly ReplayStep[] };
   } = $props();
 
   const dateFormat = new Intl.DateTimeFormat("ja-JP", {
@@ -58,16 +65,56 @@
     ),
   );
   const ownSeat = $derived(snapshot.yourSeat);
+  const gameId = $derived(snapshot.gameId);
   const canShowResult = $derived(snapshot.status === "finished" && !!result && !!snapshot.outcome);
   let resultOpen = $state(false);
   let resultKeyboard = $state(false);
   const listId = $props.id();
+  const graphId = `${listId}-advantage`;
   let listOpen = $state(false);
   let listButton = $state<HTMLButtonElement>();
   let popup = $state<HTMLElement>();
 
+  const desktop = new MediaQuery("min-width: 1024px");
+  const graphTab = 2;
+  let asideTab = $state(1);
+  let graphOpen = $state(false);
+  let graphButton = $state<HTMLButtonElement>();
+  let graphPopup = $state<HTMLElement>();
+  let requested = $state(false);
+  let points = $state<(Advantage | null)[]>([]);
+  let failed = $state(false);
+
+  $effect(() => {
+    if (advantage?.access === "graph" && desktop.current && asideTab === graphTab) requested = true;
+  });
+
+  $effect(() => {
+    if (!requested || advantage?.access !== "graph") return;
+    points = [];
+    failed = false;
+    const job = startAdvantage({
+      gameId,
+      key: publicId,
+      states: advantage.steps.map(({ state }) => state),
+      onPoint: (_, point) => points.push(point),
+      onDone: () => {},
+      onError: () => (failed = true),
+    });
+    return job.stop;
+  });
+
+  function toggleGraph() {
+    graphOpen = !graphOpen;
+    if (graphOpen) {
+      listOpen = false;
+      if (advantage?.access === "graph") requested = true;
+    }
+  }
+
   async function toggleList(event: MouseEvent) {
     listOpen = !listOpen;
+    if (listOpen) graphOpen = false;
     if (listOpen && openedByKeyboard(event)) {
       await tick();
       popup
@@ -77,18 +124,25 @@
   }
 
   function closeOnOutsidePress(event: PointerEvent) {
-    if (!listOpen || !(event.target instanceof Node)) return;
+    if ((!listOpen && !graphOpen) || !(event.target instanceof Node)) return;
     // 帯の操作（進む・戻る・つまみ・手数）では閉じない。今の手の行が付いて動く（ADR 0053）。
-    if (popup?.contains(event.target)) return;
+    if (popup?.contains(event.target) || graphPopup?.contains(event.target)) return;
     if (event.target instanceof Element && event.target.closest("[data-replay-bar]")) return;
     listOpen = false;
+    graphOpen = false;
   }
 
   function closeOnEscape(event: KeyboardEvent) {
-    if (!listOpen || event.key !== "Escape" || !popup?.clientHeight) return;
-    event.preventDefault();
-    listOpen = false;
-    listButton?.focus();
+    if (event.defaultPrevented || event.key !== "Escape") return;
+    if (graphOpen && graphPopup?.clientHeight) {
+      event.preventDefault();
+      graphOpen = false;
+      graphButton?.focus();
+    } else if (listOpen && popup?.clientHeight) {
+      event.preventDefault();
+      listOpen = false;
+      listButton?.focus();
+    }
   }
 
   function home() {
@@ -102,6 +156,7 @@
 
   function showResult(event: MouseEvent) {
     listOpen = false;
+    graphOpen = false;
     resultKeyboard = openedByKeyboard(event);
     resultOpen = true;
   }
@@ -135,6 +190,10 @@
     {toggleList}
     {listId}
     bind:listButton
+    {graphId}
+    {graphOpen}
+    toggleGraph={advantage ? toggleGraph : undefined}
+    bind:graphButton
   />
 {/snippet}
 
@@ -148,7 +207,25 @@
   {/if}
 {/snippet}
 
-<div class="room">
+{#snippet graphPanel(compact: boolean)}
+  {#if advantage}
+    <AdvantagePanel
+      access={advantage.access}
+      {points}
+      {failed}
+      {step}
+      {last}
+      go={goToStep}
+      {compact}
+    />
+  {/if}
+{/snippet}
+
+{#snippet graphTabPanel()}
+  {#if asideTab === graphTab}{@render graphPanel(false)}{/if}
+{/snippet}
+
+<div class="room" class:graph-open={graphOpen}>
   <RoomHeader
     header={view.header}
     roomName={`${dateFormat.format(endedAt)} の対局`}
@@ -175,7 +252,22 @@
     {status}
     statusActions={false}
   />
-  <RoomAside {record} selected={1} />
+  <RoomAside
+    {record}
+    bind:selected={asideTab}
+    afterRecord={advantage ? { label: "形勢", panel: graphTabPanel } : undefined}
+  />
+  {#if advantage}
+    <section
+      class="graph-popup"
+      id={graphId}
+      aria-label="形勢"
+      hidden={!graphOpen}
+      bind:this={graphPopup}
+    >
+      {#if graphOpen}{@render graphPanel(true)}{/if}
+    </section>
+  {/if}
   <section
     class="move-popup"
     id={listId}
@@ -213,7 +305,8 @@
     --top-height: 48px;
     --side-width: 300px;
   }
-  .move-popup {
+  .move-popup,
+  .graph-popup {
     display: none;
   }
   .unavailable {
@@ -223,6 +316,21 @@
     font-size: var(--fs-small);
   }
   @media (max-width: 1023px) {
+    .graph-open > :global(main) {
+      align-content: start;
+    }
+    .graph-popup:not([hidden]) {
+      display: block;
+      position: fixed;
+      z-index: 3;
+      left: var(--s2);
+      right: var(--s2);
+      bottom: calc(var(--room-status-mobile) + var(--s2));
+      border: var(--bw) solid var(--c-border);
+      border-radius: var(--r-panel);
+      background: var(--c-surface);
+      box-shadow: var(--shadow-overlay);
+    }
     .move-popup:not([hidden]) {
       display: block;
       position: fixed;

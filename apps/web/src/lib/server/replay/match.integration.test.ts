@@ -49,6 +49,10 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
   assert(outcome);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(merged),
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES ('spectator-premium', 0)"),
+    env.DB.prepare(
+      "INSERT INTO premium_subscriptions VALUES ('sub_replay', 'spectator-premium', 'active', 'month', 0, ?, 1, 0)",
+    ).bind(Date.now() + 60_000),
     env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, merged),
     env.DB.prepare(`
       INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
@@ -82,6 +86,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     vi.restoreAllMocks();
   }
   expect(page.headers.get("X-Robots-Tag")).toBe("noindex");
+  expect(page.headers.get("Cache-Control")).toBe("private, no-store");
   expect(record).toEqual({
     publicId,
     origin: "room",
@@ -102,11 +107,16 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     endedAt: 300,
     events,
     viewerSeat: 0,
+    viewerPremium: false,
     placements: outcome.placements,
   });
   expect(await loadPage(publicId, merged).data).toMatchObject({ viewerSeat: 1 });
   expect(await loadPage(publicId, "spectator").data).toMatchObject({ viewerSeat: null });
-  expect(await loadPage(publicId).data).toMatchObject({ viewerSeat: null });
+  expect(await loadPage(publicId, "spectator-premium").data).toMatchObject({
+    viewerSeat: null,
+    viewerPremium: true,
+  });
+  expect(await loadPage(publicId).data).toMatchObject({ viewerSeat: null, viewerPremium: false });
 
   const steps = replaySteps(reversi, isAutomaticEvent, record);
   const positions = steps?.map((step, index) => replayPosition(reversi, record, step, index));

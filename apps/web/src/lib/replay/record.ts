@@ -10,6 +10,7 @@ export interface ReplayRecord extends RoomRecord {
   startedAt: number;
   endedAt: number;
   viewerSeat: number | null;
+  viewerPremium: boolean;
   /** D1 に保存した席ごとの順位とチーム。再生した結果と照らす。 */
   placements: readonly Placement[];
 }

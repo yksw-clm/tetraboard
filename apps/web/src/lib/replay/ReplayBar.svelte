@@ -10,6 +10,10 @@
     toggleList,
     listId,
     listButton = $bindable(),
+    graphOpen = false,
+    graphId,
+    toggleGraph,
+    graphButton = $bindable(),
   }: {
     step: number;
     last: number;
@@ -18,6 +22,10 @@
     toggleList?: (event: MouseEvent) => void;
     listId?: string;
     listButton?: HTMLButtonElement;
+    graphOpen?: boolean;
+    graphId?: string;
+    toggleGraph?: () => void;
+    graphButton?: HTMLButtonElement;
     showResult?: (event: MouseEvent) => void;
   } = $props();
 
@@ -71,6 +79,19 @@
     >
       <span><b>{step}</b> / {last} 手</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+    </button>
+  {/if}
+  {#if toggleGraph}
+    <button
+      class="count-button graph-button"
+      type="button"
+      bind:this={graphButton}
+      aria-expanded={graphOpen}
+      aria-controls={graphId}
+      onclick={toggleGraph}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 5-6 4 3 4-7 5 5" /></svg>
+      形勢
     </button>
   {/if}
   {#if showResult}
@@ -131,7 +152,7 @@
     border-color: var(--c-accent);
     background: var(--c-accent-soft);
   }
-  .count-button[aria-expanded="true"] svg {
+  .count-button:not(.graph-button)[aria-expanded="true"] svg {
     transform: rotate(180deg);
   }
   @media (max-width: 1023px) {
@@ -139,7 +160,7 @@
       border-radius: 0;
       padding-left: var(--s3);
     }
-    .count:has(+ .count-button) {
+    span.count:has(+ .count-button) {
       display: none;
     }
     .count-button {

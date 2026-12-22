@@ -54,3 +54,35 @@ test("手の一覧をキーボードで開き、選択や帯の操作では閉�
   await userEvent.click(screen.container.querySelector(".board")!, { position: { x: 4, y: 4 } });
   await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
 });
+
+test("スマホでは形勢と手の一覧を切り替え、Esc で閉じる", async () => {
+  await page.viewport(390, 664);
+  const { view, snapshot } = replayLayout(2);
+  const screen = await render(ReplayFrame, {
+    publicId: "0123456789",
+    endedAt: 0,
+    view,
+    position: { snapshot, serverTime: 0 },
+    step: 0,
+    last: 0,
+    go: vi.fn<(step: number) => void>(),
+    moves: [{ mark: "", text: "開始", move: false }],
+    advantage: { access: "entry", steps: [] },
+  });
+  const list = screen.getByRole("button", { name: /^手の一覧/ });
+  const toggle = screen.getByRole("button", { name: "形勢", exact: true });
+  await list.click();
+  await toggle.click();
+  await expect.element(list).toHaveAttribute("aria-expanded", "false");
+  const popup = screen.getByRole("region", { name: "形勢" });
+  await expect.element(popup.getByText("形勢のグラフは Premium で見られます。")).toBeVisible();
+  await expect
+    .element(popup.getByRole("link", { name: "Premium について" }))
+    .toHaveAttribute("href", "/premium");
+  await list.click();
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.element(toggle).toHaveFocus();
+});
