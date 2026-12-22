@@ -1,5 +1,6 @@
 import { testProfile } from "../../../test/profile.ts";
 import { expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
@@ -7,7 +8,15 @@ import type { Account } from "#lib/auth.ts";
 import Mypage from "./Mypage.svelte";
 
 const now = Date.UTC(2026, 11, 1);
-const empty = { createdAt: null, total: 0, standings: [], recent: { matches: [], before: null } };
+const empty = {
+  createdAt: null,
+  total: 0,
+  standings: [],
+  ratings: [],
+  trends: [],
+  tournamentWins: [],
+  recent: { matches: [], before: null },
+};
 
 test("本人なし、ゲスト、ログイン中のプロフィールを出す", async () => {
   const screen = await render(Mypage, {
@@ -84,4 +93,73 @@ test("最初に戦績のあるゲームを選び、ゲームとモードを切�
   await stats.getByRole("button", { name: "四人五目並べ", exact: true }).click();
   await expect.element(stats.getByText("1位率 .500")).toBeVisible();
   expect(stats.getByRole("list").element().textContent).not.toMatch(/\.\d{3}/);
+});
+
+test("375px でレートとゲーム名を表示し、ダブルスでは大会優勝だけが残る", async () => {
+  await page.viewport(375, 664);
+  const gameId = "four-reversi";
+  const screen = await render(Mypage, {
+    account: {
+      state: "member",
+      id: "member",
+      profile: testProfile("member", true),
+      providers: ["google"],
+    },
+    mypage: {
+      ...empty,
+      ratings: [{ gameId, games: 5, rating: 1523 }],
+      trends: [
+        { gameId, games: 4, rating: 1500 },
+        { gameId, games: 5, rating: 1523 },
+      ],
+      tournamentWins: [{ gameId, wins: 2 }],
+    },
+    now,
+  });
+  const stats = screen.getByRole("region", { name: "戦績" });
+  const game = stats.getByRole("heading", { name: "四人リバーシ" });
+  const number = stats.getByText("レート 1523", { exact: true });
+  const modes = stats.getByRole("group", { name: "モード" });
+  const chart = stats.getByRole("img", { name: "最近2局のレート。1500から1523" });
+  await expect.element(game).toBeVisible();
+  await expect.element(number).toBeVisible();
+  await expect.element(chart).toBeVisible();
+  await expect.element(stats.getByText("最近2局のレート", { exact: true })).toBeVisible();
+  const wins = stats.getByText("大会優勝 2回");
+  await expect.element(wins).toBeVisible();
+  for (const element of [game, number, modes]) {
+    expect(element.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      stats.element().getBoundingClientRect().right,
+    );
+  }
+  expect(document.documentElement.scrollWidth).toBe(375);
+  await modes.getByRole("button", { name: "ダブルス" }).click();
+  await expect.element(number).not.toBeInTheDocument();
+  await expect.element(chart).not.toBeInTheDocument();
+  await expect.element(wins).toBeVisible();
+});
+
+test("認定中は局数を出し、履歴が 1 局以下のときは折れ線を出さない", async () => {
+  const gameId = "shogi";
+  const screen = await render(Mypage, {
+    account: { state: "guest", id: "guest", profile: testProfile("guest") },
+    mypage: {
+      ...empty,
+      ratings: [{ gameId, games: 2, rating: 1480 }],
+      trends: [{ gameId, games: 2, rating: 1480 }],
+      tournamentWins: [{ gameId: "four-gomoku", wins: 1 }],
+    },
+    now,
+  });
+  const stats = screen.getByRole("region", { name: "戦績" });
+  await stats.getByRole("button", { name: "将棋", exact: true }).click();
+  const placement = stats.getByText("認定中 2/5局", { exact: true });
+  await expect.element(placement).toBeVisible();
+  await expect.element(stats.getByText("1480", { exact: true })).not.toBeInTheDocument();
+  await expect.element(stats.getByRole("group", { name: "モード" })).not.toBeInTheDocument();
+  await expect.element(stats.getByRole("img", { name: /^最近/ })).not.toBeInTheDocument();
+  await stats.getByRole("button", { name: "四人五目並べ", exact: true }).click();
+  await expect.element(placement).not.toBeInTheDocument();
+  await expect.element(stats.getByRole("img", { name: /^最近/ })).not.toBeInTheDocument();
+  await expect.element(stats.getByText("大会優勝 1回")).toBeVisible();
 });
