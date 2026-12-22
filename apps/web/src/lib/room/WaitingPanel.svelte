@@ -43,6 +43,7 @@
   </h2>
   <p class="note">{note}</p>
   {#each chairs as chair, seat (seat)}
+    {@const level = chair.kind === "cpu" ? cpuLabel(options, chair.level) : undefined}
     <div class="row" class:mine={chair.kind === "self"}>
       <span class="number">席{seat + 1}</span>
       <Avatar
@@ -54,7 +55,7 @@
       />
       <div class="name">
         <FitText text={chairName(chair)} />
-        {#if chair.kind === "cpu"}<span class="level">{cpuLabel(options, chair.level)}</span>{/if}
+        {#if level}<span class="level">{level}</span>{/if}
       </div>
       {#if chair.kind === "empty"}
         {#if !seated}<Button size="small" disabled={!ready} onclick={() => join(seat)}>

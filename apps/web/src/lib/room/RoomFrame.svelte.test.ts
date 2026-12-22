@@ -8,6 +8,7 @@ import "@tetraboard/ui/tokens.css";
 import { settings } from "#lib/settings/settings.svelte.ts";
 import { soundPlayer } from "#lib/sound/player.ts";
 import { settingsKey } from "#lib/settings/read.ts";
+import type { PlayerProfile } from "#lib/profile/players.ts";
 import type { RoomCommand } from "./connection";
 import RoomFrame from "./RoomFrame.svelte";
 import type { GameView } from "./game-view";
@@ -315,6 +316,142 @@ test.each(["waiting", "out", "spectator"] as const)("%s では確認なしで退
   await expect
     .element(screen.getByRole("dialog", { name: "退室しますか？" }))
     .not.toBeInTheDocument();
+});
+
+test("レート戦の脱落シートは一度だけ開き、狭い席札の名前と時計を収める", async () => {
+  await page.viewport(375, 548);
+  const name = "ゆうぐれ盤面研究会の四人将棋係";
+  const playing: GameView = {
+    ...view,
+    seatCount: 4,
+    board: { panel: createRawSnippet(() => ({ render: () => "<div></div>" })) },
+    seats: {
+      order: [0, 1, 2, 3],
+      notes: [],
+      clock: {
+        remainingMs: [30000, 30000, 30000, 30000],
+        running: null,
+        timeControl: { byoyomiMs: 30000 },
+      },
+    },
+  };
+  const live: RoomSnapshot = {
+    ...snapshot,
+    gameId: "four-shogi",
+    seatCount: 4,
+    seats: [
+      ...snapshot.seats,
+      { kind: "cpu", level: { rated: "tier" } },
+      { kind: "cpu", level: 1 },
+    ],
+    rated: { aborted: false, startDeadline: null, seats: [], result: null },
+  };
+  const screen = await render(RoomFrame, {
+    ...props,
+    view: playing,
+    snapshot: live,
+    initialPlayers: new Map<string, PlayerProfile>([
+      [
+        "player0000",
+        {
+          name,
+          handle: null,
+          deleted: false,
+          avatar: { kind: "preset", id: "a7e7ab0a-0001-4000-8000-000000000001" },
+        },
+      ],
+    ]),
+  });
+  const card = screen.container.querySelector(".bottom-card")!;
+  const label = card.querySelector(".name .label")!;
+  const range = document.createRange();
+  range.selectNodeContents(label);
+  const lines = [...range.getClientRects()].filter(({ width }) => width > 0);
+  expect(label.textContent?.trim()).toBe(name);
+  expect(lines).toHaveLength(2);
+  expect(lines[1]!.bottom).toBeLessThanOrEqual(
+    card.querySelector(".line")!.getBoundingClientRect().top + 2,
+  );
+  expect(card.querySelector(".line")?.textContent).toMatch(/手番\s*00:30/);
+
+  const eliminated: GameView = {
+    ...playing,
+    seats: {
+      ...playing.seats,
+      notes: [{ kind: "out", label: "投了", message: "投了しました", rank: 4 }],
+    },
+  };
+  await screen.rerender({ view: eliminated, snapshot: { ...live, pendingSeats: [1] } });
+  const dialog = screen.getByRole("dialog", { name: "脱落しました" });
+  await expect.element(dialog.getByText("4位")).toBeVisible();
+  await expect.element(dialog.getByText(/残りの 3 人/)).toBeVisible();
+  await expect.element(dialog.getByRole("link", { name: "ロビーへ" })).toHaveAttribute("href", "/");
+  await dialog.getByRole("button", { name: "観戦を続ける" }).click();
+  await screen.rerender({ snapshot: { ...live, pendingSeats: [2], version: "next" } });
+  await expect.element(dialog).not.toBeInTheDocument();
+});
+
+test("レート戦の結果は保存を待って本人の順位を出し、除外に変わればレートを消す", async () => {
+  await page.viewport(375, 548);
+  const url = "/api/rated/reversi/standing?before=1500";
+  let reads = 0;
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    if (input !== url) return Response.json({});
+    reads++;
+    return Response.json(
+      reads === 1 ? { games: 5, rank: 8, beforeRank: 8 } : { games: 6, rank: 4, beforeRank: 8 },
+    );
+  });
+  const rated: NonNullable<RoomSnapshot["rated"]> = {
+    aborted: false,
+    startDeadline: null,
+    seats: [
+      { rating: 1500, games: 5 },
+      { rating: 1500, games: 4 },
+    ],
+    result: {
+      excluded: false,
+      changes: [
+        { rating: 1510, games: 6 },
+        { rating: 1490, games: 5 },
+      ],
+    },
+  };
+  const ratedFinish: RoomSnapshot = {
+    ...snapshot,
+    gameId: "reversi",
+    status: "finished",
+    pendingSeats: [],
+    rated,
+    outcome: {
+      detail: null,
+      placements: [
+        { seat: 0, rank: 1 },
+        { seat: 1, rank: 2 },
+      ],
+    },
+  };
+  const screen = await render(RoomFrame, {
+    ...props,
+    snapshot: ratedFinish,
+    view: { ...view, result: { reason: () => "終局", draw: false, notes: new Map() } },
+  });
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(dialog.getByRole("status")).toHaveTextContent("結果を保存しています…");
+  await expect.element(dialog.getByRole("list").getByText("+10", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText("−10", { exact: true })).not.toBeInTheDocument();
+  await expect
+    .element(dialog.getByRole("link", { name: "もう一度マッチング" }))
+    .toHaveAttribute("href", "/games/reversi?rated=1");
+  await expect
+    .poll(() => dialog.element().textContent, { timeout: 4000 })
+    .toContain("ランキング 8位 → 4位");
+  expect(reads).toBe(2);
+  await screen.rerender({
+    snapshot: { ...ratedFinish, rated: { ...rated, result: { excluded: true } } },
+  });
+  await expect.element(dialog.getByText("1510", { exact: true })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText("+10", { exact: true })).not.toBeInTheDocument();
 });
 
 test("自分の発言とチャットを見ている間はトーストを出さない", async () => {

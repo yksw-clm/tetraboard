@@ -12,6 +12,8 @@
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
+  import RatedResult from "./RatedResult.svelte";
+  import { ratedSeatResult, signedDelta } from "./rated-result";
   import { chairName, ROOM_CLOSED_TEXT, type Chair } from "./presentation";
   let {
     keyboard,
@@ -28,6 +30,7 @@
     ownSeat,
     close,
     playerLinks,
+    rated,
   }: {
     keyboard: boolean;
     /** ルームが閉じたか。真なら見出しの下に一文を出す。 */
@@ -44,6 +47,7 @@
     ownSeat: number | null;
     close: () => void;
     playerLinks?: "same-tab" | "new-tab";
+    rated?: { gameId: string; info: NonNullable<RoomSnapshot["rated"]> };
   } = $props();
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
@@ -66,6 +70,11 @@
     groups.size ? placements.filter(({ team }) => team === undefined) : placements,
   );
   const twoPlayer = $derived(chairs.length === 2 && groups.size === 0);
+  const ownRating = $derived(ownSeat === null ? null : ratedSeatResult(rated?.info, ownSeat));
+  const rematch = $derived(
+    rated && ownSeat !== null ? `/games/${rated.gameId}?rated=1` : undefined,
+  );
+  const showDeltas = $derived(rated?.info.result?.excluded === false);
 
   function resultLabel(rank: number | undefined) {
     return draw ? "引き分け" : rank === 1 ? "勝ち" : "負け";
@@ -76,6 +85,7 @@
   {@const chair = chairs[seat]}
   {@const stat = stats?.get(seat)}
   {@const note = notes.get(seat)}
+  {@const change = ratedSeatResult(rated?.info, seat)}
   {#if chair}
     <li class:mine={seat === ownSeat}>
       {#if !grouped && !twoPlayer}<b class:first={rank === 1}>{rank}</b>{/if}
@@ -91,7 +101,11 @@
         </Avatar>
       </div>
       <div class="player-name">
-        <FitText text={chairName(chair)} />
+        <FitText
+          text={rated && chair.kind === "cpu" ? "CPU" : chairName(chair)}
+          wrap={!!rated}
+          maxLines={2}
+        />
         {#if seat !== ownSeat && playerLinks && (chair.kind === "self" || chair.kind === "other") && chair.accountId && !chair.deleted && !chair.recordOnly}
           <PlayerMenu
             accountId={chair.accountId}
@@ -112,6 +126,9 @@
           {note ?? (!grouped && (draw || rank === 1) ? resultLabel(rank) : "")}
         </span>
       {/if}
+      {#if showDeltas && chair.kind !== "cpu" && change && !change.placement}
+        <span class="delta" class:up={change.delta > 0}>{signedDelta(change.delta)}</span>
+      {/if}
     </li>
   {/if}
 {/snippet}
@@ -121,7 +138,7 @@
   label="対局終了"
   {close}
   {modal}
-  focusTarget={keyboard ? ".actions button" : ".result-content"}
+  focusTarget={keyboard ? ".actions :is(a, button)" : ".result-content"}
 >
   <section class="result-content" tabindex="-1">
     <h2>対局終了</h2>
@@ -134,6 +151,9 @@
           {own.rank}<small>位</small>
         {/if}
       </div>
+    {/if}
+    {#if rated && ownRating}
+      <RatedResult gameId={rated.gameId} result={ownRating} />
     {/if}
     <p>{reason}</p>
     {#each groups as [team, members] (team)}
@@ -157,7 +177,10 @@
       </ol>
     {/if}
     <SheetActions>
-      <div class="actions">
+      <div class="actions" class:pair={!!rematch}>
+        {#if rematch}<Button size="large" variant="primary" href={rematch}>
+            もう一度マッチング
+          </Button>{/if}
         <Button size="large" onclick={close}>閉じる</Button>
       </div>
     </SheetActions>
@@ -203,7 +226,7 @@
   }
   ol {
     display: grid;
-    grid-template-columns: max-content max-content minmax(0, 1fr) repeat(3, max-content);
+    grid-template-columns: max-content max-content minmax(0, 1fr) repeat(4, max-content);
     list-style: none;
     margin: 0;
     padding: 0;
@@ -264,6 +287,17 @@
   .result:not(:empty) {
     padding-left: var(--column-space);
   }
+  .delta {
+    grid-column: 7;
+    min-width: 3.2em;
+    padding-left: var(--column-space);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .delta.up {
+    color: var(--c-accent-text);
+    font-weight: var(--fw-strong);
+  }
   .team-name {
     grid-column: 1 / 4;
   }
@@ -286,5 +320,9 @@
   }
   .actions {
     display: grid;
+  }
+  .pair {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s2);
   }
 </style>

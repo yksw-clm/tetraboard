@@ -8,6 +8,7 @@ import {
 import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
 import { ratingSystem } from "./reads.ts";
+import type { RatedStanding } from "#lib/rating/standing.ts";
 
 const hasIdentity = "EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = r.account_id)";
 
@@ -26,6 +27,11 @@ export type Ranking = { top: RankingEntry[]; viewer: RankingEntry | { placement:
 
 type RankedRow = { source_id: string; id: string; rating: number };
 type ViewerRow = RankedRow & { games: number; eligible: number };
+
+function rankFromCount(result: D1Result) {
+  const [count] = result.results as { above: number }[];
+  return count!.above + 1;
+}
 
 /** 載せる人数。ゲームのページの入口は 1 位だけを読む（ADR 0122 の決定 4）。 */
 export const rankingSize = 100;
@@ -71,6 +77,7 @@ export function rankingAboveStatement(
   accountId: string,
   system: RatingSystem,
   now = Date.now(),
+  before: number | null = null,
 ): D1PreparedStatement {
   const { mu, publicBase, publicScale } = skillPolicy;
   const unrounded = (raw: string) =>
@@ -84,7 +91,7 @@ export function rankingAboveStatement(
   return db
     .prepare(`
     WITH viewer AS (
-      SELECT ${unrounded("r.rating")} AS value
+      SELECT COALESCE(?4, ${unrounded("r.rating")}) AS value
       FROM ratings r
       WHERE r.game_id = ?1 AND r.account_id = ?2 AND r.games >= 5 AND ${hasIdentity} AND ${notSuspended}
     ), parts AS (
@@ -100,10 +107,41 @@ export function rankingAboveStatement(
     )
     SELECT COUNT(*) AS above
     FROM raw_boundary b CROSS JOIN ratings r
-    WHERE r.game_id = ?1 AND r.games >= 5 AND r.rating >= ${lowerBound}
+    WHERE r.game_id = ?1 AND r.account_id <> ?2 AND r.games >= 5 AND r.rating >= ${lowerBound}
       AND ${unrounded("r.rating")} >= b.cutoff AND ${hasIdentity} AND ${notSuspended}
   `)
-    .bind(gameId, accountId, now);
+    .bind(gameId, accountId, now, before);
+}
+
+export async function readRatedStanding(
+  db: D1Database,
+  gameId: string,
+  accountId: string,
+  before: number | null,
+  now = Date.now(),
+): Promise<RatedStanding> {
+  const system = ratingSystem(gameId);
+  if (!system) return { games: 0, rank: null, beforeRank: null };
+  const statements = [
+    db
+      .prepare(`
+      SELECT r.games, (${hasIdentity} AND ${notSuspended}) AS eligible
+      FROM ratings r WHERE r.game_id = ?1 AND r.account_id = ?2
+    `)
+      .bind(gameId, accountId, now),
+    rankingAboveStatement(db, gameId, accountId, system, now),
+  ];
+  if (before !== null)
+    statements.push(rankingAboveStatement(db, gameId, accountId, system, now, before));
+  const [own, current, previous] = await db.batch(statements);
+  const row = own?.results[0] as { games: number; eligible: number } | undefined;
+  const games = row?.games ?? 0;
+  if (!row?.eligible || isPlacement(games)) return { games, rank: null, beforeRank: null };
+  return {
+    games,
+    rank: rankFromCount(current!),
+    beforeRank: previous ? rankFromCount(previous) : null,
+  };
 }
 
 /** `rankingStatements` と同じ順番の batch の結果から順位を組み立てる。 */
@@ -128,11 +166,10 @@ export function readRankingResults(gameId: string, results: readonly D1Result[])
   if (!row) return { top, viewer: null };
   if (isPlacement(row.games)) return { top, viewer: { placement: row.games } };
   if (!row.eligible) return { top, viewer: null };
-  const [count] = aboveResult!.results as { above: number }[];
   return {
     top,
     viewer: {
-      rank: count!.above + 1,
+      rank: rankFromCount(aboveResult!),
       rating: publicRating(system, row.rating),
       accountId: row.id,
       player: playerProfile(row.source_id, readPlayers(viewerRows)),

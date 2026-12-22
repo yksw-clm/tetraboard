@@ -1,7 +1,12 @@
 import { env } from "cloudflare:workers";
 import { isRatedOpen, minRawForPublic } from "@tetraboard/rating/public";
 import { afterEach, expect, test, vi } from "vitest";
-import { rankingAboveStatement, rankingTopStatement, readRanking } from "./ranking.ts";
+import {
+  rankingAboveStatement,
+  rankingTopStatement,
+  readRanking,
+  readRatedStanding,
+} from "./ranking.ts";
 import {
   ownRatingsStatement,
   ratingTrendStatement,
@@ -122,6 +127,50 @@ test.each([
   ]);
   expect(viewer).toMatchObject({ rank: 2, rating: value });
 });
+
+test.each([
+  ["shogi", "elo"],
+  ["four-shogi", "skill"],
+] as const)(
+  "対局後の順位を %s の公開レートで読み、対局前の順位では本人を数えない",
+  async (gameId, system) => {
+    const raw = (value: number) => minRawForPublic(system, value);
+    await seedRatings(gameId, [
+      ["viewer", raw(1501), 6, true],
+      ["current-tie", raw(1501), 5, true],
+      ["previous-tie", raw(1500), 5, true],
+      ["higher", raw(1502), 5, true],
+      ["placing", raw(1502), 4, true],
+      ["guest", raw(1502), 5, false],
+      ["suspended", raw(1502), 5, true],
+    ]);
+    await db
+      .prepare("INSERT INTO account_suspensions VALUES ('suspended', 'spam', 100, 200, 'admin')")
+      .run();
+    expect(await readRatedStanding(db, gameId, "viewer", 1500, 199)).toEqual({
+      games: 6,
+      rank: 2,
+      beforeRank: 3,
+    });
+    expect(await readRatedStanding(db, gameId, "viewer", null, 200)).toEqual({
+      games: 6,
+      rank: 3,
+      beforeRank: null,
+    });
+    for (const [accountId, games] of [
+      ["placing", 4],
+      ["guest", 5],
+      ["suspended", 5],
+      ["missing", 0],
+    ] as const) {
+      expect(await readRatedStanding(db, gameId, accountId, 1500, 199)).toEqual({
+        games,
+        rank: null,
+        beforeRank: null,
+      });
+    }
+  },
+);
 
 test("レートと履歴は開いたゲームだけを読み、履歴はゲームごとに最近の 30 局を古い順で返す", async () => {
   await seedRatings("shogi", [["viewer", 1534.1, 34, true]]);
