@@ -33,10 +33,14 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
   readonly #sql: SqlStorage;
   readonly #sockets = new Map<string, WebSocket>();
 
+  readonly #sent = new WeakMap<WebSocket, { others: number; paused: boolean }>();
+  #pausedGames: Set<string>;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     migrate(ctx.storage);
     this.#sql = ctx.storage.sql;
+    this.#pausedGames = new Set(ctx.storage.kv.get<string[]>("pausedGames"));
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     for (const ws of ctx.getWebSockets()) {
       if (ws.readyState === WebSocket.OPEN)
@@ -131,9 +135,28 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     server.serializeAttachment({ accountId, acceptedAt: now } satisfies Attachment);
     this.#sockets.set(accountId, server);
     if (previous) close(previous, same ? "replaced" : "switched_game");
-    send(server, { type: "waiting" });
     await this.#wake();
     return response;
+  }
+
+  #notifyWaiting() {
+    const waiting = this.#sql
+      .exec<Pick<Player, "account_id" | "game_id">>(
+        "SELECT account_id, game_id FROM players WHERE state = 'waiting' AND disconnected_at IS NULL",
+      )
+      .toArray();
+    for (const [gameId, rows] of Map.groupBy(waiting, (row) => row.game_id)) {
+      const others = rows.length - 1;
+      const paused = this.#pausedGames.has(gameId);
+      for (const { account_id } of rows) {
+        const ws = this.#sockets.get(account_id);
+        if (!ws || ws.readyState !== WebSocket.OPEN) continue;
+        const previous = this.#sent.get(ws);
+        if (previous?.others === others && previous.paused === paused) continue;
+        send(ws, { type: "waiting", others, paused });
+        this.#sent.set(ws, { others, paused });
+      }
+    }
   }
 
   #disconnect(id: string, now: number) {
@@ -185,7 +208,6 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
       retryAt,
       row.account_id,
     );
-    if (ws) send(ws, { type: "waiting" });
   }
 
   ratedStarted({ roomId }: { roomId: string }) {
@@ -364,6 +386,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
 
   // 同じ時刻の Alarm を入れ直さない（GameRoom と同じ）。
   #wake() {
+    this.#notifyWaiting();
     return this.ctx.storage.setAlarm(Date.now() + 1);
   }
 
@@ -383,11 +406,15 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
         await this.#finish(room_id, JSON.parse(progress) as Progress, true);
       }
       if (retry <= Date.now() && this.#plan(Date.now()).groups.length) {
-        if (await matchStartPaused()) retry = Date.now() + 30_000;
-        else {
+        if (await matchStartPaused()) {
+          retry = Date.now() + 30_000;
+          this.#pausedGames = new Set(this.#plan(Date.now()).groups.map(({ gameId }) => gameId));
+        } else {
+          this.#pausedGames.clear();
           // スイッチを待つ間の接続の変化を反映してから、待たずに組を記録する。
           this.#heartbeats(Date.now());
           const groups = this.#plan(Date.now()).groups.map((group) => this.#reserve(group));
+          this.#notifyWaiting();
           for (const { roomId, progress } of groups) {
             await this.#finish(roomId, progress, false);
           }
@@ -403,6 +430,13 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     const end = Date.now();
     const heartbeat = this.#heartbeats(end);
     const plan = this.#plan(end);
+    const pairable = new Set(plan.groups.map(({ gameId }) => gameId));
+    for (const gameId of this.#pausedGames) {
+      if (!pairable.has(gameId)) this.#pausedGames.delete(gameId);
+    }
+    if (this.#pausedGames.size) storage.kv.put("pausedGames", [...this.#pausedGames]);
+    else storage.kv.delete("pausedGames");
+    this.#notifyWaiting();
     const deadlines = this.#sql
       .exec<{ at: number | null }>(
         `SELECT MIN(at) AS at FROM (

@@ -1,0 +1,121 @@
+import type { RatedQueueMessage } from "@tetraboard/realtime-api";
+import { isSuspensionResponse } from "#lib/suspension/context.ts";
+import {
+  failure,
+  queueClose,
+  queueMessage,
+  ticketAction,
+  waiting,
+  type QueueTransition,
+  type QueueState,
+} from "./queue-state";
+
+const pingMs = 20_000;
+const silenceMs = 45_000;
+const initialDelay = 1000;
+
+export function connectRatedQueue(gameId: string, events: { state: (state: QueueState) => void }) {
+  const id = encodeURIComponent(gameId);
+  let socket: WebSocket | undefined;
+  let request: AbortController | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let delay = initialDelay;
+
+  function disconnect(sendCancel = false) {
+    clearTimeout(retryTimer);
+    clearTimeout(silence);
+    clearInterval(heartbeat);
+    request?.abort();
+    request = undefined;
+    const previous = socket;
+    socket = undefined;
+    // つなぐ途中で閉じると、待ち行列には切断として残り、猶予の間に組まれてしまう。
+    // つながるのを待って cancel を送ってから閉じる。
+    if (sendCancel && previous?.readyState === WebSocket.CONNECTING) {
+      previous.addEventListener("open", () => {
+        previous.send("cancel");
+        previous.close();
+      });
+      return;
+    }
+    if (sendCancel && previous?.readyState === WebSocket.OPEN) previous.send("cancel");
+    previous?.close();
+  }
+
+  function cancel() {
+    disconnect(true);
+  }
+
+  function apply(action: QueueTransition) {
+    if (action.type === "retry") {
+      disconnect();
+      retryTimer = setTimeout(open, action.after ?? delay);
+      if (action.after === undefined) delay = Math.min(delay * 2, 10_000);
+      events.state(action.saving ? { type: "saving" } : waiting);
+      return;
+    }
+    if (action.state.type === "waiting") delay = initialDelay;
+    else disconnect();
+    events.state(action.state);
+  }
+
+  function received() {
+    clearTimeout(silence);
+    silence = setTimeout(() => apply({ type: "retry" }), silenceMs);
+  }
+
+  function connect(ticket: string) {
+    const endpoint = new URL(`/ws/rated/${id}`, location.href);
+    endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
+    endpoint.searchParams.set("ticket", ticket);
+    const ws = new WebSocket(endpoint);
+    socket = ws;
+
+    received();
+    ws.addEventListener("open", () => {
+      if (socket !== ws) return;
+      received();
+      heartbeat = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) ws.send("ping");
+      }, pingMs);
+    });
+    ws.addEventListener("close", (event) => {
+      if (socket === ws) apply(queueClose(event.code, event.reason));
+    });
+    ws.addEventListener("message", (event) => {
+      if (socket !== ws) return;
+      received();
+      if (event.data === "pong") return;
+      try {
+        const action = queueMessage(JSON.parse(event.data as string) as RatedQueueMessage);
+        if (action) apply(action);
+      } catch {
+        apply(failure("failed"));
+      }
+    });
+  }
+
+  async function open() {
+    const attempt = new AbortController();
+    request = attempt;
+    try {
+      const response = await fetch(`/api/rated/${id}/ticket`, {
+        method: "POST",
+        signal: attempt.signal,
+      });
+      const suspended = await isSuspensionResponse(response);
+      const body = (await response.json().catch(() => null)) as Parameters<typeof ticketAction>[1];
+      if (attempt.signal.aborted) return;
+      const action = ticketAction(response.status, body, suspended);
+      if (action.type === "connect") connect(action.ticket);
+      else apply(action);
+    } catch {
+      if (!attempt.signal.aborted) apply(failure("failed"));
+    }
+  }
+
+  void open();
+  return { cancel };
+}

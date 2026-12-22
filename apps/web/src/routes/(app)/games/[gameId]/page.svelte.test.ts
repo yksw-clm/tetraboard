@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
+import { connectRatedQueue } from "#lib/rated/connection.ts";
 import { goto } from "$app/navigation";
 import type { Account } from "#lib/auth.ts";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
@@ -13,6 +14,10 @@ import Page from "./+page.svelte";
 vi.mock("$app/navigation", () => ({
   goto: vi.fn<() => Promise<void>>(),
   invalidate: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+}));
+
+vi.mock("#lib/rated/connection.ts", () => ({
+  connectRatedQueue: vi.fn<typeof connectRatedQueue>(),
 }));
 
 const guest = { state: "guest", id: "guest", profile: testProfile("guest") } satisfies Account;
@@ -31,6 +36,7 @@ function gamePage(
       rooms,
       suspension: null,
       availableProviders: [],
+      ownRating: null,
       ...ranking,
     },
   });
@@ -194,6 +200,7 @@ test.each([
       availableProviders: [],
       rankingOpen: false,
       leader: null,
+      ownRating: null,
     },
   });
   await expect.element(screen.getByRole("heading", { name, exact: true })).toBeVisible();
@@ -244,4 +251,28 @@ test("練習のシートの初期値を出し、選択と開始の頼みを保�
     localStorage.removeItem(optionsKey);
     sessionStorage.removeItem(requestKey);
   }
+});
+
+test("レート戦のシートで人数と停止を知らせ、閉じると探すのをやめる", async () => {
+  await page.viewport(375, 548);
+  const cancel = vi.fn<() => void>();
+  vi.mocked(connectRatedQueue).mockReturnValueOnce({ cancel });
+  const screen = await gamePage({ ...guest, state: "member", providers: ["google"] }, [], {
+    rankingOpen: true,
+    leader: null,
+  });
+  await screen.getByRole("button", { name: /レート戦.*認定中 0\/5局/ }).click();
+  const dialog = screen.getByRole("dialog", { name: "レート戦" });
+  await expect.element(dialog.getByText("一手 30秒")).toBeVisible();
+  await dialog.getByRole("button", { name: "対戦相手を探す" }).click();
+  const [, events] = vi.mocked(connectRatedQueue).mock.calls[0]!;
+  await expect.element(dialog.getByText(/ほかに .* 人が待っています/)).not.toBeInTheDocument();
+  events.state({ type: "waiting", others: 2, paused: true });
+  await expect.element(dialog.getByText("ほかに 2 人が待っています")).toBeVisible();
+  await expect
+    .element(dialog.getByText("メンテナンスのため、いまは対局を始めていません"))
+    .toBeVisible();
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(cancel).toHaveBeenCalledOnce();
 });
