@@ -295,6 +295,34 @@ test.each([
   },
 );
 
+test.each([
+  ["stage1", "/rooms/12345"],
+  ["stage1", "/rooms/12345/"],
+  ["stage1", "/games/four-shogi/practice"],
+  ["stage2", "/games/reversi/practice/"],
+  ["stage2", "/matches/0b7e"],
+  ["stage2", "/account/matches/0b7e"],
+])("%s の画面の高さぴったりの旧版の画面 %s には帯を足さない", async (stage, path) => {
+  const gate = setup(stage);
+  gate.legacy.mockReturnValueOnce(
+    new Response(legacyHtml, { headers: { "Content-Type": "text/html; charset=utf-8" } }),
+  );
+  const response = await gate.fetch(path);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(legacyHtml);
+});
+
+test.each(["/", "/games/four-shogi", "/posts", "/account", "/players/abc"])(
+  "ロビーなどの旧版の画面 %s には帯を足す",
+  async (path) => {
+    const gate = setup("stage2");
+    gate.legacy.mockReturnValueOnce(
+      new Response(legacyHtml, { headers: { "Content-Type": "text/html; charset=utf-8" } }),
+    );
+    expect(await (await gate.fetch(path)).text()).toContain("切り替えのお知らせ");
+  },
+);
+
 function login(gate: ReturnType<typeof setup>, supplied = key, from = origin) {
   return gate.fetch("/_gate/owner", {
     method: "POST",

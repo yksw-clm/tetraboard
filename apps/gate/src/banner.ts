@@ -11,6 +11,19 @@ const messages = {
 // 帯の書き換えに失敗しても送信前に元の応答へ戻せるよう、小さい HTML だけを書き換える。
 const rewriteLimit = 1024 * 1024;
 
+// 旧版（f282d2d8）のルーム、練習、棋譜の画面は、外枠の高さを画面ぴったり（h-dvh）にして
+// はみ出しを隠す（RoomViewShell.tsx、PracticeRoomShell.tsx、SavedMatchReplayView.tsx）。
+// 帯を足すと盤と操作の下が画面の外に出るので、これらには足さない。
+const fullScreenPages = [
+  /^\/rooms(?:\/|$)/,
+  /^\/games\/[^/]+\/practice\/?$/,
+  /^\/(?:account\/)?matches\/[^/]+\/?$/,
+];
+
+export function isFullScreenPage(path: string): boolean {
+  return fullScreenPages.some((pattern) => pattern.test(path));
+}
+
 export async function addBanner(
   request: Request,
   response: Response,
@@ -19,6 +32,7 @@ export async function addBanner(
 ): Promise<Response> {
   if (
     request.method !== "GET" ||
+    isFullScreenPage(new URL(request.url).pathname) ||
     response.status !== 200 ||
     !response.body ||
     !/^text\/html(?:\s*;|$)/i.test(response.headers.get("Content-Type") ?? "") ||

@@ -10,11 +10,13 @@
 | `stage2`（読み取り専用）        | GET と HEAD で、読み取りだけと確かめた入口のほかをすべて断る。WebSocket の昇格も断る。                                                                                                |
 | `maintenance`（メンテナンス中） | 一般の要求をすべて断る。                                                                                                                                                              |
 
+段階 1 は WebSocket を旧版へ通すので、すでに開いているルームで席に着いている人は、終局のあとも次の対局を始められます。段階 1 の前から待っているレート戦の人どうしも組まれます。これらの対局は、T に終わっていなければ移しません（[切り替えの手順](cutover.md#旧版の-d1-への書き込みを止める)）。書き出しの前の書き込みなので、データは壊れません。
+
 `stage2` と `maintenance` では合言葉の Cookie を持つオーナーだけ新版へ通します。段階の設定が空か未知の値のときは、一般の要求をすべて断ります。紛らわしいパスは段階 2 とメンテナンスで断り、段階 1 の停止対象は旧版と同じようにパスを直してから判定します。
 
 応答の `X-TetraBoard-Gate` で段階を確かめられます。WebSocket の 101 はそのまま通します。断る応答は 503 で、`Retry-After` は段階 1・2 で 3600 秒、メンテナンスで 1800 秒です。`Cache-Control: no-store` を付けます。API には JSON、画面には白いカードの案内を返します。HEAD と WebSocket の昇格には本文を付けません。
 
-段階 1・2 の旧版の正常な HTML にお知らせの帯を足します。CSP、圧縮、本文の大きさなどのために書き換えられないときは元の HTML を返します。`GATE_UNTIL` があれば案内と帯に終わる見込みを表示します。
+段階 1・2 の旧版の正常な HTML にお知らせの帯を足します。ルーム、練習、棋譜の画面（`/rooms/…`、`/games/<ゲーム>/practice`、`/matches/<ID>`、`/account/matches/<ID>`）は、旧版で外枠の高さを画面ぴったりにしているので、帯を足すと盤や操作が画面の外に出ます。これらには足しません。CSP、圧縮、本文の大きさなどのために書き換えられないときは元の HTML を返します。`GATE_UNTIL` があれば案内と帯に終わる見込みを表示します。
 
 ## 段階 2 の許可の一覧
 
@@ -60,7 +62,7 @@
 GATE_STAGE=maintenance bun run cf deploy --mode production
 ```
 
-オーナーだけが使う 32 字以上のランダムな合言葉を用意し、版を上げる前に Worker の secret に置きます。macOS では、合言葉をクリップボードに入れ、`apps/gate` で次を実行します。使い終えたらクリップボードを消します。
+オーナーだけが使う 32 字以上のランダムな合言葉を用意し、版を上げる前に Worker の secret に置きます。macOS では、合言葉をクリップボードに入れ、`apps/gate` で次を実行します。使い終えたらクリップボードを消します。合言葉を置き直すと、それまでに渡した Cookie は使えなくなります。
 
 ```sh
 pbpaste | bun run cf workers secrets update GATE_OWNER_KEY --worker tetraboard-prod-gate --type secret_text
@@ -83,10 +85,14 @@ bun run cf workers deployments create --worker tetraboard-prod-gate --strategy p
 curl -sI https://tetraboard.net/ | grep -i x-tetraboard-gate
 ```
 
+新版へ付け替えたあと、戻さないと決めたら（[切り替えの手順](cutover.md#手順)の 12）、門番の版を `maintenance` にしておきます。route は門番から外れていますが、D1 を戻すときに route を門番に向けて版を替え忘れても、旧版の画面が出ないようにするためです。
+
 新版へ付け替えるまでは、公開の `/ws/*` route も門番を通る状態にしておけば、オーナーの確認時は門番から realtime の service binding を使えます。
 
 ## オーナーが付け替え前に新版を確かめる
 
 1. 段階 2 またはメンテナンスで、本番の `/_gate/owner` を HTTPS で開き、フォームに合言葉を入れます。同じブラウザは 3 時間、新版へ通ります。`/ws/*` は realtime、ほかは画面の Worker が答えます。
 2. [切り替えの手順](cutover.md#手順)に沿ってログインと表示を確かめます。
-3. `/_gate/owner/leave` を開いて「確認を終える」を押します。ブラウザの門番の Cookie が消えます。切り替え作業が終わったら、ダッシュボードで門番の合言葉の secret を削除します。
+3. `/_gate/owner/leave` を開いて「確認を終える」を押します。ブラウザの門番の Cookie が消えます。
+
+合言葉の secret は、付け替えのあと戻さないと決めたとき（[切り替えの手順](cutover.md#手順)の 12）に、ダッシュボードで消します。D1 を戻すときに開ける前の新版を確かめたいときは、新しい値で置き直し、サイトを開けたら消します（[D1 のバックアップと戻し方](d1-backup.md#サイトを開ける)）。
