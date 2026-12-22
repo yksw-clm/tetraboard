@@ -1,37 +1,11 @@
-import { replay, type ForfeitReason } from "../../../../packages/game-core/src/index.ts";
+import { replay } from "../../../../packages/game-core/src/index.ts";
 import { reversi, type ReversiEvent } from "../../../../packages/reversi/src/index.ts";
 import { object, type Row } from "../jsonl.ts";
+import { readBoard, readReversiEvent } from "./match-input.ts";
 import type { ReadGame } from "./matches.ts";
 
 const color = (value: unknown): value is "black" | "white" =>
   value === "black" || value === "white";
-const board = (value: unknown): value is ("black" | "white" | null)[][] =>
-  Array.isArray(value) &&
-  value.length === 8 &&
-  value.every(
-    (row) =>
-      Array.isArray(row) && row.length === 8 && row.every((cell) => cell === null || color(cell)),
-  );
-const coordinate = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 8;
-const reasons: readonly ForfeitReason[] = ["resigned", "left", "timeout", "disconnected"];
-
-function readEvent(value: Row) {
-  const { type, color: side, passedColors, position, reason } = value;
-  if (
-    !color(side) ||
-    !Array.isArray(passedColors) ||
-    passedColors.length > 2 ||
-    !passedColors.every(color)
-  )
-    return null;
-  if (type === "place" && object(position) && coordinate(position.x) && coordinate(position.y))
-    return { type, side, passedColors, x: position.x, y: position.y } as const;
-  if (type === "eliminate" && reasons.includes(reason as ForfeitReason))
-    return { type, side, passedColors, reason: reason as ForfeitReason } as const;
-  return null;
-}
-
 export function ratedReversi({ rating }: Row): boolean {
   return object(rating) && (rating.kind === "human" || rating.kind === "cpu");
 }
@@ -39,19 +13,13 @@ export function ratedReversi({ rating }: Row): boolean {
 export const readReversi: ReadGame = (record, initial, events, players, at) => {
   const { game, settings } = record;
   const black = players.find((p) => p.color === "black")?.seat;
-  if (
-    players.length !== 2 ||
-    black === undefined ||
-    players[1 - black]?.color !== "white" ||
-    initial.status !== "playing" ||
-    !color(initial.turn) ||
-    !board(initial.board) ||
-    !object(game) ||
-    game.status !== "finished" ||
-    !board(game.board) ||
-    !object(game.result)
-  )
-    return null;
+  if (players.length !== 2 || black === undefined || players[1 - black]?.color !== "white")
+    return "seats";
+  const initialBoard = readBoard(initial.board, 8, color);
+  if (initial.status !== "playing" || !color(initial.turn) || !initialBoard) return "initial";
+  if (!object(game) || game.status !== "finished" || !object(game.result)) return "result";
+  const finalBoard = readBoard(game.board, 8, color);
+  if (!finalBoard) return "result";
   const { winner, reason, stoneCounts } = game.result;
   if (
     (winner !== null && !color(winner)) ||
@@ -61,7 +29,7 @@ export const readReversi: ReadGame = (record, initial, events, players, at) => {
       (n) => typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 64,
     )
   )
-    return null;
+    return "result";
   const clock = object(settings) ? settings.timeControl : undefined;
   const parsed =
     clock === undefined
@@ -69,22 +37,19 @@ export const readReversi: ReadGame = (record, initial, events, players, at) => {
       : reversi.parseSettings({
           timeControl: object(clock) && { mainMs: clock.mainTimeMs, byoyomiMs: clock.byoyomiMs },
         });
-  if (!parsed) return null;
-  const actions = events.map(readEvent);
-  if (actions.some((action) => action === null)) return null;
-  const finalBoard = game.board;
-  const initialBoard = initial.board;
+  if (!parsed) return "settings";
+  const actions = events.map((event) => readReversiEvent(event, color, 8, 2));
+  if (!actions.every((action) => action !== null)) return "event";
   const side = (seat: number | null) => (seat === null ? null : seat === black ? "black" : "white");
-  const sameBoard = (cells: readonly (number | null)[], saved: unknown[][]) =>
-    saved.flat().every((cell, i) => cell === side(cells[i] ?? null));
+  const sameBoard = (cells: readonly (number | null)[], saved: unknown[]) =>
+    saved.every((cell, i) => cell === side(cells[i] ?? null));
 
   return () => {
     const ctx = { now: at, random: () => 0 };
     const rebuilt: ReversiEvent[] = [{ type: "started", at, black }];
     let state = reversi.apply(reversi.initialState(parsed, 2), rebuilt[0]!);
-    if (initial.turn !== "black" || !sameBoard(state.board, initialBoard)) return null;
+    if (initial.turn !== "black" || !sameBoard(state.board, initialBoard)) return "initial_board";
     for (const action of actions) {
-      if (!action) return null;
       const seat = action.side === "black" ? black : 1 - black;
       let generated: readonly ReversiEvent[];
       if (action.type === "place") {
@@ -94,11 +59,12 @@ export const readReversi: ReadGame = (record, initial, events, players, at) => {
           { type: "place", x: action.x, y: action.y },
           ctx,
         );
-        if (!decision.ok) return null;
+        if (!decision.ok) return "rejected";
         generated = decision.events;
       } else {
         generated = reversi.forfeit(state, seat, action.reason, ctx);
       }
+      if (generated.length === 0) return "rejected";
       const passes = generated.flatMap((event) =>
         event.type === "passed" ? [side(event.seat)] : [],
       );
@@ -107,14 +73,14 @@ export const readReversi: ReadGame = (record, initial, events, players, at) => {
         passes.some((pass, i) => pass !== action.passedColors[i]) ||
         passes.length !== action.passedColors.length
       )
-        return null;
+        return "auto_events";
       for (const event of generated) state = reversi.apply(state, event);
       rebuilt.push(...generated);
     }
     const result = reversi.outcome(state);
+    if (!result) return "not_finished";
+    if (!sameBoard(state.board, finalBoard)) return "final_board";
     if (
-      !result ||
-      !sameBoard(state.board, finalBoard) ||
       result.detail.reason !== reason ||
       result.detail.stones[black] !== stoneCounts.black ||
       result.detail.stones[1 - black] !== stoneCounts.white ||
@@ -122,7 +88,7 @@ export const readReversi: ReadGame = (record, initial, events, players, at) => {
         ({ seat, rank }) => rank !== (winner === null || winner === side(seat) ? 1 : 2),
       )
     )
-      return null;
+      return "result";
     const kifu = {
       gameId: reversi.id,
       rulesVersion: reversi.rulesVersion,
@@ -130,7 +96,7 @@ export const readReversi: ReadGame = (record, initial, events, players, at) => {
       settings: parsed,
       events: rebuilt,
     };
-    if (JSON.stringify(replay(reversi, kifu)) !== JSON.stringify(state)) return null;
+    if (JSON.stringify(replay(reversi, kifu)) !== JSON.stringify(state)) return "replay";
     return { ...kifu, outcome: result };
   };
 };

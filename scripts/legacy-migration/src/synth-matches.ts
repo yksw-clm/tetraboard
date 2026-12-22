@@ -1,3 +1,9 @@
+import { seededRandom } from "../../../packages/game-core/src/index.ts";
+import {
+  fourReversi,
+  teamForColor,
+  type FourReversiState,
+} from "../../../packages/four-reversi/src/index.ts";
 import { legalMoves, reversi } from "../../../packages/reversi/src/index.ts";
 import type { ReversiState } from "../../../packages/reversi/src/index.ts";
 import type { Row } from "./jsonl.ts";
@@ -35,6 +41,37 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
     [human("first", first), human("second", second)],
     [human("merged", merged), human("target", target)],
   ];
+  const append = (
+    record: {
+      id: string;
+      settings: { game: string; mode?: string };
+      startedAtMs: number;
+      endedAtMs: number;
+    },
+    events: Row[],
+    skipChunk = false,
+  ) => {
+    const { id, settings, startedAtMs, endedAtMs } = record;
+    matches.push({
+      id,
+      game: settings.game,
+      mode: settings.mode ?? null,
+      started_at_ms: startedAtMs,
+      ended_at_ms: endedAtMs,
+      record_json: JSON.stringify(record),
+    });
+    for (let start_index = 0; start_index < events.length; start_index += 7) {
+      if (skipChunk && start_index === 7) continue;
+      const part = events.slice(start_index, start_index + 7);
+      match_event_chunks.push({
+        match_id: id,
+        chunk_index: start_index / 7,
+        start_index,
+        event_count: part.length,
+        events_json: JSON.stringify(part),
+      });
+    }
+  };
   for (const [index, seats] of cases.entries()) {
     const id = "synthetic-match-" + String(index).padStart(2, "0");
     const startedAtMs = at - 60_000 + index;
@@ -126,25 +163,7 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
       }),
       ...(index === 1 && { aiFallback: true }),
     };
-    matches.push({
-      id,
-      game: "reversi",
-      mode: null,
-      started_at_ms: startedAtMs,
-      ended_at_ms: endedAtMs,
-      record_json: JSON.stringify(record),
-    });
-    for (let start_index = 0; start_index < events.length; start_index += 7) {
-      if (index === 9 && start_index === 7) continue;
-      const part = events.slice(start_index, start_index + 7);
-      match_event_chunks.push({
-        match_id: id,
-        chunk_index: start_index / 7,
-        start_index,
-        event_count: part.length,
-        events_json: JSON.stringify(part),
-      });
-    }
+    append(record, events, index === 9);
     if (index === 6 && second !== null)
       match_participant_accounts.push({
         match_id: id,
@@ -152,6 +171,146 @@ export function synthMatches(data: LegacyData, bots: string[], at: number, next:
         account_id: second,
         state: "applied",
       });
+  }
+  const fourCases = [
+    { key: "singles", mode: "singles", leaveAt: null },
+    { key: "rated", mode: "doubles", leaveAt: null },
+    { key: "team-eliminated", mode: "doubles", leaveAt: 4 },
+    { key: "old-passes", mode: "singles", leaveAt: 55 },
+  ] as const;
+  for (const [index, { key, mode, leaveAt }] of fourCases.entries()) {
+    const id = "synthetic-four-reversi-" + key;
+    const atStart = at - 59_000 + index;
+    // 同じ着手列から、自動パスを含む通常の局と、脱落で旧版と分かれる局を作る。
+    const random = mode === "singles" ? seededRandom(72) : () => next() / 2 ** 32;
+    const ctx = { now: atStart, random };
+    const settings = { ...fourReversi.defaultSettings, mode };
+    let state = fourReversi.initialState(settings, 4);
+    const [start] = fourReversi.setup(state, ctx);
+    if (start?.type !== "started") throw new Error("作り物の四人リバーシを開始できない");
+    state = fourReversi.apply(state, start);
+    const color = (seat: number) => start.colors[seat]!;
+    const snapshot = (value: FourReversiState) => ({
+      mode,
+      board: Array.from({ length: 8 }, (_, y) =>
+        value.board.slice(8 * y, 8 * (y + 1)).map((seat) => (seat === null ? null : color(seat))),
+      ),
+      turn: value.turn === null ? null : color(value.turn),
+      moveNumber: value.moveCount,
+      lastMove: value.lastMove,
+      eliminatedColors: value.eliminated.map(({ seat }) => color(seat)),
+      consecutivePasses: value.passed.map(color),
+    });
+    const initial = { ...snapshot(state), status: "playing", result: null };
+    const events: Row[] = [];
+    let oldFinalPasses: string[] | undefined;
+    while (state.turn !== null) {
+      const seat = state.turn;
+      if (state.moveCount === leaveAt) {
+        const generated = fourReversi.forfeit(state, seat, "left", ctx);
+        let passedColors = generated.flatMap((event) =>
+          event.type === "passed" ? [color(event.seat)] : [],
+        );
+        if (key === "old-passes") {
+          // ADR 0021: 旧版は直前の自動パスを残すので、残り 3 色を一巡する前に終局する。
+          const previous = state.passed.map(color);
+          if (previous.length === 0 || passedColors.length !== 3)
+            throw new Error("作り物の四人リバーシで脱落後の自動パスが変わらない");
+          passedColors = passedColors.slice(0, 3 - previous.length);
+          oldFinalPasses = [...previous, ...passedColors];
+        }
+        events.push({ type: "eliminate", color: color(seat), reason: "left", passedColors });
+        state = generated.reduce(fourReversi.apply, state);
+        continue;
+      }
+      const moves = fourReversi.view(state, { kind: "spectator" }).legalMoves;
+      const position = moves[Math.floor(random() * moves.length)]!;
+      const decision = fourReversi.decide(state, seat, { type: "place", ...position }, ctx);
+      if (!decision.ok) throw new Error("作り物の四人リバーシの着手が規則に合わない");
+      const passedColors = decision.events.flatMap((event) =>
+        event.type === "passed" ? [color(event.seat)] : [],
+      );
+      events.push({ type: "place", color: color(seat), position, passedColors });
+      state = decision.events.reduce(fourReversi.apply, state);
+    }
+    const { placements, detail } = fourReversi.outcome(state)!;
+    const { reason, stones } = detail;
+    const teamNames = ["black-red", "white-blue"] as const;
+    const teamTotal = (team: number) =>
+      stones.reduce<number>(
+        (sum, count, seat) => sum + (teamForColor[color(seat)] === team ? (count ?? 0) : 0),
+        0,
+      );
+    const winningTeam = placements.some(({ rank }) => rank === 2)
+      ? placements.find(({ rank }) => rank === 1)?.team
+      : undefined;
+    const winner = winningTeam === undefined ? null : teamNames[winningTeam];
+    const result =
+      mode === "singles"
+        ? {
+            mode,
+            reason,
+            standings: placements
+              .toSorted((a, b) => a.rank - b.rank)
+              .map(({ seat, rank }) => ({
+                color: color(seat),
+                rank,
+                ...(stones[seat] !== null && { stoneCount: stones[seat] }),
+              })),
+          }
+        : {
+            mode,
+            reason,
+            winner,
+            stoneCounts: stones.flatMap((count, seat) =>
+              count === null ? [] : [{ color: color(seat), count }],
+            ),
+            teamTotals:
+              reason === "team_eliminated"
+                ? null
+                : { "black-red": teamTotal(0), "white-blue": teamTotal(1) },
+          };
+    const record = {
+      id,
+      roomId: "synthetic-room",
+      instanceId: "synthetic-instance",
+      startedAtMs: atStart,
+      endedAtMs: atStart + 30_000,
+      settings: {
+        game: "four-reversi",
+        mode,
+        timeControl: {
+          mainTimeMs: settings.timeControl.mainMs,
+          byoyomiMs: settings.timeControl.byoyomiMs,
+        },
+      },
+      participants: [
+        human("first", first),
+        human("second", second),
+        cpu,
+        { ...cpu, id: "synthetic-cpu-2" },
+      ].map((p, seat) => ({ ...p, seat, color: color(seat) })),
+      game: {
+        ...snapshot(state),
+        ...(oldFinalPasses && { consecutivePasses: oldFinalPasses }),
+        status: "finished",
+        result,
+      },
+      eliminations: detail.eliminations.map(({ seat, reason: why }) => ({
+        color: color(seat),
+        reason: why,
+      })),
+      replay: { id, format: "events", version: 1, initial, eventCount: events.length },
+      ...(key === "rated" && {
+        fourReversiRating: {
+          method: "openskill-5.0.1-plackett-luce",
+          calibrationVersion: "synthetic",
+          cpu: {},
+        },
+      }),
+      ...((key === "rated" || key === "team-eliminated") && { aiFallback: true }),
+    };
+    append(record, events);
   }
   return { matches, match_event_chunks, match_participant_accounts };
 }

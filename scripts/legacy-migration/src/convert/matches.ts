@@ -23,9 +23,34 @@ import {
   participants,
   type Participant,
 } from "./match-input.ts";
+import { readFourReversi } from "./four-reversi.ts";
 import { readReversi, ratedReversi } from "./reversi.ts";
 
 type Exclusion = "unknown_shape" | "unsupported_game" | "cpu_game" | "replay_mismatch";
+export type ShapeDetail =
+  | "record"
+  | "participants"
+  | "replay_format"
+  | "chunks"
+  | "seats"
+  | "settings"
+  | "initial"
+  | "result"
+  | "event";
+export type MismatchDetail =
+  | "initial_board"
+  | "rejected"
+  | "auto_events"
+  | "not_finished"
+  | "final_board"
+  | "result"
+  | "replay";
+type Details = {
+  unknown_shape?: Partial<Record<ShapeDetail, number>>;
+  replay_mismatch?: Partial<Record<MismatchDetail, number>>;
+};
+type Counts = Record<Exclusion | "moved", number> & { details: Details };
+
 type Rebuilt = {
   gameId: string;
   rulesVersion: number;
@@ -40,10 +65,14 @@ export type ReadGame = (
   events: Row[],
   players: Participant[],
   at: number,
-) => (() => Rebuilt | null) | null;
+) => (() => Rebuilt | MismatchDetail) | ShapeDetail;
 
 const games = new Map<string, { read: ReadGame; rated: (record: Row) => boolean }>([
   ["reversi", { read: readReversi, rated: ratedReversi }],
+  [
+    "four-reversi",
+    { read: readFourReversi, rated: ({ fourReversiRating }) => fourReversiRating != null },
+  ],
 ]);
 const gameIds = new Set([
   "reversi",
@@ -54,6 +83,8 @@ const gameIds = new Set([
   "four-shogi",
 ]);
 const stage = "convert-matches";
+
+const unknownShape = (detail: ShapeDetail) => ({ exclusion: "unknown_shape", detail }) as const;
 
 function classify(
   game: string,
@@ -73,9 +104,9 @@ function classify(
     !object(saved.replay.initial) ||
     (saved.settings !== undefined && (!object(saved.settings) || saved.settings.game !== game))
   )
-    return "unknown_shape";
+    return unknownShape("record");
   const players = participants(saved.participants);
-  if (!players) return "unknown_shape";
+  if (!players) return unknownShape("participants");
   // 将棋系は format/version ではなく rulesVersion で出来事の形を表す。
   const storedReplay =
     (game === "shogi" || game === "four-shogi") &&
@@ -84,11 +115,11 @@ function classify(
       ? { ...saved.replay, format: "events", version: 1 }
       : saved.replay;
   const events = chunkEvents(storedReplay, chunks);
-  if (!events) return "unknown_shape";
+  if (typeof events === "string") return unknownShape(events);
   const adapter = games.get(game);
-  if (!adapter) return "unsupported_game";
+  if (!adapter) return { exclusion: "unsupported_game" } as const;
   const rebuild = adapter.read(saved, saved.replay.initial, events, players, at);
-  if (!rebuild) return "unknown_shape";
+  if (typeof rebuild === "string") return unknownShape(rebuild);
   const rated = adapter.rated(saved);
   const seats = players.map((p) => {
     const linked = links.get(p.id)?.find((row) => row.state === "applied")?.account_id;
@@ -113,9 +144,10 @@ function classify(
           ],
     ),
   );
-  if (people.size < (rated ? 1 : 2)) return "cpu_game";
+  if (people.size < (rated ? 1 : 2)) return { exclusion: "cpu_game" } as const;
   const result = rebuild();
-  return result ? { result, seats, rated, fallback: saved.aiFallback === true } : "replay_mismatch";
+  if (typeof result === "string") return { exclusion: "replay_mismatch", detail: result } as const;
+  return { result, seats, rated, fallback: saved.aiFallback === true };
 }
 
 async function publicId(id: string): Promise<string> {
@@ -169,7 +201,7 @@ export async function convertMatches(
       saved: row.row.record_json,
     }))
     .toSorted((a, b) => a.started_at - b.started_at || compare(a.id, b.id));
-  const byGame = new Map<string, Record<Exclusion | "moved", number>>();
+  const byGame = new Map<string, Counts>();
   const rows = {
     matches: [] as Row[],
     match_players: [] as Row[],
@@ -186,12 +218,13 @@ export async function convertMatches(
   checkOutputFile(work, "reports", stage + ".json", force);
   for (const { id, game, started_at, ended_at, saved } of input) {
     const key = gameIds.has(game) ? game : "unknown";
-    const counts = byGame.get(key) ?? {
+    const counts: Counts = byGame.get(key) ?? {
       moved: 0,
       unknown_shape: 0,
       unsupported_game: 0,
       cpu_game: 0,
       replay_mismatch: 0,
+      details: {},
     };
     byGame.set(key, counts);
     const result = classify(
@@ -204,8 +237,16 @@ export async function convertMatches(
       bots,
       merges,
     );
-    if (typeof result === "string") {
-      counts[result]++;
+    if ("exclusion" in result) {
+      const { exclusion } = result;
+      counts[exclusion]++;
+      if (exclusion === "unknown_shape") {
+        const details = (counts.details.unknown_shape ??= {});
+        details[result.detail] = (details[result.detail] ?? 0) + 1;
+      } else if (exclusion === "replay_mismatch") {
+        const details = (counts.details.replay_mismatch ??= {});
+        details[result.detail] = (details[result.detail] ?? 0) + 1;
+      }
       continue;
     }
     counts.moved++;
@@ -226,7 +267,7 @@ export async function convertMatches(
       outcome_detail: JSON.stringify(kifu.outcome.detail),
       origin: "legacy",
       rated: Number(rated),
-      rating_exclusion: fallback ? "cpu_error" : null,
+      rating_exclusion: rated && fallback ? "cpu_error" : null,
     });
     rows.match_events.push({ match_id: id, events: JSON.stringify(kifu.events) });
     const people = new Set<string>();
@@ -238,6 +279,8 @@ export async function convertMatches(
       if (p.kind === "cpu" || bot) {
         cpu_level = JSON.stringify({ legacy: p.kind === "cpu" ? String(p.level) : "bot" });
       } else {
+        if (account !== null && !ids.has(account) && !merges.has(account))
+          violation(stage, 1, "人間の席のアカウントがアカウントの変換結果にあること");
         account_id = account ?? p.id;
         if (account === null) {
           if (reserved.has(p.id) || (p.retired ? records.has(p.id) : deleted.has(p.id)))
