@@ -4,6 +4,9 @@ set -euo pipefail
 browser=${1:?Playwright browser is required}
 : "${PLAYWRIGHT_DEB_CACHE:?PLAYWRIGHT_DEB_CACHE is required}"
 
+# CI では man ページを引かないため、dpkg のトリガーで索引を作り直さない。
+sudo rm -f /var/lib/man-db/auto-update
+
 shopt -s nullglob
 archives=("$PLAYWRIGHT_DEB_CACHE"/*.deb)
 if [[ ${PLAYWRIGHT_DEB_CACHE_HIT:-} == true ]]; then
@@ -15,7 +18,22 @@ if [[ ${PLAYWRIGHT_DEB_CACHE_HIT:-} == true ]]; then
   fi
 
   printf '\n--- Playwright dependency dry run ---\n'
-  if time bunx playwright install-deps --dry-run "$browser" && ((dpkg_status == 0)); then
+  # Playwright は apt の標準エラーを取り込むので、キャッシュの診断と計時を別に残す。
+  dry_run_dir=$(mktemp -d)
+  trap 'rm -rf -- "$dry_run_dir"' EXIT
+  cat > "$dry_run_dir/apt-get" <<'APT_GET'
+#!/usr/bin/env bash
+TIMEFORMAT='apt-get simulation: %3Rs'
+{ time /usr/bin/apt-get -o Debug::pkgCacheGen=true "$@"; } 2> "${0%/*}/apt.log"
+APT_GET
+  chmod +x "$dry_run_dir/apt-get"
+  dry_run_status=0
+  TIMEFORMAT='Playwright dry run (including apt-get): %3Rs'
+  time PATH="$dry_run_dir:$PATH" bunx playwright install-deps --dry-run "$browser" || dry_run_status=$?
+  if [[ -f "$dry_run_dir/apt.log" ]]; then
+    cat "$dry_run_dir/apt.log"
+  fi
+  if ((dry_run_status == 0 && dpkg_status == 0)); then
     exit 0
   fi
   printf '::warning::Cached Playwright dependencies failed installation or verification. Retrying with apt.\n'
