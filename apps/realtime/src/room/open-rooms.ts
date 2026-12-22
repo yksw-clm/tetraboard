@@ -30,12 +30,12 @@ export async function writeOpenRoom(
   const status = room.matchPlayers.length === 0 ? "waiting" : "playing";
   const upsertRoom = db
     .prepare(`INSERT INTO open_rooms
-      (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at, rated)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (room_id) DO UPDATE SET game_id = excluded.game_id, name = excluded.name,
         settings = excluded.settings, status = excluded.status, seats = excluded.seats,
         host_id = excluded.host_id, open_seats = excluded.open_seats, listed = excluded.listed,
-        updated_at = excluded.updated_at`)
+        updated_at = excluded.updated_at, rated = excluded.rated`)
     .bind(
       roomId,
       gameId,
@@ -47,6 +47,7 @@ export async function writeOpenRoom(
       seats.filter((seat) => seat === null).length,
       listed,
       now,
+      Number(room.rated !== null),
     );
   const insertSeat = db.prepare("INSERT INTO open_room_seats (room_id, account_id) VALUES (?, ?)");
   const humanSeats = room.seats.flatMap((seat, index) =>

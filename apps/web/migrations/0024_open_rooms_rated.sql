@@ -1,0 +1,1 @@
+ALTER TABLE open_rooms ADD COLUMN rated INTEGER NOT NULL DEFAULT 0 CHECK (rated IN (0, 1));
