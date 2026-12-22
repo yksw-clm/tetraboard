@@ -52,7 +52,7 @@
         {/if}
       {/each}
       {#if lastMove}
-        <circle cx={lastMove.x} cy={lastMove.y} r="0.1" class="last" />
+        <circle cx={lastMove.x} cy={lastMove.y} r="0.49" class="last" />
       {/if}
       {#each forbidden as { x, y } (y * size + x)}
         <path
@@ -106,8 +106,8 @@
     fill: rgb(255 255 255 / 70%);
   }
   .last {
-    fill: #ffd34d;
-    stroke: rgb(0 0 0 / 35%);
-    stroke-width: 0.02;
+    fill: none;
+    stroke: var(--c-gomoku-last);
+    stroke-width: 0.08;
   }
 </style>

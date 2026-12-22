@@ -83,7 +83,7 @@
     fill: rgb(255 255 255 / 70%);
   }
   .last {
-    fill: #ffd34d;
+    fill: var(--c-reversi-last);
     stroke: rgb(0 0 0 / 35%);
     stroke-width: 0.02;
   }

@@ -18,7 +18,6 @@ test("石と五連の輪、最後の手の印を描き、交点の座標を渡�
   });
   expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(1);
   expect(screen.container.querySelectorAll(".highlight")).toHaveLength(1);
-  expect(screen.container.querySelectorAll(".last")).toHaveLength(1);
   await expect.element(screen.getByRole("group", { name: "盤" })).toBeInTheDocument();
   await expect.element(screen.getByRole("button")).toHaveLength(225);
   await screen.getByRole("button", { name: "H8", exact: true }).click();
@@ -41,4 +40,25 @@ test("石と五連の輪、最後の手の印を描き、交点の座標を渡�
 
   await screen.rerender({ label: undefined });
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
+});
+
+test("五連の最後の石に、五連の輪より外側の輪を重ねる", async () => {
+  const lastMove = { x: 7, y: 7 };
+  const { container } = await render(GoBoard, {
+    size: 15,
+    stones: [{ ...lastMove, color: "black" }],
+    highlights: [lastMove],
+    lastMove,
+  });
+
+  const stone = container.querySelector<SVGCircleElement>("circle.stone-disc")!;
+  const highlight = container.querySelector<SVGCircleElement>("circle.highlight")!;
+  const last = container.querySelector<SVGCircleElement>("circle.last")!;
+
+  expect(getComputedStyle(last).fill).toBe("none");
+  expect(last.cx.baseVal.value).toBe(stone.cx.baseVal.value);
+  expect(last.cy.baseVal.value).toBe(stone.cy.baseVal.value);
+  expect(last.r.baseVal.value).toBeGreaterThan(highlight.r.baseVal.value);
+  expect(Math.abs(last.r.baseVal.value - stone.r.baseVal.value)).toBeLessThan(0.1);
+  expect(highlight.nextElementSibling).toBe(last);
 });
