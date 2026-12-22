@@ -22,6 +22,7 @@ export async function findPublicPlayer(db: D1Database, id: string, byHandle = fa
       LEFT JOIN profiles p ON p.account_id = a.id
       LEFT JOIN deleted_accounts d ON d.account_id = r.id
       LEFT JOIN deleted_accounts target_deleted ON target_deleted.account_id = m.target_account_id
+      WHERE NOT EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id IN (r.id, a.id))
     `)
     .bind(id)
     .first<ProfileRow & { id: string | null; member: number }>();

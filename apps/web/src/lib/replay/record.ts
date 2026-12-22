@@ -6,6 +6,7 @@ import type { PlayerProfile } from "#lib/profile/players.ts";
 export interface ReplayRecord extends RoomRecord {
   profiles?: ReadonlyMap<string, PlayerProfile>;
   publicId: string;
+  origin: "room" | "legacy";
   startedAt: number;
   endedAt: number;
   viewerSeat: number | null;

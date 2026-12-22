@@ -306,3 +306,22 @@ test("各タブは統合元を含め、同時刻の 21 件を続きから読め�
     expect(rest.content.rows[0]).not.toHaveProperty("note");
   }
 });
+
+test("管理画面は記録だけのアカウントを名前と内部 ID で引ける", async () => {
+  const id = "abcdef00-0000-4000-8000-000000000099";
+  const name = "旧版の夕凪";
+  await db.batch([
+    account(id, now),
+    db.prepare("INSERT INTO legacy_record_accounts VALUES (?, ?)").bind(id, name),
+  ]);
+  for (const query of ["夕凪", id]) {
+    await expect(searchAdminUsers(db, query, now)).resolves.toMatchObject({
+      users: [{ id, recordOnly: true, member: false, profile: { name } }],
+    });
+  }
+  await expect(findAdminUser(db, id, "matches", "", now)).resolves.toMatchObject({
+    kind: "user",
+    recordOnly: true,
+    profile: { name },
+  });
+});

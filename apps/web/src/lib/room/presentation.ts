@@ -10,6 +10,7 @@ export type Chair =
       accountId?: string;
       handle?: string | null;
       deleted?: boolean;
+      recordOnly?: true;
       name: string;
       avatar: AvatarPresetId;
       host: boolean;
@@ -38,6 +39,7 @@ export function readSeats(
       accountId: ownPlayer ? undefined : occupant.playerId,
       handle: profile.handle,
       deleted: profile.deleted,
+      recordOnly: profile.recordOnly,
       name: own?.name ?? profile.name,
       avatar: own?.avatar ?? profile.avatar,
     };

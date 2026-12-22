@@ -99,3 +99,15 @@ test.each([
 test("対局がなければカードを出さない", async () => {
   expect(await readPreviousMatch(env.DB, "lobby-new", parseSettings)).toBeNull();
 });
+
+test("ルームの局より新しい旧版の局は、前回の対局の候補にしない", async () => {
+  const account = "lobby-legacy";
+  const players = [{ account }, { level: 1 }, { level: 1 }, { level: 1 }];
+  await saveMatch("lobby-legacy-match", 2, players);
+  await env.DB.prepare(
+    "UPDATE matches SET origin = 'legacy' WHERE id = 'lobby-legacy-match'",
+  ).run();
+  expect(await readPreviousMatch(env.DB, account, parseSettings)).toBeNull();
+  await saveMatch("lobby-room-match", 1, players);
+  expect(await readPreviousMatch(env.DB, account, parseSettings)).toMatchObject({ endedAt: 1 });
+});

@@ -28,7 +28,7 @@ const chairs: Chair[] = [
   { ...player, kind: "other" },
   { ...player, kind: "other", name: "退会したプレイヤー", deleted: true },
   { kind: "cpu", level: 2 },
-  { kind: "empty" },
+  { ...player, kind: "other", name: "旧版の記録の相手", recordOnly: true },
 ];
 
 test.each(["new-tab", "same-tab"] as const)(
@@ -37,7 +37,7 @@ test.each(["new-tab", "same-tab"] as const)(
     const status = createRawSnippet(() => ({ render: () => "<span></span>" }));
     const screen = await render(RoomStage, { view, chairs, serverTime: 0, status, playerLinks });
     await expect
-      .element(screen.getByRole("button", { name: /退会したプレイヤー|CPU|空き席/ }))
+      .element(screen.getByRole("button", { name: /退会したプレイヤー|CPU|旧版の記録の相手/ }))
       .not.toBeInTheDocument();
     await screen.getByRole("button", { name: "四つ葉" }).click();
     const menu = screen.getByRole("group", { name: "プレイヤー" });

@@ -173,7 +173,7 @@
 - 旧版の対局がすべて、移したか、理由をつけて除いたかのどちらかに入っている。
 - 新版の `matches`、`match_players`、`match_events` の行の数が、変換の出力と同じ。
 - 移した対局をすべて新版の `replay` で再生でき、順位が `match_players.rank` と同じ。
-- 人間の行の `account_id` が、すべて `accounts` にある。
+- 人間の行の `account_id` が、すべて `accounts` か `deleted_accounts` にある。
 - 移したアカウントの今のレートが、旧版の最新の値と同じ。
 - アカウントは「アカウントの検算」の項目を確かめる。記録だけのアカウントを移す段では、移したセッションが `legacy_record_accounts` にないことも確かめる。
 - `legacy_record_accounts` のアカウントが、ログイン手段もセッションも持たない。

@@ -185,3 +185,31 @@ test("profiles を直接書き込んでも @ID の最初の持ち主と取得時
     { handle: "next_handle", account_id: owner, claimed_at: 40 },
   ]);
 });
+
+test("記録だけのアカウントは旧版の名前と自動のアイコンを使う", async () => {
+  const valid = "record-name-5678";
+  const invalid = "record-name-1234";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(valid, invalid),
+    env.DB.prepare("INSERT INTO legacy_record_accounts VALUES (?, ?), (?, ?)").bind(
+      valid,
+      "四つ葉",
+      invalid,
+      "すず\u200Bめ",
+    ),
+  ]);
+  const players = await loadPlayers(env.DB, [valid, invalid]);
+  expect(players.get(valid)).toEqual({
+    name: "四つ葉",
+    avatar: autoAvatar(valid),
+    handle: null,
+    deleted: false,
+    recordOnly: true,
+  });
+  expect(players.get(invalid)).toMatchObject({ name: "ゲスト1234", recordOnly: true });
+  expect(await loadOwnProfile(env.DB, valid)).toMatchObject({ name: "四つ葉", nameSet: true });
+  expect(await loadOwnProfile(env.DB, invalid)).toMatchObject({
+    name: "ゲスト1234",
+    nameSet: false,
+  });
+});

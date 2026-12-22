@@ -82,5 +82,6 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 - ステージングへのデプロイ: [docs/deploy.md](docs/deploy.md)
 - tetraboard.net の切り替え: [docs/cutover.md](docs/cutover.md)
 - D1 のバックアップと戻し方: [docs/d1-backup.md](docs/d1-backup.md)
+- 切り替えの門番: [docs/gatekeeper.md](docs/gatekeeper.md)
 - 監視とエラーの知らせ: [docs/monitoring.md](docs/monitoring.md)
 - ゲームの規則: [docs/rules/](docs/rules/)

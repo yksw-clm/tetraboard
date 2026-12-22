@@ -19,6 +19,7 @@
   let {
     publicId,
     endedAt,
+    showClock = true,
     view,
     position,
     profiles,
@@ -29,6 +30,7 @@
   }: {
     publicId: string;
     endedAt: number;
+    showClock?: boolean;
     view: GameView;
     profiles?: ReadonlyMap<string, PlayerProfile>;
     position: ReplayPosition;
@@ -48,6 +50,7 @@
   });
   const { snapshot, serverTime } = $derived(position);
   const { board, seats, result, cpuOptions } = $derived(view);
+  const stageView = $derived(showClock ? view : { ...view, seats: { ...seats, clock: undefined } });
   // 再生では接続の印を出さない（終わった対局で、つながりは関係ないため）。
   const chairs = $derived(
     readSeats(snapshot, true, profiles).map((chair) =>
@@ -165,7 +168,7 @@
   />
   <RoomStage
     playerLinks="same-tab"
-    {view}
+    view={stageView}
     {chairs}
     {snapshot}
     {serverTime}
