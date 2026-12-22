@@ -40,6 +40,7 @@
     "apps/web": {
       "name": "@tetraboard/web",
       "dependencies": {
+        "@tetraboard/account-deletion": "workspace:*",
         "@tetraboard/client-address": "workspace:*",
         "@tetraboard/error-log": "workspace:*",
         "@tetraboard/four-gomoku": "workspace:*",
@@ -70,6 +71,12 @@
         "vite": "^8.3.8",
         "vitest": "^5.1.0",
         "vitest-browser-svelte": "^3.1.0",
+      },
+    },
+    "packages/account-deletion": {
+      "name": "@tetraboard/account-deletion",
+      "devDependencies": {
+        "typescript": "^6.0.3",
       },
     },
     "packages/client-address": {
@@ -234,6 +241,16 @@
       },
       "peerDependencies": {
         "svelte": "^5.57.3",
+      },
+    },
+    "scripts/d1-restore": {
+      "name": "@tetraboard/d1-restore",
+      "dependencies": {
+        "@tetraboard/account-deletion": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
       },
     },
     "scripts/legacy-migration": {
@@ -825,7 +842,11 @@
 
     "@testing-library/svelte-core": ["@testing-library/svelte-core@1.1.3", "", { "peerDependencies": { "svelte": "^3 || ^4 || ^5 || ^5.0.0-next.0" } }, "sha512-KkMAvXeWorxN2Yn0kdC1lfoAItxpoj4uOWzxK5leDrNxonLvS5nwBFvztrroyTszQ0Wf/EU6iLT8JhY5qcn22g=="],
 
+    "@tetraboard/account-deletion": ["@tetraboard/account-deletion@workspace:packages/account-deletion"],
+
     "@tetraboard/client-address": ["@tetraboard/client-address@workspace:packages/client-address"],
+
+    "@tetraboard/d1-restore": ["@tetraboard/d1-restore@workspace:scripts/d1-restore"],
 
     "@tetraboard/error-log": ["@tetraboard/error-log@workspace:packages/error-log"],
 

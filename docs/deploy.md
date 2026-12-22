@@ -98,8 +98,4 @@ bun run cf workers deployments create --worker '<Worker 名>' --strategy percent
 
 戻したあと、原因を直すか変更を戻す PR を出します。次に `main` にマージすると、そのコミットが自動でデプロイされます。
 
-D1 のマイグレーションは、修正するマイグレーションを足して直します。データを戻すときは Time Travel を使い、`apps/web` で次を実行します。復元先の時刻よりあとに書き込まれたデータは失われます。ステージングのデータが壊れたときは、消して作り直すこともできます。 [Cloudflare の Time Travel の手順](https://developers.cloudflare.com/d1/reference/time-travel/)
-
-```sh
-bun run cf d1 time-travel restore "$D1_DATABASE_ID" --timestamp '<復元先の時刻（ISO 8601）>'
-```
+D1 のマイグレーションは、修正するマイグレーションを足して直します。データを戻す場合は、[D1 のバックアップと戻し方](d1-backup.md) に沿って、先に書き出しを取ります。ステージングのデータが壊れたときは、消して作り直すこともできます。

@@ -47,6 +47,6 @@ export function deployConfig(mode: string | undefined) {
     exposure: environment === "local" ? {} : { workersDev: false, previewUrls: false },
     webDomains: staging ? [stagingHost] : undefined,
     realtimeRoute: staging ? { pattern: `${stagingHost}/ws/*`, zone: "tetraboard.net" } : undefined,
-    deployEnv: staging ? "staging" : undefined,
+    deployEnv: mode === "staging" || mode === "production" ? mode : undefined,
   };
 }

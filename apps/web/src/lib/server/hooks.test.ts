@@ -1,4 +1,4 @@
-import { isHttpError, type RequestEvent } from "@sveltejs/kit";
+import { json, isHttpError, type RequestEvent } from "@sveltejs/kit";
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { handle, handleError } from "../../hooks.server";
@@ -6,8 +6,14 @@ import { load as loadTestError } from "../../routes/admin/test-error/+page.serve
 import { GET as robots } from "../../routes/robots.txt/+server";
 import { hashSessionToken, SESSION_LIFETIME_MS } from "./account/session";
 
-function runHandle(options: Parameters<typeof handle>[0], deployEnv = "staging", admins?: string) {
-  return withEnv({ ...env, DEPLOY_ENV: deployEnv, ADMIN_ACCOUNT_IDS: admins }, () =>
+import { securityHeaders, strictTransportSecurity } from "./security-headers";
+
+function runHandle(
+  options: Parameters<typeof handle>[0],
+  deployEnv: string | null = "staging",
+  admins?: string,
+) {
+  return withEnv({ ...env, DEPLOY_ENV: deployEnv ?? undefined, ADMIN_ACCOUNT_IDS: admins }, () =>
     handle(options),
   ) as Promise<Response>;
 }
@@ -319,4 +325,77 @@ test("予期しない JSON エラーにはルート ID と状態コードを記�
   } finally {
     log.mockRestore();
   }
+});
+
+test.each([
+  ["staging", "GET", "noindex, nofollow"],
+  ["production", "POST", null],
+])("%s の http の %s は https へ送る", async (deployEnv, method, robotsTag) => {
+  const event = requestEvent("http://example.com/api/session/guest?a=1&b=%2F", { method });
+  const resolve = vi.fn<() => Promise<Response>>();
+  const response = await runHandle({ event, resolve }, deployEnv);
+  expect(resolve).not.toHaveBeenCalled();
+  expect(response.status).toBe(308);
+  expect(response.headers.get("Location")).toBe("https://example.com/api/session/guest?a=1&b=%2F");
+  expect(response.headers.get("X-Robots-Tag")).toBe(robotsTag);
+  expect(response.headers.has("Strict-Transport-Security")).toBe(false);
+  expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+});
+
+test("開発の http は転送せず HSTS も付けない", async () => {
+  const response = await runHandle(
+    {
+      event: requestEvent("http://localhost:5173/"),
+      resolve: async () => new Response("ok"),
+    },
+    null,
+  );
+  expect(response.status).toBe(200);
+  expect(response.headers.has("Strict-Transport-Security")).toBe(false);
+});
+
+test("http の旧 URL は先に https へ送り、次に新しいパスへ送る", async () => {
+  const resolve = vi.fn<() => Promise<Response>>();
+  const event = requestEvent("http://example.com/account/settings/?from=old");
+  const first = await runHandle({ event, resolve }, "production");
+  expect(first.status).toBe(308);
+  expect(first.headers.get("Location")).toBe("https://example.com/account/settings/?from=old");
+  const second = await runHandle(
+    { event: requestEvent(first.headers.get("Location")!), resolve },
+    "production",
+  );
+  expect(second.status).toBe(301);
+  expect(second.headers.get("Location")).toBe("/settings?from=old");
+  expect(resolve).not.toHaveBeenCalled();
+});
+
+test.each([
+  {
+    path: "/api/session/guest",
+    init: { method: "POST" },
+    reply: () => json({}),
+    status: 403,
+  },
+  { path: "/account/settings", reply: () => new Response(), status: 301 },
+  { path: "/api/players", reply: () => json({}), status: 200 },
+  {
+    path: "/",
+    reply: () =>
+      new Response("<p>ok</p>", {
+        headers: { "Content-Type": "text/html", "Referrer-Policy": "no-referrer" },
+      }),
+    status: 200,
+  },
+])("$path の応答（$status）に共通のヘッダーを付ける", async ({ path, init, reply, status }) => {
+  const response = await runHandle(
+    { event: requestEvent(path, init), resolve: async () => reply() },
+    "production",
+  );
+  expect(response.status).toBe(status);
+  for (const [name, value] of Object.entries(securityHeaders)) {
+    expect(response.headers.get(name)).toBe(
+      path === "/" && name === "Referrer-Policy" ? "no-referrer" : value,
+    );
+  }
+  expect(response.headers.get("Strict-Transport-Security")).toBe(strictTransportSecurity);
 });

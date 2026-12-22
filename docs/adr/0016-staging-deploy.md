@@ -1,6 +1,7 @@
 # 0016 本番の切り替え前は、ステージングを next.tetraboard.net で動かし、main へのマージで自動でデプロイする
 
 - 状態: 採用
+- 一部を [0094](0094-security-headers.md) で変更: 本番にも `DEPLOY_ENV` を渡す
 - 一部を [0017](0017-web-prebuilt-deploy.md) で変更: 画面の Worker のビルドとデプロイのコマンド（決定 3、4）、「状況」の旧版の Worker の名前
 - 一部を [0026](0026-room-game-slots.md) で変更: Rate Limiting の namespace に `1005`（ステージングは `2005`）を足す
 - 一部を [0063](0063-small-fixes.md) で変更: 決定 8 の印を、Worker を通らない静的ファイルにも `_headers` のホスト名の規則で付ける

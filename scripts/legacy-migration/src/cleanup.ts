@@ -22,8 +22,8 @@ export function cleanup(work: string, force: boolean, connect?: () => D1): boole
   const before = d1 && readBaseline(work, d1);
   if (d1 && !before) violation("cleanup", 1, "投入前の件数の控えが必要");
   const batches: string[] = [];
-  const [accounts, identities, merges, sessions] = accountTables;
-  for (const schema of [sessions, identities, merges, accounts]) {
+  const [accounts, identities, merges, sessions, profileIds] = accountTables;
+  for (const schema of [profileIds, sessions, identities, merges, accounts]) {
     const columns = [...schema.strings, ...schema.integers].join(", ");
     const tuples = tableRows(source, schema).map((input) => ({
       ...input,

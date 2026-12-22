@@ -42,6 +42,7 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 | `bun run check:static`                        | 整形・lint・型・ビルドをブラウザなしで確かめる                                             |
 | `bun run --filter @tetraboard/web game-art`   | ロビーと OGP の盤の絵の局面を、各ゲームの規則と CPU で作り直す                             |
 | `bun run --filter @tetraboard/web ogp:images` | 起動中の開発サーバーを WebKit で撮り、OGP の画像を作り直す                                 |
+| `bun scripts/check-csp.ts`                    | 主な画面の CSP の違反を 2 つのブラウザで確かめる（ADR 0094）                               |
 | `bun run format`                              | 整形する                                                                                   |
 | `bun run lint`                                | lint を実行する                                                                            |
 | `bun run typecheck`                           | 型を確かめる                                                                               |
@@ -55,22 +56,24 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 
 ## ディレクトリ
 
-| 場所                      | 中身                                         |
-| ------------------------- | -------------------------------------------- |
-| `apps/web`                | 画面と HTTP の入口（SvelteKit）              |
-| `apps/realtime`           | 状態を持つ処理（Durable Objects と定期処理） |
-| `packages/client-address` | Rate Limiting に使う接続元の正規化           |
-| `packages/short-id`       | ルームと対局の公開 ID                        |
-| `packages/game-core`      | ゲームの共通の型（契約）                     |
-| `packages/rating`         | レートの計算と表示用の換算                   |
-| `packages/realtime-api`   | 2 つの Worker の間の RPC の契約              |
-| `packages/four-shogi`     | 四人将棋                                     |
-| `packages/ui`             | 画面の共有部品とデザイントークン             |
-| `packages/shogi-ui`       | 将棋の盤、駒、駒台の共有部品                 |
-| `packages/stone-ui`       | 石の盤、石、席の印の共有部品                 |
-| `packages/reversi`        | リバーシ                                     |
-| `docs/rules/`             | ゲームの規則                                 |
-| `docs/adr/`               | 技術上の判断とその理由                       |
+| 場所                        | 中身                                                             |
+| --------------------------- | ---------------------------------------------------------------- |
+| `apps/web`                  | 画面と HTTP の入口（SvelteKit）                                  |
+| `apps/realtime`             | 状態を持つ処理（Durable Objects と定期処理）                     |
+| `packages/client-address`   | Rate Limiting に使う接続元の正規化                               |
+| `packages/short-id`         | ルームと対局の公開 ID                                            |
+| `packages/game-core`        | ゲームの共通の型（契約）                                         |
+| `packages/account-deletion` | 退会で消す行の SQL（画面と D1 の復旧の道具で共有）               |
+| `scripts/d1-restore`        | D1 を戻したあとの退会とロビーの直し（[手順](docs/d1-backup.md)） |
+| `packages/rating`           | レートの計算と表示用の換算                                       |
+| `packages/realtime-api`     | 2 つの Worker の間の RPC の契約                                  |
+| `packages/four-shogi`       | 四人将棋                                                         |
+| `packages/ui`               | 画面の共有部品とデザイントークン                                 |
+| `packages/shogi-ui`         | 将棋の盤、駒、駒台の共有部品                                     |
+| `packages/stone-ui`         | 石の盤、石、席の印の共有部品                                     |
+| `packages/reversi`          | リバーシ                                                         |
+| `docs/rules/`               | ゲームの規則                                                     |
+| `docs/adr/`                 | 技術上の判断とその理由                                           |
 
 ## 文書の案内
 
@@ -78,5 +81,6 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 - 技術上の判断: [docs/adr/](docs/adr/)
 - ステージングへのデプロイ: [docs/deploy.md](docs/deploy.md)
 - tetraboard.net の切り替え: [docs/cutover.md](docs/cutover.md)
+- D1 のバックアップと戻し方: [docs/d1-backup.md](docs/d1-backup.md)
 - 監視とエラーの知らせ: [docs/monitoring.md](docs/monitoring.md)
 - ゲームの規則: [docs/rules/](docs/rules/)

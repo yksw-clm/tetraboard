@@ -87,8 +87,11 @@ test("後片付けは投入した行を消し、既存のログインと追加�
     "INSERT INTO accounts VALUES ('synthetic-owner', 1); INSERT INTO account_identities VALUES ('google', 'synthetic-owner', 'synthetic-owner', 1);",
   );
   await load(work, false, () => d1);
+  expect(readBaseline(work, d1)?.legacy_profile_ids).toBe(0);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM legacy_profile_ids").get()).toEqual({ n: 140 });
   expect(verifyAccounts(work, false, d1)).toBe(true);
   expect(cleanup(work, false, () => d1)).toBe(true);
+  expect(db.prepare("SELECT * FROM legacy_profile_ids").all()).toEqual([]);
   expect(readBaseline(work, d1)).toBeUndefined();
   expect(verifyAccounts(work, true, d1)).toBe(false);
   const report = JSON.parse(readFileSync(join(work, "reports/verify.json"), "utf8")) as Record<
@@ -115,11 +118,47 @@ test("後片付けは投入した行を消し、既存のログインと追加�
     account_identities: 0,
     account_merges: 0,
     sessions: 1,
+    legacy_profile_ids: 0,
   });
   expect(db.prepare("SELECT token_hash FROM sessions").all()).toEqual([
     { token_hash: "synthetic-extra-session" },
   ]);
   expect(db.prepare("SELECT id FROM accounts").all()).toHaveLength(2);
+});
+
+test("公開プロフィール ID の衝突と参照先の欠落を見つけ、違う値の行を残す", async () => {
+  const { work } = await fixture();
+  const db = database();
+  const d1 = connectSqlite(db);
+  db.exec("INSERT INTO legacy_profile_ids VALUES ('synthetic-existing', 'synthetic-other')");
+  expect(await load(work, false, () => d1, true)).toBe("not-empty");
+  db.exec("DELETE FROM legacy_profile_ids");
+  expect(await load(work, true, () => d1, true)).toBe("ok");
+  const profile = db.prepare(
+    "SELECT public_profile_id, account_id FROM legacy_profile_ids JOIN account_merges ON account_id = source_account_id LIMIT 1",
+  );
+  const row = profile.get() as { public_profile_id: string; account_id: string };
+  db.prepare("DELETE FROM account_merges WHERE source_account_id = ?").run(row.account_id);
+  expect(verifyAccounts(work, false, d1)).toBe(false);
+  expect(JSON.parse(readFileSync(join(work, "reports/verify.json"), "utf8"))).toMatchObject({
+    legacy_profile_ids: { different: 0 },
+    profile_id_account_exists: { different: 1 },
+  });
+
+  db.prepare("UPDATE legacy_profile_ids SET account_id = ? WHERE public_profile_id = ?").run(
+    "synthetic-other",
+    row.public_profile_id,
+  );
+  const execute = vi.spyOn(d1, "execute");
+  expect(await load(work, true, () => d1)).toBe("collision");
+  expect(execute).not.toHaveBeenCalled();
+  expect(JSON.parse(readFileSync(join(work, "reports/preflight.json"), "utf8"))).toMatchObject({
+    legacy_profile_ids: { public_profile_id: 1 },
+  });
+  expect(cleanup(work, false, () => d1)).toBe(false);
+  expect(db.prepare("SELECT * FROM legacy_profile_ids").all()).toEqual([
+    { public_profile_id: row.public_profile_id, account_id: "synthetic-other" },
+  ]);
 });
 
 test("SQL のバイト上限を守り、引用符を含む値を往復させる", async () => {
@@ -174,6 +213,10 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
   const deletes = execute.mock.calls.map(([sql]) => sql);
 
   // node:sqlite does not expose sqlite3_limit. Check the SQL structure even for full batches.
+  const selectOperators: Record<string, string[]> = {
+    account_identities: ["AND"],
+    legacy_profile_ids: ["OR"],
+  };
   for (const { table, strings, integers, key } of accountTables) {
     const columns = [...strings, ...integers].join(", ");
     const tableInserts = inserts.filter((sql) => sql.startsWith(`INSERT INTO ${table} `));
@@ -193,7 +236,7 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
     expect(Math.max(...tableSelects.map(([, params]) => params.length))).toBe(100);
     for (const [sql, params] of tableSelects) {
       expect(sql).toContain(`WHERE t.${key} IN (${params.map(() => "?").join(", ")})`);
-      expect(logicalOperators(sql)).toEqual(table === "account_identities" ? ["AND"] : []);
+      expect(logicalOperators(sql)).toEqual(selectOperators[table] ?? []);
     }
   }
 });
@@ -236,7 +279,10 @@ test("最初の控えを使い続け、変換をやり直して残った行を�
   expect(await load(work, false, () => d1, true)).toBe("ok");
   const baseline = readBaseline(work, d1);
   expect(await load(work, true, () => d1, true)).toBe("not-empty");
-  const [guest] = d1.query<{ account_id: string }>("SELECT account_id FROM sessions LIMIT 1", []);
+  const [guest] = d1.query<{ account_id: string }>(
+    "SELECT account_id FROM sessions JOIN legacy_profile_ids USING (account_id) LIMIT 1",
+    [],
+  );
   writeFileSync(bots, readFileSync(bots, "utf8") + guest!.account_id + "\n");
   await convertAccounts(work, bots, true);
   expect(await load(work, true, () => d1)).toBe("ok");
@@ -247,6 +293,7 @@ test("最初の控えを使い続け、変換をやり直して残った行を�
     accounts: { different: 0 },
     accounts_count: { different: 1 },
     sessions_count: { different: 1 },
+    legacy_profile_ids_count: { different: 1 },
   });
 });
 

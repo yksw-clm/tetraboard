@@ -23,6 +23,12 @@ const constraints = {
       "NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = t.account_id)",
     ],
   ],
+  legacy_profile_ids: [
+    [
+      "profile_id_account_exists",
+      "EXISTS (SELECT 1 FROM accounts WHERE id = t.account_id) OR EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = t.account_id)",
+    ],
+  ],
 } as const;
 
 type Count = { matched: number; different: number };
