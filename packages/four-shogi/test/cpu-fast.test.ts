@@ -42,6 +42,9 @@ function compare(state: FourShogiState, verifyMate = false) {
   return actual.map(actionOf);
 }
 
+// 速い局面の比べ合わせを確かめるテストなので、局面へは CPU で指さずに、決まった種で合法手から
+// 選んで進める。CPU に指させると、比べ合わせより CPU の読みに時間がかかり、CI が混むと時間切れになる。
+// CPU の手は cpu.test.ts で確かめる（ADR 0054）。
 test.each([
   ["singles", true, 31, [0, 19, 39]],
   ["singles", true, 102, [7, 24, 42]],
@@ -49,10 +52,9 @@ test.each([
   ["doubles", true, 51, [5, 28]],
   ["doubles", false, 82, [7, 26]],
 ] as const)(
-  "%s / 三人攻撃禁止 %s / 種 %s の対局から集めた局面が一致する",
+  "%s / 三人攻撃禁止 %s / 種 %s で指し進めた局面が一致する",
   (mode, restricted, seed, plies) => {
     const random = seededRandom(seed);
-    const context = { random, now: 0 };
     let state = initial(mode, restricted);
     let sampled = 0;
     while (state.status === "playing" && state.moveNumber <= plies.at(-1)!) {
@@ -60,14 +62,10 @@ test.each([
         compare(state);
         sampled++;
       }
-      const seat = state.sides!.indexOf(state.turn);
-      const view = fourShogi.view(state, { kind: "seat", seat });
-      const action = fourShogi.cpu!.choose(view, seat, 1, random)!;
-      const decision = fourShogi.decide(state, seat, action, context);
-      if (!decision.ok) throw new Error(decision.reason);
-      state = decision.events.reduce(fourShogi.apply, state);
+      const moves = getLegalMoves(state);
+      state = applyLegalMove(state, state.turn!, moves[Math.floor(random() * moves.length)]!).state;
     }
-    expect(sampled).toBeGreaterThanOrEqual(2);
+    expect(sampled).toBe(plies.length);
   },
 );
 
