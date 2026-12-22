@@ -19,11 +19,11 @@ export function cleanup(
   const definition = tableStageDefinition(stage);
   const tables = stageTableNames(definition);
   const source = stagePath(work, definition.source);
-  const { synthetic } = manifest(source);
-  checkCleanup(synthetic);
+  const meta = manifest(source);
+  checkCleanup(meta.synthetic);
   const d1 = connect?.();
   if (d1) {
-    checkWriteTarget(synthetic, d1.remoteName);
+    checkWriteTarget(meta, d1);
     checkStageOrder(work, d1, stage);
   }
   const before = d1 && readBaseline(work, d1, stage, tables);

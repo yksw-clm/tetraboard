@@ -235,7 +235,11 @@ export async function convertMatches(
   const converted = stagePath(work, "convert");
   const original = manifest(source, 2);
   const accounts = manifest(converted);
-  if (accounts.exportedAt !== original.exportedAt || accounts.synthetic !== original.synthetic)
+  if (
+    accounts.exportedAt !== original.exportedAt ||
+    accounts.synthetic !== original.synthetic ||
+    accounts.sourceD1Fingerprint !== original.sourceD1Fingerprint
+  )
     violation(stage, 1, "同じ書き出しからアカウントを先に変換する");
   const bots = readBots(botsPath);
   const ids = new Set(readRows(converted, "accounts.jsonl").map((row) => stringField(row, "id")));

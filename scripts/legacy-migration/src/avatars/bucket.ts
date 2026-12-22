@@ -8,15 +8,29 @@ import { repository } from "../paths.ts";
 
 export type BucketTarget = { local: boolean; name: string };
 
-export function checkBucketTarget(synthetic: boolean, target: BucketTarget) {
-  if (!target.local && synthetic !== (target.name === "tetraboard-staging-images"))
-    violation("R2", 1, "作り物は staging のバケットにだけ、実データは staging 以外に置く");
+export const remoteBucketNames = {
+  synthetic: ["tetraboard-staging-images"],
+  real: ["tetraboard-prod-images"],
+} as const satisfies Record<string, readonly string[]>;
+
+export function checkBucketTarget(
+  synthetic: boolean,
+  target: BucketTarget,
+  legacyBucket = process.env.LEGACY_R2_BUCKET,
+) {
+  if (target.local) return;
+  const allowed: readonly string[] = remoteBucketNames[synthetic ? "synthetic" : "real"];
+  if (!allowed.includes(target.name))
+    violation("R2", 1, `リモートの画像の書き込み先は ${allowed.join("、")} に限る`);
+  if (legacyBucket !== undefined && target.name === legacyBucket.trim())
+    violation("R2", 1, "旧版の読み取り元のバケットには書き込めない");
 }
 
 export function connectBucket(
   target: BucketTarget,
   call: CfRun = (args) => {
-    const writeToken = !target.local && args[2] === "put" && process.env.AVATAR_R2_WRITE_TOKEN;
+    const write = args[2] !== "list" && args[2] !== "get";
+    const writeToken = !target.local && write && process.env.AVATAR_R2_WRITE_TOKEN;
     return runCf(
       args,
       "R2",
@@ -32,6 +46,15 @@ export function connectBucket(
     flags.push("--local", "--persist-to", join(repository, "apps/web/.cloudflare/state"));
 
   function command(action: string, ...args: string[]) {
+    // 本番のバケットへの書き込みは、書き込み用のトークンでだけ行う。cf の既定の認証では書かない。
+    if (
+      !target.local &&
+      (remoteBucketNames.real as readonly string[]).includes(target.name) &&
+      action !== "list" &&
+      action !== "get" &&
+      !process.env.AVATAR_R2_WRITE_TOKEN
+    )
+      violation("R2", 1, "本番のバケットへの書き込みには AVATAR_R2_WRITE_TOKEN を渡す");
     return call(["r2", "objects", action, ...args, ...flags]);
   }
 

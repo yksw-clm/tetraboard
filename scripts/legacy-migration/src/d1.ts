@@ -13,6 +13,8 @@ type Replay = "replay-safe";
 export type Select = { sql: string; params: readonly string[] };
 
 export interface D1 {
+  // 手元の D1 だけが true を持つ。持たないものはリモートとして扱う。
+  readonly local?: true;
   readonly remoteName?: string;
   readonly remoteId?: string;
   readonly argumentLimit?: number;
@@ -283,7 +285,9 @@ export function connectCf(
   }
 
   return {
-    ...(destination.local ? {} : { remoteName: destination.name, remoteId: destination.database }),
+    ...(destination.local
+      ? { local: true as const }
+      : { remoteName: destination.name, remoteId: destination.database }),
     argumentLimit,
     execute(sql, replay) {
       request("--sql", sql, 1, replay === "replay-safe");
@@ -312,6 +316,7 @@ export function connectCf(
 
 export function connectSqlite(database: DatabaseSync): BatchD1 {
   return {
+    local: true,
     execute(sql) {
       database.exec(sql);
     },
