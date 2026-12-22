@@ -1,6 +1,6 @@
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { resolveRatedEntries, type RoomEntryStatus } from "@tetraboard/rating-store";
-import { accountIds, deletionSql, hasSeat, hasSession } from "./deletion-sql.ts";
+import { accountIds, deletionSql, hasSeat, hasSession } from "@tetraboard/account-deletion";
 
 type Rooms = { getByName(name: string): Pick<GameRoomRpc, "snapshot"> };
 

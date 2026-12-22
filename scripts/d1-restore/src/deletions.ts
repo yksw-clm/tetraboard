@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { deletionSql } from "../../../apps/web/src/lib/server/account/deletion-sql.ts";
+import { deletionSql } from "@tetraboard/account-deletion";
 import type { BatchD1 } from "../../legacy-migration/src/d1.ts";
 import { literal } from "./sql.ts";
 
