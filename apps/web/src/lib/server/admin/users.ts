@@ -33,9 +33,10 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
   // SQL では名前の有無を見ず、あとで表示の名前が未設定の人だけを残す（ADR 0087 決定 6）。
   const shapeMatch = `(substr(a.id, -4) = ?3
     AND EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) = ?4)`;
+  const nameMatch = String.raw`COALESCE(p.display_name, legacy.display_name) LIKE ?1 ESCAPE '\'`;
   const live = exact
     ? "a.id = COALESCE((SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1)"
-    : String.raw`(p.display_name LIKE ?1 ESCAPE '\' OR p.handle LIKE ?2 ESCAPE '\'
+    : String.raw`(${nameMatch} OR p.handle LIKE ?2 ESCAPE '\'
         OR old.account_id IS NOT NULL OR ${shapeMatch})`;
   const deleted = exact ? "d.account_id = ?1" : "old.account_id IS NOT NULL";
   const oldHandles = exact
@@ -46,19 +47,22 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
   const { results } = await db
     .prepare(`
     WITH old_handles AS (${oldHandles}), found AS (
-      SELECT a.id, a.created_at AS at, 0 AS deleted, p.display_name, p.handle, p.avatar_preset,
+      SELECT a.id, a.created_at AS at, 0 AS deleted,
+        COALESCE(p.display_name, legacy.display_name) AS display_name, p.handle, p.avatar_preset,
+        legacy.account_id IS NOT NULL AS record_only,
         old.handle AS old_handle,
         ${
           exact
             ? "0"
-            : String.raw`NOT (COALESCE(p.display_name LIKE ?1 ESCAPE '\', 0)
+            : String.raw`NOT (COALESCE(${nameMatch}, 0)
           OR COALESCE(p.handle LIKE ?2 ESCAPE '\', 0) OR old.account_id IS NOT NULL)`
         } AS shape_only,
         EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
       FROM accounts a LEFT JOIN profiles p ON p.account_id = a.id
+      LEFT JOIN legacy_record_accounts legacy ON legacy.account_id = a.id
       LEFT JOIN old_handles old ON old.account_id = a.id WHERE ${live}
       UNION ALL
-      SELECT d.account_id, d.deleted_at, 1, NULL, NULL, NULL, old.handle, 0, 0
+      SELECT d.account_id, d.deleted_at, 1, NULL, NULL, NULL, 0, old.handle, 0, 0
       FROM deleted_accounts d LEFT JOIN old_handles old ON old.account_id = d.account_id
       WHERE ${deleted}
       ORDER BY deleted, at DESC, id LIMIT ${userSearchLimit + 1}
@@ -104,6 +108,7 @@ export async function searchAdminUsers(db: D1Database, query: string, now: numbe
       at: row.at,
       deleted: Boolean(row.deleted),
       member: Boolean(row.member),
+      recordOnly: Boolean(row.record_only),
       profile: ownProfile(row.id, Boolean(row.member), row),
       oldHandle: row.old_handle,
       matchCount: row.match_count,

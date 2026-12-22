@@ -6,8 +6,9 @@ export type PlayerProfile = {
   avatar: AvatarPresetId;
   handle: string | null;
   deleted: boolean;
+  recordOnly?: true;
 };
-export type OwnProfile = Omit<PlayerProfile, "deleted"> & { nameSet: boolean };
+export type OwnProfile = Omit<PlayerProfile, "deleted" | "recordOnly"> & { nameSet: boolean };
 
 /**
  * 内部 ID の名前とアイコン。まだ引けていない人は、未設定のゲストの形で出す（ADR 0062 決定 2）。

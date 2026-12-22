@@ -173,13 +173,13 @@ export async function readRecentMatches(
       .filter((row) => row.seat !== ownSeat && row.accountId !== accountId)
       .map((row) => {
         if (row.kind === "human") {
-          const { name, avatar, deleted } = playerProfile(row.accountId, profiles);
+          const { name, avatar, deleted, recordOnly } = playerProfile(row.accountId, profiles);
           return {
             seat: row.seat,
             kind: row.kind,
             name,
             avatar,
-            ...(deleted ? {} : { accountId: row.accountId }),
+            ...(deleted || recordOnly ? {} : { accountId: row.accountId }),
           };
         }
         return {

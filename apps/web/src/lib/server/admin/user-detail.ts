@@ -53,10 +53,12 @@ export async function findAdminUser(
     .prepare(`
     WITH requested AS (SELECT ?1 AS id)
     SELECT a.id AS live_id, a.created_at, d.deleted_at, d.account_id IS NOT NULL AS deleted,
-      p.display_name, p.handle, p.avatar_preset, m.target_account_id AS merged_into
+      COALESCE(p.display_name, legacy.display_name) AS display_name, p.handle, p.avatar_preset,
+      legacy.account_id IS NOT NULL AS record_only, m.target_account_id AS merged_into
     FROM requested r
     LEFT JOIN accounts a ON a.id = r.id
     LEFT JOIN profiles p ON p.account_id = r.id
+    LEFT JOIN legacy_record_accounts legacy ON legacy.account_id = r.id
     LEFT JOIN deleted_accounts d ON d.account_id = r.id
     LEFT JOIN account_merges m ON m.source_account_id = r.id
   `)
@@ -98,6 +100,7 @@ export async function findAdminUser(
     kind: "user",
     id,
     deleted,
+    recordOnly: Boolean(account.record_only),
     profile: ownProfile(id, Boolean(liveDetails?.providers.length), account),
     storedName: revealStoredName(hiddenDisplayName(account)),
     at: deleted ? account.deleted_at : account.created_at,

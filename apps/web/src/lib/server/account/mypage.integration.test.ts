@@ -7,7 +7,10 @@ import { GET as getPublicMatches } from "../../../routes/api/users/[id]/matches/
 import type { Session } from "./session";
 import { readMypage } from "./mypage";
 
-type Player = { rank: number; team?: number } & ({ account: string } | { level: number });
+type Player = { rank: number; team?: number } & (
+  | { account: string }
+  | { level: number | { legacy: string } }
+);
 
 function saveMatch(id: string, endedAt: number, players: Player[], game = "four-shogi", rated = 0) {
   return [
@@ -169,4 +172,26 @@ test("公開対局 API は接続元の制限を超えると再試行までの時
   expect(response.status).toBe(429);
   expect(response.headers.get("Retry-After")).toBe("60");
   expect(response.headers.get("Cache-Control")).toBe("no-store");
+});
+
+test("最近の対局では記録だけの相手にリンクを付けず、旧版の CPU は強さを出さない", async () => {
+  const own = "history-legacy-viewer";
+  const other = "history-legacy-record-only";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(own, other),
+    env.DB.prepare("INSERT INTO legacy_record_accounts VALUES (?, ?)").bind(other, "四つ葉"),
+    ...saveMatch("history-legacy", 1, [
+      person(own, 1),
+      person(other, 2),
+      { level: { legacy: "3" }, rank: 3 },
+      cpu(4),
+    ]),
+    env.DB.prepare("UPDATE matches SET origin = 'legacy' WHERE id = 'history-legacy'"),
+  ]);
+  const page = await readMypage(env.DB, own);
+  expect(page.recent.matches[0]?.opponents).toEqual([
+    { seat: 1, kind: "human", name: "四つ葉", avatar: autoAvatar(other) },
+    { seat: 2, kind: "cpu", name: "CPU" },
+    { seat: 3, kind: "cpu", name: "CPU（ふつう）" },
+  ]);
 });

@@ -338,6 +338,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "feedback.checked_by",
     "handle_history.account_id", // 予約を残す。
     "legacy_profile_ids.account_id", // 旧 URL でも退会したことを出す。
+    "legacy_record_accounts.account_id", // accounts の削除で連鎖する。
     "match_players.account_id",
     "moderation_actions.admin_id",
     "moderation_actions.target_id",
@@ -354,4 +355,21 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "reports.target_id",
     "sessions.account_id",
   ]);
+});
+
+test("記録だけのアカウントの行は、アカウントがなければ書けず、削除すると連鎖して消える", async () => {
+  const id = "deletion-legacy-record-only";
+  const insert = env.DB.prepare("INSERT INTO legacy_record_accounts VALUES (?, ?)").bind(
+    id,
+    "四つ葉",
+  );
+  await expect(insert.run()).rejects.toThrow("FOREIGN KEY constraint failed");
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(id).run();
+  await insert.run();
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id).run();
+  expect(
+    await env.DB.prepare("SELECT * FROM legacy_record_accounts WHERE account_id = ?")
+      .bind(id)
+      .first(),
+  ).toBeNull();
 });
