@@ -102,7 +102,7 @@
   }
   .selected {
     fill: none;
-    stroke: var(--c-accent);
+    stroke: var(--c-shogi-mark);
     stroke-width: 0.07;
   }
   .last-move {

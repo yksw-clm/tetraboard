@@ -4,9 +4,9 @@
   --c-wood-line: #3a2a10;
   --c-wood-border: #c9a058;
   --c-piece: #f3cf7a;
-  --c-target: var(--c-accent);
+  --c-target: var(--c-shogi-mark);
   --c-last-move: rgb(255 240 200 / 45%);
-  --c-selected: rgb(255 246 172 / 65%);
+  --c-selected: var(--c-shogi-mark-soft);
   --r-board: 6px;
   --r-stand: 8px;
   --shadow-board: 0 3px 12px rgb(80 50 0 / 18%);

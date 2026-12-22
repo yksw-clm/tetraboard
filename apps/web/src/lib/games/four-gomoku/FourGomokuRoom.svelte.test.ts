@@ -117,6 +117,9 @@ test("五連で抜けた人の順位を札に、完成した連を盤に表示�
   receive(playing(game, 2));
   await expect.element(screen.getByText("1位", { exact: true })).toBeVisible();
   expect(screen.container.querySelectorAll("[data-room-board] .highlight")).toHaveLength(5);
+  // 最後の手の輪は四人五目並べの紫で、五連の黄色の輪の外に描く。
+  const last = screen.container.querySelector<SVGCircleElement>("[data-room-board] .last")!;
+  expect(getComputedStyle(last).stroke).toBe("rgb(109, 40, 217)");
   await expect.element(screen.getByRole("button", { name: "投了" })).not.toBeInTheDocument();
 });
 

@@ -78,6 +78,7 @@
 
 {#snippet board()}
   <CellBoard
+    --last-move-mark="var(--c-reversi-last)"
     {size}
     {stones}
     {marks}
