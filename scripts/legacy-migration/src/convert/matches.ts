@@ -1,6 +1,6 @@
 import type { Outcome } from "../../../../packages/game-core/src/index.ts";
 import { newShortId } from "../../../../packages/short-id/src/index.ts";
-import { closeSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { violation } from "../errors.ts";
 import {
@@ -26,9 +26,11 @@ import {
   participants,
   type Participant,
 } from "./match-input.ts";
+import { convertRatings } from "./ratings.ts";
+import { convertTournaments } from "./tournaments.ts";
 import { readShogi } from "./shogi.ts";
 import { ratedFourShogi, readFourShogi } from "./four-shogi.ts";
-import { exceedsMatchRowLimit } from "../sql.ts";
+import { matchRowBytes, matchRowLimit } from "../sql.ts";
 import { readGomoku } from "./gomoku.ts";
 import { readFourGomoku } from "./four-gomoku.ts";
 import { ratedFourReversi, readFourReversi } from "./four-reversi.ts";
@@ -90,7 +92,6 @@ const games = new Map<
     read: ReadGame;
     rated: (record: Row) => boolean;
     fallback: (record: Row) => boolean;
-    ratingChanges: string | null;
   }
 >([
   [
@@ -100,7 +101,6 @@ const games = new Map<
       rated: ratedReversi,
       fallback: ({ aiFallback, rating }) =>
         aiFallback === true || (object(rating) && rating.usedFallback === true),
-      ratingChanges: "elo_rating_changes.jsonl",
     },
   ],
   [
@@ -110,22 +110,17 @@ const games = new Map<
       rated: ratedFourReversi,
       fallback: ({ fourReversiRating }) =>
         object(fourReversiRating) && fourReversiRating.usedFallback === true,
-      ratingChanges: "skill_rating_changes.jsonl",
     },
   ],
   // 五目並べ 2 種は旧版にレート戦がない（ADR 0024、0025）。
-  ["gomoku", { read: readGomoku, rated: () => false, fallback: () => false, ratingChanges: null }],
-  [
-    "four-gomoku",
-    { read: readFourGomoku, rated: () => false, fallback: () => false, ratingChanges: null },
-  ],
+  ["gomoku", { read: readGomoku, rated: () => false, fallback: () => false }],
+  ["four-gomoku", { read: readFourGomoku, rated: () => false, fallback: () => false }],
   [
     "shogi",
     {
       read: readShogi,
       rated: ratedReversi,
       fallback: ({ rating }) => object(rating) && rating.usedFallback === true,
-      ratingChanges: "elo_rating_changes.jsonl",
     },
   ],
   [
@@ -135,7 +130,6 @@ const games = new Map<
       rated: ratedFourShogi,
       fallback: ({ fourShogiRating }) =>
         object(fourShogiRating) && fourShogiRating.usedFallback === true,
-      ratingChanges: "skill_rating_changes.jsonl",
     },
   ],
 ]);
@@ -235,6 +229,7 @@ export async function convertMatches(
   work: string,
   botsPath: string,
   force: boolean,
+  tournamentChoices?: string,
 ): Promise<void> {
   const source = stagePath(work, "export");
   const converted = stagePath(work, "convert");
@@ -265,16 +260,6 @@ export async function convertMatches(
     readRows(source, "match_participant_accounts.jsonl").map(({ row }) => row),
     "match_id",
   );
-  const ratingChanges = new Map(
-    [...games].map(([game, adapter]) => [
-      game,
-      new Set(
-        (adapter.ratingChanges === null ? [] : readRows(source, adapter.ratingChanges))
-          .filter(({ row }) => row.game === game)
-          .map((row) => stringField(row, "match_id")),
-      ),
-    ]),
-  );
   const input: (RowRange & { id: string; game: string; started_at: number; ended_at: number })[] =
     [];
   for await (const row of scanRows(source, matchFile)) {
@@ -289,6 +274,15 @@ export async function convertMatches(
     });
   }
   input.sort((a, b) => a.started_at - b.started_at || compare(a.id, b.id));
+  const ratings = convertRatings(
+    source,
+    new Map(input.map(({ id, ended_at }) => [id, ended_at])),
+    original.exportedAt,
+    ids,
+    merges,
+    bots,
+  );
+  const tournaments = convertTournaments(source, ids, merges, bots, tournamentChoices);
   const byGame = new Map<string, Counts>();
   const rows = {
     matches: [] as Row[],
@@ -296,6 +290,8 @@ export async function convertMatches(
     accounts: [] as Row[],
     legacy_record_accounts: [] as Row[],
     deleted_accounts: [] as Row[],
+    ...ratings.rows,
+    ...tournaments.rows,
   };
   const records = new Map<string, { created_at: number; display_name: string }>();
   const deleted = new Map<string, number>();
@@ -303,6 +299,7 @@ export async function convertMatches(
   const publicIds = new Set<string>();
   let retiredSeats = 0;
   const mismatchedRatings: Row[] = [];
+  const oversizedMatches: Row[] = [];
   checkOutputFile(work, "reports", stage + ".json", force);
   let matchEvents = 0;
   const stageMetadata = () => ({
@@ -356,8 +353,10 @@ export async function convertMatches(
             continue;
           }
           const { result: kifu, seats, rated, fallback } = result;
+          const public_id = await publicId(id);
           const match = {
             id,
+            public_id,
             room_id: null,
             game_id: kifu.gameId,
             rules_version: kifu.rulesVersion,
@@ -371,14 +370,16 @@ export async function convertMatches(
             rating_exclusion: rated && fallback ? "cpu_error" : null,
           };
           const events = { match_id: id, events: JSON.stringify(kifu.events) };
-          if (exceedsMatchRowLimit(match) || exceedsMatchRowLimit(events)) {
+          const matchBytes = matchRowBytes(match);
+          const eventBytes = matchRowBytes(events);
+          if (matchBytes > matchRowLimit || eventBytes > matchRowLimit) {
             counts.unknown_shape++;
             const details = (counts.details.unknown_shape ??= {});
             details.too_large = (details.too_large ?? 0) + 1;
+            oversizedMatches.push({ id, public_id, game, matchBytes, eventBytes });
             continue;
           }
-          const public_id = await publicId(id);
-          const hasChanges = ratingChanges.get(game)?.has(id) === true;
+          const hasChanges = ratings.matchIds.get(game)?.has(id) === true;
           const recordsRating = rated && !fallback;
           if (recordsRating !== hasChanges) {
             const reason = recordsRating ? "ratedWithoutChanges" : "changesWithoutRated";
@@ -402,7 +403,7 @@ export async function convertMatches(
             const exceptions = (counts.details.exceptions ??= {});
             exceptions[kifu.exception] = (exceptions[kifu.exception] ?? 0) + 1;
           }
-          rows.matches.push({ ...match, public_id });
+          rows.matches.push(match);
           writeRows(directory, "match_events.jsonl", [events], true);
           matchEvents++;
           const people = new Set<string>();
@@ -467,30 +468,28 @@ export async function convertMatches(
     for (const [table, values] of Object.entries(rows))
       writeRows(directory, table + ".jsonl", values);
     writeFileSync(join(directory, "manifest.json"), json(stageMetadata()), { mode: 0o600 });
-  });
-  publishFile(
-    work,
-    "reports",
-    stage + ".json",
-    json({
+    const report = {
       ...stageMetadata(),
       byGame: Object.fromEntries([...byGame].toSorted(([a], [b]) => compare(a, b))),
       recordAccounts: records.size,
       retiredSeats,
+      ratings: ratings.report,
+      tournaments: tournaments.report,
       maxMatchesPerAccount: [...played.values()].reduce((max, count) => Math.max(max, count), 0),
       tool: toolVersion(),
-    }),
-    force,
-  );
-  const mismatchReport = stage + "-rating-mismatch.jsonl";
-  if (mismatchedRatings.length)
-    publishFile(
-      work,
-      "reports",
-      mismatchReport,
-      mismatchedRatings.map((row) => JSON.stringify(row) + "\n").join(""),
-      true,
-    );
-  else rmSync(join(work, "reports", mismatchReport), { force: true });
-  rmSync(join(work, "reports", stage + "-stopped.json"), { force: true });
+    };
+    const details = [
+      ["rating-mismatch", mismatchedRatings],
+      ["too-large", oversizedMatches],
+    ] as const;
+    return [
+      { file: stage + ".json", content: json(report) },
+      ...details.map(([name, values]) => ({
+        file: `${stage}-${name}.jsonl`,
+        content: values.length ? values.map((row) => JSON.stringify(row) + "\n").join("") : null,
+        replace: true,
+      })),
+      { file: stage + "-stopped.json", content: null, replace: true },
+    ];
+  });
 }

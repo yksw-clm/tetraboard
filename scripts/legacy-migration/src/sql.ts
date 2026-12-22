@@ -18,12 +18,10 @@ const statementLimit = 90_000;
 // 列の型や長さなど、SQLite が行に付ける情報にも余裕を残す。
 export const matchRowLimit = 1_900_000;
 
-export function exceedsMatchRowLimit(row: Record<string, SqlValue>): boolean {
-  return (
-    Object.values(row).reduce<number>(
-      (size, value) => size + (typeof value === "string" ? encoder.encode(value).length : 8),
-      0,
-    ) > matchRowLimit
+export function matchRowBytes(row: Record<string, SqlValue>): number {
+  return Object.values(row).reduce<number>(
+    (size, value) => size + (typeof value === "string" ? encoder.encode(value).length : 8),
+    0,
   );
 }
 
