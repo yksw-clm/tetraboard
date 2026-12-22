@@ -54,7 +54,7 @@ test("その日の最初の訪問は印を付けて数え、2 回目は印を出
   expect(first.writeDataPoint).toHaveBeenCalledWith({
     indexes: ["visit"],
     blobs: ["visit", "reversi", "game", "smartphone"],
-    doubles: [0, 0, 0, 0, 0, 0, 1, 0],
+    doubles: [0, 0, 0, 0, 0, 0, 1, 0, 0],
   });
   const cookie = response.headers.get("Set-Cookie");
   expect(cookie).toMatch(
@@ -70,7 +70,7 @@ test("その日の最初の訪問は印を付けて数え、2 回目は印を出
   expect(second.writeDataPoint).toHaveBeenCalledWith({
     indexes: ["visit"],
     blobs: ["visit", "", "lobby", "pc"],
-    doubles: [0, 0, 0, 0, 0, 0, 0, 0],
+    doubles: [0, 0, 0, 0, 0, 0, 0, 0, 0],
   });
 
   // 前の日の印なら、その日の最初として数え直す。
@@ -185,7 +185,7 @@ test("練習対局の始まりと終わりを数え、席の数はゲームか�
   expect(started.writeDataPoint).toHaveBeenCalledWith({
     indexes: ["practice_started"],
     blobs: ["practice_started", "four-reversi", "2", ""],
-    doubles: [1, 3, 0, 0, 0, 4, 0, 0],
+    doubles: [1, 3, 0, 0, 0, 4, 0, 0, 0],
   });
 
   const ended = deps();
@@ -204,7 +204,7 @@ test("練習対局の始まりと終わりを数え、席の数はゲームか�
   expect(ended.writeDataPoint).toHaveBeenCalledWith({
     indexes: ["practice_ended"],
     blobs: ["practice_ended", "reversi", "3", "abandoned"],
-    doubles: [1, 1, 24 * 60 * 60 * 1000, 0, 0, 2, 0, 0],
+    doubles: [1, 1, 24 * 60 * 60 * 1000, 0, 0, 2, 0, 0, 0],
   });
 });
 
