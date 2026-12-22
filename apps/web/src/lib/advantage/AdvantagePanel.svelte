@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { premiumInfoPath } from "#lib/premium/paths.ts";
+  import PremiumPreview from "#lib/premium/PremiumPreview.svelte";
   import type { AdvantageAccess } from "./access";
   import AdvantageGraph from "./AdvantageGraph.svelte";
   import { advantageLabel, advantageSwings } from "./points";
   import type { Advantage } from "./protocol";
+  import { samplePoints, sampleStep } from "./sample";
 
   let {
     access,
@@ -23,65 +24,78 @@
     compact?: boolean;
   } = $props();
 
-  const value = $derived(points[step]);
-  const swings = $derived(advantageSwings(points));
-  const computing = $derived(!failed && points.length <= last);
-  const noEndingPoint = $derived(last < points.length && points[last] === null);
+  const ignoreSampleSeek = () => {};
 </script>
 
-<div class="panel" class:compact class:compact-graph={compact && access === "graph"}>
-  {#if access === "entry"}
-    <p>形勢のグラフは Premium で見られます。</p>
-    <a href={premiumInfoPath}>Premium について</a>
-  {:else if access === "graph"}
-    <div class="heading">
-      <span>
-        {#if value}
-          <b>{advantageLabel(value.score)}</b>
-          {#if value.exact && !compact}<span class="exact">読み切り</span>{/if}
-        {:else if computing}
-          <span class="muted">計算中…</span>
-        {/if}
-      </span>
-      <span class="muted">
-        {#if compact && computing}
-          計算中 {points.length} / {last + 1}
-        {:else}
-          {step} 手目
-        {/if}
-      </span>
-      {#if compact && value?.exact}<span class="exact">読み切り</span>{/if}
-    </div>
-    {#if !failed || points.length > 0}
+{#snippet graph(
+  graphPoints: readonly (Advantage | null)[],
+  graphStep: number,
+  graphLast: number,
+  seek: (step: number) => void,
+  graphFailed: boolean,
+  sample = false,
+)}
+  {@const value = graphPoints[graphStep]}
+  {@const swings = advantageSwings(graphPoints)}
+  {@const computing = !graphFailed && graphPoints.length <= graphLast}
+  {@const noEndingPoint = graphLast < graphPoints.length && graphPoints[graphLast] === null}
+  {@const lineOnly = sample && compact}
+  <div
+    class="panel"
+    class:compact
+    class:compact-graph={compact && !lineOnly}
+    class:line-only={lineOnly}
+  >
+    {#if !lineOnly}
+      <div class="heading">
+        <span>
+          {#if value}
+            <b>{advantageLabel(value.score)}</b>
+            {#if value.exact && !compact}<span class="exact">読み切り</span>{/if}
+          {:else if computing}
+            <span class="muted">計算中…</span>
+          {/if}
+        </span>
+        <span class="muted">
+          {#if compact && computing}
+            計算中 {graphPoints.length} / {graphLast + 1}
+          {:else}
+            {graphStep} 手目
+          {/if}
+        </span>
+        {#if compact && value?.exact}<span class="exact">読み切り</span>{/if}
+      </div>
+    {/if}
+    {#if !graphFailed || graphPoints.length > 0}
       <AdvantageGraph
-        {failed}
-        {points}
+        failed={graphFailed}
+        points={graphPoints}
         {swings}
-        {step}
-        {last}
-        {go}
+        step={graphStep}
+        last={graphLast}
+        go={seek}
         {compact}
         height={compact ? 56 : 140}
       />
     {/if}
-    {#if failed}
+    {#if graphFailed}
       <p>この端末では計算できません</p>
     {:else if computing && !compact}
-      <p>計算中 {points.length} / {last + 1}</p>
+      <p>計算中 {graphPoints.length} / {graphLast + 1}</p>
     {:else if noEndingPoint}
       <p>最後に石を置いた局面までの線です</p>
     {:else if !compact}
       <p>数は、黒から見た終わりの石の差の見込みです</p>
     {/if}
-    {#if !compact && swings.length}
+    {#if !sample && !compact && swings.length}
       <h3>大きく動いた手</h3>
       <ul>
         {#each swings as swing (swing.step)}
           <li>
             <button
               type="button"
-              aria-current={swing.step === step ? "step" : undefined}
-              onclick={() => go(swing.step)}
+              aria-current={swing.step === graphStep ? "step" : undefined}
+              onclick={() => seek(swing.step)}
             >
               <span>{swing.step} 手目</span>
               <span class="muted">
@@ -92,10 +106,36 @@
         {/each}
       </ul>
     {/if}
-  {/if}
-</div>
+  </div>
+{/snippet}
+
+{#if access === "entry"}
+  <div class="entry">
+    <PremiumPreview
+      layout={compact ? "side" : "below"}
+      title={compact ? "形勢は Premium 限定です。" : "形勢のグラフは Premium で見られます。"}
+      body={compact ? undefined : "手ごとの形勢を線で見られます。"}
+    >
+      {#snippet preview()}
+        {@render graph(
+          samplePoints,
+          sampleStep,
+          samplePoints.length - 1,
+          ignoreSampleSeek,
+          false,
+          true,
+        )}
+      {/snippet}
+    </PremiumPreview>
+  </div>
+{:else if access === "graph"}
+  {@render graph(points, step, last, go, failed)}
+{/if}
 
 <style>
+  .entry {
+    --premium-preview-padding: 0;
+  }
   .panel {
     display: flex;
     flex-direction: column;
@@ -105,6 +145,9 @@
   .compact {
     gap: var(--s1);
     padding: var(--s2) var(--s3);
+  }
+  .line-only {
+    padding: 0;
   }
   .compact-graph {
     display: grid;
@@ -146,10 +189,6 @@
     margin: 0;
   }
   h3 {
-    font-size: var(--fs-label);
-  }
-  a {
-    color: var(--c-accent);
     font-size: var(--fs-label);
   }
   ul {
