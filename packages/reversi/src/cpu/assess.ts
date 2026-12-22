@@ -5,8 +5,6 @@ import { resetWork, setWorkLimit, stopCountingWork, workLimitReached } from "../
 import { evaluate } from "./evaluate.ts";
 import { advance, opponent, type Position } from "./position.ts";
 
-/** 計算の方法を変えたら上げる。画面の保存の鍵に使う。 */
-export const ADVANTAGE_VERSION: number = 1;
 /** 黒から見た石の差は -64〜64。 */
 export const ADVANTAGE_RANGE = 64;
 

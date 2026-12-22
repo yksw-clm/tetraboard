@@ -81,8 +81,14 @@ test("スマホでは形勢と手の一覧を切り替え、Esc で閉じる", a
     .toHaveAttribute("href", "/premium");
   await list.click();
   await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
+  (toggle.element() as HTMLButtonElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(popup.getByRole("link", { name: "Premium について" })).toHaveFocus();
   await userEvent.keyboard("{Escape}");
   await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
   await expect.element(toggle).toHaveFocus();
+
+  await screen.rerender({ advantage: { access: "graph", steps: [] } });
+  await userEvent.keyboard("{Enter}");
+  await expect.element(popup).toHaveFocus();
 });

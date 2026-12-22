@@ -3,9 +3,8 @@
   // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
   import "#lib/room/layout.css";
   import AdvantagePanel from "#lib/advantage/AdvantagePanel.svelte";
-  import { startAdvantage } from "#lib/advantage/client.ts";
+  import { createAdvantage } from "#lib/advantage/calculation.ts";
   import type { AdvantageAccess } from "#lib/advantage/access.ts";
-  import type { Advantage } from "#lib/advantage/protocol.ts";
   import { MediaQuery } from "svelte/reactivity";
   import { tick } from "svelte";
   import { goto } from "$app/navigation";
@@ -81,34 +80,27 @@
   let graphOpen = $state(false);
   let graphButton = $state<HTMLButtonElement>();
   let graphPopup = $state<HTMLElement>();
-  let requested = $state(false);
-  let points = $state<(Advantage | null)[]>([]);
-  let failed = $state(false);
+  const calculation = createAdvantage();
 
   $effect(() => {
-    if (advantage?.access === "graph" && desktop.current && asideTab === graphTab) requested = true;
+    if (advantage?.access !== "graph" || !(graphOpen || (desktop.current && asideTab === graphTab)))
+      return;
+    const { steps } = advantage;
+    calculation.open(() => ({ gameId, key: publicId, states: steps.map(({ state }) => state) }));
   });
 
-  $effect(() => {
-    if (!requested || advantage?.access !== "graph") return;
-    points = [];
-    failed = false;
-    const job = startAdvantage({
-      gameId,
-      key: publicId,
-      states: advantage.steps.map(({ state }) => state),
-      onPoint: (_, point) => points.push(point),
-      onDone: () => {},
-      onError: () => (failed = true),
-    });
-    return job.stop;
-  });
-
-  function toggleGraph() {
+  async function toggleGraph(event: MouseEvent) {
     graphOpen = !graphOpen;
-    if (graphOpen) {
-      listOpen = false;
-      if (advantage?.access === "graph") requested = true;
+    if (!graphOpen) return;
+    listOpen = false;
+    if (openedByKeyboard(event)) {
+      await tick();
+      if (graphOpen && graphPopup) {
+        const target = graphPopup.querySelector<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
+        );
+        (target ?? graphPopup).focus({ preventScroll: true });
+      }
     }
   }
 
@@ -211,8 +203,8 @@
   {#if advantage}
     <AdvantagePanel
       access={advantage.access}
-      {points}
-      {failed}
+      points={$calculation.points}
+      failed={$calculation.failed}
       {step}
       {last}
       go={goToStep}
@@ -262,6 +254,7 @@
       class="graph-popup"
       id={graphId}
       aria-label="形勢"
+      tabindex="-1"
       hidden={!graphOpen}
       bind:this={graphPopup}
     >

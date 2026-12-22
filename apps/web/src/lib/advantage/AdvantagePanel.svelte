@@ -52,7 +52,16 @@
       {#if compact && value?.exact}<span class="exact">読み切り</span>{/if}
     </div>
     {#if !failed || points.length > 0}
-      <AdvantageGraph {points} {swings} {step} {last} {go} {compact} height={compact ? 56 : 140} />
+      <AdvantageGraph
+        {failed}
+        {points}
+        {swings}
+        {step}
+        {last}
+        {go}
+        {compact}
+        height={compact ? 56 : 140}
+      />
     {/if}
     {#if failed}
       <p>この端末では計算できません</p>

@@ -24,7 +24,7 @@
     listButton?: HTMLButtonElement;
     graphOpen?: boolean;
     graphId?: string;
-    toggleGraph?: () => void;
+    toggleGraph?: (event: MouseEvent) => void;
     graphButton?: HTMLButtonElement;
     showResult?: (event: MouseEvent) => void;
   } = $props();

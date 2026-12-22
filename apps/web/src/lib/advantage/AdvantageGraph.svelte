@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Advantage } from "./protocol";
-  import type { advantageSwings } from "./points";
+  import { advantageGraphLabel, advantageHeight, type advantageSwings } from "./points";
 
   let {
     points,
@@ -10,6 +10,7 @@
     go,
     height,
     compact = false,
+    failed,
   }: {
     points: readonly (Advantage | null)[];
     swings: ReturnType<typeof advantageSwings>;
@@ -18,6 +19,7 @@
     go: (step: number) => void;
     height: number;
     compact?: boolean;
+    failed: boolean;
   } = $props();
 
   const inset = 6;
@@ -25,8 +27,7 @@
   let width = $state(0);
   const plot = $derived(Math.max(1, width - labelWidth - inset));
   const x = (index: number) => labelWidth + (index / Math.max(1, last)) * plot;
-  const y = (score: number) =>
-    height / 2 - (height / 2 - inset) * (Math.tanh(score / 24) / Math.tanh(64 / 24));
+  const y = (score: number) => height / 2 - (height / 2 - inset) * advantageHeight(score);
   const line = $derived(
     points
       .map((point, index) =>
@@ -57,7 +58,7 @@
 <div bind:clientWidth={width}>
   <svg
     role="img"
-    aria-label="手ごとの形勢。上は黒、下は白。"
+    aria-label={advantageGraphLabel(points, last + 1, failed)}
     {height}
     onpointerdown={start}
     onpointermove={move}
