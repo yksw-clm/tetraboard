@@ -4,6 +4,9 @@ import type { Bucket } from "./bucket.ts";
 import { applyBatches, images, profiles, quote } from "./database.ts";
 import { report } from "./input.ts";
 
+/** 上げている途中の画像は、行（pending）を作ってから R2 に置く。この時間より新しい pending は対象にしない。 */
+export const pendingGrace = 60 * 60 * 1000;
+
 export function reconcileImages(
   work: string,
   d1: BatchD1,
@@ -11,20 +14,24 @@ export function reconcileImages(
   apply: boolean,
   now = Date.now(),
 ) {
-  const objects = bucket.list();
+  // 行を先に読む。active の行は R2 に置いてから作るので、後で取る一覧に必ず中身がある。
   const rows = images(d1);
+  const objects = bucket.list();
+  const cutoff = now - pendingGrace;
   const expected = new Set<string>();
   const missing = new Set<string>();
   const groups: string[][] = [];
   const counts = { missing_active: 0, missing_pending: 0, invalid_profile: 0, orphan_object: 0 };
-  for (const { id, format, state } of rows.values()) {
+  for (const { id, format, state, created_at } of rows.values()) {
     const key = avatarKey(id, format);
     expected.add(key);
     if ((objects.get(key) ?? 0) > 0 || (state !== "active" && state !== "pending")) continue;
+    if (state === "pending" && created_at > cutoff) continue;
     missing.add(id);
     if (state === "active") counts.missing_active++;
     else counts.missing_pending++;
-    const match = `id = ${quote(id)} AND format = ${quote(format)} AND state IN ('active', 'pending')`;
+    const match = `id = ${quote(id)} AND format = ${quote(format)}
+AND (state = 'active' OR (state = 'pending' AND created_at <= ${cutoff}))`;
     groups.push([
       `UPDATE profiles SET avatar_image = NULL WHERE avatar_image = ${quote(id)}
 AND EXISTS (SELECT 1 FROM avatar_images WHERE ${match})`,

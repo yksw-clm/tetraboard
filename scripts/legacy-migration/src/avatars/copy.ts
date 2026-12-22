@@ -1,6 +1,6 @@
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkImage } from "../../../../apps/web/src/lib/images/check.ts";
+import { checkImage, checkImageFormat } from "../../../../apps/web/src/lib/images/check.ts";
 import { normalizeImageBytes } from "../../../../apps/web/src/lib/profile/image-bytes.ts";
 import {
   avatarContentType,
@@ -71,7 +71,7 @@ function validate(input: SourceResult) {
   const bytes = normalizeImageBytes(input);
   if (!bytes) return "unreadable";
   const checked = checkImage(bytes, avatarSize);
-  if (!checked) return checkImage(bytes, null) ? "wrong_size" : "unreadable";
+  if (!checked) return checkImageFormat(bytes) ? "wrong_size" : "unreadable";
   if (bytes.length > avatarMaxBytes) return "too_large";
   return { bytes, format: checked.format };
 }

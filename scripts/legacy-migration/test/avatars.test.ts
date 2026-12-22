@@ -6,7 +6,7 @@ import { checkBucketTarget, connectBucket } from "../src/avatars/bucket.ts";
 import { copyAvatars, copiedAvatars, legacyAvatarReader } from "../src/avatars/copy.ts";
 import { cleanupAvatars, loadAvatars, verifyAvatars } from "../src/avatars/database.ts";
 import { convertAvatars, exportAvatars } from "../src/avatars/input.ts";
-import { reconcileImages } from "../src/avatars/reconcile.ts";
+import { pendingGrace, reconcileImages } from "../src/avatars/reconcile.ts";
 import { synthAvatars } from "../src/avatars/synth.ts";
 import { cleanup } from "../src/cleanup.ts";
 import { convertAccounts } from "../src/convert/accounts.ts";
@@ -243,20 +243,22 @@ test("旧版の画像の列を SELECT で読み、時刻を引き継ぎ、列が
   await expect(exportAvatars(work, true, legacyEnv, fetcher)).rejects.toThrow("列 key");
 });
 
-test("突き合わせは退役と参照の解除を同じ batch で行い、余った中身を残す", () => {
+test("突き合わせは退役と参照の解除を同じ batch で行い、余った中身と上げている途中の画像を残す", () => {
+  const now = pendingGrace + 123;
   const work = workspace();
   const db = database();
   const d1 = connectSqlite(db);
   const batch = vi.spyOn(d1, "batch");
   const { bucket, objects } = fakeBucket();
   db.exec(`
-    INSERT INTO accounts VALUES ('a', 0), ('b', 0), ('c', 0), ('d', 0), ('e', 0), ('f', 0);
+    INSERT INTO accounts VALUES ('a', 0), ('b', 0), ('c', 0), ('d', 0), ('e', 0), ('f', 0), ('g', 0);
     INSERT INTO avatar_images (id, account_id, format, state, created_at) VALUES
       ('missing-active', 'a', 'png', 'active', 0),
       ('missing-pending', 'b', 'webp', 'pending', 0),
       ('retired', 'c', 'webp', 'retired', 0),
       ('present', 'e', 'webp', 'active', 0),
-      ('pending', 'f', 'webp', 'pending', 0);
+      ('pending', 'f', 'webp', 'pending', 0),
+      ('uploading', 'g', 'webp', 'pending', ${now - 1000});
     INSERT INTO profiles (account_id, avatar_image, updated_at) VALUES
       ('a', 'missing-active', 0), ('b', 'missing-pending', 0), ('c', 'retired', 0),
       ('d', 'no-row', 0), ('e', 'present', 0), ('f', 'pending', 0);
@@ -264,7 +266,7 @@ test("突き合わせは退役と参照の解除を同じ batch で行い、余�
   for (const key of ["missing-active.webp", "pending.webp", "present.webp", "余分.webp"])
     objects.set("avatars/" + key, Uint8Array.of(1));
   objects.set("avatars/missing-pending.webp", new Uint8Array());
-  reconcileImages(work, d1, bucket, false, 123);
+  reconcileImages(work, d1, bucket, false, now);
   expect(batch).not.toHaveBeenCalled();
   expect(readObject(join(work, "reports"), "reconcile-images.json")).toEqual({
     missing_active: 1,
@@ -274,16 +276,21 @@ test("突き合わせは退役と参照の解除を同じ batch で行い、余�
     applied: false,
     orphan_keys: expect.arrayContaining(["avatars/missing-active.webp", "avatars/余分.webp"]),
   });
-  reconcileImages(work, d1, bucket, true, 123);
+  reconcileImages(work, d1, bucket, true, now);
   expect(batch).toHaveBeenCalledTimes(1);
   expect(
     db
-      .prepare("SELECT id, state, retired_at FROM avatar_images WHERE retired_at = 123 ORDER BY id")
+      .prepare(
+        "SELECT id, state, retired_at FROM avatar_images WHERE retired_at IS NOT NULL ORDER BY id",
+      )
       .all(),
   ).toEqual([
-    { id: "missing-active", state: "retired", retired_at: 123 },
-    { id: "missing-pending", state: "retired", retired_at: 123 },
+    { id: "missing-active", state: "retired", retired_at: now },
+    { id: "missing-pending", state: "retired", retired_at: now },
   ]);
+  expect(db.prepare("SELECT state FROM avatar_images WHERE id = 'uploading'").get()).toEqual({
+    state: "pending",
+  });
   expect(
     db.prepare("SELECT avatar_image FROM profiles WHERE avatar_image IS NOT NULL").all(),
   ).toEqual([{ avatar_image: "present" }]);

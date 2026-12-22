@@ -105,7 +105,16 @@ function checkPng(view: DataView, size: Size | null): boolean {
   return false;
 }
 
-export function checkImage(bytes: Uint8Array, size: Size | null): { format: ImageFormat } | null {
+export function checkImage(bytes: Uint8Array, size: Size): { format: ImageFormat } | null {
+  return checkBytes(bytes, size);
+}
+
+/** 寸法を見ずに、形式とチャンクの並びだけを確かめる。受け付けるかの判断には `checkImage` を使う。 */
+export function checkImageFormat(bytes: Uint8Array): { format: ImageFormat } | null {
+  return checkBytes(bytes, null);
+}
+
+function checkBytes(bytes: Uint8Array, size: Size | null): { format: ImageFormat } | null {
   if (bytes.byteLength < 12) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (tag(view, 0) === "RIFF" && checkWebp(view, size)) return { format: "webp" };
