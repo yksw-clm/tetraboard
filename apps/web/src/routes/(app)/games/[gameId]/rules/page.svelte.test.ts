@@ -12,7 +12,12 @@ vi.mock("$app/state", () => ({
 
 test("見出し・目次・遊ぶリンクを表示し、指定の画面幅に収まる", async () => {
   const screen = await render(Page, {
-    data: { game: lobbyGames[0], account: { state: "none" }, availableProviders: [] },
+    data: {
+      game: lobbyGames[0],
+      account: { state: "none" },
+      suspension: null,
+      availableProviders: [],
+    },
   });
   await expect
     .element(screen.getByRole("heading", { level: 1 }))
@@ -41,7 +46,12 @@ test("見出し・目次・遊ぶリンクを表示し、指定の画面幅に�
 
 test("画面のパンくずと同じ構造化データを出す", async () => {
   const screen = await render(Page, {
-    data: { game: lobbyGames[0], account: { state: "none" }, availableProviders: [] },
+    data: {
+      game: lobbyGames[0],
+      account: { state: "none" },
+      suspension: null,
+      availableProviders: [],
+    },
   });
   const nav = screen.getByRole("navigation", { name: "パンくず" }).element();
   const game = nav.querySelector("a")!;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { page } from "$app/state";
   import { websiteJsonLd } from "#lib/seo/structured-data.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
@@ -22,6 +23,7 @@
   import GreenBand from "@tetraboard/ui/GreenBand";
   import type { PageProps } from "./$types";
 
+  const suspensionNotice = useSuspensionNotice();
   let { data }: Pick<PageProps, "data"> = $props();
   onMount(refreshOpenRooms);
   let filter = $state<"all" | "favorites" | 2 | 4>("all");
@@ -107,8 +109,9 @@
     busy = true;
     previousError = "";
     try {
+      if (await suspensionNotice?.block("いまはルームを作れません")) return;
       const cpuCount = withCpus ? previous.cpus.length : 0;
-      await createRoom(
+      const result = await createRoom(
         data.account,
         {
           gameId: previous.gameId,
@@ -117,6 +120,7 @@
         },
         cpuCount < game.seats - 1,
       );
+      if (result === "account_suspended") suspensionNotice?.rejected("いまはルームを作れません");
     } catch {
       previousError = "ルームを作れませんでした。";
     } finally {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import type { PlayerProfile } from "#lib/profile/players.ts";
   import { goto } from "$app/navigation";
   import {
@@ -16,6 +17,7 @@
   import type { GameView } from "./game-view";
   import RoomFrame from "./RoomFrame.svelte";
 
+  const suspensionNotice = useSuspensionNotice();
   let {
     roomId,
     shape = null,
@@ -120,6 +122,7 @@
       stopped: (reason) => {
         stopped = reason;
       },
+      suspended: () => suspensionNotice?.rejected(),
       stale: () => {
         error = "";
         selectionEpoch++;
@@ -134,7 +137,8 @@
     };
   });
 
-  function sendChat(sendMessage: () => boolean | undefined): boolean {
+  async function sendChat(sendMessage: () => boolean | undefined): Promise<boolean> {
+    if (cooldown || (await suspensionNotice?.block("いまはチャットを送れません"))) return false;
     if (cooldown || !sendMessage()) return false;
     chatError = "";
     cooldown = true;
@@ -162,7 +166,8 @@
     }
   }
 
-  function join(seat: number) {
+  async function join(seat: number) {
+    if (await suspensionNotice?.block()) return;
     error = "";
     void connection?.join(seat);
   }

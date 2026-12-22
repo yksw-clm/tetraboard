@@ -225,3 +225,25 @@ test("上位の文は、件数を渡すとその人数だけ読む", async () =>
   const { results } = await rankingTopStatement(db, "shogi", 1).all<{ source_id: string }>();
   expect(results.map(({ source_id }) => source_id)).toEqual(["first"]);
 });
+
+test("利用停止中はランキングと本人の順位から外れ、期限に戻る", async () => {
+  await seedRatings("shogi", [
+    ["suspended", 1600, 5, true],
+    ["suspended-placement", 1550, 4, true],
+    ["ranked-viewer", 1500, 5, true],
+  ]);
+  await db
+    .prepare(`INSERT INTO account_suspensions VALUES
+    ('suspended', 'spam', 100, 200, 'admin'),
+    ('suspended-placement', 'spam', 100, NULL, 'admin')`)
+    .run();
+  const before = await readRanking(db, "shogi", "ranked-viewer", 199);
+  expect(before.top.map(({ accountId }) => accountId)).toEqual(["ranked-viewer"]);
+  expect(before.viewer).toMatchObject({ rank: 1 });
+  for (const id of ["suspended", "suspended-placement"]) {
+    expect((await readRanking(db, "shogi", id, 199)).viewer).toBeNull();
+  }
+  const after = await readRanking(db, "shogi", "suspended", 200);
+  expect(after.top.map(({ accountId }) => accountId)).toEqual(["suspended", "ranked-viewer"]);
+  expect(after.viewer).toMatchObject({ rank: 1 });
+});

@@ -14,6 +14,7 @@ export const DELETE: RequestHandler = async ({ locals, request, url }) => {
   if (!allowsOrigin(request, url)) return failure("forbidden", 403);
   const token = readCookie(request, "session");
   if (!locals.session || !isSessionToken(token)) return failure("unauthorized", 401);
+  if (locals.session.suspension) return failure("account_suspended", 409);
   if ((await readBody(request, false))?.confirm !== "退会する") {
     return failure("invalid_confirmation", 400);
   }

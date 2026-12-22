@@ -159,3 +159,20 @@ test("同時送信でも 1 時間に 10 件まで受け付け、期限切れは 
   expect(await limited[0]!.json()).toEqual({ error: { code: "feedback_limit" } });
   expect(await env.DB.prepare("SELECT count(*) AS count FROM feedback").first("count")).toBe(10);
 });
+
+test("利用停止についてのフィードバックは止めている間だけ受け付ける", async () => {
+  const body = { ...valid, kind: "suspension" };
+  const denied = await feedbackResponse(post(body), session, deps());
+  expect(denied.status).toBe(400);
+  expect(await denied.json()).toEqual({ error: { code: "invalid_request" } });
+  const accepted = await feedbackResponse(
+    post(body),
+    {
+      ...session,
+      suspension: { reason: "spam", endsAt: null },
+    },
+    deps(),
+  );
+  expect(accepted.status).toBe(201);
+  expect(await env.DB.prepare("SELECT kind FROM feedback").first("kind")).toBe("suspension");
+});

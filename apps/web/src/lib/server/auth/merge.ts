@@ -1,3 +1,4 @@
+import { activeSuspension } from "../account/suspension";
 import { readCookie, setCookie } from "../account/cookie";
 import { hashSessionToken, isSessionToken, type Session } from "../account/session";
 
@@ -64,12 +65,21 @@ export async function mergeGuest(
   `;
   const args = [sourceId, targetId, now, guestHash, memberHash] as const;
   // 同じ batch 内で同じ条件を使う。削除の changes() は直前の統合記録の追加だけを数える。
-  const [, insert] = await db.batch([
+  const [, , insert] = await db.batch([
     db
       .prepare(`INSERT INTO account_favorite_games (account_id, game_id, created_at)
         SELECT ?2, game_id, created_at FROM account_favorite_games
         WHERE account_id = ?1 AND ${eligible}
         ON CONFLICT (account_id, game_id) DO NOTHING`)
+      .bind(...args),
+    db
+      .prepare(`INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id)
+        SELECT ?2, reason, starts_at, ends_at, admin_id FROM account_suspensions
+        WHERE account_id = ?1 AND ${activeSuspension("ends_at", "?3")} AND ${eligible}
+        ON CONFLICT (account_id) DO UPDATE SET reason = excluded.reason,
+          starts_at = excluded.starts_at, ends_at = excluded.ends_at, admin_id = excluded.admin_id
+        WHERE account_suspensions.ends_at IS NOT NULL
+          AND (excluded.ends_at IS NULL OR excluded.ends_at > account_suspensions.ends_at)`)
       .bind(...args),
     db
       .prepare(`INSERT INTO account_merges (source_account_id, target_account_id, merged_at)

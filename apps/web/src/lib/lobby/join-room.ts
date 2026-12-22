@@ -17,8 +17,13 @@ function noticeFor(code: string | undefined): string {
 }
 
 /** ロビーの「参加する」。席を指定せずに参加し、座れても座れなくてもルームの画面へ移る。 */
-export async function joinRoom(account: Account, roomId: string): Promise<void> {
+export async function joinRoom(
+  account: Account,
+  roomId: string,
+): Promise<"account_suspended" | undefined> {
   const result = await requestJoin(roomId, { guestFirst: account.state === "none" });
+  if (!result.ok && result.code === "account_suspended") return result.code;
   if (!result.ok) setArrivalNotice(roomId, noticeFor(result.code));
   await goto(`/rooms/${roomId}`);
+  return undefined;
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isSuspensionResponse, useSuspensionNotice } from "#lib/suspension/context.ts";
   import { onMount, tick } from "svelte";
   import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
@@ -15,6 +16,7 @@
   } from "./reasons";
   import type { ReportTarget } from "./targets";
 
+  const suspensionNotice = useSuspensionNotice();
   let {
     roomId,
     targets,
@@ -81,11 +83,20 @@
           ? { kind: subject.kind, roomId, messageId: subject.messageId }
           : { kind: subject.kind, roomId };
     try {
+      if (await suspensionNotice?.block("いまは通報できません")) {
+        close();
+        return;
+      }
       const response = await fetch("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ target, reason, note: parsedNote ?? undefined }),
       });
+      if (suspensionNotice && (await isSuspensionResponse(response))) {
+        close();
+        suspensionNotice.rejected("いまは通報できません");
+        return;
+      }
       switch (response.status) {
         case 200:
         case 201:

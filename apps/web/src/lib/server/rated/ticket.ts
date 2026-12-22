@@ -27,6 +27,7 @@ export async function ratedTicketResponse(
   const game = lobbyGame(gameId);
   if (!game || game.rating === "none" || !isRatedOpen(gameId)) return error("rated_closed", 404);
   if (!session) return error("unauthenticated", 401);
+  if (session.suspension) return error("account_suspended", 403);
   const { accountId } = session;
   // ルームの入室券と同じく、D1 を読む前に回数を数える（ADR 0125 決定 3）。
   const { success } = await limiter.limit({

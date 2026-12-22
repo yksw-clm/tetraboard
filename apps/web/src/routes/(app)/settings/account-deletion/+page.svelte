@@ -1,16 +1,28 @@
 <script lang="ts">
+  import {
+    deletionBlocked,
+    isSuspensionResponse,
+    suspensionFeedbackHref,
+    useSuspensionNotice,
+  } from "#lib/suspension/context.ts";
   import { invalidateAll } from "$app/navigation";
   import Button from "@tetraboard/ui/Button";
   import { tick } from "svelte";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import type { PageProps } from "./$types";
 
+  const notice = useSuspensionNotice();
   let { data }: PageProps = $props();
   let confirmation = $state("");
+  let declined = $state(false);
   let sending = $state(false);
   let deleted = $state(false);
   let error = $state("");
   let successHeading = $state<HTMLHeadingElement>();
+
+  $effect(() => {
+    if (data.suspension) declined = false;
+  });
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -19,6 +31,7 @@
     sending = true;
     error = "";
     try {
+      if (await notice?.block("いまは退会できません")) return;
       const response = await fetch("/api/account", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -32,6 +45,9 @@
           await tick();
           successHeading?.focus();
         }
+      } else if (await isSuspensionResponse(response)) {
+        declined = true;
+        notice?.rejected("いまは退会できません");
       } else if (response.status === 409) {
         error = "ルームの席にいる間は退会できません。ルームを出てから、もう一度お試しください。";
       } else {
@@ -59,6 +75,11 @@
     <div class="card">
       <p>ログインしていません。</p>
       <Button href="/">ロビーへ</Button>
+    </div>
+  {:else if data.suspension || declined}
+    <div class="card">
+      <p>{deletionBlocked}</p>
+      <Button href={suspensionFeedbackHref}>運営に伝える</Button>
     </div>
   {:else}
     <form class="card" onsubmit={submit}>

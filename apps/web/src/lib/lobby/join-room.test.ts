@@ -85,3 +85,14 @@ test("通信に失敗してもお知らせを渡してルームへ移る", async
   expect(goto).toHaveBeenCalledExactlyOnceWith("/rooms/room");
   expect(takeArrivalNotice("room")).toBe("席に着けませんでした。");
 });
+
+test("利用停止中はロビーに留まり、画面に結果を渡す", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ error: { code: "account_suspended" } }, { status: 403 })),
+  );
+  expect(await joinRoom(account, "room")).toBe("account_suspended");
+  expect(goto).not.toHaveBeenCalled();
+});

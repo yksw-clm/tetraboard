@@ -4,7 +4,7 @@ import { settingsKey } from "#lib/settings/read.ts";
 import { soundPlayer } from "#lib/sound/player.ts";
 import SettingsPage from "./+page.svelte";
 
-const data = { account: { state: "none" } as const, availableProviders: [] };
+const data = { account: { state: "none" } as const, suspension: null, availableProviders: [] };
 
 function saved(value: string | null) {
   if (value === null) localStorage.removeItem(settingsKey);

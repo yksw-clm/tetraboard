@@ -34,7 +34,15 @@ function rankingPage(
   openGames = lobbyGames.slice(0, 2),
 ) {
   return render(Page, {
-    data: { game, openGames, top, viewer, account: { state: "none" }, availableProviders: [] },
+    data: {
+      game,
+      openGames,
+      top,
+      viewer,
+      account: { state: "none" },
+      suspension: null,
+      availableProviders: [],
+    },
   });
 }
 

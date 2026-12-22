@@ -415,7 +415,12 @@ test.each(["invalid", "9999999999"])(
   async (missingId) => {
     const pageRequest = new Request(`https://tetraboard.test/rooms/${missingId}`);
     await expect(
-      load({ params: { roomId: missingId }, request: pageRequest } as Parameters<typeof load>[0]),
+      load({
+        params: { roomId: missingId },
+        request: pageRequest,
+        locals: { session: null },
+        setHeaders: () => {},
+      } as unknown as Parameters<typeof load>[0]),
     ).rejects.toMatchObject({
       status: 404,
       body: { roomNotFound: true, message: "ルームが見つかりません" },

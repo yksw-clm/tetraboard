@@ -36,6 +36,7 @@ async function loadAccountPage(id: string | null) {
     ...event,
     parent: async () => ({
       account: await getAccount(env.DB, event.locals.session),
+      suspension: null,
       availableProviders: [],
     }),
   });
