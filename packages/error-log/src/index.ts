@@ -16,7 +16,11 @@ export type ErrorEvent =
   | "usage_event_failed"
   | "usage_read_failed"
   | "premium_config_invalid"
-  | "premium_stripe_failed";
+  | "premium_stripe_failed"
+  | "premium_webhook_failed"
+  | "premium_duplicate_cancelled"
+  | "premium_orphan_cancelled"
+  | "premium_owner_missing";
 
 const fieldNames = [
   "route",
@@ -25,6 +29,7 @@ const fieldNames = [
   "roomId",
   "gameId",
   "matchId",
+  "subscription",
   "game",
   "seat",
   "version",
@@ -37,8 +42,11 @@ const fieldNames = [
 ] as const;
 
 export type ErrorFields = Partial<
-  Record<Exclude<(typeof fieldNames)[number], "entry">, string | number | boolean | null>
-> & { entry?: string };
+  Record<
+    Exclude<(typeof fieldNames)[number], "entry" | "subscription">,
+    string | number | boolean | null
+  >
+> & { entry?: string; subscription?: string };
 
 function errorMessage(error: Error): string | undefined {
   if (!(error instanceof SyntaxError) && typeof error.message === "string") {
@@ -56,6 +64,7 @@ export function errorRecord(event: ErrorEvent, fields?: ErrorFields, error?: unk
         allowed[key] = value.slice(0, 200);
       } else if (
         key !== "entry" &&
+        key !== "subscription" &&
         (typeof value === "number" || typeof value === "boolean" || value === null)
       ) {
         allowed[key] = value;

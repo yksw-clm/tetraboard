@@ -3,36 +3,94 @@ type StripeRequest = { method: string; path: string; headers: Headers; body: str
 export function fakeStripe() {
   const subscriptions = new Map<string, object>();
   const customers = new Map<string, object>();
+  const invoices = new Map<string, object>();
+  const sessions = new Map<string, object>();
+  const refunds = new Set<string>();
+  const createdCustomers = new Map<string, string>();
   const requests: StripeRequest[] = [];
   let hold: (() => Promise<void>) | undefined;
-  let nextResponse: Response | undefined;
+  let nextResponse: { response: Response; path?: string } | undefined;
+
+  function reply({ method, headers, body }: StripeRequest, url: URL): Response {
+    const path = url.pathname;
+    const id = path.split("/").at(-1)!;
+    if (nextResponse && (!nextResponse.path || nextResponse.path === path)) {
+      const { response } = nextResponse;
+      nextResponse = undefined;
+      return response;
+    }
+    if (method === "GET") {
+      if (path === "/v1/subscriptions") {
+        const customer = url.searchParams.get("customer");
+        const rows = [...subscriptions.entries()].filter(
+          ([, row]) => (row as { customer?: string }).customer === customer,
+        );
+        const after = url.searchParams.get("starting_after");
+        const start =
+          after === null ? 0 : rows.findIndex(([subscriptionId]) => subscriptionId === after) + 1;
+        const end = start + Number(url.searchParams.get("limit") ?? 10);
+        return Response.json({
+          data: rows.slice(start, end).map(([, row]) => row),
+          has_more: rows.length > end,
+        });
+      }
+      const records = path.startsWith("/v1/subscriptions/")
+        ? subscriptions
+        : path.startsWith("/v1/customers/")
+          ? customers
+          : path.startsWith("/v1/invoices/")
+            ? invoices
+            : sessions;
+      const row = records.get(id);
+      if (row) return Response.json(row);
+    }
+    if (method === "DELETE" && path.startsWith("/v1/subscriptions/")) {
+      const row = subscriptions.get(id) as { status?: string } | undefined;
+      if (row?.status === "canceled")
+        return Response.json({ error: { type: "invalid_request_error" } }, { status: 400 });
+      if (row) {
+        const canceled = { ...row, status: "canceled" };
+        subscriptions.set(id, canceled);
+        return Response.json(canceled);
+      }
+    }
+    if (method === "POST") {
+      const key = headers.get("Idempotency-Key");
+      const params = new URLSearchParams(body);
+      if (path === "/v1/customers" && key) {
+        const customer = createdCustomers.get(key) ?? `cus_fake${customers.size + 1}`;
+        createdCustomers.set(key, customer);
+        customers.set(customer, { id: customer });
+        return Response.json({ id: customer });
+      }
+      if (path === "/v1/checkout/sessions") {
+        return Response.json({ url: "https://checkout.stripe.com/c/pay/fake" });
+      }
+      if (path === "/v1/billing_portal/sessions") {
+        return Response.json({ url: "https://billing.stripe.com/p/session/fake" });
+      }
+      if (path === "/v1/refunds" && key && params.get("payment_intent")) {
+        refunds.add(key);
+        return Response.json({ id: "re_fake" });
+      }
+    }
+    return Response.json(
+      { error: { type: "invalid_request_error", code: "resource_missing" } },
+      { status: 404 },
+    );
+  }
 
   const send: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
-    const { pathname, search } = new URL(request.url);
-    requests.push({
+    const url = new URL(request.url);
+    const recorded = {
       method: request.method,
-      path: pathname + search,
+      path: url.pathname + url.search,
       headers: request.headers,
       body: await request.text(),
-    });
-    const [, , resource, id] = pathname.split("/");
-    const records =
-      resource === "subscriptions"
-        ? subscriptions
-        : resource === "customers"
-          ? customers
-          : undefined;
-    const record = id && records?.get(id);
-    const response =
-      nextResponse ??
-      (request.method === "GET" && record
-        ? Response.json(record)
-        : Response.json(
-            { error: { type: "invalid_request_error", code: "resource_missing" } },
-            { status: 404 },
-          ));
-    nextResponse = undefined;
+    };
+    requests.push(recorded);
+    const response = reply(recorded, url);
     const wait = hold;
     hold = undefined;
     await wait?.();
@@ -44,8 +102,11 @@ export function fakeStripe() {
     requests,
     subscriptions,
     customers,
-    respondNext(response: Response) {
-      nextResponse = response;
+    invoices,
+    sessions,
+    refunds,
+    respondNext(response: Response, path?: string) {
+      nextResponse = { response, path };
     },
     holdNext() {
       const { promise: started, resolve: markStarted } = Promise.withResolvers<void>();

@@ -449,6 +449,32 @@ test("ページの HTML は no-transform を付けて返す（ADR 0110）", asyn
   expect(response.headers.get("Content-Encoding")).toBe("gzip");
 });
 
+test("Stripe の Webhook は Origin とセッションを確かめずに POST を渡す", async () => {
+  const path = "/api/stripe/webhook";
+  const event = {
+    ...requestEvent(path, {
+      method: "POST",
+      headers: { Cookie: "__Host-session=invalid", "Content-Type": "application/json" },
+      body: "{}",
+    }),
+    route: { id: path },
+  } as RequestEvent;
+  const prepare = vi.fn<() => never>(() => {
+    throw new Error("D1 に触れた");
+  });
+  const db = new Proxy(env.DB, {
+    get: (target, name) =>
+      name === "prepare" || name === "batch" ? prepare : Reflect.get(target, name),
+  });
+  const response = await (withEnv({ ...env, DB: db }, () =>
+    handle({ event, resolve: async () => new Response(null, { status: 204 }) }),
+  ) as Promise<Response>);
+  expect(response.status).toBe(204);
+  expect(event.locals.session).toBeNull();
+  expect(response.headers.get("Set-Cookie")).toBeNull();
+  expect(prepare).not.toHaveBeenCalled();
+});
+
 test.each([
   ["HEAD", 200],
   ["GET", 304],
