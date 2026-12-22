@@ -1,6 +1,8 @@
 import { avatarKey, avatarUploadWindow } from "./avatars";
 import type { ImageFormat } from "./check";
 
+const reportedImageHoldMs = 30 * 86_400_000;
+
 type ImageRow = { id: string; format: ImageFormat };
 
 async function deleteImages(db: D1Database, bucket: R2Bucket, images: ImageRow[]) {
@@ -39,8 +41,11 @@ export async function sweepAvatarImages(db: D1Database, bucket: R2Bucket, now: n
       -- アップロードの回数は作ってから 24 時間の行で数えるので、それまでは行を残す。
       -- 退会した人の行は数えないので、待たずに消す。
       WHERE state = 'retired' AND (
-        created_at <= ?2
-        OR EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
+        EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
+        OR (created_at <= ?2 AND NOT EXISTS (
+          SELECT 1 FROM reports WHERE avatar_image = image.id
+            AND status = 'open' AND reason = 'inappropriate_avatar' AND created_at >= ?3
+        ))
       ) OR state = 'pending' AND created_at <= ?2 AND NOT EXISTS (
         SELECT 1 FROM profiles WHERE avatar_image = image.id
       )
@@ -49,7 +54,7 @@ export async function sweepAvatarImages(db: D1Database, bucket: R2Bucket, now: n
     )
     RETURNING id, format
   `)
-    .bind(now, now - avatarUploadWindow)
+    .bind(now, now - avatarUploadWindow, now - reportedImageHoldMs)
     .all<ImageRow>();
   await deleteImages(db, bucket, results);
 }

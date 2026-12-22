@@ -3,7 +3,7 @@
   import Avatar from "@tetraboard/ui/Avatar";
   import { overlayMotion } from "@tetraboard/ui/motion";
   import FitText from "@tetraboard/ui/FitText";
-  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { avatarImage } from "#lib/profile/avatars.ts";
   import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
   import { stampText } from "./stamps.ts";
 
@@ -24,7 +24,7 @@
     onclick={open}
     transition:overlayMotion|global={{ motion: "top", duration: "base" }}
   >
-    <Avatar image={avatarUrl(avatar)} />
+    <Avatar {...avatarImage(avatar)} />
     <strong><FitText text={name} /></strong>
     <span class="preview">{body}</span>
   </button>

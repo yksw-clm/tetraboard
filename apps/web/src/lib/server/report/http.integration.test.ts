@@ -103,6 +103,7 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
     game_id: gameId,
     status: "open",
     action_id: null,
+    avatar_image: null,
     handled_at: null,
     created_at: 2 * hour,
   };
@@ -126,6 +127,7 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
       target_account_id: "player0",
       snapshot: JSON.stringify({
         name: "ゲストyer0",
+        avatarImage: null,
         seat: 0,
         roomName: name,
         gameId,
@@ -133,7 +135,7 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
       }),
       reason: "harassment",
       note: null,
-      dedup_key: `account:${roomId}:player0:ゲストyer0`,
+      dedup_key: `account:${roomId}:player0:ゲストyer0:`,
     },
   ]);
   for (const id of ["player1", "player2"]) {
@@ -270,7 +272,57 @@ test("名前が変わった着席者は別の名前の通報として保存す�
     .bind(id)
     .all();
   expect(results).toEqual([
-    { name: "前の名前", dedup_key: `account:${id}:${player}:前の名前` },
-    { name: "次の名前", dedup_key: `account:${id}:${player}:次の名前` },
+    { name: "前の名前", dedup_key: `account:${id}:${player}:前の名前:` },
+    { name: "次の名前", dedup_key: `account:${id}:${player}:次の名前:` },
   ]);
+});
+
+test("統合先の画像を通報の写しと重複の鍵に残し、隠した画像は残さない", async () => {
+  const id = "0000000067";
+  const player = "reported-avatar";
+  const sender = "avatar-report-sender";
+  const merged = "reported-avatar-member";
+  const room = env.GAME_ROOM.getByName(id);
+  expect((await room.create({ roomId: id, name, gameId, hostId: player })).ok).toBe(true);
+  expect((await room.join({ playerId: player, seat: 0 })).ok).toBe(true);
+  const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(sender, merged),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(player, merged),
+    env.DB.prepare(
+      "INSERT INTO avatar_images VALUES (?1, ?3, 'png', 'active', 0, NULL), (?2, ?3, 'png', 'active', 0, NULL)",
+    ).bind(first, second, merged),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, avatar_image, updated_at) VALUES (?, 'すずめ', ?, 0)",
+    ).bind(merged, first),
+  ]);
+  const options = deps("reported-avatar");
+  const send = () =>
+    reportResponse(
+      post({ target: account(player, id), reason: "inappropriate_avatar" }),
+      { accountId: sender },
+      options,
+    );
+  await expectResponse(await send(), 201);
+  await env.DB.prepare("UPDATE profiles SET avatar_image = ? WHERE account_id = ?")
+    .bind(second, merged)
+    .run();
+  await expectResponse(await send(), 201);
+  await expectResponse(await send(), 200);
+  await env.DB.prepare("INSERT INTO image_switch VALUES (1, 'hidden', 'admin', 0)").run();
+  await expectResponse(await send(), 201);
+  const { results } = await env.DB.prepare(`
+    SELECT avatar_image, json_extract(snapshot, '$.avatarImage') AS snapshot_image, dedup_key, reason
+    FROM reports WHERE target_id = ? ORDER BY id
+  `)
+    .bind(player)
+    .all();
+  expect(results).toEqual(
+    [first, second, null].map((image) => ({
+      avatar_image: image,
+      snapshot_image: image,
+      dedup_key: `account:${id}:${player}:すずめ:${image ?? ""}`,
+      reason: "inappropriate_avatar",
+    })),
+  );
 });

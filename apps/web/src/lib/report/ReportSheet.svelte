@@ -134,10 +134,16 @@
           <legend>理由</legend>
           <ChoiceGroup
             name="reason"
-            options={reportReasons[subject.kind].map((value) => ({
-              value,
-              label: reportReasonLabels[value],
-            }))}
+            options={reportReasons[subject.kind]
+              .filter(
+                (value) =>
+                  value !== "inappropriate_avatar" ||
+                  (subject.kind === "account" && subject.avatar.kind === "image"),
+              )
+              .map((value) => ({
+                value,
+                label: reportReasonLabels[value],
+              }))}
             bind:value={reason}
           />
         </fieldset>

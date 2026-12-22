@@ -2,6 +2,8 @@ import { env, withEnv } from "cloudflare:workers";
 import { afterEach, expect, test, vi } from "vitest";
 import { handle } from "../../../hooks.server";
 import { POST } from "../../../routes/api/account/images/avatars/+server";
+import { GET as adminGet } from "../../../routes/admin/images/avatars/[id]/+server";
+import { actions as switchActions } from "../../../routes/admin/images/+page.server";
 import { GET } from "../../../routes/api/images/avatars/[id]/+server";
 import { avatarPresets } from "#lib/profile/avatars.ts";
 import { PUT } from "../../../routes/api/account/profile/+server";
@@ -55,7 +57,7 @@ function post(
   } as Parameters<typeof POST>[0]);
 }
 
-function putProfile(accountId: string, imageId: string) {
+function putProfile(accountId: string, imageId?: string | null) {
   const url = new URL("https://example.com/api/account/profile");
   const request = new Request(url, {
     method: "PUT",
@@ -210,11 +212,13 @@ test("配信は有効な画像だけを返し、画像用の CSP と ETag を保
       `https://example.com/api/images/avatars/${active.id}`,
     );
     expect(cached?.status).toBe(200);
+    expect(cached?.headers.get("Cache-Control")).toBe("public, max-age=300");
     await cached?.body?.cancel();
   });
   await env.IMAGE_BUCKET.delete(active.key);
   const cached = await get(active.id);
   expect(cached.status).toBe(200);
+  expect(cached.headers.get("Cache-Control")).toBe("public, max-age=3600");
   await cached.body?.cancel();
 
   const conditional = await get(active.id, { "If-None-Match": active.etag });
@@ -285,4 +289,115 @@ test("上げては選び直しても、24 時間の回数は戻らない", async
     await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, Date.now());
   }
   await error(await post(member, png(), uploadUrl.origin, "192.0.2.2"), 429, "image_limit");
+});
+
+test("全体のスイッチで受付、選択、表示を切り替え、変更したときだけ記録する", async () => {
+  const { member } = await accounts("switch");
+  const admin = "avatar-switch-admin";
+  const url = new URL("https://example.com/admin/images");
+  const change = (state: string, adminId = admin) => {
+    const form = new FormData();
+    form.set("state", state);
+    return switchActions.default({
+      request: new Request(url, { method: "POST", headers: { Origin: url.origin }, body: form }),
+      url,
+      locals: { admin: adminId },
+    } as Parameters<typeof switchActions.default>[0]);
+  };
+  const active = await image("active", member, Date.now());
+  const pending = await image("pending", member, Date.now());
+  await expect(change("paused", "")).rejects.toMatchObject({ status: 404 });
+  expect((await post(member)).status).toBe(201);
+  expect((await putProfile(member, active.id)).status).toBe(200);
+  await change("open");
+  await change("paused");
+  await change("paused");
+  const limit = vi.fn<RateLimit["limit"]>(async () => ({ success: false }));
+  const paused = await (withEnv({ ...env, IMAGE_UPLOAD_RATE_LIMITER: { limit } }, () =>
+    post(member),
+  ) as Promise<Response>);
+  await error(paused, 503, "uploads_paused");
+  expect(limit).not.toHaveBeenCalled();
+  expect((await putProfile(member, active.id)).status).toBe(200);
+  const visible = await get(active.id);
+  expect(visible.status).toBe(200);
+  await visible.body?.cancel();
+  await expect(
+    env.DB.prepare("SELECT detail FROM moderation_actions WHERE action = 'set_image_switch'").all(),
+  ).resolves.toMatchObject({ results: [{ detail: '{"from":"open","to":"paused"}' }] });
+
+  await change("hidden");
+  await error(await post(member), 503, "uploads_paused");
+  await error(await putProfile(member, pending.id), 503, "uploads_paused");
+  const kept = await putProfile(member);
+  expect(kept.status).toBe(200);
+  expect(await kept.json()).toMatchObject({
+    profile: { avatar: { kind: "preset", id: avatarPresets[0].id } },
+  });
+  expect(
+    await env.DB.prepare("SELECT avatar_image FROM profiles WHERE account_id = ?")
+      .bind(member)
+      .first("avatar_image"),
+  ).toBe(active.id);
+  // キャッシュにない画像の配信を確かめる。
+  const uncached = await image("active", member, Date.now());
+  expect((await get(uncached.id)).status).toBe(404);
+  expect((await putProfile(member, null)).status).toBe(200);
+  await change("open");
+  expect((await putProfile(member, pending.id)).status).toBe(200);
+});
+
+function preview(id: string, admin?: string) {
+  return adminGet({ params: { id }, locals: { admin } } as Parameters<typeof adminGet>[0]);
+}
+
+test("管理者は退役した画像をキャッシュなしで読める", async () => {
+  const retired = await image("retired", "avatar-admin-preview");
+  expect((await preview(retired.id)).status).toBe(404);
+  expect((await preview("unknown", "admin")).status).toBe(404);
+  const response = await preview(retired.id, "admin");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(response.headers.get("Content-Type")).toBe("image/webp");
+  expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(response.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(webp(vp8()));
+  await env.IMAGE_BUCKET.delete(retired.key);
+  expect((await preview(retired.id, "admin")).status).toBe(404);
+});
+
+test("30 日以内の未対応の「不適切なアイコン」の通報が指す退役画像は、退会した人のものを除いて残す", async () => {
+  const now = 40 * 86_400_000;
+  const deleted = "avatar-reported-deleted";
+  const owner = "avatar-reported-owner";
+  const keep = await image("retired", owner, 0, 1);
+  const old = await image("retired", owner, 0, 1);
+  const resolved = await image("retired", owner, 0, 1);
+  const withdrawn = await image("retired", deleted, 0, 1);
+  const otherReason = await image("retired", owner, 0, 1);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, ?)").bind(deleted, now),
+    ...[keep, old, resolved, withdrawn, otherReason].map(({ id }, index) =>
+      env.DB.prepare(`
+        INSERT INTO reports (id, reporter_id, target_kind, target_id, snapshot, reason, status, dedup_key, created_at, avatar_image)
+        VALUES (?1, 'viewer', 'account', 'reported', '{}', ?4, ?2, ?1, ?3, ?1)
+      `).bind(
+        id,
+        index === 2 ? "resolved" : "open",
+        index === 1 ? now - 30 * 86_400_000 - 1 : now,
+        index === 4 ? "harassment" : "inappropriate_avatar",
+      ),
+    ),
+  ]);
+  await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now);
+  expect(await env.IMAGE_BUCKET.head(keep.key)).not.toBeNull();
+  expect(
+    await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(keep.id).first("id"),
+  ).toBe(keep.id);
+  for (const { id, key } of [old, resolved, withdrawn, otherReason]) {
+    expect(await env.IMAGE_BUCKET.head(key)).toBeNull();
+    expect(
+      await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(id).first(),
+    ).toBeNull();
+  }
 });

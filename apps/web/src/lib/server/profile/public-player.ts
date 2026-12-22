@@ -1,3 +1,4 @@
+import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
 import { ownProfile, type ProfileRow } from "./players.ts";
 
 export async function findPublicPlayer(db: D1Database, id: string, byHandle = false) {
@@ -20,7 +21,7 @@ export async function findPublicPlayer(db: D1Database, id: string, byHandle = fa
       LEFT JOIN account_merges m ON m.source_account_id = r.id
       LEFT JOIN accounts a ON a.id = COALESCE(m.target_account_id, r.id)
       LEFT JOIN profiles p ON p.account_id = a.id
-      LEFT JOIN avatar_images image ON image.id = p.avatar_image AND image.state = 'active'
+      ${activeAvatarJoin()}
       LEFT JOIN deleted_accounts d ON d.account_id = r.id
       LEFT JOIN deleted_accounts target_deleted ON target_deleted.account_id = m.target_account_id
       WHERE NOT EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id IN (r.id, a.id))

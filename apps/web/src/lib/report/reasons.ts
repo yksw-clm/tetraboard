@@ -4,6 +4,7 @@ export type ReportReason =
   | "harassment"
   | "disruption"
   | "inappropriate_name"
+  | "inappropriate_avatar"
   | "personal_info"
   | "spam"
   | "other";
@@ -12,6 +13,7 @@ export const reportReasonLabels: Record<ReportReason, string> = {
   harassment: "暴言・嫌がらせ",
   disruption: "迷惑行為（放置・妨害）",
   inappropriate_name: "不適切な名前",
+  inappropriate_avatar: "不適切なアイコン",
   personal_info: "個人情報",
   spam: "宣伝・スパム",
   other: "その他",
@@ -20,7 +22,7 @@ export const reportReasonLabels: Record<ReportReason, string> = {
 /** 対象の種類ごとに選べる理由（画面に出す順）。 */
 export const reportReasons: Record<ReportTargetKind, readonly ReportReason[]> = {
   chat_message: ["harassment", "personal_info", "spam", "other"],
-  account: ["harassment", "disruption", "inappropriate_name", "other"],
+  account: ["harassment", "disruption", "inappropriate_name", "inappropriate_avatar", "other"],
   room_name: ["inappropriate_name", "personal_info", "spam", "other"],
 };
 

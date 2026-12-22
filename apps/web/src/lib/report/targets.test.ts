@@ -1,3 +1,4 @@
+import { autoAvatar } from "#lib/profile/avatars.ts";
 import { expect, test } from "vitest";
 import { reportTargets } from "./targets";
 
@@ -16,7 +17,19 @@ test("ルーム名のあとに、自分と CPU と空き席を除いて席の番
     }),
   ).toEqual([
     { kind: "room_name", label: "待ち合わせ" },
-    { kind: "account", accountId: "player0001", label: "ゲスト0001", seat: 0 },
-    { kind: "account", accountId: "player0003", label: "ゲスト0003", seat: 4 },
+    {
+      kind: "account",
+      accountId: "player0001",
+      label: "ゲスト0001",
+      seat: 0,
+      avatar: { kind: "preset", id: autoAvatar("player0001") },
+    },
+    {
+      kind: "account",
+      accountId: "player0003",
+      label: "ゲスト0003",
+      seat: 4,
+      avatar: { kind: "preset", id: autoAvatar("player0003") },
+    },
   ]);
 });

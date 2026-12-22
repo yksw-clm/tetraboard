@@ -8,7 +8,7 @@
     usersHref,
     userSearchHref,
   } from "#lib/admin/presentation.ts";
-  import { avatarUrl } from "#lib/profile/avatars.ts";
+  import { avatarImage } from "#lib/profile/avatars.ts";
   import type { AdminUser } from "#lib/server/admin/user-detail.ts";
 
   let { user }: { user: AdminUser } = $props();
@@ -20,7 +20,7 @@
 
 <section class="admin-panel info" aria-label="基本情報">
   <div class="identity">
-    <span class="avatar"><Avatar image={avatarUrl(user.profile.avatar)} /></span>
+    <span class="avatar"><Avatar {...avatarImage(user.profile.avatar)} /></span>
     <div>
       <span class="admin-chip" class:deleted={user.deleted}>
         {user.deleted
