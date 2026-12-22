@@ -1,4 +1,9 @@
-// 手元の D1 に migration を当て、bun run dev で起動してから bun scripts/check-csp.ts を実行する。
+// 主な画面を Chromium と WebKit で開き、CSP の違反と予定外の誤りがないことを確かめる（ADR 0094）。
+// 新しい画面や、外の提供元（画像、音、通信の行き先、スクリプト）を足すときに流し、要る画面は fixtures に足す。
+// 使い方: bun run --filter @tetraboard/web db:migrate で手元の D1 に migration を当て、
+// bun run dev で起動してから、リポジトリのルートで bun scripts/check-csp.ts を実行する。
+// ゲストで 6 ゲームのルームを作って開く。管理画面は管理者でないときの 404 だけを見るので、
+// 管理者の画面は ADMIN_ACCOUNT_IDS に自分を入れて手で開く。
 import assert from "node:assert/strict";
 import { chromium, request, webkit } from "playwright";
 

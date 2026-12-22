@@ -7,8 +7,11 @@
 
 1. **http から https への転送。** [0086 の決定 4](0086-production-and-cutover.md#決定) のとおり、画面の Worker は `handle` の先頭で、ステージングと本番の http の要求を同じパスとクエリの https へ 308 で送る。POST でも方法と本文を引き継ぐ。ステージングの 308 にも検索よけを付ける。旧 URL は先に 308 で送り、次の要求を 301 で送る（[0088](0088-search-and-legacy-urls.md) の決定 3）。`DEPLOY_ENV` はステージングで `staging`、本番で `production` とする。手元では渡さず、http のまま動かす。
 2. **画面の Worker の応答。** `handle` が返す応答には表のヘッダーを付ける。ルートが付けた値は残す。Permissions-Policy はカメラ、マイク、位置、支払い、USB、シリアル、HID、Bluetooth、MIDI を止める。共有、コピー、全画面は使えるようにする。X-Frame-Options は CSP の埋め込み禁止を読まないブラウザ向けに付ける。COOP で別のサイトの窓と切り離す。ログインは同じ画面で移動し、X の共有は元の窓を開き先に渡さない。
-3. **HSTS。** 画面の Worker は https の応答だけに `max-age=86400`（1 日）を付ける。マージ後のステージングから始め、切り替えの直後も 1 日とする。切り替えから 2 週間たち、[戻し方 C](../cutover.md#戻し方)の範囲でも問題がなければ、別の PR で `max-age=31536000`（1 年）に延ばす。戻し方 B で使う旧版も https で答え、http を https へ送るため、HSTS が残っても使える。
+3. **HSTS。** 画面の Worker は https の応答だけに `max-age=86400`（1 日）を付ける。マージ後のステージングから始め、切り替えの直後も 1 日とする。切り替えから 2 週間たち、[戻し方 C](../cutover.md#戻し方)の範囲でも問題がなければ、別の PR で `max-age=31536000`（1 年）に延ばす。戻し方 B で使う旧版も https で答え、http を https へ送るため、HSTS が残っても使える。延ばす作業は [切り替えの手順書](../cutover.md#切り替えのあとに確かめること)に置く。
+   - HSTS の正本は画面の Worker のヘッダー（と同じ値の `_headers`）とし、ゾーンの HSTS の設定（SSL/TLS → Edge Certificates）は切ったままにする。ゾーンでも付けると、値が 2 か所に分かれ、段階を踏んで延ばす手順が効かなくなる。ゾーンでは `tetraboard.net` の全サブドメインと旧版の応答にも付く。旧版は自分の Worker で http を https へ送り、HSTS を付けていないので、ゾーンの設定に頼っていない。そのため、切り替えの前のいつ切ってもよい。ただし、ブラウザは一度受け取った HSTS を max-age のあいだ覚えているので、切っても覚えた分は残る。確かめと直しは切り替えの準備（[守りの確認](../cutover.md#守りの確認)）で行う。
 4. **画面の CSP。** SvelteKit の `auto` を使う。画面の HTML は毎回作り、スクリプトに応答ごとの合い印（nonce）を付ける。前もって作るページを足したときは、スクリプトから計算した印（hash）を使う。スクリプトと通信の行き先は同じサイトに絞る。見た目を指定するインラインのスタイルは、Svelte の画面や遷移、開発時の更新に使うので許す。画像はビルド時に埋め込むものがあるので `data:` も許す。ほかのページを埋め込まず、外からも埋め込めないようにする。
+   - 外のサービスのスクリプトは読み込まない。Cloudflare の Web Analytics の自動の埋め込みや Zaraz をゾーンで有効にすると、CSP で止まる。利用の計測は TB-93 で決める。外のスクリプトや送り先を使うと決めたら、その行き先をこの CSP に足す。
+   - 新しい画面や外の提供元（画像、音、通信の行き先など）を足すときは、手元で `scripts/check-csp.ts` を流し、Chromium と WebKit で主な画面に CSP の違反が出ないことを確かめる。使い方はスクリプトの先頭に書く。CI では練習の画面 1 つだけを確かめる（`apps/web/src/csp.webkit.svelte.test.ts`）。
 5. **静的ファイル。** [0063](0063-small-fixes.md) と同じく `_headers` で付ける。全パスの規則で nosniff と Referrer-Policy を付け、ステージングと本番のホスト名の規則に HSTS を置く。`_headers` は `https://` と書いても http にも当たる。ブラウザは http で受け取った HSTS を使わない。セキュリティの各ヘッダーは 1 つの要求に 1 回だけ付くので、重なって値がつながることはない。検索よけは引き続き `! X-Robots-Tag` で付け直す。静的ファイルの http は 308 の対象外とする。[Cloudflare のヘッダーの規則](https://developers.cloudflare.com/workers/static-assets/headers/)・[MDN の HSTS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security)
 6. **realtime。** 画面が `wss:` で開く。対局の通信を扱い、画面を返さないので、この Worker ではヘッダーも転送も足さない。
 
@@ -34,7 +37,7 @@ SvelteKit が先に断るフォームの POST や、末尾スラッシュを直�
 
 - **転送を `DEPLOY_ENV` で絞る理由:** 手元の開発は `http://localhost` で動き、テストは `http://example.com` などの URL を使う。ホスト名で分けるより、どの環境かで分けるほうが、ステージングと本番の両方で同じコードが同じに動く。
 - **HSTS を 1 日から始める理由:** HSTS はブラウザが覚えている間は取り消せない。1 日なら、思わぬ問題が出ても翌日には元に戻る。切り替えのあと 2 週間は、新版を直す（戻し方 C）ことが多い時期なので、延ばすのはそのあとにする。旧版へ戻しても https で答えるので、1 日の HSTS は戻すことの妨げにならない。
-- **nonce を使う理由:** 画面の HTML は要求ごとに作り、キャッシュしない（`Cache-Control: no-store`）。応答ごとに変わる nonce なら、SvelteKit が自分の起動のスクリプトにだけ印を付け、ほかのインラインのスクリプトを止められる。
+- **nonce を使う理由:** 画面の HTML は要求ごとに Worker が作る。`(app)` の下の画面は `Cache-Control: no-store` を付ける。ルーム（`/rooms/…`）と棋譜（`/matches/…`）の画面は `Cache-Control` を付けないが、Cloudflare は既定で HTML をキャッシュしない。HTML をキャッシュする規則（ゾーンのキャッシュの規則や `Cache-Control` の `public`）を足すと、同じ nonce が何人にも配られるので、そのときは hash に変えるかその画面を外す。応答ごとに変わる nonce なら、SvelteKit が自分の起動のスクリプトにだけ印を付け、ほかのインラインのスクリプトを止められる。
 - **スタイルの `unsafe-inline` を許す理由:** Svelte の `style:` や遷移はインラインのスタイルを使う。スタイルはスクリプトを動かせないので、守りの中心はスクリプトの制限に置く。
 - **埋め込みを禁止する理由:** 新版にはほかのサイトに埋め込んで使う画面がない。共有のカードは OG 画像で出るので、埋め込みを禁止しても困らない。
 - **COOP と Referrer-Policy の値の理由:** ログインは同じ窓で提供元へ移動して戻るので、別の窓とのつながりを切っても壊れない。Referrer-Policy は外のサイトへ origin だけを渡し、ルームの番号などのパスを渡さない。
