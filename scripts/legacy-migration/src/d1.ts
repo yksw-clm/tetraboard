@@ -8,6 +8,7 @@ import { repository } from "./paths.ts";
 
 export interface D1 {
   readonly remoteName?: string;
+  readonly remoteId?: string;
   execute(sql: string): void;
   query<T>(sql: string, params: readonly string[]): T[];
 }
@@ -43,7 +44,6 @@ function cfJson(call: CfRun, args: string[]): unknown {
 
 export function connectCf(destination: Destination, call: CfRun = runCf): BatchD1 {
   let args: string[];
-  let remoteName: string | undefined;
   if (destination.local) {
     // cf 1.1 のローカル D1 は query の代わりに raw を実装する。
     args = ["d1", "raw", localId, "--local", "--persist-to", join(web, ".cloudflare/state")];
@@ -53,7 +53,6 @@ export function connectCf(destination: Destination, call: CfRun = runCf): BatchD
     if (!object(database) || database.name !== destination.name) {
       violation("D1", 1, "--database-name が D1 の名前と一致すること");
     }
-    remoteName = database.name;
     args = ["d1", "query", destination.database];
   }
 
@@ -67,7 +66,7 @@ export function connectCf(destination: Destination, call: CfRun = runCf): BatchD
   }
 
   return {
-    ...(remoteName === undefined ? {} : { remoteName }),
+    ...(destination.local ? {} : { remoteName: destination.name, remoteId: destination.database }),
     execute(sql) {
       statement(sql);
     },

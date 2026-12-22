@@ -23,16 +23,24 @@ export function tableCounts(d1: D1): Counts {
   );
 }
 function filename(d1: D1, stage: string = accountsStage): string {
-  return `baseline-${stage}-${encodeURIComponent(d1.remoteName ?? "local")}.json`;
+  return `baseline-${stage}-${encodeURIComponent(d1.remoteName ?? "local")}-${encodeURIComponent(d1.remoteId ?? "local")}.json`;
 }
 
 function exists(directory: string, file: string): boolean {
   return !!lstatSync(join(directory, file), { throwIfNoEntry: false });
 }
 
+function checkOldBaseline(directory: string, d1: D1, stage: string): void {
+  const name = encodeURIComponent(d1.remoteName ?? "local");
+  for (const file of [`baseline-${name}.json`, `baseline-${stage}-${name}.json`]) {
+    if (exists(directory, file)) violation(file, 1, "古い形の控え");
+  }
+}
+
 export function checkStageOrder(work: string, d1: D1): void {
   const directory = stagePath(work, "reports");
   for (const stage of migrationStages.slice(migrationStages.indexOf(accountsStage) + 1)) {
+    checkOldBaseline(directory, d1, stage);
     const file = filename(d1, stage);
     if (exists(directory, file)) violation(file, 1, "後ろの段を先に後片付けする");
   }
@@ -40,8 +48,7 @@ export function checkStageOrder(work: string, d1: D1): void {
 export function readBaseline(work: string, d1: D1): Counts | undefined {
   const directory = stagePath(work, "reports");
   const file = filename(d1);
-  const old = `baseline-${encodeURIComponent(d1.remoteName ?? "local")}.json`;
-  if (exists(directory, old)) violation(old, 1, "古い形の控え");
+  checkOldBaseline(directory, d1, accountsStage);
   if (!exists(directory, file)) return undefined;
   const row = readObject(directory, file);
   if (row.format !== 2) violation(file, 1, "format は 2");
