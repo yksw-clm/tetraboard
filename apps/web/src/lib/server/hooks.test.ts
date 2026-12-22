@@ -399,3 +399,40 @@ test.each([
   }
   expect(response.headers.get("Strict-Transport-Security")).toBe(strictTransportSecurity);
 });
+
+test("利用状況の受け口は、セッションを読まず D1 に触れない（ADR 0113）", async () => {
+  const cookie = await sessionCookie("test-usage", true, "u");
+  const prepare = vi.fn<() => never>(() => {
+    throw new Error("D1 に触れた");
+  });
+  const db = new Proxy(env.DB, {
+    get: (target, name) =>
+      name === "prepare" || name === "batch" ? prepare : Reflect.get(target, name),
+  });
+  const send = (origin: string) => {
+    const event = {
+      ...requestEvent("/api/usage", {
+        method: "POST",
+        headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+        body: "{}",
+      }),
+      route: { id: "/api/usage" },
+    } as RequestEvent;
+    const response = withEnv({ ...env, DB: db, DEPLOY_ENV: "staging" }, () =>
+      handle({ event, resolve: async () => new Response(null, { status: 204 }) }),
+    ) as Promise<Response>;
+    return { event, response };
+  };
+
+  const same = send("https://next.tetraboard.net");
+  const response = await same.response;
+  expect(response.status).toBe(204);
+  expect(same.event.locals.session).toBeNull();
+  expect(response.headers.get("Set-Cookie")).toBeNull();
+  expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(prepare).not.toHaveBeenCalled();
+
+  // ほかのサイトからの要求は、今までどおり断る。
+  expect((await send("https://example.com").response).status).toBe(403);
+  expect(prepare).not.toHaveBeenCalled();
+});

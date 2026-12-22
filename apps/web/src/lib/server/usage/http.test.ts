@@ -24,19 +24,33 @@ function post(body: unknown, init: { userAgent?: string | null; cookie?: string 
   });
 }
 
-function deps(success = true) {
-  const writeDataPoint = vi.fn<(point: UsageDataPoint) => void>();
-  const limit = vi.fn<(options: { key: string }) => Promise<{ success: boolean }>>(async () => ({
+function limitMock(success: boolean) {
+  return vi.fn<(options: { key: string }) => Promise<{ success: boolean }>>(async () => ({
     success,
   }));
-  return { usage: { writeDataPoint }, limiter: { limit }, now, writeDataPoint, limit };
+}
+
+function deps(success = true, visitSuccess = success) {
+  const writeDataPoint = vi.fn<(point: UsageDataPoint) => void>();
+  const limit = limitMock(success);
+  const visitLimit = limitMock(visitSuccess);
+  return {
+    usage: { writeDataPoint },
+    limiter: { limit },
+    visitLimiter: { limit: visitLimit },
+    now,
+    writeDataPoint,
+    limit,
+    visitLimit,
+  };
 }
 
 test("その日の最初の訪問は印を付けて数え、2 回目は印を出さない", async () => {
   const first = deps();
   const response = await usageResponse(post({ type: "visit", path: "/games/reversi" }), first);
   expect(response.status).toBe(204);
-  expect(first.limit).toHaveBeenCalledWith({ key: "usage:192.0.2.1" });
+  expect(first.visitLimit).toHaveBeenCalledWith({ key: "usage:192.0.2.1" });
+  expect(first.limit).not.toHaveBeenCalled();
   expect(first.writeDataPoint).toHaveBeenCalledWith({
     indexes: ["visit"],
     blobs: ["visit", "reversi", "game", "smartphone"],
@@ -70,15 +84,17 @@ test("その日の最初の訪問は印を付けて数え、2 回目は印を出
 });
 
 test("計測していない環境では、何も書かず Cookie も出さない", async () => {
-  const { limiter } = deps();
+  const { limiter, visitLimiter } = deps();
   const response = await usageResponse(post({ type: "visit", path: "/" }), {
     usage: undefined,
     limiter,
+    visitLimiter,
     now,
   });
   expect(response.status).toBe(204);
   expect(response.headers.get("Set-Cookie")).toBeNull();
   expect(limiter.limit).not.toHaveBeenCalled();
+  expect(visitLimiter.limit).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -100,6 +116,36 @@ test("上限を超えた要求は数えない", async () => {
   expect(response.status).toBe(204);
   expect(response.headers.get("Set-Cookie")).toBeNull();
   expect(d.writeDataPoint).not.toHaveBeenCalled();
+});
+
+test("訪問と練習対局は別の上限で数える", async () => {
+  // 訪問の上限を超えても、練習対局は数える。
+  const visitFull = deps(true, false);
+  await usageResponse(post({ type: "visit", path: "/" }), visitFull);
+  await usageResponse(post({ type: "practice_started", gameId: "reversi", level: 1 }), visitFull);
+  expect(visitFull.writeDataPoint.mock.calls.map(([point]) => point.blobs[0])).toEqual([
+    "practice_started",
+  ]);
+  expect(visitFull.limit).toHaveBeenCalledTimes(1);
+  expect(visitFull.visitLimit).toHaveBeenCalledTimes(1);
+
+  // 練習対局の上限を超えても、訪問は数える。
+  const practiceFull = deps(false, true);
+  await usageResponse(post({ type: "visit", path: "/" }), practiceFull);
+  await usageResponse(
+    post({ type: "practice_started", gameId: "reversi", level: 1 }),
+    practiceFull,
+  );
+  expect(practiceFull.writeDataPoint.mock.calls.map(([point]) => point.blobs[0])).toEqual([
+    "visit",
+  ]);
+});
+
+test("形の違う本文は上限に数えない", async () => {
+  const d = deps();
+  await usageResponse(post({ type: "click", path: "/" }), d);
+  expect(d.limit).not.toHaveBeenCalled();
+  expect(d.visitLimit).not.toHaveBeenCalled();
 });
 
 test.each([

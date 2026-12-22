@@ -21,9 +21,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** その日の印の Cookie。中身は日本時間の日付だけで、日本時間の翌 0 時に切れる。 */
 export const SEEN_COOKIE = "seen";
 
+interface Limiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 interface UsageDeps {
   usage: UsageDataset | undefined;
-  limiter: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  /** 練習対局の上限。 */
+  limiter: Limiter;
+  /** 訪問の上限。ページを開くたびに送るので、練習対局より低くする（ADR 0113 の決定 2）。 */
+  visitLimiter: Limiter;
   now: number;
 }
 
@@ -151,20 +158,12 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
 
 export async function usageResponse(
   request: Request,
-  { usage, limiter, now }: UsageDeps,
+  { usage, limiter, visitLimiter, now }: UsageDeps,
 ): Promise<Response> {
   // 計測を始めていない環境（本番の改定前）では、Cookie も出さずに何もしない。
   if (usage === undefined) return noContent();
   const userAgent = request.headers.get("User-Agent");
   if (!isBrowser(userAgent) || userAgent === null) return noContent();
-  try {
-    const { success } = await limiter.limit({
-      key: `usage:${clientAddress(request) ?? "unknown"}`,
-    });
-    if (!success) return noContent();
-  } catch {
-    return noContent();
-  }
   const body = await readJson(request);
   if (body === null) return noContent();
 
@@ -172,6 +171,14 @@ export async function usageResponse(
   const firstToday = readCookie(request, SEEN_COOKIE) !== day;
   const event = parseEvent(body, userAgent, firstToday);
   if (event === null) return noContent();
+  try {
+    const { success } = await (event.name === "visit" ? visitLimiter : limiter).limit({
+      key: `usage:${clientAddress(request) ?? "unknown"}`,
+    });
+    if (!success) return noContent();
+  } catch {
+    return noContent();
+  }
   writeUsage(usage, event);
 
   const headers = new Headers({ "Cache-Control": "no-store" });
