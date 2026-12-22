@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import type { ReversiView } from "@tetraboard/reversi";
   import { SIZE as size, initialBoard, type Square } from "@tetraboard/reversi/board";
@@ -61,7 +62,7 @@
 
 {#snippet boardView()}
   <CellBoard
-    --last-move-mark="var(--c-reversi-last)"
+    --last-move-mark={lastMoveMark.reversi}
     {size}
     {stones}
     {marks}

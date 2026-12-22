@@ -16,6 +16,7 @@
     layoutClass,
     home,
     report,
+    rules,
     soundMenu = false,
     share,
     shareLabel = "共有",
@@ -40,6 +41,7 @@
     shareIconPath?: string;
     shareAriaLabel?: string;
     report?: () => void;
+    rules?: () => void;
     soundMenu?: boolean;
     chat?: () => void;
     unread?: boolean;
@@ -78,6 +80,18 @@
       </Button>
     {/snippet}
     {#snippet children(close)}
+      {#if rules}
+        <Button
+          variant="menu"
+          aria-haspopup="dialog"
+          onclick={() => {
+            close(true);
+            rules?.();
+          }}
+        >
+          ルールと遊び方
+        </Button>
+      {/if}
       {#if soundMenu}
         <Button
           variant="menu"
@@ -104,7 +118,7 @@
   </Menu>
 {/snippet}
 
-<header class={layoutClass} class:with-menu={soundMenu || report}>
+<header class={layoutClass} class:with-menu={soundMenu || report || rules}>
   <div class="desktop exit">
     <Button onclick={home}>{@render (homeIcon ?? exitIcon)()}{homeLabel}</Button>
   </div>
@@ -158,7 +172,7 @@
       {#if unread}<span class="unread" aria-hidden="true"></span>{/if}
     </div>
   {/if}
-  {#if soundMenu || report}
+  {#if soundMenu || report || rules}
     <div class="desktop menu-anchor" class:menu-at-end={!share && !rightLabel}>
       {@render menu(false)}
     </div>

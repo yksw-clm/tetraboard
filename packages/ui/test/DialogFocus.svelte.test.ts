@@ -39,3 +39,18 @@ test("閉じる途中で開き直すとブラウザが最初に選んだ場所�
   flushSync(() => toggle.click());
   await expect.element(initial).toHaveFocus();
 });
+
+// シート（bottom）は Dialog.webkit.svelte.test.ts で確かめる。
+for (const placement of ["center"] as const) {
+  test(`閉じる動きが終わると、開く前の要素へ焦点を戻す（${placement}）`, async () => {
+    const screen = await render(DialogHarness, { duration: "120ms", placement });
+    const toggle = screen.getByRole("button", { name: "表示を切り替える" });
+    (toggle.element() as HTMLElement).focus();
+    flushSync(() => (toggle.element() as HTMLElement).click());
+    const panel = screen.getByRole("dialog", { name: "確認" });
+    await expect.element(panel.getByRole("button", { name: "閉じる" })).toHaveFocus();
+    await panel.getByRole("button", { name: "閉じる" }).click();
+    await expect.poll(() => panel.query()).toBeNull();
+    await expect.element(toggle).toHaveFocus();
+  });
+}

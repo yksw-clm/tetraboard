@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import type { GomokuView, Square } from "@tetraboard/gomoku";
   import { SIZE as size } from "@tetraboard/gomoku/board";
@@ -88,7 +89,7 @@
 
 {#snippet boardView()}
   <GoBoard
-    --last-move-mark="var(--c-gomoku-last)"
+    --last-move-mark={lastMoveMark.gomoku}
     {size}
     {stones}
     forbidden={forbiddenSquares}

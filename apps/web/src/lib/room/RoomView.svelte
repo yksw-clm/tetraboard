@@ -167,6 +167,7 @@
 {#snippet frame(view: GameView)}
   <RoomFrame
     {initialPlayers}
+    {gameId}
     {roomId}
     {view}
     snapshot={entry ? snapshot : undefined}

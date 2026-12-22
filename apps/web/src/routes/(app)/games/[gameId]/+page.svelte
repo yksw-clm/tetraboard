@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rulesPath } from "#lib/how-to-play/pages.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { lobbyMeta } from "#lib/shell/page-meta.ts";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
@@ -61,6 +62,9 @@
       <div>
         <span>{game.seats}人・{game.modes.map((mode) => modeLabels[mode]).join("／")}</span>
         <h1>{game.name}</h1>
+        <a class="rules-link" href={rulesPath(game.id)}>
+          ルールと遊び方 <span aria-hidden="true">›</span>
+        </a>
       </div>
       <div class="actions">
         {#if game.canAddCpu}
@@ -132,7 +136,13 @@
     align-items: center;
     gap: var(--s4);
   }
-  .hero-body span {
+  .rules-link {
+    display: inline-block;
+    color: inherit;
+    font-weight: var(--fw-ui);
+    margin-block-start: var(--s1);
+  }
+  .hero-body div > span {
     color: var(--c-lobby-lime);
     font-size: var(--fs-label);
     font-weight: var(--fw-strong);

@@ -35,6 +35,9 @@ afterEach(() => {
 test("公開ルームがないときは件数と案内を出す", async () => {
   const screen = await gamePage(guest);
   await expect.element(screen.getByText("0件")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "ルールと遊び方" }))
+    .toHaveAttribute("href", "/games/four-shogi/rules");
   await expect.element(screen.getByText("いま公開されているルームはありません。")).toBeVisible();
   await expect.element(screen.getByText("ルームを作ると、ここに出ます。")).toBeVisible();
 });
