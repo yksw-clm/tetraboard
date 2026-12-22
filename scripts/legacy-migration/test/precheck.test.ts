@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { assertSelect } from "../src/export.ts";
+import { assertSelect, redactedDetail } from "../src/export.ts";
 import { precheck } from "../src/precheck.ts";
 import { emptyDatabase, fakeLegacyD1, legacyEnv, workspace } from "./work.ts";
 
@@ -151,4 +151,98 @@ test("列がなければ件数を数える前に止まる", async () => {
   expect(queries).toEqual([
     { sql: "SELECT name FROM pragma_table_info(?)", params: ["room_index"] },
   ]);
+});
+
+function precheckTables() {
+  const db = emptyDatabase();
+  db.exec(`
+    CREATE TABLE room_index (status, closed, human_count);
+    CREATE TABLE account_room_seats (id);
+    CREATE TABLE match_participant_accounts (state);
+    CREATE TABLE elo_rating_pending (id);
+    CREATE TABLE skill_rating_pending (id);
+    CREATE TABLE deleted_accounts (completed_at_ms);
+    CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId);
+    CREATE TABLE account (userId);
+    CREATE TABLE tournaments (key, game, finalized_at_ms);
+    CREATE TABLE tournament_entries (id, tournament_key, account_id, deleted);
+    CREATE TABLE tournament_scores (entry_id, tournament_key, games, final_rank);
+    CREATE TABLE matches (record_json);
+    CREATE TABLE match_event_chunks (events_json);
+    CREATE TABLE guest_account_merges (guest_id, account_id);
+  `);
+  return db;
+}
+
+test("D1 が失敗した文の番号と伏せた文面を reports にだけ残し、流し直しでは通った文を送らない", async () => {
+  const db = precheckTables();
+  const { fetcher: inner, queries } = fakeLegacyD1(db);
+  let fail = true;
+  const fetcher: typeof fetch = async (input, request) => {
+    const { sql } = JSON.parse(String(request?.body)) as { sql: string };
+    if (fail && sql.includes("FROM elo_rating_pending")) {
+      queries.push(JSON.parse(String(request?.body)));
+      return Response.json(
+        {
+          success: false,
+          errors: [{ code: 7500, message: "D1_ERROR: bad value 'fictional-secret': SQLITE_ERROR" }],
+        },
+        { status: 400 },
+      );
+    }
+    return inner(input, request);
+  };
+  const work = workspace();
+  const reports = join(work, "reports");
+  const error = await precheck(work, fetcher, legacyEnv, () => {}).catch((e: unknown) => e);
+  expect(String(error)).toMatch(/precheck:19: Cloudflare: 7500$/u);
+  expect(String(error)).not.toContain("fictional-secret");
+  expect(existsSync(join(reports, "precheck.json"))).toBe(false);
+  expect(JSON.parse(readFileSync(join(reports, "precheck-error.json"), "utf8"))).toEqual({
+    step: 19,
+    name: "wait:elo_rating_pending",
+    codes: [7500],
+    detail: "D1_ERROR: bad value ?: SQLITE_ERROR",
+  });
+  const sent = queries.length;
+  expect(sent).toBe(19);
+
+  fail = false;
+  expect(await precheck(work, fetcher, legacyEnv, () => {})).toBe(0);
+  // 通った 18 文は送らず、失敗した文から先だけを送る。
+  expect(queries.slice(sent)[0]?.sql).toContain("FROM elo_rating_pending");
+  const resumed = queries.length - sent;
+  expect(existsSync(join(reports, "precheck-progress.json"))).toBe(false);
+  expect(existsSync(join(reports, "precheck-error.json"))).toBe(false);
+  const report = readFileSync(join(reports, "precheck.json"), "utf8");
+
+  // 初めから流したときと同じレポートになり、送る文の数は通った分だけ少ない。
+  const fresh = workspace();
+  const { fetcher: again, queries: all } = fakeLegacyD1(db);
+  expect(await precheck(fresh, again, legacyEnv, () => {})).toBe(0);
+  expect(readFileSync(join(fresh, "reports/precheck.json"), "utf8")).toBe(report);
+  expect(resumed).toBe(all.length - 18);
+});
+
+test("検査の違反で止まったときは控えを残さず、初めから流す", async () => {
+  const db = precheckTables();
+  db.exec("ALTER TABLE account RENAME COLUMN userId TO other");
+  const { fetcher, queries } = fakeLegacyD1(db);
+  const work = workspace();
+  await expect(precheck(work, fetcher, legacyEnv)).rejects.toThrow("account:1: 列 userId が必要");
+  expect(existsSync(join(work, "reports/precheck-progress.json"))).toBe(false);
+  db.exec("ALTER TABLE account RENAME COLUMN other TO userId");
+  const before = queries.length;
+  expect(await precheck(work, fetcher, legacyEnv, () => {})).toBe(0);
+  expect(queries[before]).toEqual({
+    sql: "SELECT name FROM pragma_table_info(?)",
+    params: ["room_index"],
+  });
+});
+
+test("誤りの文面は引用符の中を伏せ、200 文字に切る", () => {
+  expect(redactedDetail([`no such column: "a b" near 'x''y' and \`z\``])).toBe(
+    "no such column: ? near ? and ?",
+  );
+  expect(redactedDetail(["x".repeat(500)])).toHaveLength(200);
 });
