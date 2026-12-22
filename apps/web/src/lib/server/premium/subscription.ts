@@ -1,14 +1,9 @@
 import { logError } from "@tetraboard/error-log";
 import type { PremiumConfig } from "./config";
-import type { createStripe } from "./stripe";
+import { StripeApiError, type createStripe } from "./stripe";
+import { stripeId, stripeObject as object } from "./stripe-json";
 
-const subscriptionIdPattern = /^sub_[A-Za-z0-9]+$/;
-
-function object(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-}
+export const subscriptionIdPattern = /^sub_[A-Za-z0-9]+$/;
 
 function timestamp(value: unknown): value is number {
   return (
@@ -65,6 +60,7 @@ function parseFields(value: unknown) {
     currentPeriodEnd: end * 1000,
     cancelAtPeriodEnd: cancel_at_period_end || cancel_at != null,
     created,
+    latestInvoice: stripeId(data.latest_invoice, /^in_[A-Za-z0-9]+$/),
   };
 }
 
@@ -78,7 +74,30 @@ export function parseSubscription(value: unknown) {
   return fields && knownPlan(fields);
 }
 
-type Subscription = NonNullable<ReturnType<typeof parseSubscription>>;
+export type Subscription = NonNullable<ReturnType<typeof parseSubscription>>;
+
+export function activeSubscription(status: string): boolean {
+  return status === "active" || status === "trialing" || status === "past_due";
+}
+
+export async function listSubscriptions(
+  stripe: Pick<ReturnType<typeof createStripe>, "get">,
+  config: Pick<PremiumConfig, "livemode" | "envName">,
+  customer: string,
+): Promise<Subscription[]> {
+  const payload = await stripe.get("/v1/subscriptions", { customer, status: "all", limit: 20 });
+  const data = object(payload)?.data;
+  if (!Array.isArray(data)) throw new StripeApiError(502);
+  return data
+    .map(parseSubscription)
+    .filter(
+      (subscription): subscription is Subscription =>
+        subscription !== null &&
+        subscription.customer === customer &&
+        subscription.livemode === config.livemode &&
+        subscription.metadata.tetraboard_env === config.envName,
+    );
+}
 
 type SyncResult =
   | { kind: "rejected" | "foreign" }

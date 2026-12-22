@@ -16,7 +16,11 @@ export type ErrorEvent =
   | "usage_event_failed"
   | "usage_read_failed"
   | "premium_config_invalid"
-  | "premium_stripe_failed";
+  | "premium_stripe_failed"
+  | "premium_webhook_failed"
+  | "premium_duplicate_cancelled"
+  | "premium_orphan_cancelled"
+  | "premium_owner_missing";
 
 const fieldNames = [
   "route",

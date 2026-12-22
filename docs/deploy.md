@@ -83,6 +83,8 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 この 4 つは Worker の設定で宣言していません。値が足りないときは決済だけが閉じます。API の鍵のモードを取り違えたときも決済が閉じ、`premium_config_invalid` が出ます。
 申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。
 
+Stripe ダッシュボードで Webhook の送り先に各環境の `/api/stripe/webhook` を登録し、API の版を `2026-12-16.endive` にします。出来事は `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid`、`invoice.payment_failed` を選びます。カスタマーポータルでは期間の終わりでの解約と、月と年の Price の切り替えを許可します。
+
 ## 新しい Worker に秘密を渡す
 
 画面、realtime、門番の Worker は、使う秘密を必ず持つ秘密として宣言しています（`bindings.secret()`）。`cf` は、置いていない秘密がある版を上げません。Worker がすでにあれば、先に `secrets update` で置けます。本番を初めて作るときのように Worker がまだないと、`secrets update` は使えません。その場合は、初回の `cf deploy` に本物の値を `--secrets-file` で渡します。仮の値は使いません。画面では、仮の値でもログインの手段が設定済みに見えてしまうためです。判断と理由は [ADR 0102](adr/0102-first-deploy-secrets.md) にあります。

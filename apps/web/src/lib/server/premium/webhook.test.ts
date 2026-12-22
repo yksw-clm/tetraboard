@@ -1,0 +1,287 @@
+import { env } from "cloudflare:workers";
+import { afterEach, expect, test, vi } from "vitest";
+import { countD1Trips } from "../../../../test/d1-trips";
+import { fakeStripe } from "../../../../test/fake-stripe";
+import { isPremium, PREMIUM_GRACE_MS, readPremiumUntil } from "./entitlement";
+import { handleStripeWebhook } from "./webhook";
+
+const bindings = {
+  DB: env.DB,
+  STRIPE_SECRET_KEY: "sk_test_fake",
+  STRIPE_WEBHOOK_SECRET: "whsec_fake",
+  STRIPE_PRICE_MONTH: "price_month",
+  STRIPE_PRICE_YEAR: "price_year",
+};
+const account = "webhook-account";
+const customer = "cus_webhook";
+const subscriptionId = "sub_webhook";
+const nowSeconds = 100_000;
+const now = nowSeconds * 1000;
+const periodEnd = 200_000_000;
+
+function subscription(
+  overrides: {
+    id?: string;
+    status?: string;
+    created?: number;
+    envName?: string;
+    interval?: string;
+    cancel_at?: number | null;
+  } = {},
+) {
+  return {
+    id: subscriptionId,
+    customer,
+    livemode: false,
+    metadata: {
+      account_id: account,
+      tetraboard_env: overrides.envName ?? "local",
+    },
+    status: "active",
+    created: 1,
+    cancel_at_period_end: false,
+    cancel_at: null,
+    latest_invoice: { id: "in_webhook" },
+    ...overrides,
+    items: {
+      data: [
+        {
+          current_period_start: nowSeconds,
+          current_period_end: periodEnd / 1000,
+          price: { recurring: { interval: overrides.interval ?? "month" } },
+        },
+      ],
+    },
+  };
+}
+
+async function signed(body: string, t: number) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(bindings.STRIPE_WEBHOOK_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(`${t}.${body}`));
+  return Array.from(new Uint8Array(signature), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function event(
+  type = "customer.subscription.updated",
+  object: object = { id: subscriptionId },
+  livemode = false,
+) {
+  return JSON.stringify({ type, livemode, data: { object } });
+}
+
+function setup() {
+  const fake = fakeStripe();
+  fake.subscriptions.set(subscriptionId, subscription());
+  fake.invoices.set("in_webhook", {
+    status: "paid",
+    amount_paid: 100,
+    payments: {
+      data: [
+        { status: "open", payment: { type: "payment_intent", payment_intent: "pi_open" } },
+        {
+          status: "paid",
+          payment: { type: "payment_intent", payment_intent: { id: "pi_webhook" } },
+        },
+      ],
+    },
+  });
+  async function send(
+    body = event(),
+    options: {
+      timestamp?: number;
+      stamp?: number;
+      header?: (signature: string, timestamp: number) => string;
+      missing?: boolean;
+    } = {},
+  ) {
+    const t = options.timestamp ?? nowSeconds;
+    const signature = await signed(body, t);
+    const request = new Request("https://example.test/api/stripe/webhook", {
+      method: "POST",
+      body,
+      headers: { "Stripe-Signature": options.header?.(signature, t) ?? `t=${t},v1=${signature}` },
+    });
+    return handleStripeWebhook({
+      request,
+      env: options.missing ? { DB: env.DB } : bindings,
+      fetch: fake.fetch,
+      now: () => options.stamp ?? now,
+    });
+  }
+  return { fake, send };
+}
+
+async function owner(addCustomer = true) {
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(account).run();
+  if (addCustomer) {
+    await env.DB.prepare("INSERT INTO premium_customers VALUES (?, ?, 0)")
+      .bind(account, customer)
+      .run();
+  }
+}
+
+function row(id = subscriptionId) {
+  return env.DB.prepare(
+    "SELECT status, plan, cancel_at_period_end FROM premium_subscriptions WHERE subscription_id = ?",
+  )
+    .bind(id)
+    .first();
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account),
+    env.DB.prepare("DELETE FROM premium_cancellations WHERE stripe_customer_id = ?").bind(customer),
+  ]);
+});
+
+test("設定、本文と署名を確かめてから Stripe と D1 に触れる", async () => {
+  const { fake, send } = setup();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const trips = countD1Trips();
+  const wrong = "0".repeat(64);
+  const unknown = event("charge.refunded", { note: "日本語" });
+  expect((await send("x".repeat(256 * 1024 + 1), { missing: true })).status).toBe(503);
+  expect((await send("x".repeat(256 * 1024 + 1))).status).toBe(413);
+  expect((await send("{")).status).toBe(400);
+  expect((await send(event(), { header: (_, t) => `t=${t},v1=${wrong}` })).status).toBe(400);
+  expect((await send(event(), { timestamp: nowSeconds - 301 })).status).toBe(400);
+  expect((await send(event(), { timestamp: nowSeconds + 301 })).status).toBe(400);
+  expect((await send(event(), { header: (sig, t) => `t=${t},v0=${sig}` })).status).toBe(400);
+  expect((await send(event(undefined, undefined, true))).status).toBe(400);
+  const response = await send(unknown, { header: (sig, t) => `t=${t},v1=${wrong},v1=${sig}` });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ received: true });
+  expect(fake.requests).toHaveLength(0);
+  expect(trips()).toBe(0);
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    event: "premium_config_invalid",
+    code: "livemode_mismatch",
+  });
+});
+
+test("古い応答が遅れて届いても、新しい契約を残す", async () => {
+  const { fake, send } = setup();
+  await owner();
+  const held = fake.holdNext();
+  const first = send(event("customer.subscription.created"));
+  await held.started;
+  try {
+    fake.subscriptions.set(subscriptionId, subscription({ interval: "year", status: "past_due" }));
+    expect((await send(event(), { stamp: now + 1 })).status).toBe(200);
+  } finally {
+    held.release();
+  }
+  expect((await first).status).toBe(200);
+  expect(await row()).toMatchObject({ plan: "year", status: "past_due" });
+  expect((await send(event("customer.subscription.created"), { stamp: now + 2 })).status).toBe(200);
+  expect(await row()).toMatchObject({ plan: "year", status: "past_due" });
+});
+
+test("Stripe の失敗では写しを変えず、再送で猶予と支払いの回復を写す", async () => {
+  const { fake, send } = setup();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await owner();
+  const failed = event("invoice.payment_failed", {
+    parent: { subscription_details: { subscription: subscriptionId } },
+  });
+  fake.subscriptions.set(subscriptionId, subscription({ status: "past_due" }));
+  fake.respondNext(Response.json({ error: { type: "api_error" } }, { status: 500 }));
+  expect((await send(failed)).status).toBe(500);
+  expect(await row()).toBeNull();
+  expect(log).toHaveBeenCalledWith({
+    event: "premium_webhook_failed",
+    code: "invoice.payment_failed",
+    status: 500,
+  });
+  expect((await send(failed)).status).toBe(200);
+  expect(await row()).toMatchObject({ status: "past_due" });
+  const until = await readPremiumUntil(env.DB, account);
+  expect(until).toBe(now + PREMIUM_GRACE_MS);
+  expect(isPremium(until, now + PREMIUM_GRACE_MS - 1)).toBe(true);
+  expect(isPremium(until, now + PREMIUM_GRACE_MS)).toBe(false);
+  fake.subscriptions.set(subscriptionId, subscription());
+  expect((await send(event("invoice.paid", { subscription: subscriptionId }))).status).toBe(200);
+  expect(await row()).toMatchObject({ status: "active" });
+  expect(await readPremiumUntil(env.DB, account)).toBe(periodEnd + PREMIUM_GRACE_MS);
+});
+
+test("解約の予約と再開、期間の切り替え、解約を写し、返金イベントは読み飛ばす", async () => {
+  const { fake, send } = setup();
+  await owner();
+  fake.subscriptions.set(
+    subscriptionId,
+    subscription({ cancel_at: periodEnd / 1000, interval: "year" }),
+  );
+  expect((await send()).status).toBe(200);
+  expect(await row()).toMatchObject({ cancel_at_period_end: 1, plan: "year" });
+  expect(await readPremiumUntil(env.DB, account)).toBe(periodEnd);
+  fake.subscriptions.set(subscriptionId, subscription());
+  expect((await send(event("customer.subscription.resumed"))).status).toBe(200);
+  expect(await row()).toMatchObject({ cancel_at_period_end: 0, plan: "month" });
+  fake.subscriptions.set(subscriptionId, subscription({ status: "canceled" }));
+  expect((await send(event("charge.refunded"))).status).toBe(200);
+  expect(await row()).toMatchObject({ status: "active" });
+  expect((await send(event("customer.subscription.deleted"))).status).toBe(200);
+  expect(await row()).toMatchObject({ status: "canceled" });
+  expect(isPremium(await readPremiumUntil(env.DB, account), periodEnd)).toBe(false);
+});
+
+test("重複契約は同時刻なら ID の小さいほうを残し、失敗した返金を再送で続ける", async () => {
+  const { fake, send } = setup();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await owner();
+  fake.subscriptions.set("sub_earlier", subscription({ id: "sub_earlier" }));
+  fake.respondNext(Response.json({ error: { type: "api_error" } }, { status: 500 }), "/v1/refunds");
+  expect(
+    (await send(event("checkout.session.completed", { subscription: subscriptionId }))).status,
+  ).toBe(500);
+  expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "canceled" });
+  expect(fake.subscriptions.get("sub_earlier")).toMatchObject({ status: "active" });
+  expect((await send()).status).toBe(200);
+  expect((await send()).status).toBe(200);
+  expect(await row()).toMatchObject({ status: "canceled" });
+  const refunds = fake.requests.filter(({ path }) => path === "/v1/refunds");
+  expect(refunds.map(({ headers, body }) => [headers.get("Idempotency-Key"), body])).toEqual([
+    ["tb-refund-in_webhook-pi_webhook", "payment_intent=pi_webhook"],
+    ["tb-refund-in_webhook-pi_webhook", "payment_intent=pi_webhook"],
+  ]);
+  expect(fake.refunds.size).toBe(1);
+  expect(log).toHaveBeenCalledWith({ event: "premium_duplicate_cancelled" });
+});
+
+test("顧客の行がなければ、退会した本人の契約だけを止めて返金する", async () => {
+  const { fake, send } = setup();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await owner();
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
+  fake.subscriptions.set(subscriptionId, subscription({ envName: "staging" }));
+  expect((await send()).status).toBe(200);
+  expect(fake.requests.map(({ method }) => method)).toEqual(["GET"]);
+  await owner(false);
+  fake.subscriptions.set(subscriptionId, subscription());
+  expect((await send()).status).toBe(200);
+  expect(fake.requests.map(({ method }) => method)).toEqual(["GET", "GET"]);
+  expect(log).toHaveBeenCalledWith({ event: "premium_owner_missing" });
+
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
+  fake.respondNext(
+    Response.json({ error: { type: "api_error" } }, { status: 500 }),
+    "/v1/invoices/in_webhook",
+  );
+  expect((await send()).status).toBe(500);
+  expect((await send()).status).toBe(200);
+  expect((await send()).status).toBe(200);
+  expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "canceled" });
+  expect([...fake.refunds]).toEqual(["tb-refund-in_webhook-pi_webhook"]);
+  expect(log).toHaveBeenCalledWith({ event: "premium_orphan_cancelled" });
+  expect(await row()).toBeNull();
+});
