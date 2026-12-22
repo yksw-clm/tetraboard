@@ -68,7 +68,7 @@ GATE_STAGE=maintenance bun run cf deploy --mode production --secrets-file <仮�
 pbpaste | bun run cf workers secrets update GATE_OWNER_KEY --worker tetraboard-prod-gate --type secret_text
 ```
 
-前日に `apps/gate` で 3 つの版を上げます。`GATE_UNTIL` を表示する場合は、環境変数に 40 字以内の文を入れてから実行します。版ごとの ID と対応する段階を作業記録に控えます。
+前日に `apps/gate` で 3 つの版を上げます。3 つの版を作ったあとは、切り替えが終わるまで `GATE_OWNER_KEY` を置き直したり消したりしません。最後に上げた版は `maintenance` なので、段階 1 や 2 の間に秘密を触ると、それをもとにした版が 100% になり、予定より早くメンテナンスになります。合言葉を置き直したときは、3 つの版を作り直します。`GATE_UNTIL` を表示する場合は、環境変数に 40 字以内の文を入れてから実行します。版ごとの ID と対応する段階を作業記録に控えます。
 
 ```sh
 GATE_STAGE=stage1 bun run cf workers versions create --mode production
@@ -95,4 +95,4 @@ curl -sI https://tetraboard.net/ | grep -i x-tetraboard-gate
 2. [切り替えの手順](cutover.md#手順)に沿ってログインと表示を確かめます。
 3. `/_gate/owner/leave` を開いて「確認を終える」を押します。ブラウザの門番の Cookie が消えます。
 
-合言葉の secret は、付け替えのあと戻さないと決めたとき（[切り替えの手順](cutover.md#手順)の 12）に、ダッシュボードで消します。D1 を戻すときに開ける前の新版を確かめたいときは、新しい値で置き直し、サイトを開けたら消します（[D1 のバックアップと戻し方](d1-backup.md#サイトを開ける)）。秘密を置いたり消したりすると、今の版をもとにした新しい版ができて 100% に切り替わります。前に控えた版の ID には古い合言葉が残っているので、消したあとはその ID に切り替えず、今の版を使います。消したままでは `versions create` で新しい版を上げられないので、上げるときは先に置き直します。
+合言葉の secret は、付け替えのあと戻さないと決めたとき（[切り替えの手順](cutover.md#手順)の 12）に、ダッシュボードで消します。D1 を戻すときに開ける前の新版を確かめたいときは、新しい値で置き直し、サイトを開けたら消します（[D1 のバックアップと戻し方](d1-backup.md#サイトを開ける)）。秘密を置いたり消したりすると、最後に上げた版をもとにした新しい版ができて 100% に切り替わります。今動いている版とは限りません。前に控えた版の ID には古い合言葉が残っているので、消したあとはその ID に切り替えず、今の版を使います。消したままでは `versions create` で新しい版を上げられないので、上げるときは先に置き直します。

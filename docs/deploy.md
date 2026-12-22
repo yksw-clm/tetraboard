@@ -57,7 +57,7 @@ X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます�
 
 スイッチの合言葉 `START_SWITCH_KEY` は realtime の Worker が必ず持つ秘密として宣言しています。`cf` は、置いていない秘密がある版を上げません。そのため、オーナーは先に合言葉を置き、そのあとで `StartSwitch` を足した版を反映します。
 
-オーナーが環境ごとに、空白を含まない 32 字以上の乱数を手元で作ります。控えをパスワード管理に置き、リポジトリ、チャット、PR には書きません。合言葉をクリップボードにコピーし、リポジトリのルートで次を実行します。Worker 名はステージングなら `tetraboard-staging-realtime`、本番なら `tetraboard-prod-realtime` です。今動いている版に合言葉を足した版ができ、そのまま切り替わります。
+オーナーが環境ごとに、空白を含まない 32 字以上の乱数を手元で作ります。控えをパスワード管理に置き、リポジトリ、チャット、PR には書きません。合言葉をクリップボードにコピーし、リポジトリのルートで次を実行します。Worker 名はステージングなら `tetraboard-staging-realtime`、本番なら `tetraboard-prod-realtime` です。最後に上げた版に合言葉を足した版ができ、そのまま 100% に切り替わります。最後に上げた版は、今動いている版とは限りません（`cf workers versions list` で確かめられます）。
 
 ```sh
 pbpaste | apps/web/node_modules/.bin/cf workers secrets update START_SWITCH_KEY --worker tetraboard-staging-realtime --type secret_text
