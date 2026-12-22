@@ -38,10 +38,11 @@
 </svelte:element>
 
 <style>
+  /* 順位の列は 3 桁が入る幅にそろえ、表の外の本人の行とアイコンの位置を合わせる。 */
   .row {
     display: grid;
     grid-template-columns:
-      minmax(var(--lobby-room-avatar), max-content) var(--lobby-room-avatar)
+      minmax(calc(var(--fs-count) * 2), max-content) var(--lobby-room-avatar)
       minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--s3);
