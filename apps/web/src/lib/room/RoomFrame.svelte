@@ -18,6 +18,7 @@
   import RoomAside from "./RoomAside.svelte";
   import RoomHeader from "./RoomHeader.svelte";
   import RoomStage from "./RoomStage.svelte";
+  import RatedIntro from "#lib/rated/RatedIntro.svelte";
   import RoomStatus from "./RoomStatus.svelte";
   import WaitingPanel from "./WaitingPanel.svelte";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
@@ -28,6 +29,7 @@
   import type { RoomCommand, StopReason } from "./connection";
   import {
     readSeats,
+    ratedIntroCountdown,
     matchName,
     statusText,
     STOPPED_TEXT,
@@ -148,6 +150,10 @@
     seatCount > 0 && chairs.length === seatCount && chairs.every((chair) => chair.kind !== "empty"),
   );
   const waiting = $derived(snapshot?.status === "waiting");
+  // 切れた・止まった・閉じたときは紹介を出さず、つなぎ直しや退出の操作を隠さない。
+  const introSeconds = $derived(
+    closed || stopped || !ready ? null : ratedIntroCountdown(snapshot, serverTime),
+  );
   const statusReady = $derived(waiting && !closed && ownSeat !== null);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
@@ -463,24 +469,34 @@
   />
   <RoomStage
     playerLinks={practice ? undefined : "new-tab"}
+    {roomId}
     {view}
     {chairs}
     {snapshot}
     {serverTime}
-    lobby={waiting && !closed ? lobby : undefined}
-    inert={resultOpen}
+    lobby={waiting && !closed && introSeconds === null ? lobby : undefined}
+    inert={resultOpen || introSeconds !== null}
     {status}
     {statusReady}
     statusActions={statusActions !== undefined || (!!practice && finished && hideResult)}
   />
   <RoomAside
-    inert={resultOpen}
+    inert={resultOpen || introSeconds !== null}
     hideChat={!!practice}
     hideRoom={!!practice}
     {chatPanel}
     {record}
     bind:selected={selectedTab}
   />
+  {#if introSeconds !== null && snapshot?.rated}
+    <RatedIntro
+      gameName={rulesGame?.name ?? view.header.title}
+      {chairs}
+      order={seats.order}
+      ratings={snapshot.rated.seats}
+      seconds={introSeconds}
+    />
+  {/if}
   {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
   {#if resultOpen && result && snapshot?.outcome}
     <ResultSheet

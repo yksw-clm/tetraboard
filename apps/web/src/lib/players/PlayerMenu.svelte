@@ -4,6 +4,8 @@
   import FitText from "@tetraboard/ui/FitText";
   import Menu from "@tetraboard/ui/Menu";
   import { avatarImage, type AvatarRef } from "#lib/profile/avatars.ts";
+  import RatingBadge from "#lib/rated/RatingBadge.svelte";
+  import type { RatedRoomInfo } from "@tetraboard/realtime-api";
 
   let {
     accountId,
@@ -12,14 +14,40 @@
     handle,
     side,
     newTab,
+    cpu,
+    rating,
+    ratingUrl,
+    disabled = false,
   }: {
-    accountId: string;
+    accountId?: string;
     name: string;
-    avatar: AvatarRef;
+    avatar?: AvatarRef;
     handle?: string | null;
     side: "above" | "below";
     newTab: boolean;
+    cpu?: string;
+    rating?: RatedRoomInfo["seats"][number];
+    ratingUrl?: string;
+    disabled?: boolean;
   } = $props();
+
+  type PublicRating = { rating: number; games: number };
+  let loading = $state(false);
+  let fetchedRating = $state<PublicRating | null>(null);
+  const shownRating = $derived(rating ?? fetchedRating);
+
+  async function loadRating() {
+    if (!ratingUrl || loading || fetchedRating) return;
+    loading = true;
+    try {
+      const response = await fetch(ratingUrl);
+      if (response.ok) fetchedRating = (await response.json()) as PublicRating | null;
+    } catch {
+      // レートの行だけを省く。
+    } finally {
+      loading = false;
+    }
+  }
 
   let anchorEnd = $state(0);
   let boundsStart = $state(0);
@@ -53,36 +81,47 @@
   style:--bounds-start={`${boundsStart}px`}
   style:--bounds-end={`${boundsEnd}px`}
 >
-  <Menu {side} label="プレイヤー" padding="panel">
+  <Menu {side} {disabled} label="プレイヤー" padding="panel">
     {#snippet trigger(attributes)}
       <button
         type="button"
         aria-label={name}
+        {disabled}
         bind:this={triggerButton}
         {...attributes}
         onclick={(event) => {
           measure();
+          const opening = !attributes["aria-expanded"];
           attributes.onclick?.(event);
+          if (opening) void loadRating();
         }}
       ></button>
     {/snippet}
     {#snippet children(close)}
       <div class="player">
-        <Avatar kind="human" {...avatarImage(avatar)} />
+        <Avatar kind={cpu ? "cpu" : "human"} {...avatarImage(avatar)} />
         <div class="identity">
           <FitText text={name} wrap />
           {#if handle}<small>@{handle}</small>{/if}
+          {#if cpu}<small>{cpu}</small>{/if}
         </div>
       </div>
-      <Button
-        variant="menu"
-        href={`/users/${encodeURIComponent(accountId)}`}
-        target={newTab ? "_blank" : undefined}
-        rel={newTab ? "noopener" : undefined}
-        onclick={() => close(true)}
-      >
-        プレイヤーページを見る
-      </Button>
+      {#if shownRating}
+        <div class="rating"><RatingBadge rating={shownRating} /></div>
+      {:else if loading}
+        <div class="rating loading" aria-hidden="true">&nbsp;</div>
+      {/if}
+      {#if accountId}
+        <Button
+          variant="menu"
+          href={`/users/${encodeURIComponent(accountId)}`}
+          target={newTab ? "_blank" : undefined}
+          rel={newTab ? "noopener" : undefined}
+          onclick={() => close(true)}
+        >
+          プレイヤーページを見る
+        </Button>
+      {/if}
     {/snippet}
   </Menu>
 </div>
@@ -123,6 +162,22 @@
   .identity {
     min-width: 0;
     flex: 1;
+  }
+  .player:last-child {
+    margin-bottom: 0;
+  }
+  .rating {
+    display: flex;
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-chip);
+    background: var(--c-row);
+    font-weight: var(--fw-strong);
+  }
+  .rating:not(:last-child) {
+    margin-bottom: var(--s2);
+  }
+  .rating.loading {
+    visibility: hidden;
   }
   small {
     color: var(--c-muted);

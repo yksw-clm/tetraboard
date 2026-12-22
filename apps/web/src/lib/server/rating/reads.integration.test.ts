@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, withEnv } from "cloudflare:workers";
 import { isRatedOpen, minRawForPublic } from "@tetraboard/rating/public";
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -7,6 +7,8 @@ import {
   readRanking,
   readRatedStanding,
 } from "./ranking.ts";
+import { GET as getPlayers } from "../../../routes/api/players/+server";
+import { GET as getPlayerRating } from "../../../routes/api/players/[id]/rating/+server";
 import {
   ownRatingsStatement,
   ratingTrendStatement,
@@ -59,6 +61,91 @@ async function seedRatings(
       .bind(gameId, data),
   ]);
 }
+
+function playerRating(id: string, game: string) {
+  const url = new URL(`https://example.test/api/players/${id}/rating?game=${game}`);
+  return getPlayerRating({ url, request: new Request(url), params: { id } } as Parameters<
+    typeof getPlayerRating
+  >[0]);
+}
+
+test("席のレート API は公開できる登録者のレートだけを換算し、認定中の局数も返す", async () => {
+  await seedRatings("four-shogi", [
+    ["card-placing", 25.6, 2, true],
+    ["card-guest", 25.6, 6, false],
+    ["card-stopped", 25.6, 6, true],
+    ["card-expired", 25.6, 6, true],
+    ["card-deleted", 25.6, 6, true],
+    ["card-legacy", 25.6, 6, true],
+  ]);
+  await seedRatings("four-reversi", [["card-placing", 25.6, 2, true]]);
+  await db.batch([
+    db.prepare(`INSERT INTO account_suspensions VALUES
+      ('card-stopped', 'spam', 0, NULL, 'admin'),
+      ('card-expired', 'spam', 0, 1, 'admin')`),
+    db.prepare("DELETE FROM accounts WHERE id = 'card-deleted'"),
+    db.prepare("INSERT INTO deleted_accounts VALUES ('card-deleted', 0)"),
+    db.prepare("INSERT INTO legacy_record_accounts VALUES ('card-legacy', '旧版のプレイヤー')"),
+    db.prepare("INSERT INTO account_merges VALUES ('card-merged', 'card-placing', 0)"),
+  ]);
+  const PLAYERS_RATE_LIMITER = { limit: async () => ({ success: true }) };
+  try {
+    await withEnv({ ...env, PLAYERS_RATE_LIMITER }, async () => {
+      const visible = await playerRating("card-placing", "four-shogi");
+      expect(visible.status).toBe(200);
+      expect(visible.headers.get("Cache-Control")).toBe("no-store");
+      expect(await visible.json()).toEqual({ rating: 1530, games: 2 });
+      expect(await (await playerRating("card-merged", "four-shogi")).json()).toEqual({
+        rating: 1530,
+        games: 2,
+      });
+      expect(await (await playerRating("card-expired", "four-shogi")).json()).toEqual({
+        rating: 1530,
+        games: 6,
+      });
+      for (const id of [
+        "card-guest",
+        "card-stopped",
+        "card-deleted",
+        "card-legacy",
+        "card-unknown",
+      ]) {
+        expect(await (await playerRating(id, "four-shogi")).json()).toBeNull();
+      }
+      expect(await (await playerRating("card-placing", "four-reversi")).json()).toBeNull();
+      expect(await (await playerRating("card-placing", "shogi")).json()).toBeNull();
+    });
+  } finally {
+    await db.batch([
+      db.prepare("DELETE FROM deleted_accounts WHERE account_id = 'card-deleted'"),
+      db.prepare("DELETE FROM account_merges WHERE source_account_id = 'card-merged'"),
+    ]);
+  }
+});
+
+test("席のレート API とプロフィールの一覧は接続元の制限を共有する", async () => {
+  const PLAYERS_RATE_LIMITER = {
+    limit: vi
+      .fn<(options: { key: string }) => Promise<{ success: boolean }>>()
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValue({ success: false }),
+  };
+  await withEnv({ ...env, PLAYERS_RATE_LIMITER }, async () => {
+    const url = new URL("https://example.test/api/players");
+    const profiles = await getPlayers({ url, request: new Request(url) } as Parameters<
+      typeof getPlayers
+    >[0]);
+    expect(profiles.status).toBe(200);
+    const limited = await playerRating("card-placing", "four-shogi");
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Cache-Control")).toBe("no-store");
+    expect(limited.headers.get("Retry-After")).toBe("60");
+    expect(PLAYERS_RATE_LIMITER.limit.mock.calls).toEqual([
+      [{ key: "players:unknown" }],
+      [{ key: "players:unknown" }],
+    ]);
+  });
+});
 
 test("認定済みの登録者を上位 100 人まで読み、表の外でも本人の順位を返す", async () => {
   await seedRatings("shogi", [

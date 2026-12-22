@@ -20,6 +20,41 @@ export type Chair =
 
 export type PracticePlayer = { name: string; avatar?: AvatarRef };
 
+export function seatPositions(seatCount: number) {
+  return { top: seatCount === 2 ? 1 : 2, left: 1, bottom: 0, right: 3 };
+}
+
+export function seatAt(order: readonly number[], position: number) {
+  return order[position] ?? position;
+}
+
+export function ratedIntroSeats(order: readonly number[], seatCount: number) {
+  const { top, left, bottom, right } = seatPositions(seatCount);
+  return (seatCount === 2 ? [top, bottom] : [left, top, bottom, right]).map((position) =>
+    seatAt(order, position),
+  );
+}
+
+export function ratedIntroCountdown(
+  snapshot: Pick<RoomSnapshot, "status" | "rated" | "startsAt"> | undefined,
+  serverTime: number,
+) {
+  if (
+    snapshot?.status !== "waiting" ||
+    !snapshot.rated ||
+    snapshot.rated.aborted ||
+    snapshot.startsAt === null
+  )
+    return null;
+  // 始まりの時刻を過ぎたら、始まったスナップショットを待たずに紹介を閉じる。
+  const seconds = countdownSeconds(snapshot.startsAt, serverTime);
+  return seconds > 0 ? seconds : null;
+}
+
+function countdownSeconds(startsAt: number, serverTime: number) {
+  return Math.max(0, Math.ceil((startsAt - serverTime) / 1000));
+}
+
 export function readSeats(
   snapshot: RoomSnapshot,
   ready: boolean,
@@ -149,7 +184,7 @@ export function statusText({
   if (snapshotStatus === "finished") return `${prefix}対局終了`;
   if (snapshotStatus === "waiting") {
     if (startsAt !== null) {
-      return `${prefix}${Math.max(0, Math.ceil((startsAt - serverTime) / 1000))} 秒後に始まります`;
+      return `${prefix}${countdownSeconds(startsAt, serverTime)} 秒後に始まります`;
     }
     if (!allSeated) return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると始められます`;
     if (ownReady) return `ほかの人を待っています（${readyCount}/${seatCount}人）`;

@@ -17,6 +17,31 @@ const notSuspended = `NOT EXISTS (
     AND ${activeSuspensionSql("s.ends_at", "?3")}
 )`;
 
+/** 公開プレイヤーページと同じ内部 ID の解決を行い、認定中も含めて読む。 */
+export async function readPublicPlayerRating(
+  db: D1Database,
+  gameId: string,
+  accountId: string,
+  now: number,
+) {
+  const system = ratingSystem(gameId);
+  if (system === null) return null;
+  const row = await db
+    .prepare(`
+      SELECT r.rating, r.games
+      FROM ratings r
+      WHERE r.game_id = ?1 AND r.account_id = COALESCE(
+        (SELECT target_account_id FROM account_merges WHERE source_account_id = ?2), ?2
+      )
+        AND ${hasIdentity} AND ${notSuspended}
+        AND NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id IN (?2, r.account_id))
+        AND NOT EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id IN (?2, r.account_id))
+    `)
+    .bind(gameId, accountId, now)
+    .first<{ rating: number; games: number }>();
+  return row ? { rating: publicRating(system, row.rating), games: row.games } : null;
+}
+
 export type RankingEntry = {
   rank: number;
   rating: number;
