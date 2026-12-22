@@ -35,7 +35,7 @@
 
 ### 本番の資源
 
-1. 【オーナー】D1 `tetraboard-prod` を作り、ID を控える。非公開の R2 バケット `tetraboard-prod-images` も作る。
+1. 【オーナー】`cf d1 create --name tetraboard-prod --primary-location-hint apac` で D1 を作る。置き場所は作ったあとに変えられないので、`cf d1 get <ID>` の `running_in_region` が `APAC` であることを確かめて ID を控え、違えば何も入れないうちに消して作り直す。リハーサルのあとや[戻し方](#戻し方)の A・B で D1 を作り直すときも、同じヒントで作り、同じように確かめる。非公開の R2 バケット `tetraboard-prod-images` も作る。
    本番の画像の受付（`AVATAR_UPLOADS`）は閉じて始める。開くのは、プライバシーポリシー（TB-78）を出すときにする。
 2. 【オーナー】Environment `production` を作り、ブランチを `main` に絞る。Required reviewers にオーナーを指定する。
 3. 【オーナー】本番の API トークンは本番のアカウントの Workers Scripts と D1 の編集だけを許す。旧版の D1 を読むトークンは旧版のアカウントの D1 の読み取りだけを許す。Environment の Secrets に本番の `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`、Variables に `D1_DATABASE_ID` を置く。値はリポジトリにも PR にも書かない。

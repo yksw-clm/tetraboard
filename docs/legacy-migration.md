@@ -45,7 +45,7 @@
 
 手元の接続先は `--local` で指定する。`apps/web` の `bun run db:migrate` と同じ D1 を使う。リモートの接続先は `--database <ID> --database-name <名前> --remote` で指定する。道具は、D1 の名前が一致したときだけ接続する。リモートへの `--apply` には `--yes` も付ける。
 
-書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物は `tetraboard-staging` にだけ入れ、実データは `tetraboard-staging` 以外に入れる。`cleanup` は作り物だけで使う。
+書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物は `tetraboard-staging-apac` にだけ入れ、実データはステージングの D1（`tetraboard-staging-apac` と、戻すために残す古い `tetraboard-staging`）に入れない。`cleanup` は作り物だけで使う。
 
 移行はアカウントの段（`accounts`、`handle_history`、`profiles`、`account_identities`、`account_merges`、`sessions`、`legacy_profile_ids`）から始め、次に対局の段を流す。今の道具で投入・検算・後片付けができるのはアカウントの段。後片付けは投入の逆順に行う。アカウントの段を投入し直す、検算し直す、または後片付けするときは、先に対局の段を後片付けする。同じ D1 に後ろの段の控えが残っている間は、前の段の `load --apply`、`verify`、`cleanup --apply` を断る。
 
@@ -82,14 +82,14 @@
 
 1. `cf d1 time-travel get-bookmark <D1 の ID>` で投入前のブックマークを控える。
 2. `synth` で作り物の書き出しを作る。
-3. `convert --bots <dir>/bots.txt`、`load --apply --database <ID> --database-name tetraboard-staging --remote --yes`、`verify --database <ID> --database-name tetraboard-staging --remote` の順に流す。各コマンドに同じ `--work <dir>` を付け、時間を測る。
+3. `convert --bots <dir>/bots.txt`、`load --apply --database <ID> --database-name tetraboard-staging-apac --remote --yes`、`verify --database <ID> --database-name tetraboard-staging-apac --remote` の順に流す。各コマンドに同じ `--work <dir>` を付け、時間を測る。
 4. 途中で止めた場合を確かめる。後片付けで作り物の行を消したあと、`load --force --apply` を流し、控えができて SQL ファイルが途中まで流れたところで止める。そのあと `load --force --apply` で全部を流し直し、`verify --force` を通す。接続先と `--yes` は 3 と同じように指定する。
-5. `cleanup --apply --database <ID> --database-name tetraboard-staging --remote --yes` で作り物の行を消す。前の後片付けで控えが残り、同じ SQL ファイルを作り直す場合は `--force` を付ける。`reports/cleanup.json` で控えとの差がないことを確かめる。必要なら `verify --force` を流し、変換した行がなく、控えも消えたことをレポートで確かめる。オーナーのログイン手段の行は残る。
+5. `cleanup --apply --database <ID> --database-name tetraboard-staging-apac --remote --yes` で作り物の行を消す。前の後片付けで控えが残り、同じ SQL ファイルを作り直す場合は `--force` を付ける。`reports/cleanup.json` で控えとの差がないことを確かめる。必要なら `verify --force` を流し、変換した行がなく、控えも消えたことをレポートで確かめる。オーナーのログイン手段の行は残る。
 6. うまくいかないときは、控えたブックマークに Time Travel で戻す。[デプロイの手順](deploy.md)
 
 ステージングは、ほかの作業の確かめでもゲストのアカウントとセッションが増える。投入から検算、後片付けまでの間にほかの書き込みがあると、行数の項目（`<表>_count` と `reports/cleanup.json`）だけが外れる。そのときは、作り物の本人 ID（`synthetic-` で始まる）と変換の出力の ID が投入先に残っていないことを SELECT で確かめる。本番の切り替えとローカルの D1 には、ほかの書き込みがない。
 
-実データを使う最初のリハーサルは、道具のマージ後の別タスクで行う。投入先は手元の空のローカル D1 に限り、`load --apply --local --require-empty` を使う。投入の前に、オーナーが新版の OAuth アプリでステージングに Google・Discord・X でログインする。そのあと、`check-identities --database <ID> --database-name tetraboard-staging --remote` でステージングの D1 を読み、実データの書き出しと照合する。ステージングへの実データの投入は行わない。オーナーが旧版で持っていない手段は、オーナーのログインでは照合にならない（書き出しに同じ本人 ID がないので、いつも「なし」になる）。その手段は、旧版でその手段を持つ協力者に、本人の同意を得てステージングでログインしてもらい、照合する。作り物の本人 ID では照合しない。協力者が見つからない手段をどうするかは、まだ決めていない（[ADR 0046](adr/0046-legacy-account-migration-tool.md) の「まだ決めていないこと」）。
+実データを使う最初のリハーサルは、道具のマージ後の別タスクで行う。投入先は手元の空のローカル D1 に限り、`load --apply --local --require-empty` を使う。投入の前に、オーナーが新版の OAuth アプリでステージングに Google・Discord・X でログインする。そのあと、`check-identities --database <ID> --database-name tetraboard-staging-apac --remote` でステージングの D1 を読み、実データの書き出しと照合する。ステージングへの実データの投入は行わない。オーナーが旧版で持っていない手段は、オーナーのログインでは照合にならない（書き出しに同じ本人 ID がないので、いつも「なし」になる）。その手段は、旧版でその手段を持つ協力者に、本人の同意を得てステージングでログインしてもらい、照合する。作り物の本人 ID では照合しない。協力者が見つからない手段をどうするかは、まだ決めていない（[ADR 0046](adr/0046-legacy-account-migration-tool.md) の「まだ決めていないこと」）。
 
 ## 対局の分類
 
