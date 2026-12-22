@@ -164,13 +164,14 @@ route を外しても開いている WebSocket は切れない。realtime をデ
 ### プロフィール画像を R2 と突き合わせる
 
 1. 【作業者】`avatar_images` が壊れた表でなければ、書き出しから不足する行を足す。`profiles.avatar_image` は `profiles` と一緒に戻す。退会した人の画像は足さない。
-2. 【作業者】D1 の行と R2 の中身を突き合わせる。道具ができるまでは `wrangler d1 execute` と R2 のオブジェクト一覧（`cf r2 objects` またはダッシュボード）を使って手で行う。
+2. 【作業者】サイトの書き込みを止めた状態で、新版の D1 と同じ環境の画像バケットを指定し、突き合わせる。作業ディレクトリはリポジトリの外に置く。
 
    ```sh
-   wrangler d1 execute '<D1 の名前>' --remote --command "SELECT id, format, state FROM avatar_images"
+   bun run legacy-migration reconcile-images --work <dir> --bucket <バケット名> --database <ID> --database-name <D1 の名前> --remote
    ```
 
-   R2 の対象バケットで `avatars/<id>.<format>` を確かめる。`active` か `pending` の行で中身がないものは、同じ batch で `retired` にして `retired_at` に作業時の Unix 時刻のミリ秒を入れ、その画像を指す `profiles.avatar_image` を NULL にする。画面は用意した絵柄に戻る。R2 に中身があり D1 に行がないものは消さず、キーを作業記録に残す。
+3. 【作業者】`reports/reconcile-images.json` を見る。画像がない有効・仮登録の行を退役させ、無効なプロフィールの参照を外すには、同じコマンドに `--apply --yes` を足す。画面はプリセットか自動の絵柄に戻る。R2 に中身があり対応する D1 の行がないものは消さず、報告にあるキーを作業記録に残す。
+4. 【作業者】適用なしでもう一度突き合わせ、退役と参照解除の対象が残っていないことを確かめる。
 
 ## 7. 戻ったことの確かめ方
 

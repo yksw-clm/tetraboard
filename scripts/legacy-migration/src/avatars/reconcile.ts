@@ -1,0 +1,49 @@
+import { avatarKey } from "../../../../apps/web/src/lib/profile/avatars.ts";
+import type { BatchD1 } from "../d1.ts";
+import type { Bucket } from "./bucket.ts";
+import { applyBatches, images, profiles, quote } from "./database.ts";
+import { report } from "./input.ts";
+
+export function reconcileImages(
+  work: string,
+  d1: BatchD1,
+  bucket: Bucket,
+  apply: boolean,
+  now = Date.now(),
+) {
+  const objects = bucket.list();
+  const rows = images(d1);
+  const expected = new Set<string>();
+  const missing = new Set<string>();
+  const groups: string[][] = [];
+  const counts = { missing_active: 0, missing_pending: 0, invalid_profile: 0, orphan_object: 0 };
+  for (const { id, format, state } of rows.values()) {
+    const key = avatarKey(id, format);
+    expected.add(key);
+    if ((objects.get(key) ?? 0) > 0 || (state !== "active" && state !== "pending")) continue;
+    missing.add(id);
+    if (state === "active") counts.missing_active++;
+    else counts.missing_pending++;
+    const match = `id = ${quote(id)} AND format = ${quote(format)} AND state IN ('active', 'pending')`;
+    groups.push([
+      `UPDATE profiles SET avatar_image = NULL WHERE avatar_image = ${quote(id)}
+AND EXISTS (SELECT 1 FROM avatar_images WHERE ${match})`,
+      `UPDATE avatar_images SET state = 'retired', retired_at = ${now} WHERE ${match}`,
+    ]);
+  }
+  for (const { account_id, avatar_image } of profiles(d1, true).values()) {
+    if (avatar_image === null) continue;
+    if (rows.get(avatar_image)?.state === "active" && !missing.has(avatar_image)) continue;
+    counts.invalid_profile++;
+    if (missing.has(avatar_image)) continue; // 画像を退役させる batch で解除する。
+    groups.push([
+      `UPDATE profiles SET avatar_image = NULL WHERE account_id = ${quote(account_id)}
+AND avatar_image = ${quote(avatar_image)}
+AND NOT EXISTS (SELECT 1 FROM avatar_images WHERE id = ${quote(avatar_image)} AND state = 'active')`,
+    ]);
+  }
+  const orphanKeys = [...objects.keys()].filter((key) => !expected.has(key));
+  counts.orphan_object = orphanKeys.length;
+  if (apply) applyBatches(d1, groups);
+  report(work, "reconcile-images", counts, { applied: apply, orphan_keys: orphanKeys });
+}

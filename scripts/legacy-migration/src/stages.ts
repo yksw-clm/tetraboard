@@ -1,2 +1,2 @@
-export const migrationStages = ["accounts"] as const;
-export const [accountsStage] = migrationStages;
+export const migrationStages = ["accounts", "avatars"] as const;
+export const [accountsStage, avatarsStage] = migrationStages;

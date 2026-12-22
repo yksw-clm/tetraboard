@@ -1,11 +1,12 @@
 import { lobbyGames } from "#lib/lobby/catalog.ts";
+import { avatarIdPattern, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
 
 const games = lobbyGames.map(({ id }) => id).join("|");
 const gamePath = `/games/(${games})`;
 
 type LegacyUrl = { path: RegExp } & (
-  | { action: 301; destination: string }
+  | { action: 301; destination: string | ((path: string) => string) }
   | { action: 410 | "keep" | "D1" | 404 }
 );
 
@@ -22,6 +23,18 @@ export const legacyUrls: readonly LegacyUrl[] = [
   { path: /^\/account\/setup$/, action: 301, destination: "/account" },
   { path: /^\/account\/settings$/, action: 301, destination: "/settings" },
   { path: /^\/account\/deletion$/, action: 301, destination: "/settings/account-deletion" },
+  ...avatarPresets.map(({ id }) => ({
+    path: new RegExp(`^/api/avatars/${id}$`),
+    action: 301 as const,
+    destination: avatarUrl({ kind: "preset", id }),
+  })),
+  {
+    path: new RegExp(`^/api/avatars/(${avatarIdPattern.source.slice(1, -1)})$`, "i"),
+    action: 301,
+    destination: (path) =>
+      `/api/images/avatars/${path.slice("/api/avatars/".length).toLowerCase()}`,
+  },
+  { path: /^\/api\/avatars(?:\/.*)?$/, action: 404 },
   {
     path: new RegExp(`^/assets/ogp/(${games}|tetraboard)\\.png$`),
     action: 301,
@@ -68,7 +81,10 @@ export function isLegacyGone(pathname: string) {
 export function legacyRedirect(url: URL): Response | null {
   const { path, row } = legacyRow(url.pathname);
   if (row?.action !== 301) return null;
-  const destination = path.replace(row.path, row.destination);
+  const destination =
+    typeof row.destination === "string"
+      ? path.replace(row.path, row.destination)
+      : row.destination(path);
   const search = url.search && (destination.includes("?") ? `&${url.search.slice(1)}` : url.search);
   return new Response(null, {
     status: 301,

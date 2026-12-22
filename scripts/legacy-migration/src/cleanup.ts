@@ -52,7 +52,9 @@ export function cleanup(work: string, force: boolean, connect?: () => D1): boole
           ? `DELETE FROM ${schema.table} WHERE EXISTS (SELECT 1 FROM (VALUES `
           : `DELETE FROM ${schema.table} WHERE (${columns.join(", ")}) IN (VALUES `,
         ", ",
-        nullable ? `) AS expected WHERE (${matching}) IS (${values}));` : `)${guard};`,
+        nullable
+          ? `) AS expected WHERE (${matching}) IS (${values}))${schema.table === "profiles" ? " AND avatar_image IS NULL" : ""};`
+          : `)${guard};`,
         tuples,
       ),
     );

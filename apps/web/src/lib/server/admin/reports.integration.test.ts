@@ -267,7 +267,7 @@ test("アイコンを戻すと統合先の画像をすべて退役させ、画�
       "INSERT INTO profiles (account_id, display_name, avatar_preset, avatar_image, updated_at) VALUES (?, 'すずめ', '絵柄', ?, 0)",
     ).bind(player, active),
     env.DB.prepare(
-      "INSERT INTO avatar_images VALUES (?1, ?3, 'png', 'active', 0, NULL), (?2, ?3, 'png', 'pending', 0, NULL)",
+      "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?1, ?3, 'png', 'active', 0, NULL), (?2, ?3, 'png', 'pending', 0, NULL)",
     ).bind(active, pending, player),
     fixture(
       "avatar-reset-other",

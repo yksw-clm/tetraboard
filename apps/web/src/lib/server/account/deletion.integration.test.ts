@@ -418,7 +418,9 @@ test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 
   const { id, source, cookie } = await fixture("deletion-images");
   const images = [id, source].map((owner) => ({ owner, imageId: crypto.randomUUID() }));
   for (const { owner, imageId } of images) {
-    await env.DB.prepare("INSERT INTO avatar_images VALUES (?, ?, 'png', 'pending', 0, NULL)")
+    await env.DB.prepare(
+      "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, 'png', 'pending', 0, NULL)",
+    )
       .bind(imageId, owner)
       .run();
     await env.IMAGE_BUCKET.put(avatarKey(imageId, "png"), png());

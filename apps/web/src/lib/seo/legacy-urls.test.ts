@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { expect, test } from "vitest";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
+import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
 import {
   isLegacyGone,
@@ -45,6 +46,13 @@ test.each([
   ["/account/setup", "/account"],
   ["/account/settings", "/settings"],
   ["/account/deletion", "/settings/account-deletion"],
+  [
+    "/api/avatars/AAAAAAAA-BBBB-4000-8000-CCCCCCCCCCCC",
+    "/api/images/avatars/aaaaaaaa-bbbb-4000-8000-cccccccccccc",
+  ],
+  ...avatarPresets.map(
+    ({ id }) => [`/api/avatars/${id}`, avatarUrl({ kind: "preset", id })] as const,
+  ),
   ...[...games, "tetraboard"].map(
     (id) =>
       [`/assets/ogp/${id}.png`, `/ogp/${id}.${ogpImageExtension}?v=${ogpImageVersion}`] as const,
@@ -115,6 +123,8 @@ test.each([
     "/supporter",
     "/account/supporter",
     "/assets/packed.abcd.js",
+    "/api/avatars/unknown",
+    "/api/avatars/unknown/extra",
     "/four-shogi/formations",
     "/four-shogi/formations/old",
   ].map((path) => ({ path, action: 404 })),
