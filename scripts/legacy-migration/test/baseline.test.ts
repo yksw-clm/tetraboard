@@ -1,0 +1,55 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, vi } from "vitest";
+import { readBaseline, saveBaseline, tableCounts } from "../src/baseline.ts";
+import { cleanup } from "../src/cleanup.ts";
+import { convertAccounts } from "../src/convert/accounts.ts";
+import { connectSqlite } from "../src/d1.ts";
+import { synth } from "../src/synth.ts";
+import { database, workspace } from "./work.ts";
+
+vi.mock("../src/stages.ts", async (original) => ({
+  ...(await original()),
+  migrationStages: ["accounts", "matches"],
+}));
+
+test("段と D1 の名前を付けた控えを format 2 で保存する", () => {
+  const work = workspace();
+  const d1 = { ...connectSqlite(database()), remoteName: "synthetic db" };
+  const counts = tableCounts(d1);
+  saveBaseline(work, d1, counts);
+  expect(
+    JSON.parse(readFileSync(join(work, "reports/baseline-accounts-synthetic%20db.json"), "utf8")),
+  ).toEqual({
+    format: 2,
+    stage: "accounts",
+    counts,
+  });
+  expect(readBaseline(work, d1)).toEqual(counts);
+});
+
+test.each([
+  ["baseline-local.json", {}, "古い形の控え"],
+  ["baseline-accounts-local.json", {}, "format は 2"],
+  ["baseline-accounts-local.json", { format: 99, stage: "accounts" }, "format は 2"],
+  ["baseline-accounts-local.json", { format: 2, stage: "matches" }, "stage は accounts"],
+])("古い控えや形の違う控えがあれば止まる (%s, %o)", (file, row, message) => {
+  const work = workspace();
+  const d1 = connectSqlite(database());
+  saveBaseline(work, d1, tableCounts(d1));
+  writeFileSync(join(work, "reports", file), JSON.stringify(row));
+  expect(() => readBaseline(work, d1)).toThrow(message);
+  expect(() => saveBaseline(work, d1, tableCounts(d1))).toThrow(message);
+});
+
+test("後ろの段の控えが残っていれば後片付けを断る", async () => {
+  const work = workspace();
+  await synth(work, false, 42, 10);
+  await convertAccounts(work, join(work, "bots.txt"), false);
+  const d1 = connectSqlite(database());
+  saveBaseline(work, d1, tableCounts(d1));
+  writeFileSync(join(work, "reports/baseline-matches-local.json"), "{}");
+  const execute = vi.spyOn(d1, "execute");
+  expect(() => cleanup(work, false, () => d1)).toThrow("後ろの段を先に後片付けする");
+  expect(execute).not.toHaveBeenCalled();
+});

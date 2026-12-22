@@ -61,10 +61,10 @@ export function readObject(directory: string, file: string): Row {
   return parse(readText(directory, file), file, 1);
 }
 
-export function manifest(directory: string) {
+export function manifest(directory: string, format = 1) {
   const file = "manifest.json";
   const row = readObject(directory, file);
-  if (row.format !== 1) violation(file, 1, "format は 1");
+  if (row.format !== format) violation(file, 1, `format は ${format}`);
   if (typeof row.synthetic !== "boolean") violation(file, 1, "synthetic は真偽値");
   return {
     exportedAt: integer(row.exportedAt, { file, line: 1 }, "exportedAt"),
@@ -72,9 +72,10 @@ export function manifest(directory: string) {
   };
 }
 
-export function writeRows(directory: string, file: string, rows: Row[]): void {
+export function writeRows(directory: string, file: string, rows: Row[], append = false): void {
   writeFileSync(join(directory, file), rows.map((row) => JSON.stringify(row) + "\n").join(""), {
     mode: 0o600,
+    flag: append ? "a" : "w",
   });
 }
 

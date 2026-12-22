@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { avatarPresets } from "../../../apps/web/src/lib/profile/avatars.ts";
 import { convertAccounts } from "../src/convert/accounts.ts";
 import { readRows, writeRows } from "../src/jsonl.ts";
 import type { Row } from "../src/jsonl.ts";
@@ -27,6 +26,8 @@ const user = (
   username: null,
   avatarPresetId: null,
   updatedAt: timestamp,
+  isAnonymous: 0,
+  guestNameCustomized: 0,
 });
 const login = (userId: string, providerId = "twitter", accountId = "synthetic-profile") => ({
   userId,
@@ -41,6 +42,14 @@ const merge = (guest_id: string, account_id: string) => ({
 });
 
 test("移すアカウントのプロフィールに新版の決まりを使い、@ID の履歴には作成時刻を入れる", async () => {
+  const presets = [
+    "a7e7ab0a-0001-4000-8000-000000000001",
+    "a7e7ab0a-0001-4000-8000-000000000002",
+    "a7e7ab0a-0001-4000-8000-000000000003",
+    "a7e7ab0a-0001-4000-8000-000000000004",
+    "a7e7ab0a-0001-4000-8000-000000000005",
+    "a7e7ab0a-0001-4000-8000-000000000006",
+  ];
   const created = timestamp - 86_400_000 * 40;
   const updated = timestamp - 1;
   const { work, bots } = fixture({
@@ -51,31 +60,49 @@ test("移すアカウントのプロフィールに新版の決まりを使い�
         username: " @Synth_Owner ",
         updatedAt: new Date(updated).toISOString(),
       },
-      { ...user(guest), name: " 合成ゲスト ", username: "guest_1234" },
+      {
+        ...user(guest),
+        name: " 合成ゲスト ",
+        username: "guest_1234",
+        isAnonymous: 1,
+        guestNameCustomized: 1,
+      },
       { ...user(bot), name: "合成BOT" },
       { ...user(sourceId), name: "統合したゲスト" },
       { ...user("reserved"), name: "長".repeat(11), username: "ADMIN", avatarPresetId: "unknown" },
-      { ...user("invalid"), name: "ゲストＡＢ１２", username: "短い" },
-      user("empty"),
-      ...avatarPresets.map(({ id }, index) => ({ ...user(`avatar-${index}`), avatarPresetId: id })),
+      { ...user("invalid"), name: "プレイヤーＡＢ１２", username: "短い" },
+      { ...user("default"), name: "ゲストＡＢ１２", isAnonymous: 1 },
+      { ...user("deleted"), name: "退会したプレイヤー" },
+      { ...user("blank"), name: "　 " },
+      { ...user("image"), avatarKey: "synthetic-image-only" },
+      { ...user("literal"), username: "literal_handle" },
+      ...presets.map((id, index) => ({ ...user(`avatar-${index}`), avatarPresetId: id })),
     ],
     account: [
       login(owner),
       login("reserved", "google", "synthetic-reserved"),
       login("invalid", "google", "synthetic-invalid"),
+      login("literal", "google", "synthetic-literal"),
     ],
     guest_account_merges: [merge(sourceId, owner)],
   });
   await convertAccounts(work, bots, false);
   const directory = join(work, "convert");
   expect(readRows(directory, "profiles.jsonl").map(({ row }) => row)).toEqual([
-    ...avatarPresets.map(({ id }, index) => ({
+    ...presets.map((id, index) => ({
       account_id: `avatar-${index}`,
       display_name: null,
       handle: null,
       avatar_preset: id,
       updated_at: timestamp,
     })),
+    {
+      account_id: "literal",
+      display_name: null,
+      handle: "literal_handle",
+      avatar_preset: null,
+      updated_at: timestamp,
+    },
     {
       account_id: guest,
       display_name: "合成ゲスト",
@@ -92,19 +119,44 @@ test("移すアカウントのプロフィールに新版の決まりを使い�
     },
   ]);
   expect(readRows(directory, "handle_history.jsonl").map(({ row }) => row)).toEqual([
+    { handle: "literal_handle", account_id: "literal", claimed_at: timestamp },
     { handle: "synth_owner", account_id: owner, claimed_at: created },
   ]);
-  expect(JSON.parse(readFileSync(join(work, "reports", "convert.json"), "utf8"))).toMatchObject({
-    excluded: {
-      profile_of_excluded_account: 2,
-      profile_display_name_invalid: 3,
-      profile_handle_invalid: 1,
-      profile_handle_reserved: 1,
-      profile_handle_of_guest: 1,
-      profile_avatar_preset_unknown: 1,
-      profile_empty: 3,
-    },
+  const report = JSON.parse(readFileSync(join(work, "reports", "convert.json"), "utf8"));
+  expect(report.excluded).toEqual({
+    bot: 1,
+    merged_guest: 1,
+    bot_identity: 0,
+    profile_id_of_bot: 0,
+    profile_id_null: 16,
+    profile_of_excluded_account: 2,
+    profile_display_name_guest_default: 1,
+    profile_display_name_empty: 2,
+    profile_display_name_deleted: 1,
+    profile_display_name_invalid: 2,
+    profile_handle_invalid: 1,
+    profile_handle_reserved: 1,
+    profile_handle_of_guest: 1,
+    profile_avatar_preset_unknown: 1,
+    profile_empty: 6,
+    session_registered: 0,
+    session_expired: 0,
+    session_of_excluded_account: 0,
+    session_of_registered_account: 0,
   });
+  expect(report.tool).toEqual({
+    commit: expect.stringMatching(/^[0-9a-f]{40,64}$/u),
+    dirty: expect.any(Boolean),
+  });
+});
+
+test("古い書き出しの manifest は変換しない", async () => {
+  const { work, bots } = fixture();
+  writeFileSync(
+    join(work, "export/manifest.json"),
+    JSON.stringify({ format: 1, exportedAt: timestamp, synthetic: true }),
+  );
+  await expect(convertAccounts(work, bots, false)).rejects.toThrow("format は 2");
 });
 
 test("小文字にそろえた @ID が重なると、値を出さずに変換を止める", async () => {
@@ -133,7 +185,7 @@ function fixture(
   writeFileSync(bots, "  # synthetic list\n\n" + bot + "\nsynthetic-unknown\n");
   writeFileSync(
     join(directory, "manifest.json"),
-    JSON.stringify({ format: 1, exportedAt: timestamp, synthetic: true, tables: {} }),
+    JSON.stringify({ format: 2, exportedAt: timestamp, synthetic: true, tables: {} }),
   );
   const data = {
     user: [user(guest), user(owner)],
@@ -314,7 +366,7 @@ test.each([
   const { work, bots } = fixture({ account: [login(owner, "google", subject)] });
   writeFileSync(
     join(work, "export/manifest.json"),
-    JSON.stringify({ format: 1, exportedAt: timestamp, synthetic }),
+    JSON.stringify({ format: 2, exportedAt: timestamp, synthetic }),
   );
   await expect(convertAccounts(work, bots, false)).rejects.toThrow("synthetic");
 });

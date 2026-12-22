@@ -314,6 +314,28 @@ test("batch の後半の失敗で、退会の印と途中の変更をまとめ�
   }
 });
 
+test("退会したアカウントの旧版の大会結果を消し、大会を残す", async () => {
+  const { accountId, cookie } = await login("tournament-deletion");
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO legacy_tournaments VALUES ('legacy-cup', '旧版大会', 'four-shogi', NULL, NULL, 1)",
+    ),
+    env.DB.prepare("INSERT INTO legacy_tournament_results VALUES ('legacy-cup', ?, 1, 36, 3)").bind(
+      accountId,
+    ),
+  ]);
+
+  expect((await remove(cookie)).status).toBe(204);
+  expect(
+    await env.DB.prepare("SELECT * FROM legacy_tournament_results WHERE account_id = ?")
+      .bind(accountId)
+      .first(),
+  ).toBeNull();
+  expect(
+    await env.DB.prepare("SELECT id FROM legacy_tournaments WHERE id = 'legacy-cup'").first("id"),
+  ).toBe("legacy-cup");
+});
+
 test("内部 ID を持つ列は退会時の扱いを決めた一覧に載っている", async () => {
   const { results } = await env.DB.prepare(`
     SELECT tables.name || '.' || columns.name AS field
@@ -339,6 +361,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "handle_history.account_id", // 予約を残す。
     "legacy_profile_ids.account_id", // 旧 URL でも退会したことを出す。
     "legacy_record_accounts.account_id", // accounts の削除で連鎖する。
+    "legacy_tournament_results.account_id", // アカウントの削除で連鎖して消す。
     "match_players.account_id",
     "moderation_actions.admin_id",
     "moderation_actions.target_id",

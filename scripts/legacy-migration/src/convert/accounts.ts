@@ -1,7 +1,13 @@
+import { spawnSync } from "node:child_process";
+import { textSkeleton } from "@tetraboard/realtime-api";
 import { writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isAvatarPresetId } from "../../../../apps/web/src/lib/profile/avatars.ts";
-import { parseDisplayName, parseHandle } from "../../../../apps/web/src/lib/profile/rules.ts";
+import {
+  deletedPlayerName,
+  parseDisplayName,
+  parseHandle,
+} from "../../../../apps/web/src/lib/profile/rules.ts";
 import {
   compare,
   manifest,
@@ -15,10 +21,23 @@ import {
 } from "../jsonl.ts";
 import { checkSubject } from "../guards.ts";
 import { identity } from "../legacy.ts";
-import { checkOutputFile, publishFile, publishStage, stagePath } from "../paths.ts";
+import { checkOutputFile, publishFile, publishStage, repository, stagePath } from "../paths.ts";
 import { createdAt } from "../time.ts";
 
 const maxAge = 15_552_000_000;
+
+function toolVersion() {
+  const options = { cwd: repository, encoding: "utf8" } as const;
+  const head = spawnSync("git", ["rev-parse", "HEAD"], options);
+  const status = spawnSync("git", ["status", "--porcelain"], options);
+  return {
+    commit:
+      head.status === 0 && /^[0-9a-f]{40,64}$/u.test(head.stdout.trim())
+        ? head.stdout.trim()
+        : null,
+    dirty: status.status === 0 && status.stdout.length > 0,
+  };
+}
 
 export async function convertAccounts(
   work: string,
@@ -29,7 +48,7 @@ export async function convertAccounts(
   checkOutputFile(work, "reports", "convert.json", force);
   let report = "";
   await publishStage(work, "convert", force, (directory) => {
-    const { exportedAt: timestamp, synthetic } = manifest(source);
+    const { exportedAt: timestamp, synthetic } = manifest(source, 2);
     const bots = new Set(
       readText(dirname(botsPath), basename(botsPath))
         .split("\n")
@@ -45,6 +64,9 @@ export async function convertAccounts(
       profile_id_of_bot: 0,
       profile_id_null: 0,
       profile_of_excluded_account: 0,
+      profile_display_name_guest_default: 0,
+      profile_display_name_empty: 0,
+      profile_display_name_deleted: 0,
       profile_display_name_invalid: 0,
       profile_handle_invalid: 0,
       profile_handle_reserved: 0,
@@ -76,9 +98,14 @@ export async function convertAccounts(
     const profileIds = new Map<string, string>();
     const includedUsers = readRows(source, "user.jsonl").flatMap((input) => {
       if (
-        ["name", "username", "avatarPresetId", "updatedAt"].some(
-          (field) => !Object.hasOwn(input.row, field),
-        )
+        [
+          "name",
+          "username",
+          "avatarPresetId",
+          "updatedAt",
+          "isAnonymous",
+          "guestNameCustomized",
+        ].some((field) => !Object.hasOwn(input.row, field))
       )
         invalid(input, "プロフィールの列を含む書き出しが必要");
       const id = stringField(input, "id");
@@ -141,7 +168,15 @@ export async function convertAccounts(
     const profiles = includedUsers.flatMap(({ input, account }) => {
       const { name, username, avatarPresetId, updatedAt } = input.row;
       const display_name = parseDisplayName(name);
-      if (display_name === null && name !== null) excluded.profile_display_name_invalid++;
+      if (display_name === null && name !== null) {
+        if (input.row.isAnonymous === 1 && input.row.guestNameCustomized !== 1)
+          excluded.profile_display_name_guest_default++;
+        else if (typeof name === "string" && name.trim() === "")
+          excluded.profile_display_name_empty++;
+        else if (typeof name === "string" && textSkeleton(name.trim()) === deletedPlayerName)
+          excluded.profile_display_name_deleted++;
+        else excluded.profile_display_name_invalid++;
+      }
       let handle: string | null = null;
       if (registered.has(account.id)) {
         const result = parseHandle(username);
@@ -222,7 +257,7 @@ export async function convertAccounts(
     const result = { format: 1, exportedAt: timestamp, synthetic, tables, excluded };
     const unknownBots = [...bots].filter((bot) => !users.has(bot)).length;
     writeFileSync(join(directory, "manifest.json"), json(result), { mode: 0o600 });
-    report = json({ ...result, unknownBots });
+    report = json({ ...result, unknownBots, tool: toolVersion() });
   });
   publishFile(work, "reports", "convert.json", report, force);
 }
