@@ -55,7 +55,7 @@ test.each([
   "%s / 三人攻撃禁止 %s / 種 %s で指し進めた局面が一致する",
   (mode, restricted, seed, plies) => {
     const random = seededRandom(seed);
-    let state = initial(mode, restricted);
+    let state: FourShogiState = initial(mode, restricted);
     let sampled = 0;
     while (state.status === "playing" && state.moveNumber <= plies.at(-1)!) {
       if (plies.some((ply) => ply === state.moveNumber)) {
