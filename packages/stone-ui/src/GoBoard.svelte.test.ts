@@ -62,3 +62,10 @@ test("五連の最後の石に、五連の輪より外側の輪を重ねる", as
   expect(Math.abs(last.r.baseVal.value - stone.r.baseVal.value)).toBeLessThan(0.1);
   expect(highlight.nextElementSibling).toBe(last);
 });
+
+test("最後の手の輪は、呼ぶ側が渡した --last-move-mark の色で描く", async () => {
+  const screen = await render(GoBoard, { size: 15, lastMove: { x: 7, y: 7 } });
+  screen.container.style.setProperty("--last-move-mark", "rgb(1, 2, 3)");
+  const last = screen.container.querySelector<SVGCircleElement>("circle.last")!;
+  expect(getComputedStyle(last).stroke).toBe("rgb(1, 2, 3)");
+});

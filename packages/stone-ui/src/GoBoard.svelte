@@ -107,7 +107,8 @@
   }
   .last {
     fill: none;
-    stroke: var(--c-gomoku-last);
+    /* 最後の手の輪の色は、盤を置くゲームの側が --last-move-mark で渡す（ADR 0082） */
+    stroke: var(--last-move-mark, #ffd34d);
     stroke-width: 0.08;
   }
 </style>
