@@ -1,19 +1,14 @@
 import { rate } from "openskill";
-import { isPlacement, publicSkillRating, skillPolicy } from "./public.ts";
+import { eloPolicy, isPlacement, publicSkillRating, skillPolicy } from "./public.ts";
 
 export {
+  eloPolicy,
   isPlacement,
   placementGames,
   publicEloRating,
   publicSkillRating,
   skillPolicy,
 } from "./public.ts";
-
-export const eloPolicy = {
-  initialRating: 1500,
-  scale: 400,
-  k: { human: { placement: 64, rated: 32 }, cpu: { placement: 48, rated: 16 } },
-} as const;
 
 export type EloEntrant =
   | { kind: "human"; rating: number; games: number }
