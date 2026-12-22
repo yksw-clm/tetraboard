@@ -55,7 +55,7 @@ X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます�
 
 ## 新しい Worker に秘密を渡す
 
-画面、realtime、門番の Worker は、使う秘密を必ず持つ秘密として宣言しています（`bindings.secret()`）。`cf` は、置いていない秘密がある版を上げません。Worker がすでにあれば、先に `secrets update` で置けます。本番を初めて作るときのように Worker がまだないと、`secrets update` は使えません。その場合は、初回の `cf deploy` に本物の値を `--secrets-file` で渡します。仮の値は使いません。画面では、仮の値でもログインの手段が設定済みに見えてしまうためです。
+画面、realtime、門番の Worker は、使う秘密を必ず持つ秘密として宣言しています（`bindings.secret()`）。`cf` は、置いていない秘密がある版を上げません。Worker がすでにあれば、先に `secrets update` で置けます。本番を初めて作るときのように Worker がまだないと、`secrets update` は使えません。その場合は、初回の `cf deploy` に本物の値を `--secrets-file` で渡します。仮の値は使いません。画面では、仮の値でもログインの手段が設定済みに見えてしまうためです。判断と理由は [ADR 0099](adr/0099-first-deploy-secrets.md) にあります。
 
 | Worker                     | 実行する場所    | 渡す秘密                                                                                                                                        |
 | -------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -65,17 +65,29 @@ X はログインのたびに有料の `GET /2/users/me` を 1 回呼びます�
 
 値はディスクに書かず、標準入力から渡します（`--secrets-file /dev/stdin`）。`cf` はこのファイルを JSON として読み、JSON でなければ .env の形として読みます。.env の形では `$` が展開されるので、JSON で渡します。`cf` は宣言していない名前も秘密として上げるので、名前は上の表のとおりにします。
 
-zsh で次の関数を定義します。値は 1 つずつ貼り付けます。入力は画面に出ず、シェルの履歴にも残りません。空の値と、`"`、`\`、改行を含む値は断ります。
+zsh で次の関数を定義します。値は 1 つずつ貼り付けます。入力は画面に出ず、シェルの履歴にも残りません。次の値は、どの名前に入るかを取り違えたり、余分な文字で動かなくなったりしないように断ります。
+
+- 空の値。
+- 前後に空白がある値。コピーのときに付いた空白も、黙って取らずに断ります。
+- `"`、`\`、タブなどの制御文字を含む値。
+- 複数行をまとめて貼ったとき。2 行目以降が次の名前の値にならないよう、1 行を読んだあとに入力が残っていれば断り、残りを捨てます。
+
+断られたら、関数を最初から流し直します。
 
 ```sh
 tb_secrets() {
-  local name value json= sep=
+  local name value extra json= sep=
   for name in "$@"; do
     printf '%s: ' "$name" >/dev/tty
     IFS= read -rs value </dev/tty
     printf '\n' >/dev/tty
-    if [[ -z $value || $value == *[\"\\[:cntrl:]]* ]]; then
-      printf '%s は空か、使えない文字（" \\ 改行など）を含む\n' "$name" >/dev/tty
+    if read -rs -t 0 -k 1 extra </dev/tty; then
+      while read -rs -t 0 -k 1 extra </dev/tty; do :; done
+      printf '%s のあとにも入力が残っている。値は 1 行ずつ貼る\n' "$name" >/dev/tty
+      return 1
+    fi
+    if [[ -z $value || $value == [[:space:]]* || $value == *[[:space:]] || $value == *[\"\\[:cntrl:]]* ]]; then
+      printf '%s は空か、前後に空白があるか、使えない文字（" \\ タブなど）を含む\n' "$name" >/dev/tty
       return 1
     fi
     json+="$sep\"$name\":\"$value\""
@@ -102,6 +114,8 @@ unset secrets
 2. `print -rn -- "$secrets" > '<ディスクイメージ内の JSON ファイル>'` で書く。
 3. `--secrets-file '<そのファイル>'` で同じコマンドを流す。
 4. ファイルを消し、ディスクイメージを取り出して、`unset secrets` を実行する。
+
+例のコマンドをまとめて貼って流し、もう `unset secrets` まで終わっている場合は、手順 2 の前に `secrets=$(tb_secrets …)` から流し直します。
 
 ## 対局の開始を止める
 

@@ -60,9 +60,12 @@
 
 ```sh
 secrets=$(tb_secrets GATE_OWNER_KEY)
+print -rn -- "$secrets" | GATE_STAGE=maintenance bun run cf deploy --mode production --dry-run --secrets-file /dev/stdin
 print -rn -- "$secrets" | GATE_STAGE=maintenance bun run cf deploy --mode production --secrets-file /dev/stdin
 unset secrets
 ```
+
+`--dry-run` の表で `GATE_OWNER_KEY` が `Secret` として出ていて、ほかの名前がないことを確かめてから、2 行目を流します。
 
 合言葉を置き直すときは、合言葉をクリップボードに入れ、`apps/gate` で次を実行します。使い終えたらクリップボードを消します。合言葉を置き直すと、それまでに渡した Cookie は使えなくなります。
 
