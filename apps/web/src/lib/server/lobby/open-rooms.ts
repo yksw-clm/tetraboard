@@ -11,6 +11,7 @@ type Row = {
   open_seats: number;
   seats: string;
   host_id: string;
+  rated: number;
   settings: string;
   mine: number;
 };
@@ -40,7 +41,7 @@ export async function readOpenRooms(
         AND (${publicStatus})
         AND room_id NOT IN (SELECT room_id FROM own_rooms)
     )
-    SELECT room_id, game_id, name, status, open_seats, seats, host_id, settings, mine
+    SELECT room_id, game_id, name, status, open_seats, seats, host_id, settings, mine, rated
     FROM rooms
     ORDER BY CASE WHEN mine THEN 0 WHEN status = 'playing' THEN 3 WHEN open_seats = 0 THEN 2 ELSE 1 END,
       updated_at DESC, room_id
@@ -63,7 +64,7 @@ export async function readOpenRooms(
     const seats = row.seats.map((seat) => ({
       kind: seat?.kind ?? ("empty" as const),
       ...(seat?.kind === "human" ? { avatar: players.get(seat.playerId)?.avatar } : {}),
-      host: seat?.kind === "human" && seat.playerId === row.host_id,
+      host: row.rated === 0 && seat?.kind === "human" && seat.playerId === row.host_id,
     }));
     return [
       {

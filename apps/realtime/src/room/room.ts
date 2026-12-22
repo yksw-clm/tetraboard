@@ -204,6 +204,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
         ? null
         : {
             startDeadline: started || rated.abortedAt !== null ? null : rated.deadlineAt,
+            aborted: rated.abortedAt !== null,
             seats: rated.seats.map(({ rating, games }) => ({
               rating: publicRating(rating),
               games,
@@ -398,7 +399,10 @@ export function createRatedRoom(
   input: CreateRatedRoomInput,
   now: number,
 ): RoomDecision {
-  if (room !== null) return reject("room_exists");
+  if (room !== null)
+    return sameRatedRoom(room, input, now)
+      ? ok({ snapshot: makeSnapshot(room, null) })
+      : reject("room_exists");
   const game = findGame(input.gameId);
   if (
     game === null ||
@@ -493,6 +497,35 @@ export function createRatedRoom(
   );
 }
 
+/**
+ * 応答が失われて待ち行列が呼び直したときは、同じ入力なら作ったルームをそのまま返す（ADR 0121 決定 1）。
+ * 期限と取りやめの状態は最初に作ったときのまま。
+ */
+function sameRatedRoom(room: LoadedRoom, input: CreateRatedRoomInput, now: number): boolean {
+  if (room.rated === null) return false;
+  const fresh = createRatedRoom(null, input, now);
+  const created = fresh.ok ? fresh.value.change?.room : undefined;
+  if (created?.rated == null) return false;
+  return (
+    room.values.roomId === created.values.roomId &&
+    room.values.gameId === created.values.gameId &&
+    JSON.stringify(room.values.settings) === JSON.stringify(created.values.settings) &&
+    JSON.stringify(room.seats) === JSON.stringify(created.seats) &&
+    JSON.stringify(room.rated.seats) === JSON.stringify(created.rated.seats)
+  );
+}
+
+/** 始まらないまま期限を過ぎ、期限より前に終わる秒読みもないか（ADR 0121 決定 3、5）。 */
+export function ratedStartExpired(room: LoadedRoom, now: number): boolean {
+  const { rated, startsAt } = room;
+  return (
+    rated !== null &&
+    !isStarted(room) &&
+    now >= rated.deadlineAt &&
+    (startsAt === null || startsAt > rated.deadlineAt)
+  );
+}
+
 export function ratedEntryStatus(
   room: LoadedRoom | null,
   accountId: PlayerId,
@@ -504,7 +537,8 @@ export function ratedEntryStatus(
   if (rated === null || rated.abortedAt !== null || archived) return "none";
   const seat = rated.seats.findIndex(({ accountId: id }) => id === accountId);
   if (seat === -1) return "none";
-  if (!isStarted(room)) return "playing";
+  // 取りやめの Alarm が遅れたり止まったりしても、期限を過ぎた印を片付けられるようにする。
+  if (!isStarted(room)) return ratedStartExpired(room, ctx.now) ? "none" : "playing";
   if (game.outcome(state) !== null) return "finished";
   return hasActiveRatedSeat(room, seat, ctx) ? "playing" : "finished";
 }

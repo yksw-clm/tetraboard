@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { fourGomoku } from "@tetraboard/four-gomoku";
 import { fourShogi } from "@tetraboard/four-shogi";
 import { fourReversi } from "@tetraboard/four-reversi";
+import { shogi } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
 import { readOpenRooms } from "./open-rooms";
 
@@ -171,4 +172,30 @@ test.each([
   expect(rooms).toHaveLength(1);
   expect(rooms[0]).toMatchObject({ gameId, timeControl });
   expect(rooms[0]).not.toHaveProperty("mode");
+});
+
+test("ホストのいないレート戦も一覧に載り、ホストの印は付かない", async () => {
+  await env.DB.prepare(`INSERT INTO open_rooms
+    (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at, rated)
+    VALUES ('rated-room', ?, 'レート戦', ?, 'playing', ?, '', 0, 1, 1, 1)`)
+    .bind(
+      shogi.id,
+      JSON.stringify(shogi.defaultSettings),
+      JSON.stringify([
+        { kind: "human", playerId: "member" },
+        { kind: "human", playerId: "opponent" },
+      ]),
+    )
+    .run();
+  const rooms = await readOpenRooms(env.DB, null, [shogi.id]);
+  expect(rooms).toMatchObject([
+    {
+      roomId: "rated-room",
+      status: "playing",
+      seats: [
+        { kind: "human", host: false },
+        { kind: "human", host: false },
+      ],
+    },
+  ]);
 });
