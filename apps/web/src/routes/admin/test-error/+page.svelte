@@ -16,3 +16,12 @@
     <Button type="submit" variant="primary">テスト用のエラーを起こす</Button>
   </form>
 </div>
+
+<style>
+  h1 {
+    margin: 0 0 var(--s3);
+  }
+  p {
+    margin: 0 0 var(--s3);
+  }
+</style>
