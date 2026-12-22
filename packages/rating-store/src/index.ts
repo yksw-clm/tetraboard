@@ -10,7 +10,7 @@ export interface Database<S extends Statement<S>> {
 }
 
 /** matches.rating_exclusion の値（ADR 0043 の決定 9、10）。 */
-export type RatingExclusion = "rating_conflict" | "cpu_error" | "rules_error";
+export type RatingExclusion = "rating_conflict" | "cpu_error" | "rules_error" | "rating_error";
 
 /** 成立したときに読んだ、人間 1 人のそのゲームのレート（控え）。行がなかった人は games = 0。 */
 export interface RatingSnapshot {
@@ -40,6 +40,10 @@ export interface RatingConflict {
  * - 対局中に退会した人。ratings も連鎖で消えているので、比べるとずれに見える。
  * - この対局の rating_changes の行がもうある人。保存の batch が確定したあとの再試行（ADR 0011 の決定 3）で、
  *   自分の書き込みをずれと見ないため。そのとき返す文は、どれも何も書き換えない。
+ *
+ * ほかの対局の rating_changes に、控え + 1 局以上の行がある人もずれとする（退会した人も含む）。ratings だけが
+ * 戻っていると、ratings の局数は控えと合うのに、履歴の一意 (account_id, game_id, games) で batch が失敗し続け、
+ * 対局の保存も印の削除も止まるため（ADR 0121 の決定 8）。
  */
 export async function findRatingConflicts<S extends Statement<S>>(
   db: Database<S>,
@@ -64,11 +68,23 @@ export async function findRatingConflicts<S extends Statement<S>>(
       .filter(({ written }) => written === 0)
       .map(({ account_id, games }) => [account_id, games ?? 0]),
   );
+  const { results: history } = await db
+    .prepare(
+      `SELECT account_id, MAX(games) AS games FROM rating_changes
+        WHERE game_id = ? AND match_id <> ? AND account_id IN (${placeholders})
+        GROUP BY account_id`,
+    )
+    .bind(gameId, matchId, ...snapshots.map(({ accountId }) => accountId))
+    .all<{ account_id: string; games: number }>();
+  const historyByAccount = new Map(history.map(({ account_id, games }) => [account_id, games]));
   const conflicts: RatingConflict[] = [];
   for (const { accountId, games: expectedGames } of snapshots) {
     const actualGames = gamesByAccount.get(accountId);
+    const historyGames = historyByAccount.get(accountId);
     if (actualGames !== undefined && actualGames !== expectedGames) {
       conflicts.push({ accountId, expectedGames, actualGames });
+    } else if (historyGames !== undefined && historyGames > expectedGames) {
+      conflicts.push({ accountId, expectedGames, actualGames: historyGames });
     }
   }
   return conflicts;
@@ -88,7 +104,7 @@ export function ratingChangeStatements<S extends Statement<S>>(
   return changes.flatMap(({ snapshot, rating, sigma, games }) => {
     const { accountId } = snapshot;
     if (games !== snapshot.games + 1) {
-      throw new Error(`局数は控えの局数に 1 を足した値でなければなりません: ${accountId}`);
+      throw new Error("局数は控えの局数に 1 を足した値でなければなりません");
     }
     return [
       db
@@ -132,8 +148,7 @@ export function releaseRoomEntriesStatement<S extends Statement<S>>(
 
 /**
  * 返した文を archiveMatch の batch に足す。ADR 0011 の保存の再試行ごとに呼び直し、控えを確かめ直す。
- * ずれは呼び出し側のルーム（タスク 2b）で記録し、matches の rated / rating_exclusion の書き込みも
- * タスク 2b で archiveMatch に足す。
+ * ずれの記録と matches への除外理由の書き込みは、呼び出し側で行う。
  */
 export async function prepareRatedArchive<S extends Statement<S>>(
   db: Database<S>,

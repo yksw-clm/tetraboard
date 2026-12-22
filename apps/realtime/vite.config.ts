@@ -19,8 +19,13 @@ export default defineConfig({
     }),
     cloudflareTest({ config: true }),
   ],
+  // OpenSkill の CommonJS 依存を開発時とテスト時も先にまとめる。
+  environments: {
+    ssr: { optimizeDeps: { include: ["@tetraboard/rating > openskill"] } },
+  },
   server: { port: 5174 },
   test: {
+    deps: { optimizer: { ssr: { enabled: true } } },
     exclude: [...configDefaults.exclude, "test/cloudflare.config.test.ts"],
     setupFiles: ["./test/workers-setup.ts"],
     provide: { migrations },

@@ -185,6 +185,8 @@ export function readRatedRoom(sql: SqlStorage): RatedRoom | null {
       release_retry_at: number | null;
       release_attempts: number;
       released_at: number | null;
+      exclusion: RatedRoom["exclusion"];
+      result: string | null;
     }>("SELECT * FROM rated WHERE id = 1")
     .toArray()[0];
   if (row === undefined) return null;
@@ -197,6 +199,8 @@ export function readRatedRoom(sql: SqlStorage): RatedRoom | null {
     releaseRetryAt: row.release_retry_at,
     releaseAttempts: row.release_attempts,
     releasedAt: row.released_at,
+    exclusion: row.exclusion,
+    result: row.result === null ? null : (JSON.parse(row.result) as RatedRoom["result"]),
     seats: sql
       .exec<RatedSeat>(
         "SELECT account_id AS accountId, rating, sigma, games FROM rated_seats ORDER BY seat",
