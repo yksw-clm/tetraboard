@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { advantageAccess } from "#lib/advantage/access.ts";
   import { onMount } from "svelte";
   import { replayMoves, type DescribeStep } from "./moves";
   import type { GameDefinition, GameTypes } from "@tetraboard/game-core";
@@ -28,6 +29,8 @@
   onMount(() => {
     mounted = true;
   });
+  const access = $derived(advantageAccess(record.gameId, record.viewerPremium));
+  const advantage = $derived(access === "hidden" ? undefined : { access, steps });
   const moves = $derived(mounted ? replayMoves(definition, describeStep, steps) : undefined);
 
   let selected = $state<number>();
@@ -56,6 +59,7 @@
       {last}
       {go}
       {moves}
+      {advantage}
     />
   {/if}
 {/snippet}

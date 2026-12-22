@@ -25,6 +25,8 @@ const loaders: ReadonlyMap<string, () => Promise<AdvantageGame>> = new Map([
   ],
 ]);
 
+export const loadedAdvantageGameIds = [...loaders.keys()];
+
 export async function loadAdvantageGame(gameId: string): Promise<AdvantageGame | undefined> {
   return loaders.get(gameId)?.();
 }

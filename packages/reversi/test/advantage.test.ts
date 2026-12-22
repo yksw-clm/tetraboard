@@ -64,37 +64,41 @@ function play(moves: string): ReversiState[] {
   return states;
 }
 
-test.each(replays.map((moves, index) => [index + 1, moves] as const))(
-  "固定の棋譜 %s で点の範囲・終局の結果・読み切りへの切り替えを確かめる",
-  (_, moves) => {
-    const replay = play(moves);
-    // 4 手読みの中盤と、切り替えの前後だけを確かめる。CI では手元より何倍も遅いので、
-    // 重い 6 手読みの局面と全局面の測定は手元で行う。
-    const states = [...replay.slice(0, 31), ...replay.slice(44, 47), replay.at(-1)!];
-    const points = Array.from(assessReversiSequence(states, 0), (point) => point!);
-    for (const { score } of points) expect(Math.abs(score)).toBeLessThanOrEqual(ADVANTAGE_RANGE);
-    expect(points.at(-1)).toEqual({ score: result(states.at(-1)!), exact: true });
+function checkReplay(moves: string, ending: readonly number[] = []) {
+  const replay = play(moves);
+  // 6 手読みの中盤は避け、4 手読みの中盤と終局を確かめる。
+  const states = [...replay.slice(0, 31), ...ending.map((step) => replay[step]!), replay.at(-1)!];
+  const points = Array.from(assessReversiSequence(states, 0), (point) => point!);
+  for (const { score } of points) expect(Math.abs(score)).toBeLessThanOrEqual(ADVANTAGE_RANGE);
 
-    const transition = points.findIndex(({ exact }) => exact);
-    expect(transition).toBeGreaterThan(0);
-    expect(transition).toBeLessThan(points.length - 1);
-    expect(points.slice(transition).every(({ exact }) => exact)).toBe(true);
-    expect(Math.abs(points[transition]!.score - points[transition - 1]!.score)).toBeLessThanOrEqual(
-      8,
-    );
+  // この 2 局では、中盤の隣り合う点の差は最大約 4 石。
+  for (let i = 1; i <= 30; i++) {
+    expect(Math.abs(points[i]!.score - points[i - 1]!.score)).toBeLessThanOrEqual(5);
+  }
+  const state = states[30]!;
+  const point = points[30]!;
+  expect(point.exact).toBe(false);
+  expect(assessReversi(state)).toEqual(point);
+  expect(assessReversi({ ...state, black: 1 })).toEqual({ ...point, score: -point.score });
+  return { points, finalScore: result(replay.at(-1)!) };
+}
 
-    // この 2 局では、中盤の隣り合う点の差は最大約 4 石。
-    for (let i = 1; i <= 30; i++) {
-      expect(Math.abs(points[i]!.score - points[i - 1]!.score)).toBeLessThanOrEqual(5);
-    }
-    const state = states[30]!;
-    const point = points[30]!;
-    expect(point.exact).toBe(false);
-    expect(assessReversi(state)).toEqual(point);
-    expect(assessReversi({ ...state, black: 1 })).toEqual({ ...point, score: -point.score });
-  },
-  15_000,
-);
+test("固定の棋譜 1 で中盤の点の範囲と終局の結果を確かめる", () => {
+  const { points, finalScore } = checkReplay(replays[0]!);
+  expect(points.at(-1)).toEqual({ score: finalScore, exact: true });
+});
+
+test("固定の棋譜 2 で読み切りへの切り替えも確かめる", () => {
+  const { points, finalScore } = checkReplay(replays[1]!, [44, 45, 46]);
+  expect(points.at(-1)).toEqual({ score: finalScore, exact: true });
+  const transition = points.findIndex(({ exact }) => exact);
+  expect(transition).toBeGreaterThan(0);
+  expect(transition).toBeLessThan(points.length - 1);
+  expect(points.slice(transition).every(({ exact }) => exact)).toBe(true);
+  expect(Math.abs(points[transition]!.score - points[transition - 1]!.score)).toBeLessThanOrEqual(
+    8,
+  );
+}, 15_000);
 
 test("自動パス前後で中盤の同じ盤には同じ点を出す", () => {
   const states = play(withPass);

@@ -4,6 +4,7 @@
   let {
     chatPanel,
     record,
+    afterRecord,
     hideChat = false,
     hideRoom = false,
     inert = false,
@@ -11,6 +12,7 @@
   }: {
     chatPanel?: Snippet;
     record?: Snippet;
+    afterRecord?: { label: string; panel: Snippet };
     hideChat?: boolean;
     hideRoom?: boolean;
     inert?: boolean;
@@ -27,15 +29,14 @@
     bind:selected
     tabs={[
       ...(hideChat ? [] : [{ label: "チャット", panel: chatPanel ?? emptyChat }]),
-      { label: "棋譜", panel: recordPanel },
+      { label: "棋譜", panel: record ?? emptyRecord },
+      ...(afterRecord ? [afterRecord] : []),
       ...(hideRoom ? [] : [{ label: "ルーム", panel: roomPanel }]),
     ]}
   />
 </aside>
 {#snippet emptyChat()}{@render preparing("チャット")}{/snippet}
-{#snippet recordPanel()}{#if record}{@render record()}{:else}{@render preparing(
-      "棋譜",
-    )}{/if}{/snippet}
+{#snippet emptyRecord()}{@render preparing("棋譜")}{/snippet}
 {#snippet roomPanel()}{@render preparing("ルームの情報")}{/snippet}
 
 <style>
