@@ -1,5 +1,18 @@
 // 移行と復元の道具が使う Node 標準 API の型。
 declare module "node:fs" {
+  export function createReadStream(
+    path: string,
+    options: { encoding: "utf8" },
+  ): AsyncIterable<string>;
+  export function openSync(path: string, flags: "r"): number;
+  export function closeSync(fd: number): void;
+  export function readSync(
+    fd: number,
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+    position: number,
+  ): number;
   export function lstatSync(
     path: string,
     options: { throwIfNoEntry: false },
@@ -66,4 +79,8 @@ declare module "node:sqlite" {
     };
     close(): void;
   }
+}
+
+declare module "node:util" {
+  export function isDeepStrictEqual(left: unknown, right: unknown): boolean;
 }

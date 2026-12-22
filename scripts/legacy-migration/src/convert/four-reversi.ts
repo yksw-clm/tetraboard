@@ -110,7 +110,8 @@ export const readFourReversi: ReadGame = (record, initial, events, players, at) 
     mode: object(settings) && settings.mode,
     timeControl: object(clock) && { mainMs: clock.mainTimeMs, byoyomiMs: clock.byoyomiMs },
   });
-  if (!parsed || (record.fourReversiRating != null && !ratedFourReversi(record))) return "settings";
+  if (!parsed) return "settings";
+  if (record.fourReversiRating != null && !ratedFourReversi(record)) return "rated_settings";
   const initialBoard = readBoard(initial.board, 8, isColor);
   if (
     !initialBoard ||
