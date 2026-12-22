@@ -176,10 +176,9 @@ test("staging では Cookie を付け直した応答も検索から除外する"
 });
 
 test.each([
-  ["GET", "/account/settings/", 301],
-  ["HEAD", "/account/settings/", 301],
-  ["GET", "/daily/123/", 410],
-] as const)("staging の %s %s に検索除外ヘッダーを付ける", async (method, path, status) => {
+  ["GET", "/account/settings/"],
+  ["HEAD", "/account/settings/"],
+])("staging の %s %s の転送に検索除外ヘッダーを付ける", async (method, path) => {
   const resolve = vi.fn<() => Promise<Response>>();
   const event = requestEvent(path + "?from=old", {
     method,
@@ -188,10 +187,30 @@ test.each([
   const response = await runHandle({ event, resolve });
   expect(resolve).not.toHaveBeenCalled();
   expect(event.locals.session).toBeUndefined();
-  expect(response.status).toBe(status);
+  expect(response.status).toBe(301);
   expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-  expect(response.headers.get("Location")).toBe(status === 301 ? "/settings?from=old" : null);
+  expect(response.headers.get("Location")).toBe("/settings?from=old");
 });
+
+test.each([
+  ["production", "noindex"],
+  ["staging", "noindex, nofollow"],
+])(
+  "旧版で終わった機能の 410 の画面に検索除外ヘッダーを付ける（%s）",
+  async (deployEnv, robotsTag) => {
+    for (const path of ["/daily/123", "/daily/123/", "/posts/1"]) {
+      const response = await runHandle(
+        {
+          event: requestEvent(path),
+          resolve: async () => new Response("gone", { status: 410 }),
+        },
+        deployEnv,
+      );
+      expect(response.status).toBe(410);
+      expect(response.headers.get("X-Robots-Tag")).toBe(robotsTag);
+    }
+  },
+);
 
 test("旧 URL への POST は転送しない", async () => {
   const response = await runHandle(

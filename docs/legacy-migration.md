@@ -85,7 +85,7 @@
 | ---------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `user`                                         | `accounts`                           | `id` はそのまま。`created_at` は `createdAt` を UNIX ミリ秒にそろえる。統合したゲストと BOT は移さない                                                                                                                |
 | `user`（`name`、`username`、`avatarPresetId`） | `profiles`（ADR 0062）               | `name` → `display_name`（ゲストも）、登録者の `username` → `handle`、`avatarPresetId` → `avatar_preset`。今の決まりに合わない値は NULL。画像、ひとこと、好きなゲームは移さない（ADR 0062 の「まだ決めていないこと」） |
-| `user`（`publicProfileId`）                    | `legacy_profile_ids`                 | `public_profile_id` → `account_id` の対応を移行の道具が入れる（TB-51）                                                                                                                                                |
+| `user`（`publicProfileId`）                    | `legacy_profile_ids`                 | `publicProfileId` → `public_profile_id`、`id` → `account_id`（統合したゲストも入れる。BOT と `publicProfileId` が NULL の行は入れない）。TB-94 の道具が入れる。旧版の `/players/<UUID>` の転送に使う（ADR 0088）      |
 | `account`                                      | `account_identities`（TB-24）        | `(providerId, accountId)` を `(provider, subject)` に。`twitter` は `x` にする。トークンは移さない                                                                                                                    |
 | `guest_sessions`                               | `sessions`                           | 書き出しの時刻で期限内で、`registered_at_ms` が NULL の行だけ。`token_hash` はそのまま。`created_at` は発行の時刻（`expires_at_ms` − 180 日）、`expires_at` は `expires_at_ms`                                        |
 | `guest_account_merges`                         | `account_merges`（TB-24）            | `guest_id` → `source_account_id`、`account_id` → `target_account_id`、`merged_at_ms` → `merged_at`。記録の中の ID は書き換えず、読み出すときに引き直す                                                                |
@@ -170,6 +170,7 @@
 - `legacy_record_accounts` のアカウントが、ログイン手段もセッションも持たない。
 - 移した対局がすべて `origin = 'legacy'` で、`room_id` が NULL。
 - 2 回流した出力が、ファイルごとに同じ。
+- `legacy_profile_ids` の行の数が、変換の出力と同じ。変換の出力の行の数が、書き出した `user` のうち BOT でなく `publicProfileId` を持つ行の数と同じ。
 
 ## リハーサル
 

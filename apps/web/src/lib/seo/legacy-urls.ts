@@ -46,20 +46,35 @@ export const legacyUrls: readonly LegacyUrl[] = [
   { path: /^\/four-shogi\/formations(?:\/.*)?$/, action: 404 },
 ];
 
+/** 410 の行に当たったときに見せるルート。`hooks.ts` の `reroute` でここへ回し、エラーページで出す。 */
+export const legacyGoneRoute = "/legacy-gone";
+
+/**
+ * 旧版の 301 をブラウザが覚える時間（秒）。`Cache-Control` がない 301 は、ブラウザがいつまでも覚える。
+ * 旧パスを新版で使い直したときに届くよう、1 日にする。検索エンジンは、この値にかかわらず恒久の転送として扱う。
+ */
+export const legacyRedirectMaxAge = 86_400;
+
+function legacyRow(pathname: string) {
+  const path = pathname.replace(/\/$/, "") || "/";
+  return { path, row: legacyUrls.find(({ path: pattern }) => pattern.test(path)) };
+}
+
+/** 旧版で終わった機能のパスか。末尾のスラッシュがあっても同じ。 */
+export function isLegacyGone(pathname: string) {
+  return legacyRow(pathname).row?.action === 410;
+}
+
 export function legacyRedirect(url: URL): Response | null {
-  const path = url.pathname.replace(/\/$/, "") || "/";
-  const row = legacyUrls.find(({ path: pattern }) => pattern.test(path));
-  if (row?.action === 301) {
-    const destination = path.replace(row.path, row.destination);
-    const search =
-      url.search && (destination.includes("?") ? `&${url.search.slice(1)}` : url.search);
-    return new Response(null, { status: 301, headers: { Location: destination + search } });
-  }
-  if (row?.action === 410) {
-    return new Response("このページは終了しました。", {
-      status: 410,
-      headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex" },
-    });
-  }
-  return null;
+  const { path, row } = legacyRow(url.pathname);
+  if (row?.action !== 301) return null;
+  const destination = path.replace(row.path, row.destination);
+  const search = url.search && (destination.includes("?") ? `&${url.search.slice(1)}` : url.search);
+  return new Response(null, {
+    status: 301,
+    headers: {
+      Location: destination + search,
+      "Cache-Control": `public, max-age=${legacyRedirectMaxAge}`,
+    },
+  });
 }

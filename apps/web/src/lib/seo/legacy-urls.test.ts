@@ -2,16 +2,37 @@ import { readdirSync, statSync } from "node:fs";
 import { expect, test } from "vitest";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
-import { legacyRedirect, legacyUrls } from "./legacy-urls.ts";
+import {
+  isLegacyGone,
+  legacyGoneRoute,
+  legacyRedirect,
+  legacyRedirectMaxAge,
+  legacyUrls,
+} from "./legacy-urls.ts";
 
 const games = lobbyGames.map(({ id }) => id);
 const origin = "https://tetraboard.net";
 const query = "?from=old%20site&from=card";
 const routes = new Set(
   readdirSync(new URL("../../routes/", import.meta.url), { recursive: true, encoding: "utf8" })
-    .filter((file) => /(?:^|\/)\+(?:page\.svelte|server\.ts)$/.test(file))
+    .filter((file) => /(?:^|\/)\+(?:page\.svelte|page\.server\.ts|server\.ts)$/.test(file))
     .map((file) => ("/" + file).replace(/\/\([^/]+\)/g, "").replace(/\/\+[^/]+$/, "") || "/"),
 );
+
+// 新版のルートを URL の形の正規表現にする。410 の回り先（legacyGoneRoute）は除く。
+const routePatterns = [...routes]
+  .filter((route) => route !== legacyGoneRoute)
+  .map(
+    (route) =>
+      new RegExp(`^${route.replace(/\[\.\.\.[^\]]+\]/g, ".+").replace(/\[[^\]]+\]/g, "[^/]+")}$`),
+  );
+const hasRoute = (path: string) => routePatterns.some((pattern) => pattern.test(path));
+const hasStatic = (path: string) =>
+  statSync(new URL(`../../../static${path}`, import.meta.url), {
+    throwIfNoEntry: false,
+  })?.isFile() ?? false;
+// TB-78（利用規約とプライバシーポリシー）が入るまでルートがない。切り替えの前に要る（docs/cutover.md の前提）。
+const waitingForTb78 = ["/terms", "/privacy"];
 
 test.each([
   ["/index.html", "/"],
@@ -34,18 +55,15 @@ test.each([
     for (const search of ["", query]) {
       const response = legacyRedirect(new URL(path + suffix + search, origin));
       expect(response?.status).toBe(301);
+      expect(response?.headers.get("Cache-Control")).toBe(
+        `public, max-age=${legacyRedirectMaxAge}`,
+      );
       const expected =
         destination + (destination.includes("?") && search ? `&${search.slice(1)}` : search);
       expect(response?.headers.get("Location")).toBe(expected);
       const target = new URL(expected, origin);
       expect(legacyRedirect(target)).toBeNull();
-      const route = target.pathname.replace(/^\/games\/[^/]+/, "/games/[gameId]");
-      expect(
-        routes.has(route) ||
-          statSync(new URL(`../../../static${target.pathname}`, import.meta.url), {
-            throwIfNoEntry: false,
-          })?.isFile(),
-      ).toBe(true);
+      expect(hasRoute(target.pathname) || hasStatic(target.pathname)).toBe(true);
     }
   }
 });
@@ -62,15 +80,13 @@ test.each([
   "/daily/123/og.png",
   "/updates",
   "/updates/old/topic",
-])("%s は 410 を返す", async (path) => {
+])("%s は 410 の画面で答え、新版のルートを隠さない", (path) => {
   expect(legacyUrls.find((row) => row.path.test(path))?.action).toBe(410);
+  // 終わった機能を新版で作り直したら、この行を表から消す（ADR 0088 の決定 3）。
+  expect(hasRoute(path)).toBe(false);
   for (const suffix of ["", "/"]) {
-    const response = legacyRedirect(new URL(origin + path + suffix + query));
-    expect(response?.status).toBe(410);
-    expect(response?.headers.get("Location")).toBeNull();
-    expect(response?.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
-    expect(response?.headers.get("X-Robots-Tag")).toBe("noindex");
-    expect(await response?.text()).toBe("このページは終了しました。");
+    expect(isLegacyGone(path + suffix)).toBe(true);
+    expect(legacyRedirect(new URL(origin + path + suffix + query))).toBeNull();
   }
 });
 
@@ -106,5 +122,14 @@ test.each([
   expect(legacyUrls.find((row) => row.path.test(path))?.action).toBe(action);
   for (const suffix of ["", "/"]) {
     expect(legacyRedirect(new URL(origin + path + suffix + query))).toBeNull();
+    expect(isLegacyGone(path + suffix)).toBe(false);
   }
+  // 同じ URL のまま新版が答える行と D1 の行は、ルートか静的ファイルがなければならない（TB-78 待ちを除く）。
+  // 404 の行は、新版のルートを旧版の扱いで隠していないこと。
+  const served = action === 404 ? false : !waitingForTb78.includes(path);
+  expect(hasRoute(path) || hasStatic(path)).toBe(served);
+});
+
+test("410 の回り先のルートがある", () => {
+  expect(routes.has(legacyGoneRoute)).toBe(true);
 });
