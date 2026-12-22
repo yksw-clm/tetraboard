@@ -270,6 +270,30 @@ test("控えがずれたときは対局だけを保存し、人数だけ記録�
   expect((await snapshot(room)).rated?.result).toEqual({ excluded: true });
 });
 
+test("ほかの対局の履歴に控えの次の局があれば、ずれとして対局を保存し、印を消す", async () => {
+  const roomId = "rated-result-history";
+  const { room, seats } = await start(roomId);
+  await finish(room);
+  // ratings は控えと同じ 0 局のまま、履歴にだけ 1 局目の行がある（手で戻した場合など）。
+  await env.DB.prepare(
+    "INSERT INTO rating_changes VALUES ('other-match', ?, 'reversi', 1, 1500, 1520, NULL, NULL, 0)",
+  )
+    .bind(seats[0]?.playerId)
+    .run();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await runAlarmLikeProduction(room);
+  const match = await archived(roomId);
+  expect(match).toMatchObject({ rated: 1, rating_exclusion: "rating_conflict" });
+  assert(match !== null);
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    event: "rating_conflict",
+    matchId: match.id,
+    conflicts: 1,
+  });
+  expect((await history(match.id)).results).toEqual([]);
+  expect(await entries(roomId)).toBe(0);
+});
+
 test("終局時に控えが壊れていれば除外して対局だけを保存する", async () => {
   const roomId = "rated-result-error";
   const { room } = await start(roomId);

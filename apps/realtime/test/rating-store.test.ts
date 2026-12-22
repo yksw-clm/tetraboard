@@ -172,6 +172,36 @@ test("確認後に履歴の局数が競合すると batch 全体を取り消す"
   expect(await readEntries(other)).toEqual([{ game_id: gameId, room_id: input.roomId }]);
 });
 
+test("ほかの対局の履歴に控えの次の局がある人は、ratings が合っていてもずれとする", async () => {
+  const id = "rating-history-ahead";
+  const deleted = "rating-history-ahead-deleted";
+  const input = archive(id, 3);
+  await account(id);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO ratings VALUES (?, ?, 1500, NULL, 3, ?)").bind(id, gameId, now),
+    ...ratingChangeStatements(env.DB, {
+      ...input,
+      matchId: "match-history-ahead-other",
+      changes: [change(id, 3), change(deleted, 0)],
+    }).filter((_, index) => index % 2 === 0),
+    ...entries(input.roomId, [id]),
+  ]);
+  const prepared = await prepareRatedArchive(env.DB, {
+    ...input,
+    changes: [...input.changes, change(deleted, 0)],
+  });
+  expect(prepared).toMatchObject({
+    exclusion: "rating_conflict",
+    conflicts: [
+      { accountId: id, expectedGames: 3, actualGames: 4 },
+      { accountId: deleted, expectedGames: 0, actualGames: 1 },
+    ],
+  });
+  await env.DB.batch(prepared.statements);
+  expect(await readChanges(input.matchId)).toEqual([]);
+  expect(await readEntries(id)).toEqual([]);
+});
+
 test("退会した人はずれに数えず、履歴は保存でき、現在のレートは作らない", async () => {
   const id = "rating-deleted";
   const input = archive(id, 3);

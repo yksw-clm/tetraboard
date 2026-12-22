@@ -40,6 +40,10 @@ export interface RatingConflict {
  * - 対局中に退会した人。ratings も連鎖で消えているので、比べるとずれに見える。
  * - この対局の rating_changes の行がもうある人。保存の batch が確定したあとの再試行（ADR 0011 の決定 3）で、
  *   自分の書き込みをずれと見ないため。そのとき返す文は、どれも何も書き換えない。
+ *
+ * ほかの対局の rating_changes に、控え + 1 局以上の行がある人もずれとする（退会した人も含む）。ratings だけが
+ * 戻っていると、ratings の局数は控えと合うのに、履歴の一意 (account_id, game_id, games) で batch が失敗し続け、
+ * 対局の保存も印の削除も止まるため（ADR 0121 の決定 8）。
  */
 export async function findRatingConflicts<S extends Statement<S>>(
   db: Database<S>,
@@ -64,11 +68,23 @@ export async function findRatingConflicts<S extends Statement<S>>(
       .filter(({ written }) => written === 0)
       .map(({ account_id, games }) => [account_id, games ?? 0]),
   );
+  const { results: history } = await db
+    .prepare(
+      `SELECT account_id, MAX(games) AS games FROM rating_changes
+        WHERE game_id = ? AND match_id <> ? AND account_id IN (${placeholders})
+        GROUP BY account_id`,
+    )
+    .bind(gameId, matchId, ...snapshots.map(({ accountId }) => accountId))
+    .all<{ account_id: string; games: number }>();
+  const historyByAccount = new Map(history.map(({ account_id, games }) => [account_id, games]));
   const conflicts: RatingConflict[] = [];
   for (const { accountId, games: expectedGames } of snapshots) {
     const actualGames = gamesByAccount.get(accountId);
+    const historyGames = historyByAccount.get(accountId);
     if (actualGames !== undefined && actualGames !== expectedGames) {
       conflicts.push({ accountId, expectedGames, actualGames });
+    } else if (historyGames !== undefined && historyGames > expectedGames) {
+      conflicts.push({ accountId, expectedGames, actualGames: historyGames });
     }
   }
   return conflicts;
