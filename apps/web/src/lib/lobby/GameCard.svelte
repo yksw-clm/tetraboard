@@ -28,7 +28,11 @@
     <span class="seats">{game.seats}人</span>
     {#if !href}<span class="badge">準備中</span>{/if}
   </div>
-  <span class="name" class:with-rating={rating !== undefined}>
+  <span
+    class="name"
+    class:with-rating={rating !== undefined}
+    class:wide-rating={!placement && (rating?.rating ?? 0) >= 10000}
+  >
     <FitText text={game.name} />
     {#if rating}
       {@const text = placement ? `${rating.games}/${placementGames}局` : rating.rating}
@@ -142,7 +146,11 @@
   }
   @media (max-width: 420px) {
     .name.with-rating {
-      padding-inline: var(--s1);
+      padding-inline-end: var(--s1);
+    }
+    /* 5 桁のときだけ左も詰める。4 桁までは、ほかのカードと名前の左をそろえる。 */
+    .name.wide-rating {
+      padding-inline-start: var(--s1);
     }
   }
   .rating {
