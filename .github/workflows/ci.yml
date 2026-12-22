@@ -3,7 +3,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # 計測用ブランチへの push でも CI を走らせる。計測後は main だけに戻す。
+    branches: [main, chore/TB-95-ci-playwright]
 
 permissions:
   contents: read
@@ -101,4 +102,23 @@ jobs:
       # 両方のインストールが終わってからテストに進む。
       - name: Wait for Playwright setup
         run: bash scripts/ci/playwright-wait.sh
+      - run: bun run test:webkit
+  # 公式イメージの取得時間は Initialize containers の所要時間で比べる。
+  exp-container-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: mcr.microsoft.com/playwright:v1.66.0-resolute@sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: bun install --frozen-lockfile
+      - run: bun run test:browser
+  exp-container-webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: mcr.microsoft.com/playwright:v1.66.0-resolute@sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: bun install --frozen-lockfile
       - run: bun run test:webkit
