@@ -43,6 +43,7 @@ test("変更を確認し、編集に戻ると入力が残り、閉じると変�
   const confirmation = page.getByRole("dialog", { name: "変更を保存せずに閉じますか？" });
   const back = confirmation.getByRole("button", { name: "編集に戻る" });
   await expect.element(back).toHaveFocus();
+  await expect.element(back).toHaveAccessibleDescription("変更を保存せずに閉じますか？");
   expect(close).not.toHaveBeenCalled();
   await back.click();
   await expect.element(name).toHaveValue("ねこ棋士");

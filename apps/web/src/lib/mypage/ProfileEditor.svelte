@@ -211,8 +211,7 @@
     void focusSelected();
   }
 
-  // 文字を打つ編集の画面なので、変えたまま × や Esc で閉じるときは同じシートの中で確かめる。
-  // 背景を押しても閉じないのは、ほかのシートと同じ。通報などの選ぶシートでは確かめない。
+  // 変えたまま × や Esc で閉じるときは、同じシートの中で確かめる（ADR 0115）。
   function dismiss() {
     if (saving) return;
     if (bitmap) void back();
@@ -310,9 +309,16 @@
     {#if bitmap}
       <AvatarCrop {bitmap} {back} done={useCrop} />
     {:else if confirming}
-      <h2 class="confirm-title">{confirmLabel}</h2>
+      <h2 class="confirm-title" id="{uid}-confirm">{confirmLabel}</h2>
       <div class="confirm-actions">
-        <Button class="keep-editing" variant="primary" onclick={resumeEditing}>編集に戻る</Button>
+        <Button
+          class="keep-editing"
+          variant="primary"
+          aria-describedby="{uid}-confirm"
+          onclick={resumeEditing}
+        >
+          編集に戻る
+        </Button>
         <Button onclick={close}>閉じる</Button>
       </div>
     {:else}
