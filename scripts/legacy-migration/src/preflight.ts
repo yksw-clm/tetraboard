@@ -1,6 +1,6 @@
 import { accountTables, tableColumns } from "./account-tables.ts";
 import type { AccountTable, tableRows } from "./account-tables.ts";
-import { saveBaseline, tableCounts } from "./baseline.ts";
+import { readBaseline, saveBaseline, tableCounts } from "./baseline.ts";
 import type { D1 } from "./d1.ts";
 import { json } from "./jsonl.ts";
 import type { Row } from "./jsonl.ts";
@@ -12,6 +12,7 @@ export function preflight(
   rowsByTable: Map<AccountTable["table"], ReturnType<typeof tableRows>>,
   requireEmpty: boolean,
 ): "ok" | "not-empty" | "collision" {
+  readBaseline(work, d1);
   const before = tableCounts(d1);
   if (requireEmpty && Object.values(before).some((count) => count !== 0)) {
     publishFile(work, "reports", "preflight.json", json({ require_empty: before }), true);

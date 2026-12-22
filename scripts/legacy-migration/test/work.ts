@@ -20,14 +20,36 @@ export function workspace(): string {
   return path;
 }
 
-export function database(): DatabaseSync {
+export function emptyDatabase(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
   databases.push(db);
+  return db;
+}
+
+export function database(): DatabaseSync {
+  const db = emptyDatabase();
   const directory = join(repository, "apps/web/migrations");
   for (const file of readdirSync(directory).toSorted()) {
     if (file.endsWith(".sql")) db.exec(readFileSync(join(directory, file), "utf8"));
   }
   return db;
+}
+
+export const legacyEnv = {
+  LEGACY_CF_ACCOUNT_ID: "synthetic-account",
+  LEGACY_D1_DATABASE_ID: "synthetic-database",
+  LEGACY_D1_TOKEN: "synthetic-token",
+};
+
+export function fakeLegacyD1(db: DatabaseSync) {
+  const queries: { sql: string; params: (string | number)[] }[] = [];
+  const fetcher: typeof fetch = async (_input, request) => {
+    const query = JSON.parse(String(request?.body)) as (typeof queries)[number];
+    queries.push(query);
+    const results = db.prepare(query.sql).all(...query.params);
+    return Response.json({ success: true, result: [{ success: true, results }] });
+  };
+  return { fetcher, queries };
 }
 
 export function snapshot(directory: string): Record<string, string> {

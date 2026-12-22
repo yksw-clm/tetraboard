@@ -2,8 +2,7 @@ import process from "node:process";
 import { MigrationError, violation } from "./errors.ts";
 import { object } from "./jsonl.ts";
 import type { Row } from "./jsonl.ts";
-import { legacyTables, writeLegacy } from "./legacy.ts";
-import type { LegacyData } from "./legacy.ts";
+import { legacyTables, writeLegacyManifest, writeLegacyRows } from "./legacy.ts";
 import { publishStage } from "./paths.ts";
 import { isoTime } from "./time.ts";
 
@@ -12,17 +11,17 @@ export function assertSelect(sql: string): void {
     violation("SQL", 1, "固定の SELECT だけを使う");
 }
 
-type Environment = Record<string, string | undefined>;
+export type Environment = Record<string, string | undefined>;
 
-function legacyQuery(env: Environment, fetcher: typeof fetch) {
+export function legacyQuery(env: Environment, fetcher: typeof fetch, command: string) {
   const {
     LEGACY_CF_ACCOUNT_ID: account,
     LEGACY_D1_DATABASE_ID: database,
     LEGACY_D1_TOKEN: token,
   } = env;
-  if (!account || !database || !token) violation("export", 1, "環境変数をそろえる");
+  if (!account || !database || !token) violation(command, 1, "環境変数をそろえる");
   const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/d1/database/${encodeURIComponent(database)}/query`;
-  return async (sql: string, params: string[] = []): Promise<Row[]> => {
+  return async (sql: string, params: (string | number)[] = []): Promise<Row[]> => {
     assertSelect(sql);
     let response: Response;
     let payload: unknown;
@@ -36,7 +35,7 @@ function legacyQuery(env: Environment, fetcher: typeof fetch) {
       });
       payload = await response.json().catch(() => undefined);
     } catch {
-      violation("export", 1, "Cloudflare に接続できること");
+      violation(command, 1, "Cloudflare に接続できること");
     }
 
     if (!response.ok || (object(payload) && payload.success === false)) {
@@ -44,7 +43,7 @@ function legacyQuery(env: Environment, fetcher: typeof fetch) {
       const codes = errors
         .map((error: unknown) => (object(error) ? error.code : undefined))
         .filter((code): code is number => typeof code === "number" && Number.isSafeInteger(code));
-      if (!codes.length) violation("export", 1, "Cloudflare の応答が失敗");
+      if (!codes.length) violation(command, 1, "Cloudflare の応答が失敗");
       throw new MigrationError(
         `Cloudflare: ${codes.join(", ")}${codes.includes(10000) ? "（トークンの権限が足りない）" : ""}`,
       );
@@ -59,10 +58,23 @@ function legacyQuery(env: Environment, fetcher: typeof fetch) {
       !Array.isArray(result.results) ||
       !result.results.every(object)
     ) {
-      violation("export", 1, "Cloudflare の応答の形");
+      violation(command, 1, "Cloudflare の応答の形");
     }
     return result.results;
   };
+}
+
+export async function checkLegacyColumns(
+  query: ReturnType<typeof legacyQuery>,
+  tables: readonly { table: string; columns: readonly string[] }[],
+): Promise<void> {
+  for (const { table, columns } of tables) {
+    const schema = await query("SELECT name FROM pragma_table_info(?)", [table]);
+    if (schema.length === 0 && columns.length === 0) violation(table, 1, "表が必要");
+    const names = new Set(schema.map(({ name }) => name));
+    for (const column of columns)
+      if (!names.has(column)) violation(table, 1, `列 ${column} が必要`);
+  }
 }
 
 export async function exportAccounts(
@@ -77,49 +89,56 @@ export async function exportAccounts(
       ? Date.now()
       : isoTime(timestamp, { file: "--exported-at", line: 1 }, "タイムゾーン付き ISO 8601");
   await publishStage(work, "export", force, async (directory) => {
-    const query = legacyQuery(env, fetcher);
-    for (const { table, columns } of [
+    const query = legacyQuery(env, fetcher, "export");
+    await checkLegacyColumns(query, [
       ...legacyTables,
       { table: "deleted_accounts", columns: ["id", "completed_at_ms"] },
-    ]) {
-      const schema = await query("SELECT name FROM pragma_table_info(?)", [table]);
-      const names = new Set(schema.map(({ name }) => name));
-      for (const column of columns)
-        if (!names.has(column)) violation(table, 1, `列 ${column} が必要`);
-    }
+    ]);
     const [deletions] = await query(
       "SELECT COUNT(*) AS n FROM deleted_accounts WHERE completed_at_ms IS NULL",
     );
     if (deletions?.n !== 0) violation("deleted_accounts", 1, "退会の途中の行がないこと");
 
-    const data: LegacyData = {
-      user: [],
-      account: [],
-      guest_sessions: [],
-      guest_account_merges: [],
-    };
-    for (const { table, from, key, columns } of legacyTables) {
-      let cursor: string | undefined;
+    const tables: Record<string, number> = {};
+    for (const schema of legacyTables) {
+      const { table, from, keys, columns, pageSize, filter } = schema;
+      const order = keys.join(", ");
+      const after = keys.length === 1 ? `${order} > ?` : `(${order}) > (?, ?)`;
+      let cursor: (string | number)[] = [];
+      let count = 0;
       for (;;) {
-        const where = cursor === undefined ? "" : ` WHERE ${key} > ?`;
+        const conditions = [filter, cursor.length ? after : undefined].filter(Boolean);
+        const where = conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
         const page = await query(
-          `SELECT ${columns.join(", ")} FROM ${from}${where} ORDER BY ${key} LIMIT 500`,
-          cursor === undefined ? [] : [cursor],
+          `SELECT ${columns.join(", ")} FROM ${from}${where} ORDER BY ${order} LIMIT ${pageSize}`,
+          cursor,
         );
-        for (const row of page) {
-          const line = data[table].length + 1;
+        for (const [index, row] of page.entries()) {
           if (columns.some((field) => !Object.hasOwn(row, field)))
-            violation(table, line, "書き出す列が必要");
-          data[table].push(row);
+            violation(table, count + index + 1, "書き出す列が必要");
         }
-        if (page.length < 500) break;
-        const next = page.at(-1)?.[key];
-        if (typeof next !== "string" || next === cursor)
-          violation(table, data[table].length, "ページを送る主キー");
-        cursor = next;
+        const last = page.at(-1);
+        if (last) {
+          const next = keys.map((key) => {
+            const value = last[key];
+            if (key === "chunk_index") {
+              if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+            } else if (typeof value === "string") {
+              return value;
+            }
+            violation(table, count + page.length, "ページを送る主キー");
+          });
+          if (next.every((value, index) => value === cursor[index]))
+            violation(table, count + page.length, "ページを送る主キー");
+          cursor = next;
+        }
+        writeLegacyRows(directory, schema, page, count > 0);
+        count += page.length;
+        if (page.length < pageSize) break;
       }
+      tables[table] = count;
     }
 
-    writeLegacy(directory, startedAt, data, false);
+    writeLegacyManifest(directory, startedAt, false, tables);
   });
 }

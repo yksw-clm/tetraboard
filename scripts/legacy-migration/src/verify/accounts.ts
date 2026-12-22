@@ -1,7 +1,7 @@
 import { accountTables, tableColumns, tableRows } from "../account-tables.ts";
 import type { AccountTable } from "../account-tables.ts";
 import type { D1 } from "../d1.ts";
-import { readBaseline, tableCounts } from "../baseline.ts";
+import { checkStageOrder, readBaseline, tableCounts } from "../baseline.ts";
 import { manifest, json } from "../jsonl.ts";
 import type { Row } from "../jsonl.ts";
 import { providers } from "../legacy.ts";
@@ -40,6 +40,7 @@ type Count = { matched: number; different: number };
 export function verifyAccounts(work: string, force: boolean, d1: D1): boolean {
   const directory = stagePath(work, "convert");
   const { exportedAt: timestamp } = manifest(directory);
+  checkStageOrder(work, d1);
   const baseline = readBaseline(work, d1);
   const current = baseline && tableCounts(d1);
   const report: Record<string, Count> = {};
