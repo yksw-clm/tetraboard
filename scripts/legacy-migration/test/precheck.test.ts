@@ -5,7 +5,7 @@ import { assertSelect } from "../src/export.ts";
 import { precheck } from "../src/precheck.ts";
 import { emptyDatabase, fakeLegacyD1, legacyEnv, workspace } from "./work.ts";
 
-test("旧版には SELECT だけを送り、残っている作業とプロフィールを別に知らせる", async () => {
+test("旧版には SELECT だけを送り、待てば消える数とリハーサルで確かめる数を別に知らせる", async () => {
   const db = emptyDatabase();
   db.exec(`
     CREATE TABLE room_index (status, closed, human_count);
@@ -16,6 +16,9 @@ test("旧版には SELECT だけを送り、残っている作業とプロフィ
     CREATE TABLE deleted_accounts (completed_at_ms);
     CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId);
     CREATE TABLE account (userId);
+    CREATE TABLE tournaments (key, game, finalized_at_ms);
+    CREATE TABLE tournament_entries (tournament_key, account_id, deleted);
+    CREATE TABLE guest_account_merges (guest_id, account_id);
   `);
   const { fetcher, queries } = fakeLegacyD1(db);
   const work = workspace();
@@ -32,14 +35,21 @@ test("旧版には SELECT だけを送り、残っている作業とプロフィ
   expect(await run()).toBe(0);
   expect(print.mock.calls).toEqual([["待たずに進める"]]);
   expect(report()).toEqual({
-    room_index: {},
-    ...pending,
-    profiles: {
-      duplicate_handle: 0,
-      invalid_created_at: 0,
-      invalid_updated_at: 0,
-      invalid_public_profile_id: 0,
-      guest_handle: 0,
+    wait: { room_index: 0, ...pending },
+    review: {
+      room_index: {},
+      tournaments: {
+        tournament_merged_collision: 0,
+        tournament_unknown_account: 0,
+        tournament_unknown_game: 0,
+      },
+      profiles: {
+        duplicate_handle: 0,
+        invalid_created_at: 0,
+        invalid_updated_at: 0,
+        invalid_public_profile_id: 0,
+        guest_handle: 0,
+      },
     },
   });
 
@@ -50,26 +60,44 @@ test("旧版には SELECT だけを送り、残っている作業とプロフィ
       ('unknown', '', 100000000000000, 100000000000, NULL),
       ('null', NULL, 1.5, NULL, NULL);
     INSERT INTO account VALUES ('member');
+    INSERT INTO room_index VALUES ('waiting', 0, 1), ('waiting', 0, 0), ('waiting', 1, 1);
+    INSERT INTO tournaments VALUES
+      ('final', 'four-shogi', 1), ('other', 'four-reversi', 1), ('third', 'four-gomoku', 1),
+      ('bad', 'unsupported-game', 1), ('unfinished', 'unsupported-game', NULL);
+    INSERT INTO tournament_entries VALUES
+      ('final', 'guest', 0), ('final', 'member', 0),
+      ('final', 'missing', 0), ('final', 'deleted', 1), ('final', NULL, 0),
+      ('other', 'guest', 0),
+      ('unfinished', 'guest', 0), ('unfinished', 'member', 0), ('unfinished', 'missing', 0);
+    INSERT INTO guest_account_merges VALUES ('guest', 'member');
   `);
   print.mockClear();
-  expect(await run()).toBe(1);
-  const profileWarning =
-    "変換で止まるか除かれる見込み（duplicate_handle、invalid_created_at、invalid_updated_at、invalid_public_profile_id、guest_handle）";
-  expect(print.mock.calls).toEqual([["待たずに進める"], [profileWarning]]);
+  expect(await run()).toBe(0);
+  const reviewWarning =
+    "リハーサルで確かめる（変換で止まるか除かれる見込み）: room_index、duplicate_handle、invalid_created_at、invalid_updated_at、invalid_public_profile_id、guest_handle、tournament_merged_collision、tournament_unknown_account、tournament_unknown_game";
+  expect(print.mock.calls).toEqual([["待たずに進める"], [reviewWarning]]);
   expect(report()).toMatchObject({
-    profiles: {
-      duplicate_handle: 1,
-      invalid_created_at: 3,
-      invalid_updated_at: 2,
-      invalid_public_profile_id: 1,
-      guest_handle: 1,
+    wait: { room_index: 0, ...pending },
+    review: {
+      room_index: { waiting: 1 },
+      tournaments: {
+        tournament_merged_collision: 1,
+        tournament_unknown_account: 1,
+        tournament_unknown_game: 1,
+      },
+      profiles: {
+        duplicate_handle: 1,
+        invalid_created_at: 3,
+        invalid_updated_at: 2,
+        invalid_public_profile_id: 1,
+        guest_handle: 1,
+      },
     },
   });
 
   db.exec(`
     INSERT INTO room_index VALUES
-      ('private-active', 0, 2), ('private-active', 0, 1), ('private-active', 1, 2),
-      ('private-waiting', 0, 1), ('private-waiting', 0, 0);
+      ('playing', 0, 2), ('playing', 0, 1), ('playing', 1, 2), ('playing', 0, 0);
     INSERT INTO account_room_seats VALUES (1);
     INSERT INTO match_participant_accounts VALUES ('pending'), ('saved');
     INSERT INTO elo_rating_pending VALUES (1);
@@ -82,15 +110,18 @@ test("旧版には SELECT だけを送り、残っている作業とプロフィ
     [
       "待つ（room_index、account_room_seats、match_participant_accounts、elo_rating_pending、skill_rating_pending、deleted_accounts）",
     ],
-    [profileWarning],
+    [reviewWarning],
   ]);
   expect(report()).toMatchObject({
-    room_index: { "private-active": 2, "private-waiting": 1 },
-    account_room_seats: 1,
-    match_participant_accounts: 1,
-    elo_rating_pending: 1,
-    skill_rating_pending: 1,
-    deleted_accounts: 1,
+    wait: {
+      room_index: 2,
+      account_room_seats: 1,
+      match_participant_accounts: 1,
+      elo_rating_pending: 1,
+      skill_rating_pending: 1,
+      deleted_accounts: 1,
+    },
+    review: { room_index: { waiting: 1 } },
   });
   expect(queries.length).toBeGreaterThan(0);
   for (const { sql } of queries) expect(() => assertSelect(sql)).not.toThrow();

@@ -5,6 +5,8 @@ import { readBaseline, saveBaseline, tableCounts } from "../src/baseline.ts";
 import { cleanup } from "../src/cleanup.ts";
 import { convertAccounts } from "../src/convert/accounts.ts";
 import { connectSqlite } from "../src/d1.ts";
+import { load } from "../src/load.ts";
+import { verifyAccounts } from "../src/verify/accounts.ts";
 import { synth } from "../src/synth.ts";
 import { database, workspace } from "./work.ts";
 
@@ -42,7 +44,7 @@ test.each([
   expect(() => saveBaseline(work, d1, tableCounts(d1))).toThrow(message);
 });
 
-test("後ろの段の控えが残っていれば後片付けを断る", async () => {
+test("後ろの段の控えが残っていれば投入・検算・後片付けを断る", async () => {
   const work = workspace();
   await synth(work, false, 42, 10);
   await convertAccounts(work, join(work, "bots.txt"), false);
@@ -50,6 +52,10 @@ test("後ろの段の控えが残っていれば後片付けを断る", async ()
   saveBaseline(work, d1, tableCounts(d1));
   writeFileSync(join(work, "reports/baseline-matches-local.json"), "{}");
   const execute = vi.spyOn(d1, "execute");
+  const query = vi.spyOn(d1, "query");
+  await expect(load(work, false, () => d1)).rejects.toThrow("後ろの段を先に後片付けする");
+  expect(() => verifyAccounts(work, false, d1)).toThrow("後ろの段を先に後片付けする");
   expect(() => cleanup(work, false, () => d1)).toThrow("後ろの段を先に後片付けする");
+  expect(query).not.toHaveBeenCalled();
   expect(execute).not.toHaveBeenCalled();
 });

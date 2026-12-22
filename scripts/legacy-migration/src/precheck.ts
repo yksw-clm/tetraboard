@@ -4,7 +4,13 @@ import type { Environment } from "./export.ts";
 import { integer, json, stringField } from "./jsonl.ts";
 import { publishFile } from "./paths.ts";
 
+const humanOpenRoom = "closed = 0 AND human_count > 0";
 const pendingChecks = [
+  [
+    "room_index",
+    ` WHERE ${humanOpenRoom} AND status = 'playing'`,
+    ["closed", "human_count", "status"],
+  ],
   ["account_room_seats", "", []],
   ["match_participant_accounts", " WHERE state = 'pending'", ["state"]],
   ["elo_rating_pending", "", []],
@@ -36,10 +42,12 @@ export async function precheck(
 ): Promise<number> {
   const query = legacyQuery(env, fetcher, "precheck");
   await checkLegacyColumns(query, [
-    { table: "room_index", columns: ["closed", "human_count", "status"] },
     ...pendingChecks.map(([table, , columns]) => ({ table, columns })),
     { table: "user", columns: ["id", "username", "createdAt", "updatedAt", "publicProfileId"] },
     { table: "account", columns: ["userId"] },
+    { table: "tournaments", columns: ["key", "game", "finalized_at_ms"] },
+    { table: "tournament_entries", columns: ["tournament_key", "account_id", "deleted"] },
+    { table: "guest_account_merges", columns: ["guest_id", "account_id"] },
   ]);
 
   async function count(sql: string): Promise<number> {
@@ -48,7 +56,7 @@ export async function precheck(
   }
 
   const rooms = await query(
-    "SELECT status, COUNT(*) AS n FROM room_index WHERE closed = 0 AND human_count > 0 GROUP BY status ORDER BY status",
+    `SELECT status, COUNT(*) AS n FROM room_index WHERE ${humanOpenRoom} AND status <> 'playing' GROUP BY status ORDER BY status`,
   );
   const room_index = Object.fromEntries(
     rooms.map((row, index) => {
@@ -56,9 +64,9 @@ export async function precheck(
       return [stringField({ ...location, row }, "status"), integer(row.n, location, "件数")];
     }),
   );
-  const pending: Record<string, number> = {};
+  const wait: Record<string, number> = {};
   for (const [table, where] of pendingChecks) {
-    pending[table] = await count(`SELECT COUNT(*) AS n FROM ${table}${where}`);
+    wait[table] = await count(`SELECT COUNT(*) AS n FROM ${table}${where}`);
   }
   const profiles = {
     duplicate_handle: await count(
@@ -90,14 +98,39 @@ export async function precheck(
     `.trim(),
     ),
   };
-  publishFile(work, "reports", "precheck.json", json({ room_index, ...pending, profiles }), true);
+  const finalizedEntries = `FROM tournament_entries AS e
+    JOIN tournaments AS t ON t.key = e.tournament_key
+    WHERE t.finalized_at_ms IS NOT NULL`;
+  const tournaments = {
+    tournament_merged_collision: await count(
+      `SELECT COUNT(*) AS n ${finalizedEntries}
+      AND EXISTS (
+        SELECT 1 FROM guest_account_merges AS m
+        JOIN tournament_entries AS target
+          ON target.tournament_key = e.tournament_key AND target.account_id = m.account_id
+        WHERE m.guest_id = e.account_id AND target.account_id <> e.account_id
+      )`,
+    ),
+    tournament_unknown_account: await count(
+      `SELECT COUNT(*) AS n ${finalizedEntries}
+      AND e.account_id IS NOT NULL AND e.deleted = 0
+      AND NOT EXISTS (SELECT 1 FROM "user" AS u WHERE u.id = e.account_id)`,
+    ),
+    tournament_unknown_game: await count(
+      `SELECT COUNT(*) AS n FROM tournaments WHERE finalized_at_ms IS NOT NULL
+      AND (game IS NULL OR game NOT IN ('four-shogi', 'four-reversi', 'four-gomoku'))`,
+    ),
+  };
+  const review = { room_index, profiles, tournaments };
+  publishFile(work, "reports", "precheck.json", json({ wait, review }), true);
 
-  const waiting = Object.keys(pending).filter((key) => pending[key] !== 0);
-  if (Object.values(room_index).some((n) => n !== 0)) waiting.unshift("room_index");
-  const profileIssues = Object.entries(profiles)
+  const waiting = Object.keys(wait).filter((key) => wait[key] !== 0);
+  const reviewItems = Object.entries({ ...profiles, ...tournaments })
     .filter(([, n]) => n !== 0)
     .map(([key]) => key);
+  if (Object.values(room_index).some((n) => n !== 0)) reviewItems.unshift("room_index");
   print(waiting.length ? `待つ（${waiting.join("、")}）` : "待たずに進める");
-  if (profileIssues.length) print(`変換で止まるか除かれる見込み（${profileIssues.join("、")}）`);
-  return waiting.length || profileIssues.length ? 1 : 0;
+  if (reviewItems.length)
+    print(`リハーサルで確かめる（変換で止まるか除かれる見込み）: ${reviewItems.join("、")}`);
+  return waiting.length ? 1 : 0;
 }

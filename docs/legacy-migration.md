@@ -21,13 +21,19 @@
 - 書き出しの時刻（本番では旧版を読み取り専用にした時刻）を 1 の出力に記録する。2 から後の段の「期限内」などの判定は、流した時刻ではなく、この時刻で決める。
 - 2 から後の段は、旧版のリポジトリも旧版のエンジンも使わない。照合の期待値は、旧版が保存した `record_json` の `game`（最終局面と `result`）から取る。
 
+## 作業ディレクトリの置き場所と消す時期
+
+本番のデータを使うときは、[D1 のバックアップと同じ置き方](d1-backup.md#2-危ない作業の前に書き出す)で、作業ディレクトリ（`--work`）をオーナーの Mac のパスワード付きの暗号化したディスクイメージの中に置く。リポジトリ、クラウドの共有の置き場所、チャットには置かない。中身を PR、チャット、課題に貼らない。
+
+本番の分は、切り替えのあとの比べ合わせ（30 日後の比べ合わせを含む）が済んだら、切り替えから 30 日以内に消す。本番のデータを使ったリハーサルの分は、確かめが終わったその日に消す。作り物だけの作業ディレクトリはこの決まりの外とする。
+
 ## アカウントの移行の道具
 
 `bun run legacy-migration` にコマンドとオプションを続ける。すべてのコマンドで `--work <dir>` にリポジトリの外の作業ディレクトリを指定する。作り直す段の出力や同名のレポートが既にあるときは `--force` を付ける。`--force` で投入の段を作り直すと、`load/` の中を入れ替える。行の値をログに出さず、件数はレポートに書く。[ADR 0046](adr/0046-legacy-account-migration-tool.md)
 
 | コマンド                                    | 入力と指定                                                                                                                                                        | 出力                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `precheck`                                  | `export` と同じ旧版の D1 と環境変数                                                                                                                               | `reports/precheck.json` に残っている作業とプロフィールの件数                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `precheck`                                  | `export` と同じ旧版の D1 と環境変数                                                                                                                               | `reports/precheck.json` に待てば消える件数とリハーサルで確かめる件数                                                                                                                                                                                                                                                                                                                                                                                          |
 | `export --exported-at <ISO 8601>`           | 旧版の D1。環境変数 `LEGACY_CF_ACCOUNT_ID`、`LEGACY_D1_DATABASE_ID`、`LEGACY_D1_TOKEN` を渡す。時刻は旧版を読み取り専用にした時刻を指定する。省くと開始時刻になる | `export/` の `user.jsonl`（`publicProfileId`、`name`、`username`、`avatarPresetId`、`updatedAt`、`isAnonymous`、`guestNameCustomized` を含む）、`account.jsonl`、`guest_sessions.jsonl`、`guest_account_merges.jsonl`、`matches.jsonl`、`match_event_chunks.jsonl`、`match_participant_accounts.jsonl`、`elo_rating_changes.jsonl`、`skill_rating_changes.jsonl`、`tournaments.jsonl`、`tournament_entries.jsonl`、`tournament_scores.jsonl`、`manifest.json` |
 | `synth --seed <整数> --accounts <整数>`     | 作り物のデータを作るための種とアカウントの数                                                                                                                      | `export` と同じ出力と `bots.txt`                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `convert --bots <file>`                     | `export/` と BOT の一覧。内部 ID を 1 行ずつ書く。空行と `#` で始まる行は読み飛ばす                                                                               | `convert/` の `accounts.jsonl`、`account_identities.jsonl`、`account_merges.jsonl`、`sessions.jsonl`、`legacy_profile_ids.jsonl`、`profiles.jsonl`、`handle_history.jsonl`、`manifest.json` と `reports/convert.json`                                                                                                                                                                                                                                         |
@@ -40,15 +46,17 @@
 
 書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物は `tetraboard-staging` にだけ入れ、実データは `tetraboard-staging` 以外に入れる。`cleanup` は作り物だけで使う。
 
-移行はアカウントの段（`accounts`、`handle_history`、`profiles`、`account_identities`、`account_merges`、`sessions`、`legacy_profile_ids`）から始め、次に対局の段を流す。今の道具で投入・検算・後片付けができるのはアカウントの段。後片付けは投入の逆順に行い、後ろの段の控えが残っている間は前の段の後片付けを止める。
+移行はアカウントの段（`accounts`、`handle_history`、`profiles`、`account_identities`、`account_merges`、`sessions`、`legacy_profile_ids`）から始め、次に対局の段を流す。今の道具で投入・検算・後片付けができるのはアカウントの段。後片付けは投入の逆順に行う。アカウントの段を投入し直す、検算し直す、または後片付けするときは、先に対局の段を後片付けする。同じ D1 に後ろの段の控えが残っている間は、前の段の `load --apply`、`verify`、`cleanup --apply` を断る。
 
-`precheck` は残っている作業と、@ID の重なり、時刻の範囲外、公開プロフィール ID の形、@ID を持つゲストを数える。端末には判断と 0 でない項目名だけを出し、同じ作業ディレクトリで流すとレポートを更新する。すべて 0 のときは終了コード 0、それ以外は 1 を返す。プロフィールの確かめは変換の決まりを SQL で近似しており、確かな判断は変換で行う。
+`precheck` は待てば消える数を `reports/precheck.json` の `wait` に書く。人間がいて閉じていない対局中（`status = 'playing'`）のルーム、席、参加者の `pending`、Elo と OpenSkill の保存待ち、未完了の退会を数える。この数がすべて 0 なら終了コード 0、それ以外は 1 を返す。
+
+待っても消えない数は `review` に書く。人間がいて閉じていない対局中以外のルームの状態ごとの数、プロフィールの 5 項目と確定した大会の 3 項目を数える。プロフィールは変換の決まりを SQL で近似し、確かな判断は変換で行う。大会では統合先とのエントリーの重なり、退会済みを除いた旧版の `user` にないアカウントのエントリー、対象外のゲームの大会を数える。BOT の一覧は `precheck` では持たないので、BOT は変換で数える。端末には判断と 0 でない項目名だけを出し、同じ作業ディレクトリで流すとレポートを更新する。
 
 書き出しの `manifest.json` は `format` が 2 で、`tables` に全表の行数を持つ。変換はこの形の書き出しを読む。`reports/convert.json` には、道具のコミットと作業ツリーの変更の有無も出す。Git からコミットを取れないときは `commit` が NULL になる。
 
 `load` と `cleanup` は、`--apply` を付けたときだけ SQL を流す。`load --apply` は投入前に同じ鍵を持つ行を読み、全列が一致するときに限って流し直せる。ログイン手段は本人 ID とアカウントごとのログイン手段の両方で照合する。@ID は `profiles` と `handle_history` の両方で照合する。衝突の数は `reports/preflight.json` に出す。`--require-empty` を付けると、アカウント関係の 7 表がすべて空のときだけ投入する。
 
-最初の投入前の行数は `reports/baseline-<段>-<D1 の名前か local>.json` に控える。アカウントの段では `{ "format": 2, "stage": "accounts", "counts": { <表>: <件数> } }` の形で 7 表を控える。古い名前の控え、`format` が 2 でない控え、段が違う控えがあれば止まる。途中で止まったら、`--require-empty` を外して `--force` を付け、最初の控えを使って流し直す。変換をやり直した場合も控えはそのまま使う。`cleanup --apply` には投入前の控えが要る。作り物の変換結果と全列が一致する行だけを消す。`profiles` の NULL も列の値として比べる。`profiles` を消してから `handle_history` を消す。残ったプロフィールが使う @ID の履歴は残す。控えとの差を `reports/cleanup.json` に書き、一致すれば控えを消す。
+最初の投入前に、両方の段が書く `accounts` も含めて表全体の行数（`COUNT(*)`）を取り、`reports/baseline-<段>-<D1 の名前か local>.json` に控える。検算と後片付けで値を比べるのは、その段の変換の出力にある行とする。アカウントの段では `{ "format": 2, "stage": "accounts", "counts": { <表>: <件数> } }` の形で 7 表を控える。古い名前の控え、`format` が 2 でない控え、段が違う控えがあれば止まる。途中で止まったら、`--require-empty` を外して `--force` を付け、最初の控えを使って流し直す。変換をやり直した場合も控えはそのまま使う。`cleanup --apply` には投入前の控えが要る。作り物の変換結果と全列が一致する行だけを消す。`profiles` の NULL も列の値として比べる。`profiles` を消してから `handle_history` を消す。残ったプロフィールが使う @ID の履歴は残す。控えとの差を `reports/cleanup.json` に書き、一致すれば控えを消す。
 
 ### アカウントの検算
 

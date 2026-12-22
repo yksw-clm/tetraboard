@@ -1,5 +1,5 @@
 import { accountTables, tableColumns, tableRows } from "./account-tables.ts";
-import { checkCleanupOrder, finishCleanup, readBaseline } from "./baseline.ts";
+import { checkStageOrder, finishCleanup, readBaseline } from "./baseline.ts";
 import { checkCleanup, checkWriteTarget } from "./guards.ts";
 import { manifest } from "./jsonl.ts";
 import { violation } from "./errors.ts";
@@ -23,8 +23,10 @@ export function cleanup(work: string, force: boolean, connect?: () => D1): boole
   const { synthetic } = manifest(source);
   checkCleanup(synthetic);
   const d1 = connect?.();
-  if (d1) checkWriteTarget(synthetic, d1.remoteName);
-  if (d1) checkCleanupOrder(work, d1);
+  if (d1) {
+    checkWriteTarget(synthetic, d1.remoteName);
+    checkStageOrder(work, d1);
+  }
   const before = d1 && readBaseline(work, d1);
   if (d1 && !before) violation("cleanup", 1, "投入前の件数の控えが必要");
   const batches: string[] = [];

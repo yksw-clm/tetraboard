@@ -30,7 +30,7 @@ function exists(directory: string, file: string): boolean {
   return !!lstatSync(join(directory, file), { throwIfNoEntry: false });
 }
 
-export function checkCleanupOrder(work: string, d1: D1): void {
+export function checkStageOrder(work: string, d1: D1): void {
   const directory = stagePath(work, "reports");
   for (const stage of migrationStages.slice(migrationStages.indexOf(accountsStage) + 1)) {
     const file = filename(d1, stage);
