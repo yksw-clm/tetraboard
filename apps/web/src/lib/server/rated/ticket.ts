@@ -28,17 +28,22 @@ export async function ratedTicketResponse(
   if (!game || game.rating === "none" || !isRatedOpen(gameId)) return error("rated_closed", 404);
   if (!session) return error("unauthenticated", 401);
   const { accountId } = session;
-  const identity = await db
-    .prepare("SELECT 1 FROM account_identities WHERE account_id = ? LIMIT 1")
-    .bind(accountId)
-    .first();
-  if (!identity) return error("login_required", 403);
-
+  // ルームの入室券と同じく、D1 を読む前に回数を数える（ADR 0125 決定 3）。
   const { success } = await limiter.limit({
     key: `rated-ticket:${clientAddress(request) ?? "unknown"}`,
   });
   if (!success)
     return new Response(null, { status: 429, headers: { ...headers, "Retry-After": "60" } });
+
+  const [identities, ratings] = await db.batch<Record<string, unknown>>([
+    db
+      .prepare("SELECT 1 AS found FROM account_identities WHERE account_id = ? LIMIT 1")
+      .bind(accountId),
+    db
+      .prepare("SELECT rating, sigma, games FROM ratings WHERE account_id = ? AND game_id = ?")
+      .bind(accountId, gameId),
+  ]);
+  if (!identities?.results.length) return error("login_required", 403);
 
   const entries = await resolveRatedEntries(db, accountId, {
     now: Date.now(),
@@ -47,15 +52,12 @@ export async function ratedTicketResponse(
   const blocked = blockingRatedEntry(entries, gameId);
   if (blocked) {
     return Response.json(
-      { error: "rated_in_progress", roomId: blocked.roomId, status: blocked.status },
+      { error: { code: "rated_in_progress" }, roomId: blocked.roomId, status: blocked.status },
       { status: 409, headers },
     );
   }
 
-  const current = await db
-    .prepare("SELECT rating, sigma, games FROM ratings WHERE account_id = ? AND game_id = ?")
-    .bind(accountId, gameId)
-    .first<RatedTicketInput["rating"]>();
+  const current = (ratings?.results[0] as RatedTicketInput["rating"] | undefined) ?? null;
   const rating =
     current ??
     (game.rating === "elo"

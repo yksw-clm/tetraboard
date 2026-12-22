@@ -54,13 +54,14 @@ test("開いていないゲームと方式のないゲームはセッション�
   expect((await post("gomoku", null)).status).toBe(404);
 });
 
-test("セッションとログイン手段を確認してから接続元の回数を数える", async () => {
+test("セッションを確かめ、接続元の回数を数えてからログイン手段を確かめる", async () => {
   const { post, login, limit, issueTicket } = setup();
   expect((await post("shogi", null)).status).toBe(401);
+  expect(limit).not.toHaveBeenCalled();
   const guest = await post();
   expect(guest.status).toBe(403);
   expect(await guest.json()).toEqual({ error: { code: "login_required" } });
-  expect(limit).not.toHaveBeenCalled();
+  expect(limit).toHaveBeenCalledOnce();
   await login();
   limit.mockResolvedValue({ success: false });
   const limited = await post();
@@ -79,8 +80,23 @@ test.each(["playing", "finished"] as const)("印が %s ならルームと状態�
     .run();
   const response = await post();
   expect(response.status).toBe(409);
-  expect(await response.json()).toEqual({ error: "rated_in_progress", roomId: "room", status });
+  expect(await response.json()).toEqual({
+    error: { code: "rated_in_progress" },
+    roomId: "room",
+    status,
+  });
   expect(issueTicket).not.toHaveBeenCalled();
+});
+
+test("ほかのゲームの印が finished なら券を出す", async () => {
+  const { accountId, post, login, issueTicket } = setup("finished");
+  await login();
+  await env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', 'room', 0)")
+    .bind(accountId)
+    .run();
+  const response = await post("shogi");
+  expect(response.status).toBe(201);
+  expect(issueTicket).toHaveBeenCalledOnce();
 });
 
 test("方式ごとの初期値か保存したレートで券を出す", async () => {
