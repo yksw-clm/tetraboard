@@ -15,6 +15,7 @@ import { playerProfile } from "#lib/profile/players.ts";
 import { ratingSystem } from "#lib/rating/open-games.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
 import { matchResult } from "./mypage.ts";
+import { ownSeats } from "./own-matches.ts";
 
 type SeatRow = {
   id: string;
@@ -35,18 +36,11 @@ type System = NonNullable<ReturnType<typeof ratingSystem>>;
 type Rival = Record<Outcome, number> & { games: number; last: number };
 
 function matchSeats(db: D1Database, accountId: string, gameId: string, since: number) {
-  // 本人と統合元の席を索引 (account_id, ended_at) で読み、同じ局では席順の最初を使う。
+  // 索引 (account_id, ended_at) で期間を絞る。
   return db
     .prepare(`
-    WITH own AS (
-      SELECT match_id, MIN(seat) AS ownSeat
-      FROM match_players
-      WHERE account_id IN (
-        SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
-      ) AND ended_at >= ?2
-      GROUP BY match_id
-    )
-    SELECT m.id, m.ended_at AS endedAt, m.outcome_detail AS detail, own.ownSeat,
+    WITH own AS (${ownSeats("ended_at >= ?2")})
+    SELECT m.id, m.ended_at AS endedAt, m.outcome_detail AS detail, own.own_seat AS ownSeat,
       p.seat, p.kind, p.rank, p.team, p.turn_order AS turnOrder,
       COALESCE(merges.target_account_id, p.account_id) AS accountId
     FROM own

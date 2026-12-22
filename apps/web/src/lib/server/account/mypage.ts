@@ -24,6 +24,10 @@ import {
   tournamentWinsStatement,
 } from "#lib/server/rating/reads.ts";
 
+import { premiumUntilSql } from "#lib/server/premium/entitlement.ts";
+
+import { ownSeats } from "./own-matches.ts";
+
 const cpuOptions = new Map<string, readonly CpuOption[]>([
   ["four-gomoku", fourGomoku],
   ["four-reversi", fourReversi],
@@ -45,20 +49,11 @@ export function parseMatchCursor(value: string): Cursor | null {
     : null;
 }
 
-// 統合元は 1 段。統合で本人の席が複数になった局は、再生画面と同じく席順の最初を使う。
-const ownMatches = `
-  SELECT match_id, MIN(seat) AS own_seat
-  FROM match_players
-  WHERE account_id IN (
-    SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
-  ) AND ended_at IS NOT NULL
-`;
-
 // 戦績は対人戦だけを数える。CPU が 1 席でも入った局は、レート戦の補充の局も数えない（ADR 0060 の決定 4）。
 function statsQuery(db: D1Database, accountId: string) {
   return db
     .prepare(`
-    WITH own AS (${ownMatches} GROUP BY match_id),
+    WITH own AS (${ownSeats("ended_at IS NOT NULL")}),
     played AS (
       SELECT m.game_id AS gameId,
         CASE WHEN MAX(p.team IS NOT NULL) THEN 'doubles' ELSE 'singles' END AS mode,
@@ -230,21 +225,32 @@ export const emptyMypage: MypageData = {
   tournamentWins: [],
 };
 
-export async function readMypage(db: D1Database, accountId: string): Promise<MypageData> {
-  const [[account, stats, ratings, trends, tournamentWins], recent] = await Promise.all([
-    db.batch([
-      db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(accountId),
-      statsQuery(db, accountId),
-      ownRatingsStatement(db, accountId),
-      ratingTrendStatement(db, accountId),
-      tournamentWinsStatement(db, accountId),
-    ]),
-    readRecentMatches(db, accountId),
-  ]);
+export async function readMypage(
+  db: D1Database,
+  accountId: string,
+  { premium = false }: { premium?: boolean } = {},
+): Promise<MypageData> {
+  const [[account, stats, ratings, trends, tournamentWins, entitlement], recent] =
+    await Promise.all([
+      db.batch([
+        db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(accountId),
+        statsQuery(db, accountId),
+        ownRatingsStatement(db, accountId),
+        ratingTrendStatement(db, accountId),
+        tournamentWinsStatement(db, accountId),
+        ...(premium
+          ? [db.prepare(`SELECT ${premiumUntilSql("?1")} AS premium_until`).bind(accountId)]
+          : []),
+      ]),
+      readRecentMatches(db, accountId),
+    ]);
   const standings = stats!.results as (Standing & { total: number })[];
   const profile = account!.results[0] as { created_at: number } | undefined;
   return {
     createdAt: profile?.created_at ?? null,
+    ...(entitlement
+      ? { premiumUntil: (entitlement.results[0] as { premium_until: number | null }).premium_until }
+      : {}),
     total: standings.reduce((sum, row) => sum + row.total, 0),
     standings: standings.flatMap(({ total: _total, ...row }) => (row.count > 0 ? [row] : [])),
     recent,

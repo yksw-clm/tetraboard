@@ -118,6 +118,8 @@
 
 `convert-matches/` には `matches.jsonl`、`match_players.jsonl`、`match_events.jsonl`、`legacy_record_accounts.jsonl`、記録だけの `accounts.jsonl`、`deleted_accounts.jsonl`、`rating_changes.jsonl`、`ratings.jsonl`、`legacy_tournaments.jsonl`、`legacy_tournament_results.jsonl`、`manifest.json` を書く。各表の行数は manifest の `tables` に入る。`convert` と `convert-matches` を `--force` で流し直して変換が途中で止まった場合は、前の変換結果と成功時のレポートが残る。対局とチャンクの書き出しはファイル上の位置を索引にし、開始時刻と ID の順に 1 局ずつ読んで棋譜を 1 行ずつ書く。大きな棋譜が重なっても、棋譜の本文はまとめてメモリに持たない。レポートにはゲームごとの移した数と理由ごとの除いた数、記録だけのアカウント数、退会した席数、同一アカウント ID に付いた移行局数の最大と道具の版を書く。
 
+`match_players.turn_order`（[ADR 0133](adr/0133-detailed-stats.md)）を足す前の道具で作った `convert-matches/` には、この列がない。その出力を `load` や `cleanup` に渡すと、整数でない列として止まる。前の変換結果は使い回さず、`convert-matches --force` で作り直す（リハーサルの作業ディレクトリを使い回さない理由の 1 つ）。投入先の D1 には、旧版の対局を入れる前（切り替えの日より前）に `apps/web/migrations/0028_match_players_turn_order.sql` が当たっていることを前提とする。
+
 `byGame[game].details` には、次の下位の理由のうち 0 でない数を書く（[ADR 0106](adr/0106-legacy-match-conversion-checks.md)）。
 
 | 理由              | 下位の理由                  | 検査                                                                                      |

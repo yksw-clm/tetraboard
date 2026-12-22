@@ -45,6 +45,7 @@ export interface TournamentWins {
 
 export interface MypageData {
   createdAt: number | null;
+  premiumUntil?: number | null;
   total: number;
   standings: Standing[];
   recent: MatchPage;

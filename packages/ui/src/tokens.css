@@ -156,6 +156,18 @@
   --mypage-bar-gap: 2px;
   --mypage-legend-dot: 10px;
   --mypage-mode-height: 28px;
+  --stats-seat-badge-size: 1.25em;
+  --stats-period-width: 320px;
+  --stats-chart-height: 150px;
+  --stats-axis-width: 38px;
+  --stats-axis-label-width: 32px;
+  --stats-tick-height: 18px;
+  --stats-chart-dot: 10px;
+  --stats-reason-bar: 6px;
+  --stats-opponent-avatar: 28px;
+  --stats-opponent-count-width: 6.5em;
+  --stats-preview-blur: 2px;
+  --stats-preview-card-width: 360px;
   --fs-mypage-total: 28px;
   --c-mypage-profile-note: rgb(255 255 255 / 80%);
   --c-mypage-rank-2: #9fb3a6;

@@ -19,12 +19,11 @@ export const premiumPerks: readonly PremiumPerk[] = [
     ready: true,
   },
   {
-    // TODO(TB-139): 特典の公開時に ready を true にする。
     id: "records",
     title: "詳しい戦績",
     body: "相手ごと、先手と後手ごとの勝ち負けと、レートのはじめからの移り変わりを見られます。",
     art: "bars",
-    ready: false,
+    ready: true,
   },
   {
     // TODO(TB-138): 特典の公開時に ready を true にする。
