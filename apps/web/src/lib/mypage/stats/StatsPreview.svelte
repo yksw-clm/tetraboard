@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { premiumInfoPath } from "#lib/advantage/access.ts";
+  import { premiumInfoPath } from "#lib/premium/paths.ts";
   import DetailedStatsView from "./DetailedStatsView.svelte";
   import { sampleNow, sampleStats } from "./sample.ts";
 </script>

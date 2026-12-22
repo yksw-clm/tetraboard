@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { premiumInfoPath, type AdvantageAccess } from "./access";
+  import { premiumInfoPath } from "#lib/premium/paths.ts";
+  import type { AdvantageAccess } from "./access";
   import AdvantageGraph from "./AdvantageGraph.svelte";
   import { advantageLabel, advantageSwings } from "./points";
   import type { Advantage } from "./protocol";
