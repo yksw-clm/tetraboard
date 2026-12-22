@@ -28,7 +28,7 @@
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
   let busy = $state(false);
   let portalError = $state<"rate_limited" | "stripe_failed">();
-  const checkout: SubmitFunction = ({ action, cancel }) => {
+  const checkout: SubmitFunction = ({ cancel }) => {
     if (busy) {
       cancel();
       return;
@@ -37,9 +37,12 @@
     portalError = undefined;
     return async ({ result, update }) => {
       try {
-        if (action.pathname === "/settings" && result.type === "failure") {
-          portalError = result.status === 429 ? "rate_limited" : "stripe_failed";
-          return;
+        if (result.type === "failure") {
+          const failureCode = result.data?.portalError;
+          if (failureCode === "rate_limited" || failureCode === "stripe_failed") {
+            portalError = failureCode;
+            return;
+          }
         }
         if (result.type === "redirect") close();
         await update({ reset: false });

@@ -385,3 +385,26 @@ test("顧客の行がなければ、退会した本人の契約だけを止め�
   });
   expect(await row()).toBeNull();
 });
+
+test("契約のスケジュールの出来事では本文の予約内容を使わず、参照先の契約を取り直す", async () => {
+  const { fake, send } = setup();
+  await owner();
+  for (const [type, reference] of [
+    ["subscription_schedule.created", { subscription: subscriptionId }],
+    ["subscription_schedule.updated", { subscription: subscriptionId }],
+    [
+      "subscription_schedule.released",
+      { subscription: null, released_subscription: subscriptionId },
+    ],
+    ["subscription_schedule.canceled", { subscription: subscriptionId }],
+    ["subscription_schedule.completed", { subscription: subscriptionId }],
+    ["subscription_schedule.aborted", { subscription: subscriptionId }],
+  ] as const) {
+    const before = fake.requests.length;
+    expect((await send(event(type, reference))).status).toBe(200);
+    expect(fake.requests[before]?.path).toBe(`/v1/subscriptions/${subscriptionId}`);
+  }
+  const before = fake.requests.length;
+  expect((await send(event("subscription_schedule.released", {}))).status).toBe(200);
+  expect(fake.requests).toHaveLength(before);
+});

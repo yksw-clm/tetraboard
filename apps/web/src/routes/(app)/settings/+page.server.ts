@@ -10,6 +10,7 @@ import type { Actions, PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ locals: { session } }) => ({
   premiumSummary: session ? await readPremiumSummary(env.DB, session.accountId, Date.now()) : null,
+  portalAvailable: premiumConfig(env, { quiet: true }).ok,
   offered: session !== null && premiumOffered(env),
   suspended: Boolean(session?.suspension),
 });

@@ -43,7 +43,13 @@ test.each([
     () =>
       render(SettingsPage, {
         params,
-        data: { ...data, premiumSummary: null, offered: false, suspended: false },
+        data: {
+          ...data,
+          premiumSummary: null,
+          portalAvailable: false,
+          offered: false,
+          suspended: false,
+        },
         form: null,
       }),
   ],

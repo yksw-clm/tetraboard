@@ -65,7 +65,7 @@ async function saveCustomer() {
     ),
     env.DB.prepare("INSERT INTO premium_customers VALUES (?, 'cus_portal', 0)").bind(accountId),
     env.DB.prepare(
-      "INSERT INTO premium_subscriptions VALUES ('sub_portal', ?, 'active', 'month', 0, ?, 0, 0)",
+      "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub_portal', ?, 'active', 'month', 0, ?, 0, 0)",
     ).bind(accountId, renewsAt),
   ]);
 }
@@ -79,7 +79,14 @@ test("受付を閉じていても設定に契約が出て Stripe のポータル
   await saveCustomer();
   const { settings, portal, fake, limit } = setup();
   await expect(settings(member)).resolves.toEqual({
-    premiumSummary: { kind: "active", plan: "month", renewsAt },
+    premiumSummary: {
+      kind: "active",
+      plan: "month",
+      renewsAt,
+      scheduledPlan: null,
+      trialing: false,
+    },
+    portalAvailable: true,
     offered: false,
     suspended: false,
   });

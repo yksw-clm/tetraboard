@@ -1,52 +1,67 @@
-import type { PremiumPlan } from "#lib/premium/renewal-date.ts";
+import type { PremiumPlan } from "#lib/premium/plans.ts";
 import { PREMIUM_GRACE_MS } from "./entitlement";
+import type { ScheduledPlan } from "./subscription";
 
 export type PremiumSummary =
-  | { kind: "active"; plan: PremiumPlan; renewsAt: number }
+  | {
+      kind: "active";
+      plan: PremiumPlan;
+      renewsAt: number;
+      scheduledPlan: ScheduledPlan;
+      trialing: boolean;
+    }
   | { kind: "canceling"; plan: PremiumPlan; endsAt: number }
   | { kind: "past_due"; plan: PremiumPlan; fixBy: number }
-  | { kind: "unpaid"; plan: PremiumPlan }
-  | { kind: "ended"; endedAt: number | null };
+  | { kind: "unpaid"; plan: PremiumPlan; pastDue?: true }
+  | { kind: "ended"; endedAt: number };
 
 type SubscriptionRow = {
-  status: string | null;
+  status: string;
   plan: PremiumPlan;
   current_period_start: number;
-  current_period_end: number | null;
+  current_period_end: number;
   cancel_at_period_end: number;
+  scheduled_plan: ScheduledPlan;
 };
 
-// 猶予が過ぎても、Stripe が past_due の間は支払いを確かめられるようにする。
 export async function readPremiumSummary(
   db: D1Database,
   accountId: string,
-  _now: number,
+  now: number,
 ): Promise<PremiumSummary | null> {
   const row = await db
     .prepare(`
-    SELECT s.status, s.plan, s.current_period_start, s.current_period_end, s.cancel_at_period_end
-    FROM premium_customers c
-    LEFT JOIN premium_subscriptions s ON s.account_id = c.account_id
-    WHERE c.account_id = ?
+    SELECT status, plan, current_period_start, current_period_end, cancel_at_period_end, scheduled_plan
+    FROM premium_subscriptions
+    WHERE account_id = ? AND status IN ('active', 'trialing', 'past_due', 'unpaid', 'paused', 'canceled')
     ORDER BY CASE
-      WHEN s.status IN ('active', 'trialing') THEN 0
-      WHEN s.status = 'past_due' THEN 1
-      WHEN s.status IN ('unpaid', 'paused') THEN 2
+      WHEN status IN ('active', 'trialing') THEN 0
+      WHEN status = 'past_due' THEN 1
+      WHEN status IN ('unpaid', 'paused') THEN 2
       ELSE 3
-    END, s.current_period_end DESC, s.subscription_id
+    END, current_period_end DESC, subscription_id
     LIMIT 1
   `)
     .bind(accountId)
     .first<SubscriptionRow>();
   if (row === null) return null;
   const { status, plan, current_period_end: end } = row;
-  if ((status === "active" || status === "trialing") && end !== null) {
+  if (status === "active" || status === "trialing") {
     return row.cancel_at_period_end
       ? { kind: "canceling", plan, endsAt: end }
-      : { kind: "active", plan, renewsAt: end };
+      : {
+          kind: "active",
+          plan,
+          renewsAt: end,
+          scheduledPlan: row.scheduled_plan,
+          trialing: status === "trialing",
+        };
   }
   if (status === "past_due") {
-    return { kind: "past_due", plan, fixBy: row.current_period_start + PREMIUM_GRACE_MS };
+    const fixBy = row.current_period_start + PREMIUM_GRACE_MS;
+    return now < fixBy
+      ? { kind: "past_due", plan, fixBy }
+      : { kind: "unpaid", plan, pastDue: true };
   }
   if (status === "unpaid" || status === "paused") return { kind: "unpaid", plan };
   return { kind: "ended", endedAt: end };

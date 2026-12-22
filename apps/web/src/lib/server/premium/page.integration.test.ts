@@ -182,7 +182,7 @@ test("入っている人は契約を作らず Premium へ戻す", async () => {
   await saveAccount();
   const now = Date.now();
   await env.DB.prepare(
-    "INSERT INTO premium_subscriptions VALUES (?, ?, 'active', 'month', ?, ?, 0, 0)",
+    "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at) VALUES (?, ?, 'active', 'month', ?, ?, 0, 0)",
   )
     .bind(subscription, accountId, now, now + 60_000)
     .run();

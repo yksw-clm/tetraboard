@@ -1,6 +1,7 @@
 # 0128 Premium の決済の土台（Stripe の呼び出し、Webhook、資格の読み方）
 
 - 状態: 採用
+- 一部を [0132](0132-premium-page.md) で変更: `premium_subscriptions` に `scheduled_plan` を足し、契約のスケジュールの出来事も受ける
 - 日付: 2026-12-23
 
 ## 状況

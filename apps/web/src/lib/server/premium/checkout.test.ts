@@ -108,7 +108,7 @@ test("受付が閉じているときとゲストを断り、資格があれば�
       accountId,
     ),
     env.DB.prepare(
-      "INSERT INTO premium_subscriptions VALUES (?, ?, 'active', 'month', ?, ?, 0, 0)",
+      "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at) VALUES (?, ?, 'active', 'month', ?, ?, 0, 0)",
     ).bind(subscriptionId, accountId, now, end),
   ]);
   expect(await start()).toEqual({ kind: "manage" });

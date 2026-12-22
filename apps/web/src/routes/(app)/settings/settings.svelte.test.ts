@@ -9,6 +9,7 @@ const data = {
   suspension: null,
   availableProviders: [],
   premiumSummary: null,
+  portalAvailable: false,
   offered: false,
   suspended: false,
 };

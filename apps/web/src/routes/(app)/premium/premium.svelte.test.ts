@@ -14,6 +14,7 @@ const data: PageData = {
   premiumUntil: null,
   nextRenewal: null,
   premiumSummary: null,
+  portalAvailable: false,
   offered: true,
   perks: premiumPerks,
   legalLinks: [],

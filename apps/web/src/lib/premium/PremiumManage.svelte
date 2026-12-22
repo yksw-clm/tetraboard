@@ -11,9 +11,11 @@
     offered,
     suspended,
     portalError,
+    portalAvailable,
   }: {
     summary: PremiumSummary;
     offered: boolean;
+    portalAvailable: boolean;
     suspended: boolean;
     portalError?: "stripe_failed" | "rate_limited";
   } = $props();
@@ -61,37 +63,38 @@
   {:else if summary.kind === "unpaid"}
     <p class="warn">支払いができていないため、特典が止まっています。</p>
   {/if}
-  {#if summary.kind !== "unpaid" && (summary.kind !== "ended" || summary.endedAt !== null)}
+  {#if summary.kind === "active"}
     <dl>
-      {#if summary.kind === "active"}
-        <div>
-          <dt>次の更新日</dt>
-          <dd>{formatPremiumDate(summary.renewsAt)}</dd>
-        </div>
+      <div>
+        <dt>次の更新日</dt>
+        <dd>{formatPremiumDate(summary.renewsAt)}</dd>
+      </div>
+      {#if summary.scheduledPlan === null && !summary.trialing}
         <div>
           <dt>次の金額</dt>
           <dd>{premiumPlans[summary.plan].price}</dd>
-        </div>
-      {:else if summary.kind === "canceling"}
-        <div>
-          <dt>終わる日</dt>
-          <dd>{formatPremiumDate(summary.endsAt)}</dd>
-        </div>
-        <div>
-          <dt>次の金額</dt>
-          <dd>かかりません（解約の予約があります）</dd>
-        </div>
-      {:else if summary.kind === "past_due"}
-        <div>
-          <dt>払えていない金額</dt>
-          <dd>{premiumPlans[summary.plan].price}</dd>
-        </div>
-      {:else if summary.endedAt !== null}
-        <div>
-          <dt>終わった日</dt>
-          <dd>{formatPremiumDate(summary.endedAt)}</dd>
         </div>
       {/if}
+    </dl>
+    {#if summary.scheduledPlan === "unknown"}
+      <p>切り替えの予約があります。金額は「支払いと解約」で確かめられます。</p>
+    {:else if summary.scheduledPlan !== null}
+      <p>次の更新で{premiumPlans[summary.scheduledPlan].label}に変わります。</p>
+    {/if}
+  {:else if summary.kind === "canceling"}
+    <dl>
+      <div>
+        <dt>終わる日</dt>
+        <dd>{formatPremiumDate(summary.endsAt)}</dd>
+      </div>
+    </dl>
+    <p>次の請求はかかりません（解約の予約があります）。</p>
+  {:else if summary.kind === "ended"}
+    <dl>
+      <div>
+        <dt>終わった日</dt>
+        <dd>{formatPremiumDate(summary.endedAt)}</dd>
+      </div>
     </dl>
   {/if}
   {#if failure}
@@ -101,26 +104,31 @@
         : "Stripe とつながりませんでした。時間をおいてもう一度試してください。"}
     </p>
   {/if}
-  <form
-    class="actions"
-    method="POST"
-    action="/settings?/portal"
-    use:enhance={submit}
-    aria-busy={busy}
-  >
-    {#if summary.kind === "past_due" || summary.kind === "unpaid"}
-      <Button variant="primary" type="submit" disabled={busy}>カードを確かめる</Button>
-    {:else if summary.kind === "canceling"}
-      <Button variant="primary" type="submit" disabled={busy}>続ける</Button>
-    {:else if summary.kind === "ended" && offered}
-      <Button variant="primary" href="/premium" aria-disabled={busy}>もう一度申し込む</Button>
-    {/if}
-    {#if summary.kind !== "unpaid"}
-      <Button type="submit" disabled={busy}>
-        {summary.kind === "ended" ? "領収書を見る" : "支払いと解約"}
-      </Button>
-    {/if}
-  </form>
+  {#if portalAvailable}
+    <form
+      class="actions"
+      method="POST"
+      action="/settings?/portal"
+      use:enhance={submit}
+      aria-busy={busy}
+    >
+      {#if summary.kind === "past_due" || summary.kind === "unpaid"}
+        <Button variant="primary" type="submit" disabled={busy}>カードを確かめる</Button>
+      {:else if summary.kind === "canceling"}
+        <Button variant="primary" type="submit" disabled={busy}>続ける</Button>
+      {/if}
+      {#if summary.kind === "ended" && offered && !busy}
+        <Button variant="primary" href="/premium">もう一度申し込む</Button>
+      {/if}
+      {#if summary.kind !== "unpaid" || summary.pastDue}
+        <Button type="submit" disabled={busy}>
+          {summary.kind === "ended" ? "領収書を見る" : "支払いと解約"}
+        </Button>
+      {/if}
+    </form>
+  {:else}
+    <p>いまは Stripe の画面を開けません。時間をおいてもう一度開いてください。</p>
+  {/if}
   <p class="small">カードの変更、領収書、解約は Stripe の画面で行います。</p>
 </div>
 

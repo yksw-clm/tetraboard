@@ -117,6 +117,7 @@
               <PremiumManage
                 summary={data.premiumSummary}
                 offered={data.offered}
+                portalAvailable={data.portalAvailable}
                 suspended={data.suspended}
               />
             {/if}

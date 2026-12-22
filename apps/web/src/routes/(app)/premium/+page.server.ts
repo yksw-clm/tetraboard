@@ -82,6 +82,7 @@ export const load: PageServerLoad = async ({ locals: { session }, url, parent })
     nextRenewal,
     premiumSummary,
     offered,
+    portalAvailable: offered || premiumConfig(env, { quiet: true }).ok,
     perks: offered ? premiumPerks : [],
     legalLinks: offered ? legalLinks : [],
     returned,

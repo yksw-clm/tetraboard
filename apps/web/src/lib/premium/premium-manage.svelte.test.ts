@@ -6,7 +6,7 @@ import { testProfile } from "../../../test/profile";
 import PremiumManage from "./PremiumManage.svelte";
 
 const date = Date.UTC(2027, 0, 23);
-const props = { offered: false, suspended: false };
+const props = { offered: false, suspended: false, portalAvailable: true };
 const account = {
   state: "member",
   id: "member",
@@ -17,7 +17,13 @@ const account = {
 test("契約ごとの案内とポータルのボタン、メニューの入口を表示する", async () => {
   const screen = await render(PremiumManage, {
     ...props,
-    summary: { kind: "active", plan: "month", renewsAt: date },
+    summary: {
+      kind: "active",
+      plan: "month",
+      renewsAt: date,
+      scheduledPlan: null,
+      trialing: false,
+    },
   });
   const button = (name: string) => screen.getByRole("button", { name, exact: true });
   await expect.element(screen.getByText("2027年1月23日")).toBeVisible();
@@ -33,7 +39,7 @@ test("契約ごとの案内とポータルのボタン、メニューの入口�
     summary: { kind: "canceling", plan: "year", endsAt: date },
     suspended: true,
   });
-  await expect.element(screen.getByText("かかりません（解約の予約があります）")).toBeVisible();
+  await expect.element(screen.getByText(/かかりません（解約の予約があります）/)).toBeVisible();
   await expect.element(screen.getByText(/アカウントが止められている間も/)).toBeVisible();
   await expect.element(button("続ける")).toBeVisible();
   await expect.element(button("支払いと解約")).toBeVisible();
@@ -44,7 +50,7 @@ test("契約ごとの案内とポータルのボタン、メニューの入口�
     portalError: "rate_limited",
   });
   await expect.element(screen.getByText(/2027年1月23日 までにカードを確かめないと/)).toBeVisible();
-  await expect.element(screen.getByText("4,800 円")).toBeVisible();
+  await expect.element(screen.getByText("4,800 円")).not.toBeInTheDocument();
   await expect.element(button("カードを確かめる")).toBeVisible();
   await expect.element(button("支払いと解約")).toBeVisible();
   await expect.element(screen.getByRole("alert")).toHaveTextContent("少し時間をおいてください。");
@@ -72,9 +78,23 @@ test("契約ごとの案内とポータルのボタン、メニューの入口�
   await expect.element(screen.getByText("終わった日")).toBeVisible();
   await expect.element(button("領収書を見る")).toBeVisible();
   await expect.element(rejoin).not.toBeInTheDocument();
-  await screen.rerender({ ...props, offered: true, summary: { kind: "ended", endedAt: null } });
+  await screen.rerender({ ...props, offered: true, summary: { kind: "ended", endedAt: date } });
   await expect.element(rejoin).toHaveAttribute("href", "/premium");
-  await expect.element(screen.getByText("終わった日")).not.toBeInTheDocument();
+  await screen.rerender({ ...props, portalAvailable: false });
+  await expect.element(button("領収書を見る")).not.toBeInTheDocument();
+  await expect.element(screen.getByText(/いまは Stripe の画面を開けません/)).toBeVisible();
+
+  for (const [scheduledPlan, message] of [
+    ["month", "次の更新で月払いに変わります。"],
+    ["unknown", "切り替えの予約があります。金額は「支払いと解約」で確かめられます。"],
+  ] as const) {
+    await screen.rerender({
+      ...props,
+      summary: { kind: "active", plan: "year", renewsAt: date, scheduledPlan, trialing: false },
+    });
+    await expect.element(screen.getByText(message)).toBeVisible();
+    await expect.element(screen.getByText("次の金額")).not.toBeInTheDocument();
+  }
 
   const menu = await render(AccountSummary, { account, premiumMenu: "offer" });
   const entry = menu.getByRole("link", { name: /Premium/ });

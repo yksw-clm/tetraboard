@@ -60,7 +60,7 @@ test("アカウントとメニューの状態を同じ D1 の往復で読み、�
 
   const now = Date.now();
   await env.DB.prepare(
-    "INSERT INTO premium_subscriptions VALUES ('sub_menu', ?, 'active', 'month', ?, ?, 0, 0)",
+    "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub_menu', ?, 'active', 'month', ?, ?, 0, 0)",
   )
     .bind(accountId, now, now + 60_000)
     .run();

@@ -1,3 +1,5 @@
+import { premiumEntry } from "#lib/premium/entry.ts";
+
 export const advantageGameIds = ["reversi"] as const;
 
 export const premiumInfoPath = "/premium";
@@ -10,6 +12,6 @@ export function advantageAccess(
   showEntry: boolean,
 ): AdvantageAccess {
   if (!advantageGameIds.some((id) => id === gameId)) return "hidden";
-  if (premium) return "graph";
-  return showEntry ? "entry" : "hidden";
+  const access = premiumEntry(premium, showEntry);
+  return access === "perk" ? "graph" : access;
 }
