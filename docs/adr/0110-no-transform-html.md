@@ -42,4 +42,5 @@ Cloudflare は応答の CSP ヘッダーを読み、差し込むスクリプト�
 ## まだ決めていないこと
 
 - `no-store, no-transform` の組み合わせで差し込みが止まるかどうか。文書の例は `public, no-transform` だけなので、ステージングに出たあとに確かめる。止まらなければ、ゾーンの設定で止める手順を切り替えの手順に足し、オーナーに頼む。
-- Worker の側の圧縮が、門番（[0096](0096-gatekeeper.md)）の service binding を通しても二重にならないか。これもステージングで確かめる。
+- Worker の側の圧縮が、門番（[0096](0096-gatekeeper.md)）の service binding を通しても二重にならないか。また、門番が `request.cf.clientAcceptEncoding` を新版へ渡せるか（渡せないと、Cloudflare が書き換えた `Accept-Encoding` から方式を選ぶ）。どちらもステージングで確かめる。
+- 門番が自分で返す画面と、門番が通す旧版の HTML には `no-transform` が付かない。門番の画面の CSP には nonce がないので、差し込まれたスクリプトは CSP で止まり、console に違反が出る。切り替えの期間だけのことなので、そのままにする。

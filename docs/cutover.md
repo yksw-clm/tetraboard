@@ -139,7 +139,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】本番の見張り A・B・4・6・7 が有効で、しきい値を緩めた SQL で本番の件数を数えていることを確かめた（[本番への付け替え](monitoring.md#本番への付け替え)の 4）。切り替えのあとに鳴り続けていない。
 - [ ] 【オーナー】realtime の定期処理（毎時 23 分）が 1 回成功したことを Workers のログで確かめる。
 - [ ] 【オーナー】`/admin` を開ける。
-- [ ] 【作業者】Chromium と Safari の開発者ツールの console を開いたまま、トップ、ロビー、ルーム、練習、ログイン、設定、プレイヤーページ、`/admin` を開き、CSP の違反が出ないことを確かめる。Cloudflare が差し込むスクリプトは CSP の nonce を付けてくるので、CSP では止まらない（Web Analytics は次の行で確かめる。[ADR 0110](adr/0110-no-transform-html.md)）。
+- [ ] 【作業者】Chromium と Safari の開発者ツールの console を開いたまま、トップ、ロビー、ルーム、練習、ログイン、設定、プレイヤーページ、`/admin` を開き、CSP の違反が出ないことを確かめる。Cloudflare が差し込むスクリプトは CSP の nonce を付けてくるので、CSP では止まらない（Web Analytics は次の行で確かめる。[ADR 0110](adr/0110-no-transform-html.md)）。門番（[ADR 0096](adr/0096-gatekeeper.md)）が自分で返す画面には nonce がないので、Cloudflare が差し込んだスクリプトが CSP で止まり、違反が出ることがある。門番の画面で出る違反は問題ない。
 - [ ] 【作業者】プライバシーポリシーの改定（TB-78）が出たら、`packages/deploy-env` の本番の `usageDataset` に `tetraboard_prod_events` を入れる PR を出し、本番で利用状況の計測を始める（[ADR 0107](adr/0107-usage-measurement.md)）。改定の前には入れない。
 - [ ] 【作業者】切り替えから 2 週間後、戻し方 C で直した問題が HTTPS に関わらないことを確かめ、別の PR で HSTS を `max-age=31536000` に延ばす（ADR 0094 の決定 3）。
 - [ ] 【作業者】ステージングの `next.tetraboard.net` が動く。
