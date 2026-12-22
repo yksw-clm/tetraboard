@@ -1,3 +1,4 @@
+import type { RatingChange, RatingExclusion } from "@tetraboard/rating-store";
 import { ratedCpuTier } from "@tetraboard/game-core";
 import { publicEloRating, publicSkillRating, skillPolicy } from "@tetraboard/rating/public";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
@@ -52,6 +53,8 @@ export interface RatedRoom {
   readonly releaseAttempts: number;
   readonly releasedAt: number | null;
   readonly seats: readonly RatedSeat[];
+  readonly exclusion: RatingExclusion | null;
+  readonly result: readonly (RatingChange | null)[] | null;
 }
 
 export interface LoadedRoom {
@@ -183,7 +186,8 @@ export function disconnectedSeats(room: LoadedRoom): readonly Seat[] {
 }
 
 function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot {
-  const { values, state, seats, game } = room;
+  const { values, state, seats, game, rated } = room;
+  const publicRating = game.rating === "elo" ? publicEloRating : publicSkillRating;
   const yourSeat = seatOf(room, playerId);
   const started = isStarted(room);
   const outcome = started ? game.outcome(state) : null;
@@ -196,15 +200,32 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     settings: values.settings,
     hostId: values.hostId,
     rated:
-      room.rated === null
+      rated === null
         ? null
         : {
-            startDeadline: started || room.rated.abortedAt !== null ? null : room.rated.deadlineAt,
-            seats: room.rated.seats.map(({ rating, games }) => ({
-              rating: game.rating === "elo" ? publicEloRating(rating) : publicSkillRating(rating),
+            startDeadline: started || rated.abortedAt !== null ? null : rated.deadlineAt,
+            seats: rated.seats.map(({ rating, games }) => ({
+              rating: publicRating(rating),
               games,
             })),
-            result: null,
+            result:
+              outcome === null
+                ? null
+                : rated.exclusion !== null
+                  ? { excluded: true }
+                  : rated.result === null
+                    ? null
+                    : {
+                        excluded: false,
+                        changes: rated.result.map((change) =>
+                          change === null
+                            ? null
+                            : {
+                                rating: publicRating(change.rating),
+                                games: change.games,
+                              },
+                        ),
+                      },
           },
     seatCount: values.seatCount,
     seats,
@@ -453,6 +474,8 @@ export function createRatedRoom(
         releaseAttempts: 0,
         releasedAt: null,
         seats: ratedSeats,
+        exclusion: null,
+        result: null,
       },
       seats,
       seatJoinedAt: seats.map(() => now),
@@ -482,9 +505,16 @@ export function ratedEntryStatus(
   const seat = rated.seats.findIndex(({ accountId: id }) => id === accountId);
   if (seat === -1) return "none";
   if (!isStarted(room)) return "playing";
-  if (room.leftSeats.has(seat) || room.droppedSeats.has(seat) || game.outcome(state) !== null)
-    return "finished";
-  return game.forfeit(state, seat, "left", ctx).length > 0 ? "playing" : "finished";
+  if (game.outcome(state) !== null) return "finished";
+  return hasActiveRatedSeat(room, seat, ctx) ? "playing" : "finished";
+}
+
+export function hasActiveRatedSeat(room: LoadedRoom, seat: Seat, ctx: DecideContext): boolean {
+  return (
+    !room.leftSeats.has(seat) &&
+    !room.droppedSeats.has(seat) &&
+    room.game.forfeit(room.state, seat, "left", ctx).length > 0
+  );
 }
 
 export function joinRoom(

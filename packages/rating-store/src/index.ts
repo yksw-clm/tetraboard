@@ -10,7 +10,7 @@ export interface Database<S extends Statement<S>> {
 }
 
 /** matches.rating_exclusion の値（ADR 0043 の決定 9、10）。 */
-export type RatingExclusion = "rating_conflict" | "cpu_error" | "rules_error";
+export type RatingExclusion = "rating_conflict" | "cpu_error" | "rules_error" | "rating_error";
 
 /** 成立したときに読んだ、人間 1 人のそのゲームのレート（控え）。行がなかった人は games = 0。 */
 export interface RatingSnapshot {
@@ -88,7 +88,7 @@ export function ratingChangeStatements<S extends Statement<S>>(
   return changes.flatMap(({ snapshot, rating, sigma, games }) => {
     const { accountId } = snapshot;
     if (games !== snapshot.games + 1) {
-      throw new Error(`局数は控えの局数に 1 を足した値でなければなりません: ${accountId}`);
+      throw new Error("局数は控えの局数に 1 を足した値でなければなりません");
     }
     return [
       db
@@ -132,8 +132,7 @@ export function releaseRoomEntriesStatement<S extends Statement<S>>(
 
 /**
  * 返した文を archiveMatch の batch に足す。ADR 0011 の保存の再試行ごとに呼び直し、控えを確かめ直す。
- * ずれは呼び出し側のルーム（タスク 2b）で記録し、matches の rated / rating_exclusion の書き込みも
- * タスク 2b で archiveMatch に足す。
+ * ずれの記録と matches への除外理由の書き込みは、呼び出し側で行う。
  */
 export async function prepareRatedArchive<S extends Statement<S>>(
   db: Database<S>,
