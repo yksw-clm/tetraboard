@@ -25,6 +25,7 @@ export type Participant = {
   name: string;
   seat: number;
   color: unknown;
+  side: unknown;
 } & (
   | { kind: "human"; accountId: string | null; retired: boolean }
   | { kind: "cpu"; level: string | number }
@@ -35,7 +36,7 @@ export function participants(value: unknown): Participant[] | null {
   const players: Participant[] = [];
   for (const player of value) {
     if (!object(player)) return null;
-    const { id, name, seat, color, kind, accountId, retired, level } = player;
+    const { id, name, seat, color, side, kind, accountId, retired, level } = player;
     if (
       typeof id !== "string" ||
       !id ||
@@ -44,7 +45,7 @@ export function participants(value: unknown): Participant[] | null {
       !Number.isSafeInteger(seat)
     )
       return null;
-    const common = { id, name, seat, color };
+    const common = { id, name, seat, color, side };
     if (
       kind === "human" &&
       (accountId == null || typeof accountId === "string") &&
