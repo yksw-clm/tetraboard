@@ -70,7 +70,12 @@ export function startAdvantage({ gameId, key, states, onPoint, onDone, onError }
       });
       worker.addEventListener("error", fail);
       worker.addEventListener("messageerror", fail);
-      const request: AdvantageRequest = { gameId, states, from: next };
+      const request: AdvantageRequest = {
+        gameId,
+        states,
+        from: next,
+        previousExact: entry.points[next - 1]?.exact === true,
+      };
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- 専用 Worker には origin を渡さない。
       worker.postMessage(request);
     } catch {

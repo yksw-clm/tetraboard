@@ -111,10 +111,21 @@ test("自動パス前後で中盤の同じ盤には同じ点を出す", () => {
   expect(assessReversi(before)).toEqual(point);
 });
 
-test("後に見込みが残る点の読み切りの印は外し、再開しても同じ点を返す", () => {
-  const end = { ...started, turn: null, end: { reason: "all_passed" as const } };
-  const states = [end, started, end];
-  const points = Array.from(assessReversiSequence(states, 0));
-  expect(points.map((point) => point?.exact)).toEqual([false, false, true]);
-  expect(Array.from(assessReversiSequence(states, 1))).toEqual(points.slice(1));
+test("読み切りの点をすぐ返し、直前の印を引き継いで再開できる", () => {
+  const states = play(replays[0]!).slice(-3);
+  const next = states[1]!;
+  let readNext = false;
+  Object.defineProperty(states, 1, {
+    get() {
+      readNext = true;
+      return next;
+    },
+  });
+  const sequence = assessReversiSequence(states, 0);
+  const first = sequence.next();
+  expect(first.value?.exact).toBe(true);
+  expect(readNext).toBe(false);
+  const rest = Array.from(sequence);
+  expect(rest.every((point) => point?.exact)).toBe(true);
+  expect(Array.from(assessReversiSequence(states, 1, first.value?.exact === true))).toEqual(rest);
 });

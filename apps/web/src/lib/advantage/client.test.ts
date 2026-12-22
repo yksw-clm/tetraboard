@@ -24,62 +24,68 @@ function options(key: string, states: readonly unknown[] = [{}, {}]) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-test("止めた局は続きから読み、そろった局は Worker を作らない", async () => {
-  const first = new FakeWorker();
-  const second = new FakeWorker();
-  const open = vi
-    .fn<() => FakeWorker>(function () {
-      return second;
-    })
-    .mockImplementationOnce(function () {
-      return first;
+test.each([null, { score: 3, exact: true }] as const)(
+  "止めた局は直前の点 %j を引き継いで再開する",
+  async (previous) => {
+    const first = new FakeWorker();
+    const second = new FakeWorker();
+    const open = vi
+      .fn<() => FakeWorker>(function () {
+        return second;
+      })
+      .mockImplementationOnce(function () {
+        return first;
+      });
+    vi.stubGlobal("Worker", open);
+    const key = `resume-${previous?.exact ?? false}:1`;
+    const calls = options(key);
+    const point = { score: 4, exact: true };
+
+    const job = startAdvantage(calls);
+    await Promise.resolve();
+    expect(first.postMessage).toHaveBeenCalledExactlyOnceWith({
+      gameId: "reversi",
+      states: calls.states,
+      from: 0,
+      previousExact: false,
     });
-  vi.stubGlobal("Worker", open);
-  const calls = options("resume:1");
-  const point = { score: 4, exact: true };
+    first.reply({ index: 0, advantage: previous });
+    job.stop();
+    first.reply({ index: 1, advantage: point });
+    expect(first.terminate).toHaveBeenCalledOnce();
+    expect(calls.onPoint.mock.calls).toEqual([[0, previous]]);
+    expect(calls.onDone).not.toHaveBeenCalled();
 
-  const job = startAdvantage(calls);
-  await Promise.resolve();
-  expect(first.postMessage).toHaveBeenCalledExactlyOnceWith({
-    gameId: "reversi",
-    states: calls.states,
-    from: 0,
-  });
-  first.reply({ index: 0, advantage: null });
-  job.stop();
-  first.reply({ index: 1, advantage: point });
-  expect(first.terminate).toHaveBeenCalledOnce();
-  expect(calls.onPoint.mock.calls).toEqual([[0, null]]);
-  expect(calls.onDone).not.toHaveBeenCalled();
+    const resumed = options(key);
+    startAdvantage(resumed);
+    await Promise.resolve();
+    expect(resumed.onPoint.mock.calls).toEqual([[0, previous]]);
+    expect(second.postMessage).toHaveBeenCalledExactlyOnceWith({
+      gameId: "reversi",
+      states: resumed.states,
+      from: 1,
+      previousExact: previous?.exact === true,
+    });
+    second.reply({ index: 1, advantage: point });
+    second.reply({ done: true });
+    expect(resumed.onPoint.mock.calls).toEqual([
+      [0, previous],
+      [1, point],
+    ]);
+    expect(resumed.onDone).toHaveBeenCalledOnce();
+    expect(second.terminate).toHaveBeenCalledOnce();
 
-  const resumed = options("resume:1");
-  startAdvantage(resumed);
-  await Promise.resolve();
-  expect(resumed.onPoint.mock.calls).toEqual([[0, null]]);
-  expect(second.postMessage).toHaveBeenCalledExactlyOnceWith({
-    gameId: "reversi",
-    states: resumed.states,
-    from: 1,
-  });
-  second.reply({ index: 1, advantage: point });
-  second.reply({ done: true });
-  expect(resumed.onPoint.mock.calls).toEqual([
-    [0, null],
-    [1, point],
-  ]);
-  expect(resumed.onDone).toHaveBeenCalledOnce();
-  expect(second.terminate).toHaveBeenCalledOnce();
-
-  const cached = options("resume:1");
-  startAdvantage(cached);
-  await Promise.resolve();
-  expect(open).toHaveBeenCalledTimes(2);
-  expect(cached.onPoint.mock.calls).toEqual([
-    [0, null],
-    [1, point],
-  ]);
-  expect(cached.onDone).toHaveBeenCalledOnce();
-});
+    const cached = options(key);
+    startAdvantage(cached);
+    await Promise.resolve();
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(cached.onPoint.mock.calls).toEqual([
+      [0, previous],
+      [1, point],
+    ]);
+    expect(cached.onDone).toHaveBeenCalledOnce();
+  },
+);
 
 test("最近開いた 20 局を残す", async () => {
   const open = vi.fn<() => FakeWorker>(function () {

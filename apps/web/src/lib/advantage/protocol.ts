@@ -7,6 +7,7 @@ export interface AdvantageRequest {
   gameId: string;
   states: readonly unknown[];
   from: number;
+  previousExact: boolean;
 }
 
 export type AdvantageResponse =

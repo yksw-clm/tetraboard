@@ -124,8 +124,11 @@ function refine(
   return { score: score === 0 ? 0 : score, exact: low === high && empty <= endgameEmpty };
 }
 
-/** 棋譜の 1 局面を採点する。開始前や石の数で勝敗が決まらない終局は null。 */
-export function assessReversi(state: ReversiState): Advantage | null {
+/**
+ * 棋譜の 1 局面を採点する。開始前や石の数で勝敗が決まらない終局は null。
+ * 直前を読み切った同じ棋譜の続きでは、solveToEnd を指定して処理量の上限なしで読む。
+ */
+export function assessReversi(state: ReversiState, { solveToEnd = false } = {}): Advantage | null {
   const { board, black, end } = state;
   if (black === null || end?.reason === "last_player") return null;
   if (end !== null) return { score: stoneDifference(board, black), exact: true };
@@ -152,6 +155,11 @@ export function assessReversi(state: ReversiState): Advantage | null {
     }
     const position = { board, turn, moves, passed, emptyIndices };
 
+    if (solveToEnd) {
+      const score = search(position, black, empty, empty, -Infinity, Infinity, new Map());
+      return { score, exact: true };
+    }
+
     const attempt = (depth: number, limit: number): number | undefined => {
       setWorkLimit(limit);
       try {
@@ -177,23 +185,16 @@ export function assessReversi(state: ReversiState): Advantage | null {
   }
 }
 
-/** 計算を途中から始めても、読み切りの印は棋譜の末尾で連続する範囲だけに付ける。 */
+/** 計算済みの直前の点を引き継ぎ、1 局面ずつ順に採点する。 */
 export function* assessReversiSequence(
   states: readonly ReversiState[],
   from: number,
+  previousExact = false,
 ): Generator<Advantage | null> {
-  const tail: (Advantage | null)[] = [];
-  let lastEstimate = -1;
+  let solveToEnd = previousExact;
   for (let i = from; i < states.length; i++) {
-    const point = assessReversi(states[i]!);
-    if (tail.length === 0 && !point?.exact) {
-      yield point;
-      continue;
-    }
-    if (point && !point.exact) lastEstimate = tail.length;
-    tail.push(point);
-  }
-  for (const [index, point] of tail.entries()) {
-    yield point?.exact && index < lastEstimate ? { ...point, exact: false } : point;
+    const point = assessReversi(states[i]!, { solveToEnd });
+    solveToEnd = point?.exact === true;
+    yield point;
   }
 }
