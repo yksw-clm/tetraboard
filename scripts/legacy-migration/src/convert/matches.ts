@@ -23,6 +23,8 @@ import {
   participants,
   type Participant,
 } from "./match-input.ts";
+import { readGomoku } from "./gomoku.ts";
+import { readFourGomoku } from "./four-gomoku.ts";
 import { ratedFourReversi, readFourReversi } from "./four-reversi.ts";
 import { readReversi, ratedReversi } from "./reversi.ts";
 
@@ -77,7 +79,7 @@ const games = new Map<
     read: ReadGame;
     rated: (record: Row) => boolean;
     fallback: (record: Row) => boolean;
-    ratingChanges: string;
+    ratingChanges: string | null;
   }
 >([
   [
@@ -99,6 +101,12 @@ const games = new Map<
         object(fourReversiRating) && fourReversiRating.usedFallback === true,
       ratingChanges: "skill_rating_changes.jsonl",
     },
+  ],
+  // 五目並べ 2 種は旧版にレート戦がない（ADR 0024、0025）。
+  ["gomoku", { read: readGomoku, rated: () => false, fallback: () => false, ratingChanges: null }],
+  [
+    "four-gomoku",
+    { read: readFourGomoku, rated: () => false, fallback: () => false, ratingChanges: null },
   ],
 ]);
 const gameIds = new Set([
@@ -223,7 +231,7 @@ export async function convertMatches(
     [...games].map(([game, adapter]) => [
       game,
       new Set(
-        readRows(source, adapter.ratingChanges)
+        (adapter.ratingChanges === null ? [] : readRows(source, adapter.ratingChanges))
           .filter(({ row }) => row.game === game)
           .map((row) => stringField(row, "match_id")),
       ),

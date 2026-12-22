@@ -108,6 +108,12 @@ export function readBoard(value: unknown, size: number, isColor: (cell: unknown)
   return value.flat() as unknown[];
 }
 
+export function isForfeitReason(reason: unknown): reason is ForfeitReason {
+  return (
+    reason === "resigned" || reason === "left" || reason === "timeout" || reason === "disconnected"
+  );
+}
+
 export function readReversiEvent<Color>(
   value: Row,
   isColor: (color: unknown) => color is Color,
@@ -126,13 +132,7 @@ export function readReversiEvent<Color>(
     typeof n === "number" && Number.isInteger(n) && n >= 0 && n < size;
   if (type === "place" && object(position) && coordinate(position.x) && coordinate(position.y))
     return { type, side: color, passedColors, x: position.x, y: position.y } as const;
-  if (
-    type === "eliminate" &&
-    (reason === "resigned" ||
-      reason === "left" ||
-      reason === "timeout" ||
-      reason === "disconnected")
-  )
-    return { type, side: color, passedColors, reason: reason satisfies ForfeitReason } as const;
+  if (type === "eliminate" && isForfeitReason(reason))
+    return { type, side: color, passedColors, reason } as const;
   return null;
 }
