@@ -1,7 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { textSkeleton } from "@tetraboard/realtime-api";
 import { writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { isAvatarPresetId } from "../../../../apps/web/src/lib/profile/avatars.ts";
 import {
   deletedPlayerName,
@@ -15,29 +14,17 @@ import {
   invalid,
   json,
   readRows,
-  readText,
   stringField,
   writeRows,
 } from "../jsonl.ts";
 import { checkSubject } from "../guards.ts";
 import { identity } from "../legacy.ts";
-import { checkOutputFile, publishFile, publishStage, repository, stagePath } from "../paths.ts";
+import { checkOutputFile, publishFile, publishStage, stagePath } from "../paths.ts";
 import { createdAt } from "../time.ts";
 
-const maxAge = 15_552_000_000;
+import { readBots, toolVersion } from "./common.ts";
 
-function toolVersion() {
-  const options = { cwd: repository, encoding: "utf8" } as const;
-  const head = spawnSync("git", ["rev-parse", "HEAD"], options);
-  const status = spawnSync("git", ["status", "--porcelain"], options);
-  return {
-    commit:
-      head.status === 0 && /^[0-9a-f]{40,64}$/u.test(head.stdout.trim())
-        ? head.stdout.trim()
-        : null,
-    dirty: status.status === 0 && status.stdout.length > 0,
-  };
-}
+const maxAge = 15_552_000_000;
 
 export async function convertAccounts(
   work: string,
@@ -49,12 +36,7 @@ export async function convertAccounts(
   let report = "";
   await publishStage(work, "convert", force, (directory) => {
     const { exportedAt: timestamp, synthetic } = manifest(source, 2);
-    const bots = new Set(
-      readText(dirname(botsPath), basename(botsPath))
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line && !line.startsWith("#")),
-    );
+    const bots = readBots(botsPath);
     const users = new Set<string>();
     const merged = new Set<string>();
     const excluded = {

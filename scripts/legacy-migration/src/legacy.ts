@@ -59,14 +59,14 @@ export const legacyTables: readonly ExportTable[] = [
     from: "matches",
     keys: ["id"],
     columns: ["id", "game", "mode", "started_at_ms", "ended_at_ms", "record_json"],
-    pageSize: 20,
+    pageSize: 5,
   },
   {
     table: "match_event_chunks",
     from: "match_event_chunks",
     keys: ["match_id", "chunk_index"],
     columns: ["match_id", "chunk_index", "start_index", "event_count", "events_json"],
-    pageSize: 20,
+    pageSize: 5,
   },
   {
     table: "match_participant_accounts",
@@ -168,7 +168,7 @@ export function writeLegacyManifest(
 export function writeLegacy(
   directory: string,
   timestamp: number,
-  data: LegacyData,
+  data: LegacyData & Partial<Record<string, Row[]>>,
   synthetic: boolean,
 ): void {
   const tables: Record<string, number> = {};

@@ -4,13 +4,8 @@ import type { Environment } from "./export.ts";
 import { integer, json, stringField } from "./jsonl.ts";
 import { publishFile } from "./paths.ts";
 
-const humanOpenRoom = "closed = 0 AND human_count > 0";
 const pendingChecks = [
-  [
-    "room_index",
-    ` WHERE ${humanOpenRoom} AND status = 'playing'`,
-    ["closed", "human_count", "status"],
-  ],
+  ["room_index", " WHERE closed = 0 AND status = 'playing'", ["closed", "status"]],
   ["account_room_seats", "", []],
   ["match_participant_accounts", " WHERE state = 'pending'", ["state"]],
   ["elo_rating_pending", "", []],
@@ -34,6 +29,16 @@ function invalidTime(column: "createdAt" | "updatedAt"): string {
     ELSE 1 END`;
 }
 
+function eligibleEntry(alias: "e" | "target"): string {
+  return `${alias}.deleted = 0 AND ${alias}.account_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM "user" AS u WHERE u.id = ${alias}.account_id)
+          AND EXISTS (
+            SELECT 1 FROM tournament_scores AS s
+            WHERE s.entry_id = ${alias}.id AND s.tournament_key = ${alias}.tournament_key
+              AND s.games >= 1 AND s.final_rank IS NOT NULL
+          )`;
+}
+
 export async function precheck(
   work: string,
   fetcher = fetch,
@@ -46,8 +51,11 @@ export async function precheck(
     { table: "user", columns: ["id", "username", "createdAt", "updatedAt", "publicProfileId"] },
     { table: "account", columns: ["userId"] },
     { table: "tournaments", columns: ["key", "game", "finalized_at_ms"] },
-    { table: "tournament_entries", columns: ["tournament_key", "account_id", "deleted"] },
+    { table: "tournament_entries", columns: ["id", "tournament_key", "account_id", "deleted"] },
+    { table: "tournament_scores", columns: ["entry_id", "tournament_key", "games", "final_rank"] },
     { table: "guest_account_merges", columns: ["guest_id", "account_id"] },
+    { table: "matches", columns: ["record_json"] },
+    { table: "match_event_chunks", columns: ["events_json"] },
   ]);
 
   async function count(sql: string): Promise<number> {
@@ -56,7 +64,7 @@ export async function precheck(
   }
 
   const rooms = await query(
-    `SELECT status, COUNT(*) AS n FROM room_index WHERE ${humanOpenRoom} AND status <> 'playing' GROUP BY status ORDER BY status`,
+    "SELECT status, COUNT(*) AS n FROM room_index WHERE closed = 0 AND status <> 'playing' GROUP BY status ORDER BY status",
   );
   const room_index = Object.fromEntries(
     rooms.map((row, index) => {
@@ -104,11 +112,16 @@ export async function precheck(
   const tournaments = {
     tournament_merged_collision: await count(
       `SELECT COUNT(*) AS n ${finalizedEntries}
+      AND ${eligibleEntry("e")}
       AND EXISTS (
         SELECT 1 FROM guest_account_merges AS m
         JOIN tournament_entries AS target
           ON target.tournament_key = e.tournament_key AND target.account_id = m.account_id
         WHERE m.guest_id = e.account_id AND target.account_id <> e.account_id
+          AND ${eligibleEntry("target")}
+          AND NOT EXISTS (
+            SELECT 1 FROM guest_account_merges AS next WHERE next.guest_id = target.account_id
+          )
       )`,
     ),
     tournament_unknown_account: await count(
@@ -121,7 +134,15 @@ export async function precheck(
       AND (game IS NULL OR game NOT IN ('four-shogi', 'four-reversi', 'four-gomoku'))`,
     ),
   };
-  const review = { room_index, profiles, tournaments };
+  const size = {
+    matches_record_json: await count(
+      "SELECT COALESCE(MAX(length(CAST(record_json AS BLOB))), 0) AS n FROM matches",
+    ),
+    match_event_chunks_events_json: await count(
+      "SELECT COALESCE(MAX(length(CAST(events_json AS BLOB))), 0) AS n FROM match_event_chunks",
+    ),
+  };
+  const review = { room_index, profiles, tournaments, size };
   publishFile(work, "reports", "precheck.json", json({ wait, review }), true);
 
   const waiting = Object.keys(wait).filter((key) => wait[key] !== 0);

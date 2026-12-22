@@ -150,11 +150,11 @@ test("対局と大会を 2 回書き出すと、全表が同じ順と値にな�
   await exportAccounts(work, false, timestamp, fetcher, env);
   expect(queries.filter(({ sql }) => sql.includes("FROM match_event_chunks"))).toEqual([
     {
-      sql: "SELECT match_id, chunk_index, start_index, event_count, events_json FROM match_event_chunks ORDER BY match_id, chunk_index LIMIT 20",
+      sql: "SELECT match_id, chunk_index, start_index, event_count, events_json FROM match_event_chunks ORDER BY match_id, chunk_index LIMIT 5",
       params: [],
     },
-    ...[19, 39].map((index) => ({
-      sql: "SELECT match_id, chunk_index, start_index, event_count, events_json FROM match_event_chunks WHERE (match_id, chunk_index) > (?, ?) ORDER BY match_id, chunk_index LIMIT 20",
+    ...Array.from({ length: 8 }, (_, index) => index * 5 + 4).map((index) => ({
+      sql: "SELECT match_id, chunk_index, start_index, event_count, events_json FROM match_event_chunks WHERE (match_id, chunk_index) > (?, ?) ORDER BY match_id, chunk_index LIMIT 5",
       params: ["match", index],
     })),
   ]);
@@ -224,9 +224,9 @@ test.each(["19", 19])("最後の鍵が型違いか繰り返しなら止める (%
     if (!sql.includes("FROM match_event_chunks")) return fetcher(input, request);
     return Promise.resolve(
       success(
-        Array.from({ length: 20 }, (_, index) => ({
+        Array.from({ length: 5 }, (_, index) => ({
           match_id: "match",
-          chunk_index: index === 19 ? chunk_index : index,
+          chunk_index: index === 4 ? chunk_index : index,
           start_index: index,
           event_count: 1,
           events_json: "[]",
