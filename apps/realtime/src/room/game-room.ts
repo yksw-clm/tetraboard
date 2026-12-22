@@ -16,6 +16,7 @@ import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch } from "./archive.ts";
 import { findGame } from "../games.ts";
+import { countMessage, type MessageLimitState } from "./message-limit.ts";
 import {
   actAsCpu,
   actInRoom,
@@ -64,6 +65,8 @@ const ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;
 const PRESENCE_CHECK_MS = 5 * 60 * 1000;
 const ARCHIVE_RETRY_MS = 10_000;
 const MAX_ARCHIVE_RETRY_MS = 60 * 60 * 1000;
+const MAX_SOCKET_MESSAGE_SIZE = 8192;
+const MESSAGE_LIMIT_LOG_INTERVAL_MS = 60_000;
 
 function readMatch(sql: SqlStorage) {
   return sql
@@ -151,6 +154,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #brokenDeadline: number | null = null;
   #alarmStartedAt: number | null = null;
   readonly #closedSockets = new WeakSet<WebSocket>();
+  readonly #messageLimits = new WeakMap<WebSocket, MessageLimitState>();
+  #lastMessageLimitLog: number | null = null;
+  #pendingMessageLimitCloses = 0;
   readonly #cpuTurns = new Map<Seat, { at: number; version: string; failedVersion?: string }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -200,6 +206,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     readonly seat?: Seat;
   }): Promise<RoomResult<RoomSnapshot>> {
     return guard("GameRoom.join", async () => {
+      const now = Date.now();
+      const decision = joinRoom(this.#room, input, now);
+      if (!decision.ok || decision.value.change === undefined) return this.#save(decision, now);
+
       // 退会の前に開いた接続や、退会の前に発行した券からは席に着かせない（ADR 0080 決定 5）。
       // 席に着いている人は退会できないので、確かめるのは着くときだけでよい。
       const deleted = await this.env.DB.prepare(
@@ -207,9 +217,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       )
         .bind(input.playerId)
         .first<number>("deleted");
-      if (deleted) return { ok: false, error: { code: "account_deleted" } };
-      const now = Date.now();
-      return this.#save(joinRoom(this.#room, input, now), now);
+      const checkedAt = Date.now();
+      const checked = joinRoom(this.#room, input, checkedAt);
+      if (checked.ok && checked.value.change !== undefined && deleted) {
+        return { ok: false, error: { code: "account_deleted" } };
+      }
+      return this.#save(checked, checkedAt);
     });
   }
 
@@ -785,13 +798,49 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     return guard("GameRoom.webSocketMessage", async () => {
+      if (this.#closedSockets.has(ws)) return;
+      const now = Date.now();
+      const { state, decision } = countMessage(this.#messageLimits.get(ws), now);
+      this.#messageLimits.set(ws, state);
+      if (decision === "close") {
+        ws.close(1008, "rate_limited");
+        this.#logMessageLimitClose(now);
+        this.#closeSocket(ws);
+        return;
+      }
+      const size = typeof message === "string" ? message.length : message.byteLength;
+      if (size > MAX_SOCKET_MESSAGE_SIZE) {
+        sendRoomMessage(ws, {
+          type: "result",
+          requestId: null,
+          result: { ok: false, error: { code: "message_too_large" } },
+        });
+        return;
+      }
       const { requestId, input } = parseClientMessage(message);
       const result: RoomResult<null> =
-        input === undefined
-          ? { ok: false, error: { code: "invalid_message" } }
-          : await this.#handleMessage(ws.deserializeAttachment() as RoomAttachment, input);
+        decision === "reject"
+          ? { ok: false, error: { code: "rate_limited" } }
+          : input === undefined
+            ? { ok: false, error: { code: "invalid_message" } }
+            : await this.#handleMessage(ws.deserializeAttachment() as RoomAttachment, input);
       sendRoomMessage(ws, { type: "result", requestId, result });
     });
+  }
+
+  #logMessageLimitClose(now: number): void {
+    this.#pendingMessageLimitCloses++;
+    if (
+      this.#lastMessageLimitLog !== null &&
+      now - this.#lastMessageLimitLog < MESSAGE_LIMIT_LOG_INTERVAL_MS
+    )
+      return;
+    logError("ws_message_limited", {
+      roomId: this.#room?.values.roomId ?? null,
+      count: this.#pendingMessageLimitCloses,
+    });
+    this.#lastMessageLimitLog = now;
+    this.#pendingMessageLimitCloses = 0;
   }
 
   webSocketClose(ws: WebSocket): Promise<void> {
@@ -803,6 +852,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   #closeSocket(ws: WebSocket): void {
+    if (this.#closedSockets.has(ws)) return;
     this.#closedSockets.add(ws);
     const now = Date.now();
     const changed = this.#syncConnections(now);

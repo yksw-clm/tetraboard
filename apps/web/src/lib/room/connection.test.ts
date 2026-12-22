@@ -176,6 +176,54 @@ test("ルームの削除で閉じた接続はつなぎ直さない", async () =>
   expect(request).toHaveBeenCalledOnce();
 });
 
+test("操作数の上限で閉じた接続は 10 秒後に新しい券でつなぎ直す", async () => {
+  const events = setup();
+  let issued = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ticket: String(++issued) })),
+  );
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  Socket.instances[0]!.close("rate_limited");
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(issued).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  const second = Socket.instances[1]!;
+  expect(second.url.searchParams.get("ticket")).toBe("2");
+  second.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  second.close();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(issued).toBe(3);
+  room.close();
+});
+
+test("接続の上限を操作とチャットに表示する", async () => {
+  const events = setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ticket: "player" })),
+  );
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  const rateLimited = { ok: false, error: { code: "rate_limited" } } as const;
+  socket.message({ type: "result", requestId: "ready", result: rateLimited });
+  expect(events.error).toHaveBeenCalledWith("操作が多すぎます。少し待ってから操作してください。");
+  expect(room.stamp("hello")).toBe(true);
+  const { requestId } = JSON.parse(socket.send.mock.calls[0]![0]);
+  socket.message({ type: "result", requestId, result: rateLimited });
+  expect(events.chatError).toHaveBeenLastCalledWith("少し待ってから送ってください。");
+  socket.message({
+    type: "result",
+    requestId: null,
+    result: { ok: false, error: { code: "message_too_large" } },
+  });
+  expect(events.chatError).toHaveBeenLastCalledWith("長すぎて送れません。");
+  room.close();
+});
+
 test("20 秒ごとに ping を送り、最後の受信から 45 秒でつなぎ直す", async () => {
   const events = setup();
   vi.stubGlobal(

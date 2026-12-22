@@ -42,6 +42,33 @@ function refusal(code: RoomError["code"]) {
   return { ok: false, error: { code } };
 }
 
+test("着席の結果がルームだけで決まるときは退会を確かめない", async () => {
+  const name = "join-decision";
+  const room = roomByName(name);
+  unwrap(await room.create({ roomId: name, name: "ルーム", gameId: reversi.id, hostId: "host" }));
+  unwrap(await room.join({ playerId: "host" }));
+  unwrap(await room.join({ playerId: "guest" }));
+  await startReadyMatch(room, "host", async () => {
+    const prepare = vi.spyOn(env.DB, "prepare");
+    try {
+      expect(unwrap(await room.join({ playerId: "host" })).yourSeat).toBe(0);
+      expect(await room.join({ playerId: "host", seat: 1 })).toEqual(refusal("already_seated"));
+      expect(prepare).not.toHaveBeenCalled();
+    } finally {
+      prepare.mockRestore();
+    }
+    unwrap(await room.ready({ playerId: "host", ready: true }));
+    unwrap(await room.ready({ playerId: "guest", ready: true }));
+  });
+  const prepare = vi.spyOn(env.DB, "prepare");
+  try {
+    expect(await room.join({ playerId: "spectator" })).toEqual(refusal("already_started"));
+    expect(prepare).not.toHaveBeenCalled();
+  } finally {
+    prepare.mockRestore();
+  }
+});
+
 test("作成時の設定は待合せの参加者と観戦者に届く", async () => {
   const roomId = "waiting-settings";
   const room = roomByName(roomId);
