@@ -7,6 +7,7 @@ import { checkIdentities } from "../src/check-identities.ts";
 import { cleanup } from "../src/cleanup.ts";
 import { convertAccounts } from "../src/convert/accounts.ts";
 import { connectCf, connectSqlite } from "../src/d1.ts";
+import { databaseFingerprint } from "../src/guards.ts";
 import { manifest as readManifest, readRows, writeRows } from "../src/jsonl.ts";
 import { load } from "../src/load.ts";
 import { repository, workPath } from "../src/paths.ts";
@@ -44,9 +45,9 @@ test("synth から検算まで通る。出力は決定的で、途中から流�
     .mockImplementation(() => {
       throw new Error("synthetic interruption");
     });
-  await expect(load(work, true, () => ({ query: d1.query, execute: interrupted }))).rejects.toThrow(
-    "SQL の実行に失敗",
-  );
+  await expect(
+    load(work, true, () => ({ local: true as const, query: d1.query, execute: interrupted })),
+  ).rejects.toThrow("SQL の実行に失敗");
   expect(readBaseline(work, d1)?.accounts).toBe(0);
   expect(verifyAccounts(work, false, d1)).toBe(false);
   await load(work, true, () => d1);
@@ -404,12 +405,20 @@ test.each([
   [true, "fictional-db", false],
   [false, "tetraboard-staging-apac", false],
   [false, "tetraboard-staging", false],
-  [false, "fictional-db", true],
+  [false, "fictional-db", false],
+  [false, "tetraboard-prod", true],
 ])("cf が返した D1 名と作り物の印を照合する", async (synthetic, name, allowed) => {
   const { work } = await fixture();
   const manifestPath = join(work, "convert/manifest.json");
   const manifest: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
-  writeFileSync(manifestPath, JSON.stringify({ ...(manifest as object), synthetic }));
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      ...(manifest as object),
+      synthetic,
+      ...(!synthetic && { sourceD1Fingerprint: databaseFingerprint("fictional-source-id") }),
+    }),
+  );
   const local = connectSqlite(database());
   const call = vi.fn<(args: string[]) => string>(() => JSON.stringify({ name }));
   const remote = connectCf({ local: false, database: "fictional-db-id", name }, call);
@@ -418,7 +427,7 @@ test.each([
   expect(result instanceof Error ? result.message : result).toBe(
     allowed
       ? "ok"
-      : "D1:1: 作り物は tetraboard-staging-apac にだけ投入し、実データはステージングの D1 に入れない",
+      : `D1:1: リモートへの書き込み先は ${synthetic ? "tetraboard-staging-apac" : "tetraboard-prod"} に限る`,
   );
   expect(call).toHaveBeenCalledExactlyOnceWith(["d1", "get", "fictional-db-id", "--quiet"]);
   const clean = await Promise.resolve()
@@ -427,7 +436,7 @@ test.each([
   const expected = synthetic
     ? allowed
       ? true
-      : "D1:1: 作り物は tetraboard-staging-apac にだけ投入し、実データはステージングの D1 に入れない"
+      : "D1:1: リモートへの書き込み先は tetraboard-staging-apac に限る"
     : "manifest.json:1: 後片付けは作り物に限る";
   expect(clean instanceof Error ? clean.message : clean).toBe(expected);
 });

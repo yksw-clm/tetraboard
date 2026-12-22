@@ -157,10 +157,11 @@ export function writeLegacyManifest(
   timestamp: number,
   synthetic: boolean,
   tables: Record<string, number>,
+  sourceD1Fingerprint?: string,
 ): void {
   writeFileSync(
     join(directory, "manifest.json"),
-    json({ format: 2, exportedAt: timestamp, synthetic, tables }),
+    json({ format: 2, exportedAt: timestamp, synthetic, tables, sourceD1Fingerprint }),
     { mode: 0o600 },
   );
 }

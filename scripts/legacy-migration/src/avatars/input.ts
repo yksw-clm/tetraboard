@@ -4,6 +4,7 @@ import type { Environment } from "../export.ts";
 import { invalid, json, manifest, readRows, stringField, writeRows } from "../jsonl.ts";
 import { publishFile, publishStage, stagePath } from "../paths.ts";
 import { violation } from "../errors.ts";
+import { databaseFingerprint } from "../guards.ts";
 
 const schemas = [
   {
@@ -33,16 +34,16 @@ export function avatarManifest(work: string, stage: string) {
   const source = stagePath(work, stage);
   const meta = manifest(source);
   const original = manifest(stagePath(work, "export"), 2);
-  if (meta.exportedAt !== original.exportedAt || meta.synthetic !== original.synthetic)
-    violation("manifest.json", 1, "アカウントの書き出しと同じ時刻・synthetic が必要");
+  if (
+    meta.exportedAt !== original.exportedAt ||
+    meta.synthetic !== original.synthetic ||
+    meta.sourceD1Fingerprint !== original.sourceD1Fingerprint
+  )
+    violation("manifest.json", 1, "アカウントと同じ書き出しが必要");
   return { source, ...meta };
 }
 
-export function stageMetadata(
-  work: string,
-  directory: string,
-  meta: { exportedAt: number; synthetic: boolean },
-) {
+export function stageMetadata(work: string, directory: string, meta: ReturnType<typeof manifest>) {
   publishFile(
     work,
     directory,
@@ -51,6 +52,7 @@ export function stageMetadata(
       format: 1,
       exportedAt: meta.exportedAt,
       synthetic: meta.synthetic,
+      sourceD1Fingerprint: meta.sourceD1Fingerprint,
     }),
     true,
   );
@@ -65,6 +67,11 @@ export async function exportAvatars(
   const meta = manifest(stagePath(work, "export"), 2);
   if (meta.synthetic) violation("export-avatars", 1, "作り物には synth-avatars を使う");
   const query = legacyQuery(env, fetcher, "export-avatars");
+  if (
+    meta.sourceD1Fingerprint !== undefined &&
+    meta.sourceD1Fingerprint !== databaseFingerprint(env.LEGACY_D1_DATABASE_ID!)
+  )
+    violation("export-avatars", 1, "アカウントと同じ D1 から書き出す");
   await publishStage(work, "export-avatars", force, async (directory) => {
     await checkLegacyColumns(query, schemas);
     for (const { table, from, columns, sort, filter } of schemas) {

@@ -105,9 +105,16 @@ export function manifest(directory: string, format = 1) {
   const row = readObject(directory, file);
   if (row.format !== format) violation(file, 1, `format は ${format}`);
   if (typeof row.synthetic !== "boolean") violation(file, 1, "synthetic は真偽値");
+  const fingerprint = row.sourceD1Fingerprint;
+  if (
+    fingerprint !== undefined &&
+    (typeof fingerprint !== "string" || !/^[0-9a-f]{64}$/u.test(fingerprint))
+  )
+    violation(file, 1, "読み取り元の D1 の指紋は SHA-256 の十六進表記");
   return {
     exportedAt: integer(row.exportedAt, { file, line: 1 }, "exportedAt"),
     synthetic: row.synthetic,
+    ...(fingerprint === undefined ? {} : { sourceD1Fingerprint: fingerprint }),
   };
 }
 

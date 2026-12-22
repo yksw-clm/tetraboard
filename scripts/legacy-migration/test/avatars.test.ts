@@ -11,6 +11,7 @@ import { synthAvatars } from "../src/avatars/synth.ts";
 import { cleanup } from "../src/cleanup.ts";
 import { convertAccounts } from "../src/convert/accounts.ts";
 import { connectSqlite } from "../src/d1.ts";
+import { databaseFingerprint } from "../src/guards.ts";
 import { readObject, readRows } from "../src/jsonl.ts";
 import { load } from "../src/load.ts";
 import { synth } from "../src/synth.ts";
@@ -79,6 +80,14 @@ test("作り物の画像の変換、再コピー、SQL、投入、検算、後�
   expect(verifyAccounts(work, false, d1)).toBe(true);
   const from = join(work, "legacy-avatars");
   await copyAvatars(work, bucket, {}, from);
+  const forbidden = { ...d1, remoteName: "tetraboard-staging", remoteId: "fictional-target" };
+  const batch = vi.spyOn(forbidden, "batch");
+  expect(() => loadAvatars(work, false, forbidden)).toThrow("書き込み先は");
+  await expect(cleanupAvatars(work, false, { d1: forbidden, bucket })).rejects.toThrow(
+    "書き込み先は",
+  );
+  expect(() => reconcileImages(work, forbidden, bucket, true)).toThrow("書き込み先は");
+  expect(batch).not.toHaveBeenCalled();
   const { rows, exportedAt } = copiedAvatars(work);
   expect(rows.map(({ key }) => key)).toEqual([0, 1, 11, 12].map(sourceKey));
   expect(readObject(join(work, "reports"), "copy-avatars.json")).toEqual({
@@ -145,12 +154,82 @@ test("作り物の画像の変換、再コピー、SQL、投入、検算、後�
 
 test("バケットの書き先を synthetic と接続先で制限する", () => {
   const staging = { local: false, name: "tetraboard-staging-images" };
+  const prod = { local: false, name: "tetraboard-prod-images" };
   const other = { local: false, name: "other-images" };
-  expect(() => checkBucketTarget(false, staging)).toThrow("作り物は staging");
-  expect(() => checkBucketTarget(true, other)).toThrow("作り物は staging");
-  expect(() => checkBucketTarget(true, staging)).not.toThrow("作り物は staging");
-  expect(() => checkBucketTarget(false, other)).not.toThrow("作り物は staging");
-  expect(() => checkBucketTarget(true, { ...other, local: true })).not.toThrow("作り物は staging");
+  expect(() => checkBucketTarget(true, staging, undefined)).not.toThrow();
+  expect(() => checkBucketTarget(false, prod, "fictional-legacy")).not.toThrow();
+  expect(() => checkBucketTarget(false, staging, undefined)).toThrow("書き込み先は");
+  expect(() => checkBucketTarget(true, prod, undefined)).toThrow("書き込み先は");
+  for (const synthetic of [false, true]) {
+    expect(() => checkBucketTarget(synthetic, other, undefined)).toThrow("書き込み先は");
+    expect(() => checkBucketTarget(synthetic, { ...other, local: true }, undefined)).not.toThrow();
+  }
+  expect(() => checkBucketTarget(false, prod, "tetraboard-prod-images")).toThrow(
+    "旧版の読み取り元のバケット",
+  );
+});
+
+test("本番のバケットへの書き込みは書き込み用のトークンでだけ行う", () => {
+  const calls: { args: string[] }[] = [];
+  try {
+    vi.stubEnv("AVATAR_R2_WRITE_TOKEN", undefined);
+    const bucket = connectBucket({ local: false, name: "tetraboard-prod-images" }, (args) => {
+      calls.push({ args });
+      return "[]";
+    });
+    expect(bucket.list().size).toBe(0);
+    expect(() => bucket.put("avatars/fictional.webp", "file", "image/webp")).toThrow(
+      "AVATAR_R2_WRITE_TOKEN",
+    );
+    expect(() => bucket.delete("avatars/fictional.webp")).toThrow("AVATAR_R2_WRITE_TOKEN");
+    expect(calls.map(({ args }) => args[2])).toEqual(["list"]);
+    vi.stubEnv("AVATAR_R2_WRITE_TOKEN", "fictional-token");
+    bucket.put("avatars/fictional.webp", "file", "image/webp");
+    expect(calls.map(({ args }) => args[2])).toEqual(["list", "put"]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+test("実データを本番のバケットへコピーするには書き込み用のトークンが要る", async () => {
+  const work = workspace();
+  await synth(work, false, 17, 50);
+  await convertAccounts(work, join(work, "bots.txt"), false);
+  await synthAvatars(work, false, 23);
+  await convertAvatars(work, false);
+  for (const stage of ["export", "convert-avatars"]) {
+    const meta = readObject(join(work, stage), "manifest.json");
+    writeFileSync(
+      join(work, stage, "manifest.json"),
+      JSON.stringify({
+        ...meta,
+        synthetic: false,
+        sourceD1Fingerprint: databaseFingerprint(legacyEnv.LEGACY_D1_DATABASE_ID),
+      }),
+    );
+  }
+  const call = vi.fn<(args: string[]) => string>(() => "[]");
+  const prod = connectBucket({ local: false, name: "tetraboard-prod-images" }, call);
+  const env = {
+    LEGACY_CF_ACCOUNT_ID: "fictional-account",
+    LEGACY_R2_BUCKET: "fictional-legacy-images",
+    LEGACY_R2_TOKEN: "fictional-token",
+  };
+  const fetcher = vi.fn<typeof fetch>();
+  await expect(copyAvatars(work, prod, env, undefined, fetcher)).rejects.toThrow(
+    "AVATAR_R2_WRITE_TOKEN",
+  );
+  await expect(
+    copyAvatars(
+      work,
+      prod,
+      { ...env, LEGACY_R2_BUCKET: "tetraboard-prod-images" },
+      undefined,
+      fetcher,
+    ),
+  ).rejects.toThrow("旧版の読み取り元のバケット");
+  expect(call).not.toHaveBeenCalled();
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
 test("候補の画像 UUID が重なれば、除外対象のユーザーと重なった場合も止める", async () => {
@@ -212,7 +291,14 @@ test("旧版の画像の列を SELECT で読み、時刻を引き継ぎ、列が
   await synth(work, false, 17, 50);
   const manifestPath = join(work, "export/manifest.json");
   const meta = readObject(join(work, "export"), "manifest.json");
-  writeFileSync(manifestPath, JSON.stringify({ ...meta, synthetic: false }));
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      ...meta,
+      synthetic: false,
+      sourceD1Fingerprint: databaseFingerprint(legacyEnv.LEGACY_D1_DATABASE_ID),
+    }),
+  );
   const db = emptyDatabase();
   db.exec(`
     CREATE TABLE user (id TEXT PRIMARY KEY, avatarKey TEXT);
@@ -223,12 +309,25 @@ test("旧版の画像の列を SELECT で読み、時刻を引き継ぎ、列が
     INSERT INTO deletion_images VALUES ('blocked');
   `);
   const { fetcher, queries } = fakeLegacyD1(db);
+  await expect(
+    exportAvatars(
+      work,
+      false,
+      {
+        ...legacyEnv,
+        LEGACY_D1_DATABASE_ID: "fictional-other-database",
+      },
+      fetcher,
+    ),
+  ).rejects.toThrow("同じ D1 から書き出す");
+  expect(queries).toHaveLength(0);
   await exportAvatars(work, false, legacyEnv, fetcher);
   expect(queries.every(({ sql }) => sql.startsWith("SELECT "))).toBe(true);
   const output = join(work, "export-avatars");
   expect(readObject(output, "manifest.json")).toMatchObject({
     exportedAt: meta.exportedAt,
     synthetic: false,
+    sourceD1Fingerprint: databaseFingerprint(legacyEnv.LEGACY_D1_DATABASE_ID),
   });
   expect(readRows(output, "user.jsonl").map(({ row }) => row)).toEqual([
     { id: "member", avatarKey: "image" },
@@ -295,4 +394,27 @@ test("突き合わせは退役と参照の解除を同じ batch で行い、余�
     db.prepare("SELECT avatar_image FROM profiles WHERE avatar_image IS NOT NULL").all(),
   ).toEqual([{ avatar_image: "present" }]);
   expect(objects.has("avatars/余分.webp")).toBe(true);
+});
+
+test("画像の突き合わせを単独で適用するには旧版と別の D1 を指定する", () => {
+  const work = workspace();
+  const { bucket } = fakeBucket();
+  const d1 = {
+    ...connectSqlite(database()),
+    remoteName: "tetraboard-prod",
+    remoteId: "fictional-db",
+  };
+  const query = vi.spyOn(d1, "query");
+  try {
+    vi.stubEnv("LEGACY_D1_DATABASE_ID", undefined);
+    expect(() => reconcileImages(work, d1, bucket, true)).toThrow("読み取り元の D1 の指紋が必要");
+    vi.stubEnv("LEGACY_D1_DATABASE_ID", d1.remoteId);
+    expect(() => reconcileImages(work, d1, bucket, true)).toThrow("旧版の読み取り元の D1");
+    expect(query).not.toHaveBeenCalled();
+    vi.stubEnv("LEGACY_D1_DATABASE_ID", "fictional-other-db");
+    expect(() => reconcileImages(work, d1, bucket, true)).not.toThrow();
+    expect(query).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
