@@ -25,30 +25,31 @@
 
 `bun run legacy-migration` にコマンドとオプションを続ける。すべてのコマンドで `--work <dir>` にリポジトリの外の作業ディレクトリを指定する。作り直す段の出力や同名のレポートが既にあるときは `--force` を付ける。`--force` で投入の段を作り直すと、`load/` の中を入れ替える。行の値をログに出さず、件数はレポートに書く。[ADR 0046](adr/0046-legacy-account-migration-tool.md)
 
-| コマンド                                    | 入力と指定                                                                                                                                                        | 出力                                                                                                                                            |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `export --exported-at <ISO 8601>`           | 旧版の D1。環境変数 `LEGACY_CF_ACCOUNT_ID`、`LEGACY_D1_DATABASE_ID`、`LEGACY_D1_TOKEN` を渡す。時刻は旧版を読み取り専用にした時刻を指定する。省くと開始時刻になる | `export/` の `user.jsonl`、`account.jsonl`、`guest_sessions.jsonl`、`guest_account_merges.jsonl`、`manifest.json`                               |
-| `synth --seed <整数> --accounts <整数>`     | 作り物のデータを作るための種とアカウントの数                                                                                                                      | `export` と同じ出力と `bots.txt`                                                                                                                |
-| `convert --bots <file>`                     | `export/` と BOT の一覧。内部 ID を 1 行ずつ書く。空行と `#` で始まる行は読み飛ばす                                                                               | `convert/` の `accounts.jsonl`、`account_identities.jsonl`、`account_merges.jsonl`、`sessions.jsonl`、`manifest.json` と `reports/convert.json` |
-| `load [--apply <接続先> [--require-empty]]` | `convert/` の行。投入する D1 にはマイグレーションを先に当てる                                                                                                     | `load/0001-accounts.sql` から始まる連番の SQL。1 ファイルに 1 文                                                                                |
-| `verify <接続先>`                           | `convert/` と投入先の D1                                                                                                                                          | `reports/verify.json` に検算項目ごとの一致と不一致の数                                                                                          |
-| `cleanup [--apply <接続先>]`                | `convert/` の行                                                                                                                                                   | `load/cleanup.sql`                                                                                                                              |
-| `check-identities <接続先>`                 | `export/account.jsonl` と新版の D1                                                                                                                                | `reports/check-identities.json` にログイン手段ごとの D1 の行数と、書き出しにあった数                                                            |
+| コマンド                                    | 入力と指定                                                                                                                                                        | 出力                                                                                                                                                                        |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `export --exported-at <ISO 8601>`           | 旧版の D1。環境変数 `LEGACY_CF_ACCOUNT_ID`、`LEGACY_D1_DATABASE_ID`、`LEGACY_D1_TOKEN` を渡す。時刻は旧版を読み取り専用にした時刻を指定する。省くと開始時刻になる | `export/` の `user.jsonl`（`publicProfileId` を含む）、`account.jsonl`、`guest_sessions.jsonl`、`guest_account_merges.jsonl`、`manifest.json`                               |
+| `synth --seed <整数> --accounts <整数>`     | 作り物のデータを作るための種とアカウントの数                                                                                                                      | `export` と同じ出力と `bots.txt`                                                                                                                                            |
+| `convert --bots <file>`                     | `export/` と BOT の一覧。内部 ID を 1 行ずつ書く。空行と `#` で始まる行は読み飛ばす                                                                               | `convert/` の `accounts.jsonl`、`account_identities.jsonl`、`account_merges.jsonl`、`sessions.jsonl`、`legacy_profile_ids.jsonl`、`manifest.json` と `reports/convert.json` |
+| `load [--apply <接続先> [--require-empty]]` | `convert/` の行。投入する D1 にはマイグレーションを先に当てる                                                                                                     | `load/0001-accounts.sql` から始まる連番の SQL。1 ファイルに 1 文                                                                                                            |
+| `verify <接続先>`                           | `convert/` と投入先の D1                                                                                                                                          | `reports/verify.json` に検算項目ごとの一致と不一致の数                                                                                                                      |
+| `cleanup [--apply <接続先>]`                | `convert/` の行                                                                                                                                                   | `load/cleanup.sql`                                                                                                                                                          |
+| `check-identities <接続先>`                 | `export/account.jsonl` と新版の D1                                                                                                                                | `reports/check-identities.json` にログイン手段ごとの D1 の行数と、書き出しにあった数                                                                                        |
 
 手元の接続先は `--local` で指定する。`apps/web` の `bun run db:migrate` と同じ D1 を使う。リモートの接続先は `--database <ID> --database-name <名前> --remote` で指定する。道具は、D1 の名前が一致したときだけ接続する。リモートへの `--apply` には `--yes` も付ける。
 
 書き出しと変換の manifest には `synthetic` の印が要る。作り物の本人 ID は `synthetic-` で始まり、実データの本人 ID はこの接頭辞を持たない。リモートへの書き込みは、`cf d1 get` で読んだ実際の D1 名で確かめる。作り物は `tetraboard-staging` にだけ入れ、実データは `tetraboard-staging` 以外に入れる。`cleanup` は作り物だけで使う。
 
-`load` と `cleanup` は、`--apply` を付けたときだけ SQL を流す。`load --apply` は投入前に同じ鍵を持つ行を読み、全列が一致するときに限って流し直せる。ログイン手段は本人 ID とアカウントごとのログイン手段の両方で照合する。衝突の数は `reports/preflight.json` に出す。`--require-empty` を付けると、アカウント関係の 4 表がすべて空のときだけ投入する。
+`load` と `cleanup` は、`--apply` を付けたときだけ SQL を流す。`load --apply` は投入前に同じ鍵を持つ行を読み、全列が一致するときに限って流し直せる。ログイン手段は本人 ID とアカウントごとのログイン手段の両方で照合する。衝突の数は `reports/preflight.json` に出す。`--require-empty` を付けると、アカウント関係の 5 表がすべて空のときだけ投入する。
 
-最初の投入前の行数は `reports/baseline-<D1 の名前か local>.json` に控える。途中で止まったら、`--require-empty` を外して `--force` を付け、最初の控えを使って流し直す。変換をやり直した場合も控えはそのまま使う。`cleanup --apply` には投入前の控えが要る。控えとの差を `reports/cleanup.json` に書き、一致すれば控えを消す。
+最初の投入前の行数は `reports/baseline-<D1 の名前か local>.json` に控える。途中で止まったら、`--require-empty` を外して `--force` を付け、最初の控えを使って流し直す。変換をやり直した場合も控えはそのまま使う。`cleanup --apply` には投入前の控えが要る。作り物の変換結果と全列が一致する行だけを消す。`legacy_profile_ids` も同じ。控えとの差を `reports/cleanup.json` に書き、一致すれば控えを消す。
 
 ### アカウントの検算
 
-- 変換した 4 表の行を主キーで読み、すべての列を比べる。各表の行数が、投入前に控えた行数に変換した行数を足した数と同じかを確かめる。控えがなければ検算は失敗する。
+- 変換した 5 表の行を主キーで読み、すべての列を比べる。各表の行数が、投入前に控えた行数に変換した行数を足した数と同じかを確かめる。控えがなければ検算は失敗する。
 - 移したセッションは、書き出しの時刻で期限内である。アカウントがあり、ログイン手段を持たない。
 - 移した統合の記録の統合元は `accounts` に存在せず、統合先は存在する。
 - 移したログイン手段のアカウントが `accounts` にある。
+- 移した `legacy_profile_ids` の `account_id` が、`accounts.id` か `account_merges.source_account_id` にある。
 
 ### ステージングでのアカウントのリハーサル
 
@@ -81,16 +82,16 @@
 
 ### アカウントとログイン
 
-| 旧版の表                                       | 新版                                 | 移し方                                                                                                                                                                                                                |
-| ---------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`                                         | `accounts`                           | `id` はそのまま。`created_at` は `createdAt` を UNIX ミリ秒にそろえる。統合したゲストと BOT は移さない                                                                                                                |
-| `user`（`name`、`username`、`avatarPresetId`） | `profiles`（ADR 0062）               | `name` → `display_name`（ゲストも）、登録者の `username` → `handle`、`avatarPresetId` → `avatar_preset`。今の決まりに合わない値は NULL。画像、ひとこと、好きなゲームは移さない（ADR 0062 の「まだ決めていないこと」） |
-| `user`（`publicProfileId`）                    | `legacy_profile_ids`                 | `publicProfileId` → `public_profile_id`、`id` → `account_id`（統合したゲストも入れる。BOT と `publicProfileId` が NULL の行は入れない）。TB-94 の道具が入れる。旧版の `/players/<UUID>` の転送に使う（ADR 0088）      |
-| `account`                                      | `account_identities`（TB-24）        | `(providerId, accountId)` を `(provider, subject)` に。`twitter` は `x` にする。トークンは移さない                                                                                                                    |
-| `guest_sessions`                               | `sessions`                           | 書き出しの時刻で期限内で、`registered_at_ms` が NULL の行だけ。`token_hash` はそのまま。`created_at` は発行の時刻（`expires_at_ms` − 180 日）、`expires_at` は `expires_at_ms`                                        |
-| `guest_account_merges`                         | `account_merges`（TB-24）            | `guest_id` → `source_account_id`、`account_id` → `target_account_id`、`merged_at_ms` → `merged_at`。記録の中の ID は書き換えず、読み出すときに引き直す                                                                |
-| `legal_consents`                               | 同意の記録の表（規約のタスク）       | 同意した版と時刻を、旧版の規約の版として残す。新版の規約への同意は規約のタスクが求める                                                                                                                                |
-| 棋譜のアカウントのない人間の席                 | `accounts`、`legacy_record_accounts` | 記録だけのアカウント。ID は参加者 ID、`created_at` はその対局の開始時刻。`legacy_record_accounts.display_name` は棋譜の名前。退会した席は、どちらの表にも入れず `deleted_accounts` に入れる（ADR 0080）               |
+| 旧版の表                                       | 新版                                 | 移し方                                                                                                                                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`                                         | `accounts`                           | `id` はそのまま。`created_at` は `createdAt` を UNIX ミリ秒にそろえる。統合したゲストと BOT は移さない                                                                                                                                                  |
+| `user`（`name`、`username`、`avatarPresetId`） | `profiles`（ADR 0062）               | `name` → `display_name`（ゲストも）、登録者の `username` → `handle`、`avatarPresetId` → `avatar_preset`。今の決まりに合わない値は NULL。画像、ひとこと、好きなゲームは移さない（ADR 0062 の「まだ決めていないこと」）                                   |
+| `user`（`publicProfileId`）                    | `legacy_profile_ids`                 | `publicProfileId` を小文字の UUID にして `public_profile_id` に、`id` を `account_id` に入れる。形が違うか、小文字にして重なったら止める。BOT と NULL を除き、統合したゲストもアカウントの段で入れる。旧版の `/players/<UUID>` の転送に使う（ADR 0088） |
+| `account`                                      | `account_identities`（TB-24）        | `(providerId, accountId)` を `(provider, subject)` に。`twitter` は `x` にする。トークンは移さない                                                                                                                                                      |
+| `guest_sessions`                               | `sessions`                           | 書き出しの時刻で期限内で、`registered_at_ms` が NULL の行だけ。`token_hash` はそのまま。`created_at` は発行の時刻（`expires_at_ms` − 180 日）、`expires_at` は `expires_at_ms`                                                                          |
+| `guest_account_merges`                         | `account_merges`（TB-24）            | `guest_id` → `source_account_id`、`account_id` → `target_account_id`、`merged_at_ms` → `merged_at`。記録の中の ID は書き換えず、読み出すときに引き直す                                                                                                  |
+| `legal_consents`                               | 同意の記録の表（規約のタスク）       | 同意した版と時刻を、旧版の規約の版として残す。新版の規約への同意は規約のタスクが求める                                                                                                                                                                  |
+| 棋譜のアカウントのない人間の席                 | `accounts`、`legacy_record_accounts` | 記録だけのアカウント。ID は参加者 ID、`created_at` はその対局の開始時刻。`legacy_record_accounts.display_name` は棋譜の名前。退会した席は、どちらの表にも入れず `deleted_accounts` に入れる（ADR 0080）                                                 |
 
 移さない表: `session`、`verification`、`rateLimit`、`login_provider_links`、`oauth_write_boundary`、`guest_oauth_flows`、`guest_promotions`、`guest_room_link_commits`、`registration_flows`、`registration_oauth_states`、`oauth_legal_consents`、`avatar_deletions`、`privacy_*`、`deletion_*`、`deleted_accounts`（旧版の退会の台帳。新版の同じ名前の表とは別）。どれもログインと退会の手続きの途中の状態で、切り替えの前に空になるか、新版では使わない。
 
@@ -170,7 +171,7 @@
 - `legacy_record_accounts` のアカウントが、ログイン手段もセッションも持たない。
 - 移した対局がすべて `origin = 'legacy'` で、`room_id` が NULL。
 - 2 回流した出力が、ファイルごとに同じ。
-- `legacy_profile_ids` の行の数が、変換の出力と同じ。変換の出力の行の数が、書き出した `user` のうち BOT でなく `publicProfileId` を持つ行の数と同じ。
+- `legacy_profile_ids` の行の数が、投入前の控えに変換の出力の行数を足した数と同じ。変換の出力の行の数が、書き出した `user` のうち BOT でなく `publicProfileId` を持つ行の数と同じ。
 
 ## リハーサル
 
