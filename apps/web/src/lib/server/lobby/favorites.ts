@@ -1,11 +1,15 @@
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 
-export async function readFavorites(db: D1Database, accountId: string) {
-  const { results } = await db
+export function favoritesStatement(db: D1Database, accountId: string): D1PreparedStatement {
+  return db
     .prepare("SELECT game_id FROM account_favorite_games WHERE account_id = ?")
-    .bind(accountId)
-    .all<{ game_id: string }>();
-  return results.map(({ game_id }) => game_id).filter((id) => lobbyGame(id));
+    .bind(accountId);
+}
+
+export function readFavorites(rows: readonly unknown[]) {
+  return (rows as readonly { game_id: string }[])
+    .map(({ game_id }) => game_id)
+    .filter((id) => lobbyGame(id));
 }
 
 export async function addFavorite(db: D1Database, accountId: string, gameId: string) {

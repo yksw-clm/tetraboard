@@ -16,13 +16,21 @@ vi.mock("$app/navigation", () => ({
 }));
 
 const guest = { state: "guest", id: "guest", profile: testProfile("guest") } satisfies Account;
-function gamePage(account: Account, rooms: OpenRoom[] = []) {
+function gamePage(
+  account: Account,
+  rooms: OpenRoom[] = [],
+  ranking: { rankingOpen: boolean; leader: { name: string; rating: number } | null } = {
+    rankingOpen: false,
+    leader: null,
+  },
+) {
   return render(Page, {
     data: {
       account,
       game: lobbyGames[0],
       rooms,
       availableProviders: [],
+      ...ranking,
     },
   });
 }
@@ -40,6 +48,25 @@ test("公開ルームがないときは件数と案内を出す", async () => {
     .toHaveAttribute("href", "/games/four-shogi/rules");
   await expect.element(screen.getByText("いま公開されているルームはありません。")).toBeVisible();
   await expect.element(screen.getByText("ルームを作ると、ここに出ます。")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: /レートランキング/ }))
+    .not.toBeInTheDocument();
+});
+
+test("ランキングへの入口に首位の名前とレートを出す", async () => {
+  const leader = { name: "ながい名前のプレイヤー", rating: 12345 };
+  const screen = await gamePage(guest, [], { rankingOpen: true, leader });
+  const card = screen.getByRole("link", { name: /レートランキング/ });
+  await expect.element(card).toHaveAttribute("href", "/games/four-shogi/ranking");
+  await expect.element(card.getByText(leader.name, { exact: true })).toBeVisible();
+  await expect.element(card.getByText("12345", { exact: true })).toBeVisible();
+});
+
+test("首位がいないときもランキングへの入口を出す", async () => {
+  const screen = await gamePage(guest, [], { rankingOpen: true, leader: null });
+  const card = screen.getByRole("link", { name: "レートランキング", exact: true });
+  await expect.element(card).toHaveAttribute("href", "/games/four-shogi/ranking");
+  await expect.element(card.getByText("1位", { exact: true })).not.toBeInTheDocument();
 });
 
 test("状態で絞り込むと対象のルームだけを出す", async () => {
@@ -163,6 +190,8 @@ test.each([
       game: lobbyGames.find(({ id }) => id === gameId)!,
       rooms: [],
       availableProviders: [],
+      rankingOpen: false,
+      leader: null,
     },
   });
   await expect.element(screen.getByRole("heading", { name, exact: true })).toBeVisible();

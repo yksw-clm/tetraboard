@@ -18,7 +18,10 @@
     create: (withCpus: boolean) => void;
   } = $props();
 
-  const withCpus = $derived(game.canAddCpu && previous.cpus.length > 0);
+  const descriptions = { cpu: " CPU 戦", friends: "友達と", rated: "レート戦" };
+  const withCpus = $derived(
+    previous.kind !== "rated" && game.canAddCpu && previous.cpus.length > 0,
+  );
 
   const dateFormat = new Intl.DateTimeFormat("ja-JP", {
     timeZone: "Asia/Tokyo",
@@ -33,24 +36,35 @@
     <span class="eyebrow">前回の続きから</span>
     <strong>{game.name}</strong>
     <span class="detail">
-      前回は{previous.kind === "cpu" ? " CPU 戦" : "友達と"}・{dateFormat.format(previous.endedAt)}
+      前回は{descriptions[previous.kind]}・{dateFormat.format(previous.endedAt)}
     </span>
   </div>
   <div class="actions" class:pair={withCpus}>
-    {#if previous.cpus.length === 0 || withCpus}
-      <Button size="large" variant="band-primary" {disabled} onclick={() => create(true)}>
-        もう一局
-      </Button>
-    {/if}
-    {#if previous.cpus.length > 0}
+    {#if previous.kind === "rated"}
       <Button
         size="large"
-        variant={withCpus ? "band" : "band-primary"}
-        {disabled}
-        onclick={() => create(false)}
+        variant="band-primary"
+        aria-disabled={disabled}
+        href={`/games/${previous.gameId}`}
       >
-        友達を呼ぶ
+        もう一度マッチング
       </Button>
+    {:else}
+      {#if previous.cpus.length === 0 || withCpus}
+        <Button size="large" variant="band-primary" {disabled} onclick={() => create(true)}>
+          もう一局
+        </Button>
+      {/if}
+      {#if previous.cpus.length > 0}
+        <Button
+          size="large"
+          variant={withCpus ? "band" : "band-primary"}
+          {disabled}
+          onclick={() => create(false)}
+        >
+          友達を呼ぶ
+        </Button>
+      {/if}
     {/if}
   </div>
   {#if error}<p role="alert">{error}</p>{/if}

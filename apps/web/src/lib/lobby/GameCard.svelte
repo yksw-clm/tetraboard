@@ -1,5 +1,8 @@
 <script lang="ts">
   import FitText from "@tetraboard/ui/FitText";
+  import Trophy from "@tetraboard/ui/Trophy";
+  import { isPlacement, placementGames } from "@tetraboard/rating/public";
+  import type { RatingPoint } from "#lib/mypage/records.ts";
   import GameArt from "./GameArt.svelte";
   import type { LobbyGame } from "./catalog";
 
@@ -8,12 +11,18 @@
     href,
     favorite,
     onfavorite,
+    rating,
+    ratedList = false,
   }: {
     game: LobbyGame;
     href?: string;
     favorite: boolean;
     onfavorite: (event: MouseEvent) => void;
+    rating?: Pick<RatingPoint, "rating" | "games">;
+    /** 一覧のどれかのカードにレートがある。狭い画面で、どのカードも同じだけ詰める。 */
+    ratedList?: boolean;
   } = $props();
+  const placement = $derived(rating !== undefined && isPlacement(rating.games));
 </script>
 
 {#snippet content()}
@@ -22,8 +31,22 @@
     <span class="seats">{game.seats}人</span>
     {#if !href}<span class="badge">準備中</span>{/if}
   </div>
-  <span class="name"><FitText text={game.name} /></span>
-  {#if !href}<span class="note">もうすぐ遊べます</span>{/if}
+  <span
+    class="name"
+    class:rated-list={ratedList}
+    class:with-rating={rating !== undefined}
+    class:wide-rating={!placement && (rating?.rating ?? 0) >= 10000}
+  >
+    <FitText text={game.name} />
+    {#if rating}
+      {@const text = placement ? `${rating.games}/${placementGames}局` : rating.rating}
+      <span class="rating" class:placement aria-hidden="true">
+        <Trophy muted={placement} />{text}
+      </span>
+      <span class="rating-label">{placement ? "認定中" : "レート"} {text}</span>
+    {/if}
+  </span>
+  {#if !href}<span class="note" class:rated-list={ratedList}>もうすぐ遊べます</span>{/if}
 {/snippet}
 
 <div class="wrap">
@@ -118,9 +141,33 @@
     color: var(--c-surface);
   }
   .name {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
     padding: var(--s2) var(--s3) 0;
     --fit-base: var(--fs-lobby-game);
     line-height: var(--lobby-game-name-height);
+  }
+  .rating {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: calc(var(--s1) / 2);
+    font-size: var(--fs-label);
+    font-weight: var(--fw-strong);
+    font-variant-numeric: tabular-nums;
+    --trophy-size: var(--fs-note);
+  }
+  .rating.placement {
+    color: var(--c-muted);
+  }
+  .rating-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
   }
   .note {
     padding: 0 var(--s3);
@@ -168,5 +215,19 @@
   }
   .star:active .star-disc {
     transform: scale(var(--press-scale));
+  }
+  /* 狭い画面で一覧にレートがあるときは、どのカードも名前の左を人数の札にそろえて詰め、右にレートの場所を空ける。 */
+  @media (max-width: 420px) {
+    .name.rated-list,
+    .note.rated-list {
+      padding-inline: var(--s2);
+    }
+    .name.with-rating {
+      padding-inline-end: var(--s1);
+    }
+    /* 5 桁のときだけ、左もさらに詰める。 */
+    .name.wide-rating {
+      padding-inline-start: var(--s1);
+    }
   }
 </style>
