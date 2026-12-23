@@ -77,16 +77,22 @@ function jpegSegment(marker: number, data: Uint8Array) {
   return join([Uint8Array.of(0xff, marker, length >> 8, length & 0xff), data]);
 }
 
-export function coverJpeg({
-  width = coverKind.size.width as number,
+export function coverJpeg(options: Parameters<typeof jpeg>[0] = {}) {
+  return jpeg({ ...coverKind.size, ...options });
+}
+
+export function jpeg({
+  width = 256,
+  height = 256,
+  precision = 8,
   exif = false,
+  comment = false,
   duplicateFrame = false,
   progressive = false,
 } = {}) {
-  const { height } = coverKind.size;
   const frame = jpegSegment(
     progressive ? 0xc2 : 0xc0,
-    Uint8Array.of(8, height >> 8, height & 0xff, width >> 8, width & 0xff, 1, 1, 0x11, 0),
+    Uint8Array.of(precision, height >> 8, height & 0xff, width >> 8, width & 0xff, 1, 1, 0x11, 0),
   );
   const scan = jpegSegment(0xda, Uint8Array.of(1, 1, 0, 0, 63, 0));
   const entropy = Uint8Array.of(1, 0xff, 0x00, 0xff, 0xd0, 2);
@@ -94,6 +100,7 @@ export function coverJpeg({
     Uint8Array.of(0xff, 0xd8),
     jpegSegment(0xe0, join([bytes("JFIF"), Uint8Array.of(0, 1, 1, 0, 0, 1, 0, 1, 0, 0)])),
     ...(exif ? [jpegSegment(0xe1, bytes("Exif\0\0"))] : []),
+    ...(comment ? [jpegSegment(0xfe, bytes("comment"))] : []),
     frame,
     ...(duplicateFrame ? [frame] : []),
     scan,
