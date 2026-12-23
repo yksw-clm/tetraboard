@@ -2,10 +2,9 @@
   import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import FitText from "@tetraboard/ui/FitText";
   import type { PremiumMenu } from "#lib/premium/menu.ts";
-  import { providerLabels, type Account } from "#lib/auth.ts";
+  import type { Account } from "#lib/auth.ts";
   import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
   import AccountAvatar from "./AccountAvatar.svelte";
-  import ProviderLogo from "./ProviderLogo.svelte";
   let {
     account,
     select,
@@ -24,13 +23,6 @@
         <PremiumNameSuffix premium={account.premium} />
         {#if account.state === "guest"}
           <small>ゲストで遊んでいます</small>
-        {:else}
-          {#each account.providers as provider (provider)}
-            <small>
-              <ProviderLogo {provider} />
-              {providerLabels[provider]} でログイン中
-            </small>
-          {/each}
         {/if}
       </div>
     {/if}
@@ -40,7 +32,11 @@
   {/if}
   <a class="personal" href="/settings" onclick={select}>設定</a>
   {#if account.state === "member" && premiumMenu}
-    <a class="premium" href={premiumMenu === "offer" ? "/premium" : "/settings"} onclick={select}>
+    <a
+      class="premium"
+      href={premiumMenu === "offer" ? "/premium" : "/settings/account"}
+      onclick={select}
+    >
       <PremiumBadge --premium-badge-padding="1px var(--s2)" />
       {#if premiumMenu === "payment"}<span class="warn">支払いを確かめてください</span>
       {:else if premiumMenu === "member"}<span>入っています</span>
@@ -71,11 +67,8 @@
     font-size: var(--fs-body);
   }
   small {
-    display: flex;
-    align-items: center;
-    gap: var(--s1);
+    display: block;
     font-size: var(--fs-label);
-    --provider-logo-size: var(--fs-label);
   }
   small,
   p {

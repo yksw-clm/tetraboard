@@ -1,7 +1,6 @@
 <script lang="ts">
-  import Button from "@tetraboard/ui/Button";
-  import { providerLabels, type ProviderId } from "#lib/auth.ts";
-  import ProviderLogo from "./ProviderLogo.svelte";
+  import type { ProviderId } from "#lib/auth.ts";
+  import LoginButtons from "./LoginButtons.svelte";
   let {
     providers,
     error,
@@ -23,17 +22,7 @@
   {#if error !== null}<p role="alert">
       {messages.get(error) ?? "ログインを完了できませんでした。もう一度お試しください。"}
     </p>{/if}
-  {#each providers as provider (provider)}
-    <form method="POST" action={`/api/auth/${provider}`}>
-      <input type="hidden" name="returnTo" value={returnTo} />
-      <Button type="submit" size="large">
-        <ProviderLogo {provider} />
-        {providerLabels[provider]} でログイン
-      </Button>
-    </form>
-  {:else}
-    <p>いまはログインできません。</p>
-  {/each}
+  <LoginButtons {providers} {returnTo} />
 </main>
 
 <style>
@@ -56,19 +45,15 @@
   [role="alert"] {
     color: var(--c-danger);
   }
-  form {
+  main > :global(form) {
     max-width: var(--app-drawer-width);
-    margin-top: var(--s2);
   }
-  form :global(button) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--s2);
-    width: 100%;
-    font-size: var(--fs-body);
+  main :global(form button) {
     background: #fff;
     border-color: #747775;
     color: #1f1f1f;
+  }
+  main > :global(p:last-child) {
+    margin: 0 0 var(--s4);
   }
 </style>

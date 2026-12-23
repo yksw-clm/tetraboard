@@ -116,7 +116,7 @@
       </div>
       {#if error}<p class="warning" role="alert">{error}</p>{/if}
       <div class="actions">
-        <Button href="/settings" aria-disabled={sending}>やめる</Button>
+        <Button href="/settings/account" aria-disabled={sending}>やめる</Button>
         <Button type="submit" variant="danger" disabled={sending || confirmation !== "退会する"}>
           退会する
         </Button>

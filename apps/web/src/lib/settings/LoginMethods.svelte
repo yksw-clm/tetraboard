@@ -1,0 +1,80 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import { providerLabels, type ProviderId } from "#lib/auth.ts";
+  import ProviderLogo from "#lib/shell/ProviderLogo.svelte";
+
+  let {
+    linked,
+    action,
+  }: {
+    linked: ProviderId[];
+    action?: Snippet<[{ provider: ProviderId; linked: boolean; last: boolean }]>;
+  } = $props();
+
+  const providers: ProviderId[] = ["google", "discord", "x"];
+</script>
+
+<ul role="list">
+  {#each providers as provider (provider)}
+    {@const connected = linked.includes(provider)}
+    <li>
+      <span class="logo"><ProviderLogo {provider} /></span>
+      <span class="name">
+        <strong>{providerLabels[provider]}</strong>
+        <small class:connected>{connected ? "つながっています" : "つながっていません"}</small>
+      </span>
+      {@render action?.({ provider, linked: connected, last: connected && linked.length === 1 })}
+    </li>
+  {/each}
+</ul>
+{#if linked.length > 1}
+  <p>どれでも同じアカウントにログインできます。</p>
+{/if}
+
+<style>
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: var(--s1) var(--s4);
+    background: var(--c-surface);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-panel);
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    min-height: var(--control-lg);
+    padding-block: var(--s2);
+  }
+  li + li {
+    border-top: var(--bw) solid var(--c-border);
+  }
+  .logo {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: var(--control-sm);
+    height: var(--control-sm);
+    border-radius: 50%;
+    background: var(--c-row);
+    --provider-logo-size: var(--s5);
+  }
+  .name {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-body);
+  }
+  small,
+  p {
+    color: var(--c-muted);
+    font-size: var(--fs-small);
+  }
+  .connected {
+    color: var(--c-accent-text);
+  }
+  p {
+    margin: var(--s3) 0 0;
+  }
+</style>
