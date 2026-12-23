@@ -188,3 +188,64 @@ test("2 人用と 4 人用の結果表で数と結果の列がそろい、注記
     await screen.unmount();
   }
 });
+
+test("375px の結果シートで 4 つのバッジの文を項目の途中で折り返さず、札からはみ出さない", async () => {
+  await page.viewport(375, 548);
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({
+      gameId: "four-shogi",
+      badges: [
+        { kind: "games", tier: 3, count: 100 },
+        { kind: "wins", tier: 3, count: 50 },
+        { kind: "knockouts", tier: 3, count: 51 },
+        { kind: "perfect", tier: 3, count: 3 },
+      ],
+    }),
+  );
+  try {
+    const screen = await render(RoomFrame, {
+      roomId: "abc",
+      view,
+      snapshot: {
+        ...snapshot,
+        gameId: "four-shogi",
+        status: "finished",
+        yourSeat: 0,
+        outcome: {
+          detail: null,
+          placements: [
+            { seat: 0, rank: 1 },
+            { seat: 1, rank: 2 },
+          ],
+        },
+      },
+      matchSaved: true,
+      ready: true,
+      serverTime: 0,
+      error: "",
+      home: vi.fn<() => void>(),
+      join: vi.fn<(seat: number) => void>(),
+      send: vi.fn<(command: RoomCommand) => void>(),
+    });
+    const button = screen.getByRole("button", { name: /バッジを 4 つ獲得/ });
+    await expect.element(button).toBeVisible();
+    const element = button.element();
+    const box = element.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(375);
+    const items = [...element.querySelectorAll(".summary > span")];
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      "対局数 ★3 ·",
+      "優勝数 ★3 ·",
+      "撃破数 ★3 ·",
+      "完全優勝 ★3",
+    ]);
+    for (const item of items) {
+      expect(item.getClientRects()).toHaveLength(1);
+      expect(item.getBoundingClientRect().right).toBeLessThanOrEqual(box.right);
+      expect(Number.parseFloat(getComputedStyle(item).fontSize)).toBe(13);
+    }
+  } finally {
+    fetch.mockRestore();
+  }
+});
