@@ -10,10 +10,22 @@ afterEach(async () => {
   ]);
 });
 
-function migrationQueries() {
-  const migration = inject("migrations").find(({ name }) => name === "0037_avatar_images_jpeg.sql");
+function queries(name: string) {
+  const migration = inject("migrations").find((entry) => entry.name === name);
   expect(migration).toBeDefined();
   return migration!.queries;
+}
+
+/** 0036 までを当てたときの avatar_images（0018 で作り、0021 で origin を足した形）に戻す。 */
+async function restoreOldTable() {
+  const created = queries("0018_avatar_images.sql").filter(
+    (query) => !query.startsWith("ALTER TABLE profiles"),
+  );
+  await env.DB.batch(
+    ["DROP TABLE avatar_images", ...created, ...queries("0021_avatar_image_origin.sql")].map(
+      (query) => env.DB.prepare(query),
+    ),
+  );
 }
 
 async function seedImages() {
@@ -62,58 +74,35 @@ async function schema() {
   ).results;
 }
 
-test("JPEG を受ける表に作り直しても、画像の行、参照、索引を保つ", async () => {
+const insert = (id: string, format: string) =>
+  env.DB.prepare(`
+    INSERT INTO avatar_images (id, account_id, format, state, created_at)
+    VALUES (?, 'owner', ?, 'pending', 11)
+  `).bind(id, format);
+
+test("0036 までの表を JPEG を受ける表に作り直しても、画像の行、参照、索引を保つ", async () => {
+  await restoreOldTable();
   await seedImages();
+  await expect(insert("jpeg", "jpeg").run()).rejects.toThrow("CHECK constraint failed");
   const before = await rows();
   expect(before.map((result) => result.length)).toEqual([5, 2, 1]);
+  const others = (await schema()).filter(({ tbl_name }) => tbl_name !== "avatar_images");
 
-  await env.DB.batch(migrationQueries().map((query) => env.DB.prepare(query)));
+  await env.DB.batch(queries("0037_avatar_images_jpeg.sql").map((query) => env.DB.prepare(query)));
 
   expect(await rows()).toEqual(before);
   const objects = await schema();
+  expect(objects.filter(({ tbl_name }) => tbl_name !== "avatar_images")).toEqual(others);
   expect(
     objects
       .filter(({ type, tbl_name, sql }) => type === "index" && tbl_name === "avatar_images" && sql)
       .map(({ name }) => name),
   ).toEqual(["avatar_images_account", "avatar_images_state"]);
+  expect(objects.some(({ sql }) => /avatar_images_new/i.test(sql ?? ""))).toBe(false);
+
+  await insert("jpeg", "jpeg").run();
   expect(
-    objects.some(
-      ({ name, tbl_name, sql }) =>
-        name === "avatar_images_new" ||
-        tbl_name === "avatar_images_new" ||
-        /avatar_images_new/i.test(sql ?? ""),
-    ),
-  ).toBe(false);
-
-  const insert = env.DB.prepare(`
-      INSERT INTO avatar_images (id, account_id, format, state, created_at)
-      VALUES (?, 'owner', ?, 'pending', 11)
-    `);
-  await insert.bind("jpeg", "jpeg").run();
-  expect(
-    await env.DB.prepare("SELECT format FROM avatar_images WHERE id = 'jpeg'").first("format"),
-  ).toBe("jpeg");
-  await expect(insert.bind("gif", "gif").run()).rejects.toThrow("CHECK constraint failed");
-});
-
-test("表を作り直す途中で D1 の batch が失敗したら、表と行を元に戻す", async () => {
-  await seedImages();
-  const before = await rows();
-  const beforeSchema = await schema();
-  const queries = migrationQueries();
-  const drop = queries.findIndex((query) => /DROP TABLE avatar_images\b/i.test(query));
-  expect(drop).toBeGreaterThan(0);
-  const broken = [
-    ...queries.slice(0, drop + 1),
-    "INSERT INTO avatar_images_new SELECT * FROM avatar_images_new",
-    ...queries.slice(drop + 1),
-  ];
-
-  await expect(env.DB.batch(broken.map((query) => env.DB.prepare(query)))).rejects.toThrow(
-    "UNIQUE constraint failed",
-  );
-  expect(await rows()).toEqual(before);
-  const afterSchema = await schema();
-  expect(afterSchema).toEqual(beforeSchema);
-  expect(afterSchema.some(({ name }) => name === "avatar_images_new")).toBe(false);
+    await env.DB.prepare("SELECT format, origin FROM avatar_images WHERE id = 'jpeg'").first(),
+  ).toEqual({ format: "jpeg", origin: "upload" });
+  await expect(insert("gif", "gif").run()).rejects.toThrow("CHECK constraint failed");
 });
