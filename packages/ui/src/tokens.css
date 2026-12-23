@@ -61,6 +61,9 @@
   );
   --c-premium-spark: #fff;
   --c-premium-spark-glow: rgb(255 220 120);
+  /* バッジの絵の★3 のプレートに重ねる累計の数（絵の上なので外観で変えない）。 */
+  --c-badge-plate-text: #fff;
+  --shadow-badge-plate-text: 0 1px 1px rgb(0 0 0 / 55%);
   --c-gold-text: #a06a00;
   --c-result-second-bg: #d9e1db;
   --c-result-second-text: #404842;

@@ -6,7 +6,7 @@ import "@tetraboard/ui/tokens.css";
 import PlayerRecords from "./PlayerRecords.svelte";
 import type { MypageData } from "./records.ts";
 
-test("375px でバッジが 1 行に収まり、累計の札で列が広がらない", async () => {
+test("375px でバッジが 1 行に収まり、プレートの累計で列が広がらない", async () => {
   await page.viewport(375, 664);
   const mypage: MypageData = {
     createdAt: null,
@@ -39,8 +39,9 @@ test("375px でバッジが 1 行に収まり、累計の札で列が広がら�
     },
   });
   const first = shelf.getByRole("button", { name: "四人将棋 対局数 星3 累計1,500局" });
-  await expect.element(first.getByText("1,500", { exact: true })).toBeVisible();
-  const pill = first.getByText("1,500", { exact: true }).element();
+  // ★3 の累計は絵のプレートに重ねる（ADR 0189）。
+  await expect.element(first.getByText("1500", { exact: true })).toBeVisible();
+  const pill = first.getByText("1500", { exact: true }).element();
   const bounds = pill.getBoundingClientRect();
   const text = document.createRange();
   text.selectNodeContents(pill);
