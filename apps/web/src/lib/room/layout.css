@@ -1,4 +1,5 @@
 /* ルームと再生の画面の配置だけで使う値。RoomStage の帯と、その上に出す再生の浮き窓で同じ高さを使う。 */
 :root {
   --room-status-mobile: 52px;
+  --room-status-desktop: 48px;
 }
