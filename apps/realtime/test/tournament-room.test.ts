@@ -314,6 +314,7 @@ test("席の操作と四人将棋の引分を断り、保存した終局の盤�
     room.join({ playerId }),
     room.addCpu({ playerId, level: 1 }),
     room.removeCpu({ playerId, seat: 1 }),
+    room.updateSettings({ playerId, name: "新しい部屋", settings: input.settings }),
     room.ready({ playerId, ready: true }),
     room.removePlayer({ playerId, seat: 1 }),
   ];

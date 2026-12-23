@@ -21,6 +21,6 @@ export function isBlankRoomName(name: unknown): boolean {
   return name === undefined || (typeof name === "string" && name.trim() === "");
 }
 
-export function validRoomName(name: string): boolean {
-  return isBlankRoomName(name) || parseRoomName(name) !== null;
+export function validRoomName(name: string, { allowBlank = true } = {}): boolean {
+  return (allowBlank && isBlankRoomName(name)) || parseRoomName(name) !== null;
 }

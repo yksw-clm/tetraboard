@@ -136,6 +136,9 @@ test("控えは公開値だけを出し、席の手動操作を断る", async ()
   expect(await room.join({ playerId })).toEqual(ratedError);
   expect(await room.addCpu({ playerId, level: 0 })).toEqual(ratedError);
   expect(await room.removeCpu({ playerId, seat: 1 })).toEqual(ratedError);
+  expect(
+    await room.updateSettings({ playerId, name: "新しい部屋", settings: input.settings }),
+  ).toEqual(ratedError);
   expect(await room.ready({ playerId, ready: true })).toEqual(ratedError);
   expect(await room.removePlayer({ playerId, seat: 1 })).toEqual(ratedError);
   expect(unwrap(await room.issueTicket({ playerId: null })).ticket).toBeTruthy();

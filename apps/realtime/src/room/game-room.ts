@@ -90,6 +90,7 @@ import {
   setReady,
   settleHost,
   updateCountdown,
+  updateRoomSettings,
   renameRoom,
   resignFromRoom,
   roomDeadline,
@@ -532,6 +533,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       this.#readyChecks.delete(playerId);
       this.#leave(playerId, ctx);
     }
+  }
+
+  updateSettings(
+    input: Parameters<GameRoomRpc["updateSettings"]>[0],
+  ): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.updateSettings", () => {
+      const now = Date.now();
+      return this.#save(updateRoomSettings(this.#room, input, now), now);
+    });
   }
 
   addCpu(input: Parameters<GameRoomRpc["addCpu"]>[0]): Promise<RoomResult<RoomSnapshot>> {
@@ -1770,7 +1780,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   ): Promise<RoomResult<null>> {
     if (playerId === null) {
       const hostOnly =
-        input.type === "removePlayer" || input.type === "addCpu" || input.type === "removeCpu";
+        input.type === "removePlayer" ||
+        input.type === "addCpu" ||
+        input.type === "removeCpu" ||
+        input.type === "updateSettings";
       return { ok: false, error: { code: hostOnly ? "not_host" : "not_seated" } };
     }
 
@@ -1795,6 +1808,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     switch (input.type) {
       case "join":
         result = await this.#join({ ...input, playerId }, session);
+        break;
+      case "updateSettings":
+        result = await this.updateSettings({ ...input, playerId });
         break;
       case "addCpu":
         result = await this.addCpu({ ...input, playerId });
@@ -1865,6 +1881,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           case "replaceTournamentSeats":
             if (this.#room !== null)
               writeTournamentReplacements(storage.sql, this.#room, room, now);
+            break;
+          case "settings":
+            storage.sql.exec(
+              "UPDATE room SET name = ?, settings = ? WHERE id = 1",
+              room.values.name,
+              write.settingsJson,
+            );
+            if (room.readySeats !== previous?.readySeats)
+              storage.sql.exec("UPDATE seats SET ready_at = NULL WHERE ready_at IS NOT NULL");
             break;
           case "rename":
             storage.sql.exec("UPDATE room SET name = ? WHERE id = 1", room.values.name);

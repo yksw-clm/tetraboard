@@ -5,12 +5,17 @@
   import Button from "@tetraboard/ui/Button";
   import Menu from "@tetraboard/ui/Menu";
   import FitText from "@tetraboard/ui/FitText";
+  import type { SettingsChange } from "#lib/games/shared/room-settings.ts";
   import type { RoomCommand } from "./connection";
   import { chairName, cpuLabel, type Chair, type CpuOption } from "./presentation";
   let {
     roomName,
     chairs,
     note,
+    modeLabel,
+    timeLabel,
+    settingsNotice,
+    editSettings,
     options,
     host,
     seated,
@@ -24,6 +29,10 @@
     roomName: string;
     chairs: readonly Chair[];
     note: string;
+    modeLabel?: string;
+    timeLabel: string;
+    settingsNotice?: SettingsChange & { readyCleared: boolean };
+    editSettings?: (event: MouseEvent) => void;
     options: readonly CpuOption[];
     host: boolean;
     seated: boolean;
@@ -44,7 +53,29 @@
       {filled}/{chairs.length}人
     </span>
   </h2>
-  <p class="note">{note}</p>
+  {#if modeLabel || timeLabel || editSettings}
+    <div class="settings">
+      {#if modeLabel}<span class="chip" class:changed={settingsNotice?.modeChanged}>
+          {modeLabel}
+        </span>{/if}
+      {#if timeLabel}<span class="chip" class:changed={settingsNotice?.timeChanged}>
+          {timeLabel}
+        </span>{/if}
+      {#if editSettings}
+        <div class="edit">
+          <Button size="small" disabled={!ready} onclick={editSettings}>設定を変える</Button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+  {#if settingsNotice}
+    <div class="settings-notice" role="status">
+      {settingsNotice.text}
+      {#if seated && settingsNotice.readyCleared}<br />準備完了を外しました。{/if}
+    </div>
+  {:else}
+    <p class="note">{note}</p>
+  {/if}
   {#each chairs as chair, seat (seat)}
     {@const level = chair.kind === "cpu" ? cpuLabel(options, chair.level) : undefined}
     {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
@@ -179,6 +210,35 @@
     color: var(--c-muted);
     font-size: var(--fs-label);
   }
+  .settings {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    margin-block: var(--s1);
+  }
+  .chip {
+    padding: var(--s1) var(--s2);
+    border-radius: var(--r-pill);
+    background: var(--c-chip);
+    color: var(--c-chip-text);
+    font-size: var(--fs-small);
+    white-space: nowrap;
+  }
+  .chip.changed {
+    box-shadow: inset 0 0 0 var(--bw) var(--c-note-text);
+  }
+  .edit {
+    margin-inline-start: auto;
+    white-space: nowrap;
+  }
+  .settings-notice {
+    margin-bottom: var(--s1);
+    padding: var(--s1) var(--s2);
+    border-radius: var(--r-chip);
+    background: var(--c-note-bg);
+    color: var(--c-note-text);
+    font-size: var(--fs-small);
+  }
   .row {
     --avatar-ring-w: 1.75px;
     position: relative;
@@ -270,6 +330,11 @@
     .actions {
       padding-top: var(--s2);
       --control: var(--control-sm);
+    }
+  }
+  @container (max-height: 290px) {
+    .settings + .note {
+      display: none;
     }
   }
   @container (max-height: 259px) {
