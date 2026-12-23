@@ -6,6 +6,25 @@ import { checkOutputFile, publishFile, publishStage } from "./paths.ts";
 
 import { synthMatches } from "./synth-matches.ts";
 
+const syntheticMessages = new Map([
+  [0, " 対局募集中 "],
+  [1, "あ".repeat(31)],
+  [2, "https://example.test"],
+  [3, "ゲストのひとこと"],
+  [10, "対局\n募集中"],
+  [12, "　"],
+  [20, "よろしくお願いします"],
+]);
+
+const syntheticFavorites = new Map([
+  [0, '["reversi","four-shogi"]'],
+  [1, '["shogi","shogi","unknown"]'],
+  [2, '["four-shogi","gomoku","shogi","reversi"]'],
+  [3, '["shogi"]'],
+  [10, '["gomoku"'],
+  [20, '["four-reversi"]'],
+]);
+
 function generator(seed: number) {
   let state = seed >>> 0;
   return () => {
@@ -76,6 +95,8 @@ export async function synth(
         username: usernames[role] ?? null,
         avatarPresetId:
           role === 3 ? "synthetic-unknown-avatar" : hasAvatarPreset ? preset.id : null,
+        profileMessage: syntheticMessages.get(index % 30) ?? "",
+        favoriteGames: syntheticFavorites.get(index % 30) ?? "[]",
         isAnonymous: role >= 3 && role < 9 ? 1 : 0,
         guestNameCustomized: role === 4 ? 1 : 0,
         updatedAt: new Date(timestamp - (index + 1)).toISOString(),

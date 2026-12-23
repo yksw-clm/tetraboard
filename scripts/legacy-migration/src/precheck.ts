@@ -121,7 +121,18 @@ async function run(
     step(params.length ? `columns:${String(params[0])}` : sql, sql, params);
   await checkLegacyColumns(query, [
     ...pendingChecks.map(([table, , columns]) => ({ table, columns })),
-    { table: "user", columns: ["id", "username", "createdAt", "updatedAt", "publicProfileId"] },
+    {
+      table: "user",
+      columns: [
+        "id",
+        "username",
+        "createdAt",
+        "updatedAt",
+        "publicProfileId",
+        "profileMessage",
+        "favoriteGames",
+      ],
+    },
     { table: "account", columns: ["userId"] },
     { table: "tournaments", columns: ["key", "game", "finalized_at_ms", "public_id", "published"] },
     { table: "tournament_entries", columns: ["id", "tournament_key", "account_id", "deleted"] },
@@ -150,6 +161,7 @@ async function run(
   for (const [table, where] of pendingChecks) {
     wait[table] = await count(`wait:${table}`, `SELECT COUNT(*) AS n FROM ${table}${where}`);
   }
+  const member = "EXISTS (SELECT 1 FROM account AS a WHERE a.userId = u.id)";
   const profiles = {
     duplicate_handle: await count(
       "duplicate_handle",
@@ -181,6 +193,23 @@ async function run(
       SELECT COUNT(*) AS n FROM "user" AS u WHERE u.username <> '' AND
         NOT EXISTS (SELECT 1 FROM account AS a WHERE a.userId = u.id)
     `.trim(),
+    ),
+    profile_message_invalid: await count(
+      "profile_message_invalid",
+      `SELECT COUNT(*) AS n FROM "user" AS u
+      WHERE ${member} AND trim(u.profileMessage, ${whitespace}) <> ''
+        AND (length(trim(u.profileMessage, ${whitespace})) > 30
+          OR instr(u.profileMessage, char(0)) > 0
+          OR instr(u.profileMessage, char(10)) > 0 OR instr(u.profileMessage, char(13)) > 0
+          OR lower(u.profileMessage) GLOB '*http*'
+          OR lower(u.profileMessage) GLOB '*www.*'
+          OR lower(u.profileMessage) GLOB '*[a-z0-9].[a-z][a-z]*')`,
+    ),
+    profile_favorite_games_invalid: await count(
+      "profile_favorite_games_invalid",
+      `SELECT COUNT(*) AS n FROM "user" AS u
+      WHERE ${member} AND u.favoriteGames <> ''
+        AND CASE WHEN json_valid(u.favoriteGames) THEN json_type(u.favoriteGames) <> 'array' ELSE 1 END`,
     ),
   };
   const finalizedEntries = `FROM tournament_entries AS e

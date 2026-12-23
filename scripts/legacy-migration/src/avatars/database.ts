@@ -267,7 +267,7 @@ export function verifyAvatars(work: string, d1: D1, bucket: Bucket) {
 function cleanupSql(copy: Copy, journal: Journal) {
   return copy.rows.map(({ account_id, id, format }) => {
     const profile = `account_id = ${quote(account_id)} AND avatar_image = ${quote(id)}`;
-    const created = `display_name IS NULL AND handle IS NULL AND avatar_preset IS NULL AND updated_at = ${copy.exportedAt}`;
+    const created = `display_name IS NULL AND handle IS NULL AND avatar_preset IS NULL AND message IS NULL AND favorite_games IS NULL AND updated_at = ${copy.exportedAt}`;
     const clear = `UPDATE profiles SET avatar_image = NULL WHERE ${profile}`;
     const remove = `DELETE FROM profiles WHERE ${profile} AND ${created}`;
     const statements: string[] = [];
