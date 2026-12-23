@@ -4,6 +4,7 @@ import { clientAddress } from "@tetraboard/client-address";
 import { writeUsage, type UsageDataset } from "@tetraboard/usage-events";
 import { getAccount } from "../account/account";
 import { readCookie, setCookie } from "../account/cookie";
+import { legacyGuestHash } from "../account/legacy-guest";
 import type { Session } from "../account/session";
 import { readBody } from "../read-body";
 import { readAccountSeats } from "../room/account-seats";
@@ -127,10 +128,16 @@ export async function logout(
     }
     if (session) {
       const { tokenHash } = session;
-      await db
-        .prepare("DELETE FROM sessions WHERE token_hash = ? AND account_id = ?")
-        .bind(tokenHash, account.id)
-        .run();
+      const deleteSession = db.prepare(
+        "DELETE FROM sessions WHERE token_hash = ? AND account_id = ?",
+      );
+      const current = deleteSession.bind(tokenHash, account.id);
+      const legacyHash = await legacyGuestHash(request);
+      if (legacyHash === null) {
+        await current.run();
+      } else {
+        await db.batch([current, deleteSession.bind(legacyHash, account.id)]);
+      }
       endSessionInBackground(db, sockets, { playerId: account.id, session: tokenHash });
     }
     headers.append("Set-Cookie", setCookie(request, "session", "", 0));

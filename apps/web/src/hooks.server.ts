@@ -4,7 +4,15 @@ import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 import { logError } from "@tetraboard/error-log";
 import { env } from "cloudflare:workers";
 import { isLegacyGone, legacyRedirect } from "#lib/seo/legacy-urls.ts";
-import { resolveSession } from "#lib/server/account/session.ts";
+import { readRawCookie } from "#lib/server/account/cookie.ts";
+import {
+  adoptLegacyGuest,
+  LEGACY_GUEST_COOKIE,
+  legacyGuestCookieDeletion,
+  legacyGuestHash,
+  parseRollbackWindowEnd,
+} from "#lib/server/account/legacy-guest.ts";
+import { resolveSession, type Session } from "#lib/server/account/session.ts";
 import { adminAccountIds, isAdmin } from "#lib/server/admin/auth.ts";
 import { withoutTransform } from "#lib/server/no-transform.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
@@ -93,9 +101,43 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
     usage ||
     stripeWebhook ||
     (imageUpload && (env[imageUpload.binding] !== "open" || !originAllowed));
-  const { session, setCookie } = skipSession
-    ? { session: null, setCookie: undefined }
-    : await resolveSession(env.DB, event.request, Date.now());
+  const cookies: string[] = [];
+  let session: Session | null = null;
+  let { request } = event;
+  if (!skipSession) {
+    const now = Date.now();
+    const hasLegacyCookie = readRawCookie(request, LEGACY_GUEST_COOKIE) !== undefined;
+    let result = await resolveSession(env.DB, request, now);
+    const adopted =
+      hasLegacyCookie && result.session === null
+        ? await adoptLegacyGuest(env.DB, request, now)
+        : null;
+    if (adopted) {
+      request = adopted.request;
+      cookies.push(adopted.setCookie);
+      result = await resolveSession(env.DB, request, now);
+    }
+    session = result.session;
+    if (result.setCookie !== undefined) cookies.push(result.setCookie);
+
+    if (hasLegacyCookie) {
+      // 当日に cf workers secrets update で置く。設定に宣言せず、cf deploy の keepSecrets で残す。
+      const value = (env as { ROLLBACK_WINDOW_ENDS_AT?: unknown }).ROLLBACK_WINDOW_ENDS_AT;
+      const end = parseRollbackWindowEnd(value);
+      if (value !== undefined && end === null) {
+        logError("rollback_window_invalid", {}, new Error("Invalid rollback window end"));
+      }
+      if (end !== null && now >= end && !adopted) {
+        if (session !== null) {
+          const hash = await legacyGuestHash(request);
+          if (hash !== null) {
+            await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
+          }
+        }
+        cookies.push(legacyGuestCookieDeletion(request));
+      }
+    }
+  }
   event.locals.session = session;
   const admin =
     adminPath && (await isAdmin(env.DB, adminAccountIds(env.ADMIN_ACCOUNT_IDS), session));
@@ -107,18 +149,20 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
       : privatePage || isLegacyGone(pathname)
         ? "noindex"
         : null;
-  const response = adminPath && !admin ? await resolveHidden(event, resolve) : await resolve(event);
-  if (!noIndex && setCookie === undefined) return response;
+  // event.cookies と event.fetch は元の要求の Cookie から作られるので、付け替えたセッションの Cookie は見えない。
+  const routeEvent = request === event.request ? event : { ...event, request };
+  const response =
+    adminPath && !admin ? await resolveHidden(routeEvent, resolve) : await resolve(routeEvent);
+  if (!noIndex && cookies.length === 0) return response;
 
   const headers = new Headers(response.headers);
   if (admin || privatePage) headers.set("Cache-Control", "no-store");
   if (noIndex) headers.set("X-Robots-Tag", noIndex);
-  if (setCookie !== undefined) {
+  if (cookies.length > 0) {
     // 作成時はルートが同じ名前の Cookie を発行するので、削除を先に適用する。
     const routeCookies = headers.getSetCookie();
     headers.delete("Set-Cookie");
-    headers.append("Set-Cookie", setCookie);
-    for (const cookie of routeCookies) headers.append("Set-Cookie", cookie);
+    for (const cookie of [...cookies, ...routeCookies]) headers.append("Set-Cookie", cookie);
   }
   return new Response(response.body, {
     status: response.status,

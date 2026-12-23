@@ -1,9 +1,12 @@
 import { json, isHttpError, type RequestEvent } from "@sveltejs/kit";
 import { env, withEnv } from "cloudflare:workers";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { handle, handleError } from "../../hooks.server";
 import { load as loadTestError } from "../../routes/admin/test-error/+page.server";
 import { GET as robots } from "../../routes/robots.txt/+server";
+import { POST as postGuest } from "../../routes/api/session/guest/+server";
+import { readCookie } from "./account/cookie";
+import { LEGACY_GUEST_COOKIE } from "./account/legacy-guest";
 import { hashSessionToken, SESSION_LIFETIME_MS } from "./account/session";
 
 import { securityHeaders, strictTransportSecurity } from "./security-headers";
@@ -74,6 +77,171 @@ async function sessionCookie(accountId: string, member: boolean, tokenDigit: str
   ]);
   return `__Host-session=${token}`;
 }
+
+const legacyToken = "e".repeat(64);
+const legacyCookie = `${LEGACY_GUEST_COOKIE}=${legacyToken}`;
+const legacyDeletion = `${LEGACY_GUEST_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure`;
+const pastWindow = "2020-01-01T00:00Z";
+const futureWindow = "2099-01-01T00:00Z";
+
+function runLegacyHandle(options: Parameters<typeof handle>[0], end?: string) {
+  return withEnv({ ...env, DEPLOY_ENV: "local", ROLLBACK_WINDOW_ENDS_AT: end }, () =>
+    handle(options),
+  ) as Promise<Response>;
+}
+
+async function legacySession() {
+  await sessionCookie("test-legacy", false, "e");
+  onTestFinished(async () => {
+    await env.DB.prepare("DELETE FROM accounts WHERE id = 'test-legacy'").run();
+  });
+  return env.DB.prepare("SELECT expires_at FROM sessions WHERE token_hash = ?").bind(
+    await hashSessionToken(legacyToken),
+  );
+}
+
+test.each([
+  ["設定なし", undefined],
+  ["期間内", futureWindow],
+  ["期間後", pastWindow],
+  ["読めない設定", "invalid"],
+] as const)("旧版のゲストを付け替える（%s）", async (_label, end) => {
+  const old = await legacySession();
+  const before = await old.first();
+  const event = requestEvent("/", { headers: { Cookie: legacyCookie } });
+  const routeCookie = "route=value; Path=/";
+  const response = await runLegacyHandle(
+    {
+      event,
+      resolve: async (next) => {
+        expect(next.locals).toBe(event.locals);
+        expect(next.locals.session?.accountId).toBe("test-legacy");
+        const token = readCookie(next.request, "session");
+        expect(token).toMatch(/^[0-9a-f]{64}$/);
+        expect(token).not.toBe(legacyToken);
+        return new Response(token, { headers: { "Set-Cookie": routeCookie } });
+      },
+    },
+    end,
+  );
+  const token = await response.text();
+  expect(response.headers.getSetCookie()).toEqual([
+    `__Host-session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=15552000; Secure`,
+    routeCookie,
+  ]);
+  expect(await old.first()).toEqual(before);
+
+  const next = requestEvent("/", {
+    headers: { Cookie: `__Host-session=${token}; ${legacyCookie}` },
+  });
+  const confirmed = await runLegacyHandle(
+    { event: next, resolve: async () => new Response("ok") },
+    end,
+  );
+  expect(next.locals.session?.accountId).toBe("test-legacy");
+  expect(confirmed.headers.getSetCookie()).toEqual(end === pastWindow ? [legacyDeletion] : []);
+  expect(await old.first()).toEqual(end === pastWindow ? null : before);
+});
+
+test("期間後は旧版のセッションが見つからなくても Cookie を消す", async () => {
+  const event = requestEvent("/", { headers: { Cookie: legacyCookie } });
+  const response = await runLegacyHandle(
+    { event, resolve: async () => new Response("ok") },
+    pastWindow,
+  );
+  expect(event.locals.session).toBeNull();
+  expect(response.headers.getSetCookie()).toEqual([legacyDeletion]);
+});
+
+test.each([
+  [futureWindow, []],
+  [pastWindow, [legacyDeletion]],
+] as const)("ログイン済みなら旧版の行を付け替えない（期間の終わり %s）", async (end, cookies) => {
+  const old = await legacySession();
+  const before = await old.first();
+  const member = await sessionCookie("legacy-test-member", true, "f");
+  onTestFinished(async () => {
+    await env.DB.prepare("DELETE FROM accounts WHERE id = 'legacy-test-member'").run();
+  });
+  const event = requestEvent("/", { headers: { Cookie: `${member}; ${legacyCookie}` } });
+  const response = await runLegacyHandle({ event, resolve: async () => new Response("ok") }, end);
+  expect(event.locals.session?.accountId).toBe("legacy-test-member");
+  expect(response.headers.getSetCookie()).toEqual(cookies);
+  expect(await old.first()).toEqual(end === pastWindow ? null : before);
+});
+
+test("新版の Cookie が無効なら同じ要求で付け替える", async () => {
+  const old = await legacySession();
+  const before = await old.first();
+  const event = requestEvent("/", {
+    headers: { Cookie: `__Host-session=invalid; ${legacyCookie}; __Host-session=also-invalid` },
+  });
+  const response = await runLegacyHandle(
+    {
+      event,
+      resolve: async (next) => {
+        const token = readCookie(next.request, "session");
+        expect(token).toMatch(/^[0-9a-f]{64}$/);
+        expect(next.request.headers.get("Cookie")).toBe(`${legacyCookie}; __Host-session=${token}`);
+        return new Response(token);
+      },
+    },
+    pastWindow,
+  );
+  expect(event.locals.session?.accountId).toBe("test-legacy");
+  const token = await response.text();
+  expect(response.headers.getSetCookie()).toEqual([
+    `__Host-session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=15552000; Secure`,
+  ]);
+  expect(await old.first()).toEqual(before);
+});
+
+test("退会したゲストは旧版の Cookie で戻れない", async () => {
+  const old = await legacySession();
+  await env.DB.prepare("DELETE FROM accounts WHERE id = 'test-legacy'").run();
+  const event = requestEvent("/", { headers: { Cookie: legacyCookie } });
+  const response = await runLegacyHandle({ event, resolve: async () => new Response("ok") });
+  expect(await old.first()).toBeNull();
+  expect(event.locals.session).toBeNull();
+  expect(response.headers.getSetCookie()).toEqual([]);
+});
+
+test("停止したゲストは旧版の Cookie を付け替えても停止中のまま", async () => {
+  await legacySession();
+  await env.DB.prepare(
+    "INSERT INTO account_suspensions VALUES ('test-legacy', 'spam', ?, NULL, 'admin')",
+  )
+    .bind(Date.now())
+    .run();
+  const event = requestEvent("/", { headers: { Cookie: legacyCookie } });
+  await runLegacyHandle({ event, resolve: async () => new Response("ok") });
+  expect(event.locals.session).toMatchObject({
+    accountId: "test-legacy",
+    suspension: { reason: "spam", endsAt: null },
+  });
+});
+
+test("ゲスト作成の POST は付け替えたゲストをそのまま返す", async () => {
+  await legacySession();
+  const accounts = env.DB.prepare("SELECT COUNT(*) AS count FROM accounts");
+  const before = await accounts.first("count");
+  const event = requestEvent("/api/session/guest", {
+    method: "POST",
+    headers: { Cookie: legacyCookie, Origin: "https://next.tetraboard.net" },
+    body: "guest",
+  });
+  const response = await runLegacyHandle({
+    event,
+    resolve: async (next) => {
+      expect(await next.request.text()).toBe("guest");
+      return postGuest(next as Parameters<typeof postGuest>[0]);
+    },
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ account: { id: "test-legacy" } });
+  expect(response.headers.getSetCookie()).toEqual([expect.stringMatching(/^__Host-session=/)]);
+  expect(await accounts.first("count")).toBe(before);
+});
 
 test.each(["non-admin", "guest", "no-session"])("%s は管理画面に入れない", async (state) => {
   const cookie =
@@ -416,8 +584,7 @@ test.each([
   expect(response.headers.get("Strict-Transport-Security")).toBe(strictTransportSecurity);
 });
 
-test("利用状況の受け口は、セッションを読まず D1 に触れない（ADR 0113）", async () => {
-  const cookie = await sessionCookie("test-usage", true, "u");
+test("利用状況の受け口は、期間後も旧版の Cookie を変えず D1 に触れない（ADR 0113）", async () => {
   const prepare = vi.fn<() => never>(() => {
     throw new Error("D1 に触れた");
   });
@@ -429,13 +596,14 @@ test("利用状況の受け口は、セッションを読まず D1 に触れな�
     const event = {
       ...requestEvent("/api/usage", {
         method: "POST",
-        headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+        headers: { Cookie: legacyCookie, Origin: origin, "Content-Type": "application/json" },
         body: "{}",
       }),
       route: { id: "/api/usage" },
     } as RequestEvent;
-    const response = withEnv({ ...env, DB: db, DEPLOY_ENV: "staging" }, () =>
-      handle({ event, resolve: async () => new Response(null, { status: 204 }) }),
+    const response = withEnv(
+      { ...env, DB: db, DEPLOY_ENV: "staging", ROLLBACK_WINDOW_ENDS_AT: pastWindow },
+      () => handle({ event, resolve: async () => new Response(null, { status: 204 }) }),
     ) as Promise<Response>;
     return { event, response };
   };

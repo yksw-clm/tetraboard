@@ -1,5 +1,6 @@
 import { activeSuspensionSql } from "@tetraboard/realtime-api";
 import { readCookie, setCookie } from "../account/cookie";
+import { legacyGuestHash } from "../account/legacy-guest";
 import { hashSessionToken, isSessionToken, type Session } from "../account/session";
 import { endSessionInBackground, type SessionSockets } from "./end-session";
 
@@ -111,12 +112,25 @@ export async function discardGuest(
     // 行は消さず、期限を今にする。期限切れのゲストの行は、ルームの対局が保存されるまで
     // 待つためにしばらく残り、そのあいだゲストの片付けの対象にならない（ADR 0157 決定 6）。
     // 有効の境目（expires_at > 今）は account/session.ts とそろえる（ADR 0063）。
-    const guest = await db
-      .prepare(`UPDATE sessions SET expires_at = ?2 WHERE token_hash = ?1 AND expires_at > ?2
-      AND NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = sessions.account_id)
-      RETURNING account_id`)
-      .bind(hash, now)
-      .first<string>("account_id");
+    const candidate = `token_hash = ?1 AND expires_at > ?2
+      AND NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = sessions.account_id)`;
+    const expireGuest = db
+      .prepare(`UPDATE sessions SET expires_at = ?2 WHERE ${candidate} RETURNING account_id`)
+      .bind(hash, now);
+    const legacyHash = await legacyGuestHash(request);
+    let guest: string | null;
+    if (legacyHash !== null && legacyHash !== hash) {
+      const [, expired] = await db.batch<{ account_id: string }>([
+        db
+          .prepare(`UPDATE sessions SET expires_at = ?2 WHERE token_hash = ?3 AND expires_at > ?2
+            AND account_id = (SELECT account_id FROM sessions WHERE ${candidate})`)
+          .bind(hash, now, legacyHash),
+        expireGuest,
+      ]);
+      guest = expired.results[0]?.account_id ?? null;
+    } else {
+      guest = await expireGuest.first<string>("account_id");
+    }
     // ログアウトと同じく、そのセッションで開いていたルームと待ち行列の接続を閉じる。
     if (guest !== null && sockets) {
       endSessionInBackground(db, sockets, { playerId: guest, session: hash });

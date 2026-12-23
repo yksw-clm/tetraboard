@@ -16,6 +16,7 @@ export type ErrorEvent =
   | "logout_end_session_failed"
   | "logout_playing_check_failed"
   | "guest_cleanup_failed"
+  | "rollback_window_invalid"
   | "uncaught_error"
   | "background_failed"
   | "usage_event_failed"

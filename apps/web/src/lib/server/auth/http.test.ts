@@ -17,6 +17,7 @@ import {
   SESSION_LIFETIME_MS,
 } from "../account/session";
 import { readCookie } from "../account/cookie";
+import { LEGACY_GUEST_COOKIE } from "../account/legacy-guest";
 import { readLogin, safeReturnTo } from "./flow";
 import type { SessionSockets } from "./end-session";
 import { callback, logout as endLogin, startLogin } from "./http";
@@ -115,7 +116,7 @@ async function runRoute<Event extends RequestEvent>(
     locals: {},
     params: { provider: url.pathname.split("/").at(-1) },
   } as RequestEvent;
-  const run = () => handle({ event, resolve: async () => handler(event as Event) });
+  const run = () => handle({ event, resolve: async (next) => handler(next as Event) });
   return config ? (withEnv(config, run) as Promise<Response>) : run();
 }
 
@@ -678,6 +679,64 @@ test.each(["同じ本人 ID が別のアカウントに登録", "同じゲスト
     expect((await resolveSession(db, sourceRequest, now)).session?.accountId).toBe(
       source.accountId,
     );
+  },
+);
+
+async function adoptGuestViaRoute() {
+  const source = await guest();
+  const legacyCookie = cookiePair(source.setCookie).replace("__Host-session", LEGACY_GUEST_COOKIE);
+  const adopted = await runRoute(request("/api/session", legacyCookie), readSession);
+  expect(await adopted.json()).toMatchObject({ account: { id: source.accountId } });
+  return { source, legacyCookie, adoptedCookie: responseCookie(adopted, "session") };
+}
+
+test("付け替えた会員がログアウトすると旧版の Cookie だけでは戻れない", async () => {
+  const { source, legacyCookie, adoptedCookie } = await adoptGuestViaRoute();
+  await db
+    .prepare("INSERT INTO account_identities VALUES ('google', ?, ?, ?)")
+    .bind("legacy-logout", source.accountId, now)
+    .run();
+  const response = await runRoute(
+    request(logoutPath, `${adoptedCookie}; ${legacyCookie}`, "POST"),
+    logout,
+  );
+  expect(response.status).toBe(204);
+  expect(
+    response.headers.getSetCookie().some((cookie) => cookie.startsWith(LEGACY_GUEST_COOKIE + "=")),
+  ).toBe(false);
+  const retry = await runRoute(request("/api/session", legacyCookie), readSession);
+  expect(await retry.json()).toEqual({ account: null });
+  expect(retry.headers.getSetCookie()).toEqual([]);
+});
+
+test.each([
+  ["破棄", "DELETE", discard],
+  ["統合", "POST", merge],
+] as const)(
+  "付け替えたゲストを%sすると旧版の Cookie だけでは戻れない",
+  async (action, method, handler) => {
+    const { source, legacyCookie, adoptedCookie } = await adoptGuestViaRoute();
+    const subject = `legacy-${method}`;
+    await login(subject);
+    const result = await login(subject, adoptedCookie);
+    const sessionCookie = responseCookie(result, "session");
+    const mergeCookie = responseCookie(result, "guest-merge");
+    const response = await runRoute(
+      request(mergePath, `${sessionCookie}; ${mergeCookie}; ${legacyCookie}`, method),
+      handler,
+    );
+    expect(response.status).toBe(204);
+    const legacyToken = legacyCookie.slice(LEGACY_GUEST_COOKIE.length + 1);
+    const legacyRow = await db
+      .prepare("SELECT account_id, expires_at FROM sessions WHERE token_hash = ?")
+      .bind(await hashSessionToken(legacyToken))
+      .first<{ account_id: string; expires_at: number }>();
+    expect(
+      legacyRow && { accountId: legacyRow.account_id, expired: legacyRow.expires_at <= Date.now() },
+    ).toEqual(action === "破棄" ? { accountId: source.accountId, expired: true } : null);
+    const retry = await runRoute(request("/api/session", legacyCookie), readSession);
+    expect(await retry.json()).toEqual({ account: null });
+    expect(retry.headers.getSetCookie()).toEqual([]);
   },
 );
 
