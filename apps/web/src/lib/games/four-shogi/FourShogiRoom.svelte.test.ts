@@ -9,6 +9,7 @@ import RoomPage from "../../../routes/rooms/[roomId]/+page.svelte";
 import "@tetraboard/ui/tokens.css";
 
 const transport = vi.hoisted(() => ({
+  act: vi.fn<(action: unknown) => void>(),
   suspended: undefined as (() => void) | undefined,
   snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
 }));
@@ -34,7 +35,7 @@ vi.mock("#lib/room/connection.ts", () => ({
       events.snapshot?.(snapshot, offset);
       events.connected(true);
     };
-    return { close: vi.fn<() => void>() };
+    return { act: transport.act, close: vi.fn<() => void>() };
   },
 }));
 const waiting: RoomSnapshot = {
@@ -61,7 +62,7 @@ const waiting: RoomSnapshot = {
   version: "waiting",
   outcome: null,
 };
-const playing: RoomSnapshot = {
+const playing = {
   ...waiting,
   status: "playing",
   version: "playing",
@@ -72,6 +73,7 @@ const playing: RoomSnapshot = {
     turn: "west",
     board: [],
     eliminations: [],
+    drawProposals: [],
     hands: {},
     legalActions: [],
     forbiddenActions: [],
@@ -81,8 +83,158 @@ const playing: RoomSnapshot = {
       running: null,
     },
   },
+} satisfies RoomSnapshot;
+const humanMatch = {
+  ...playing,
+  seats: [0, 1, 2, 3].map((seat) => ({ kind: "human" as const, playerId: `player000${seat}` })),
 };
 const shogiShape = { gameId: "four-shogi", seatCount: 4 };
+
+test("自分の手番に引分を提案・取消・同意でき、提案者の札に印を出す", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const button = (name: string) => screen.getByRole("button", { name, exact: true });
+  const resign = button("投了");
+  transport.act.mockClear();
+  transport.snapshot?.(humanMatch, 0);
+  await button("引分を提案").click();
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+
+  transport.snapshot?.(
+    {
+      ...humanMatch,
+      version: "own-proposal",
+      game: { ...humanMatch.game, drawProposals: ["west"] },
+    },
+    0,
+  );
+  const ownNote = screen.getByText("引分", { exact: true });
+  await expect.element(ownNote).toBeVisible();
+  expect(ownNote.element().closest(".bottom-card")).not.toBeNull();
+  expect(ownNote.element().getAttribute("aria-hidden")).toBe("true");
+  const spoken = ownNote.element().parentElement!.querySelector(".note-spoken")!;
+  expect(spoken.textContent).toBe("引分を提案中");
+  expect(spoken.closest('[aria-hidden="true"]')).toBeNull();
+  await expect.element(resign).toBeEnabled();
+  await button("提案を取り消す").click();
+
+  transport.snapshot?.(
+    {
+      ...humanMatch,
+      version: "other-proposal",
+      game: { ...humanMatch.game, drawProposals: ["south"] },
+    },
+    0,
+  );
+  await button("引分に同意").click();
+  expect(ownNote.element().closest("[data-room-card]")).not.toBeNull();
+  expect(ownNote.element().closest(".bottom-card")).toBeNull();
+  expect(transport.act.mock.calls).toEqual([
+    [{ type: "draw", proposed: true }],
+    [{ type: "draw", proposed: false }],
+    [{ type: "draw", proposed: true }],
+  ]);
+});
+
+test("手番外では引分と投了のボタンを押せない", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  transport.snapshot?.(
+    {
+      ...humanMatch,
+      pendingSeats: [1],
+      game: { ...humanMatch.game, turn: "south" },
+    },
+    0,
+  );
+  for (const name of ["引分を提案", "投了"]) {
+    await expect.element(screen.getByRole("button", { name, exact: true })).toBeDisabled();
+  }
+});
+
+test.each([
+  {
+    scene: "ダブルス",
+    visible: true,
+    snapshot: { ...humanMatch, game: { ...humanMatch.game, mode: "doubles" } },
+  },
+  {
+    scene: "生存している CPU がいる",
+    visible: false,
+    snapshot: {
+      ...humanMatch,
+      seats: [...humanMatch.seats.slice(0, 3), { kind: "cpu", level: 1 }],
+    },
+  },
+  {
+    scene: "CPU の席がすべて脱落",
+    visible: true,
+    snapshot: {
+      ...playing,
+      seats: [...humanMatch.seats.slice(0, 2), ...playing.seats.slice(2)],
+      game: {
+        ...playing.game,
+        eliminations: [
+          { side: "north", reason: "resigned", rank: 4 },
+          { side: "east", reason: "resigned", rank: 3 },
+        ],
+      },
+    },
+  },
+  {
+    scene: "レート戦",
+    visible: false,
+    snapshot: {
+      ...humanMatch,
+      rated: { aborted: false, saved: false, startDeadline: null, seats: [], result: null },
+    },
+  },
+  { scene: "観戦", visible: false, snapshot: { ...humanMatch, yourSeat: null } },
+  {
+    scene: "自分が脱落",
+    visible: false,
+    snapshot: {
+      ...humanMatch,
+      pendingSeats: [1],
+      game: {
+        ...humanMatch.game,
+        turn: "south",
+        eliminations: [{ side: "west", reason: "resigned", rank: 4 }],
+      },
+    },
+  },
+] satisfies { scene: string; visible: boolean; snapshot: RoomSnapshot }[])(
+  "$scene のときに引分のボタンの表示を切り替える",
+  async ({ snapshot, visible }) => {
+    const screen = await render(RoomView, { roomId: "abc" });
+    transport.snapshot?.(snapshot, 0);
+    await expect.element(screen.getByText("西", { exact: true })).toBeVisible();
+    const draw = screen.getByRole("button", { name: /引分を提案|引分に同意|提案を取り消す/ });
+    expect(draw.query()?.matches(":enabled")).toBe(visible ? true : undefined);
+  },
+);
+
+test("全員の合意で終局すると引き分けとして表示する", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  transport.snapshot?.(
+    {
+      ...humanMatch,
+      status: "finished",
+      pendingSeats: [],
+      game: { ...humanMatch.game, turn: null, drawProposals: humanMatch.game.sides },
+      outcome: {
+        detail: { reason: "agreement", eliminations: [] },
+        placements: humanMatch.seats.map((_, seat) => ({ seat, rank: 1 })),
+      },
+    },
+    0,
+  );
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(dialog.getByText("合意により引き分けです。")).toBeVisible();
+  for (const row of dialog.getByRole("listitem").all()) {
+    await expect.element(row.getByText("引き分け", { exact: true })).toBeVisible();
+  }
+  expect(dialog.getByText("引き分け", { exact: true }).all()).toHaveLength(4);
+  expect(screen.container.querySelector(".chip.note")).toBeNull();
+});
 
 test("待合せのモバイル見出しと札の時計に作成時の設定を出す", async () => {
   await page.viewport(390, 844);
