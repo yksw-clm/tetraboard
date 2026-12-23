@@ -3,6 +3,8 @@ import { guard, logError } from "@tetraboard/error-log";
 import { ratedQueueSettings } from "@tetraboard/rating/public";
 import {
   ratedQueueClose,
+  SESSION_ENDED_CLOSE,
+  type EndSessionInput,
   type RatedTicketInput,
   type RatedQueueMessage,
   type MatchQueueRpc,
@@ -28,7 +30,7 @@ function close(ws: WebSocket, reason: keyof typeof ratedQueueClose) {
   ws.close(ratedQueueClose[reason], reason);
 }
 
-type Attachment = { accountId: string; acceptedAt: number };
+type Attachment = { accountId: string; acceptedAt: number; session?: string };
 
 export class MatchQueue extends DurableObject implements MatchQueueRpc {
   readonly #sql: SqlStorage;
@@ -64,6 +66,22 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     );
   }
 
+  endSession({ playerId, session }: EndSessionInput): Promise<void> {
+    return guard("MatchQueue.endSession", async () => {
+      const ws = this.#sockets.get(playerId);
+      if (ws?.readyState !== WebSocket.OPEN) return;
+      const attachment = ws.deserializeAttachment() as Attachment;
+      if (
+        session !== undefined &&
+        attachment.session !== undefined &&
+        attachment.session !== session
+      )
+        return;
+      ws.close(SESSION_ENDED_CLOSE.code, SESSION_ENDED_CLOSE.reason);
+      await this.#closed(ws);
+    });
+  }
+
   fetch(request: Request): Promise<Response> {
     return guard("MatchQueue.fetch", () => this.#accept(request));
   }
@@ -76,7 +94,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
       return new Response(null, { status: 426 });
     const ticket = consume(this.#sql, readTicket(request)?.token ?? "");
     if (!ticket || ticket.gameId !== gameId) return new Response(null, { status: 401 });
-    const { accountId, rating, issuedAt } = ticket;
+    const { accountId, rating, issuedAt, session } = ticket;
     const now = Date.now();
     this.#expire(now);
     const [row] = this.#sql
@@ -133,7 +151,11 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     });
     const previous = this.#sockets.get(accountId);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ accountId, acceptedAt: now } satisfies Attachment);
+    server.serializeAttachment({
+      accountId,
+      acceptedAt: now,
+      ...(session === undefined ? {} : { session }),
+    } satisfies Attachment);
     this.#sockets.set(accountId, server);
     if (previous) close(previous, same ? "replaced" : "switched_game");
     await this.#wake();

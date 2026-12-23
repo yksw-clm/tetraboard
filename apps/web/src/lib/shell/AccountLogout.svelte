@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { notifySessionEnded } from "#lib/session-signal.ts";
   import Button from "@tetraboard/ui/Button";
   import { invalidateAll } from "$app/navigation";
   let { close, busy = $bindable(false) }: { close: () => void; busy?: boolean } = $props();
@@ -10,6 +11,7 @@
     try {
       const response = await fetch("/api/session/logout", { method: "POST" });
       if (!response.ok) throw new Error("logout");
+      notifySessionEnded();
       await invalidateAll();
       close();
     } catch {

@@ -1,5 +1,6 @@
 import {
   ACCOUNT_SUSPENDED_CLOSE,
+  SESSION_ENDED_CLOSE,
   TICKET_PROTOCOL,
   TICKET_PROTOCOL_PREFIX,
 } from "@tetraboard/realtime-api";
@@ -10,6 +11,7 @@ import type {
   RoomSnapshot,
   ServerMessage,
 } from "@tetraboard/realtime-api";
+import { onSessionEnded } from "../session-signal";
 import type { TicketResponse } from "../room-api";
 
 type WithoutId<T> = T extends ClientMessage ? Omit<T, "requestId"> : never;
@@ -181,6 +183,11 @@ export function connectRoom(roomId: string, events: Events) {
     void open();
   }
 
+  function sessionEnded() {
+    reusableTicket = undefined;
+    if (!closed && !stopped) reconnectNow();
+  }
+
   function checkConnection() {
     if (closed || stopped) return;
     if (socket?.readyState !== WebSocket.OPEN) {
@@ -247,6 +254,11 @@ export function connectRoom(roomId: string, events: Events) {
           reusableTicket = undefined;
           events.suspended?.();
           reconnectNow();
+        } else if (
+          event.code === SESSION_ENDED_CLOSE.code &&
+          event.reason === SESSION_ENDED_CLOSE.reason
+        ) {
+          sessionEnded();
         } else if (stop !== undefined) {
           stopped = true;
           disconnect();
@@ -305,12 +317,14 @@ export function connectRoom(roomId: string, events: Events) {
 
   function close() {
     closed = true;
+    unsubscribeSessionEnded();
     reusableTicket = undefined;
     document.removeEventListener("visibilitychange", checkVisible);
     window.removeEventListener("online", checkConnection);
     disconnect();
   }
 
+  const unsubscribeSessionEnded = onSessionEnded(sessionEnded);
   document.addEventListener("visibilitychange", checkVisible);
   window.addEventListener("online", checkConnection);
   void open();

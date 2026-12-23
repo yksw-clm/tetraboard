@@ -3,6 +3,8 @@ import { guard, logError, sanitizedError } from "@tetraboard/error-log";
 import type { DecideContext, Outcome, Seat } from "@tetraboard/game-core";
 import {
   ACCOUNT_SUSPENDED_CLOSE,
+  SESSION_ENDED_CLOSE,
+  type EndSessionInput,
   activeSuspensionSql,
   gameVersion,
   type ChatMessage,
@@ -320,22 +322,32 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     });
   }
 
-  join(input: {
-    readonly playerId: PlayerId;
-    readonly seat?: Seat;
-  }): Promise<RoomResult<RoomSnapshot>> {
+  join(input: Parameters<GameRoomRpc["join"]>[0]): Promise<RoomResult<RoomSnapshot>> {
+    return this.#join(input);
+  }
+
+  #join(
+    input: Parameters<GameRoomRpc["join"]>[0],
+    session?: string,
+  ): Promise<RoomResult<RoomSnapshot>> {
     return guard("GameRoom.join", async () => {
       const now = Date.now();
       const decision = joinRoom(this.#room, input, now);
-      if (!decision.ok || decision.value.change === undefined) return this.#save(decision, now);
+      if (session === undefined && (!decision.ok || decision.value.change === undefined)) {
+        return this.#save(decision, now);
+      }
 
       const access = await this.env.DB.prepare(`
         SELECT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?1) AS deleted,
-          EXISTS (SELECT 1 FROM account_suspensions WHERE account_id = ?1 AND ${activeSuspensionSql("ends_at", "?")}) AS suspended
+          EXISTS (SELECT 1 FROM account_suspensions WHERE account_id = ?1 AND ${activeSuspensionSql("ends_at", "?")}) AS suspended,
+          (SELECT expires_at FROM sessions WHERE token_hash = ?3 AND account_id = ?1) AS session_expires_at
       `)
-        .bind(input.playerId, now)
-        .first<{ deleted: number; suspended: number }>();
+        .bind(input.playerId, now, session ?? null)
+        .first<{ deleted: number; suspended: number; session_expires_at: number | null }>();
       const checkedAt = Date.now();
+      if (session !== undefined && (access?.session_expires_at ?? 0) <= checkedAt) {
+        return { ok: false, error: { code: "unauthenticated" } };
+      }
       const checked = joinRoom(this.#room, input, checkedAt);
       if (checked.ok && checked.value.change !== undefined) {
         if (access?.deleted) return { ok: false, error: { code: "account_deleted" } };
@@ -1283,13 +1295,35 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
   }
 
-  issueTicket(input: {
-    readonly playerId: PlayerId | null;
-  }): Promise<RoomResult<{ readonly ticket: string }>> {
+  endSession({ playerId, session }: EndSessionInput): Promise<void> {
+    return guard("GameRoom.endSession", () => {
+      if (this.#room === null) return;
+      for (const ws of this.ctx.getWebSockets()) {
+        if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) continue;
+        const attachment = ws.deserializeAttachment() as RoomAttachment;
+        if (attachment.playerId !== playerId) continue;
+        if (
+          session !== undefined &&
+          attachment.session !== undefined &&
+          attachment.session !== session
+        )
+          continue;
+        ws.close(SESSION_ENDED_CLOSE.code, SESSION_ENDED_CLOSE.reason);
+        this.#closeSocket(ws);
+      }
+    });
+  }
+
+  issueTicket(
+    input: Parameters<GameRoomRpc["issueTicket"]>[0],
+  ): Promise<RoomResult<{ readonly ticket: string }>> {
     return guard("GameRoom.issueTicket", () => {
-      const { playerId } = input;
+      const { playerId, session } = input;
       if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
-      return { ok: true, value: { ticket: issueRoomTicket(this.ctx.storage.kv, playerId) } };
+      return {
+        ok: true,
+        value: { ticket: issueRoomTicket(this.ctx.storage.kv, playerId, session) },
+      };
     });
   }
 
@@ -1306,7 +1340,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const ticket = token ? consumeRoomTicket(this.ctx.storage.kv, token) : null;
       if (ticket === null) return new Response(null, { status: 401 });
 
-      const { playerId } = ticket;
+      const { playerId, session } = ticket;
       const now = Date.now();
       const admission = admitConnection(this.#liveConnections(this.#room, now), {
         playerId,
@@ -1323,6 +1357,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       server.serializeAttachment({
         playerId,
         acceptedAt: now,
+        ...(session === undefined ? {} : { session }),
         ...(playerId === null ? { source } : {}),
       } satisfies RoomAttachment);
       // 新しい接続を受けたあとで古い接続を閉じるので、席の人の生きた接続は 0 本にならない。
@@ -1426,7 +1461,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   async #handleMessage(
-    { playerId }: RoomAttachment,
+    { playerId, session }: RoomAttachment,
     input: ClientMessage,
   ): Promise<RoomResult<null>> {
     if (playerId === null) {
@@ -1453,7 +1488,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     let result: RoomResult<RoomSnapshot>;
     switch (input.type) {
       case "join":
-        result = await this.join({ ...input, playerId });
+        result = await this.#join({ ...input, playerId }, session);
         break;
       case "addCpu":
         result = await this.addCpu({ ...input, playerId });

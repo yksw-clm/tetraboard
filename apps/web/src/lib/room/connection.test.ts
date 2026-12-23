@@ -13,9 +13,9 @@ class Socket extends EventTarget {
     super();
     Socket.instances.push(this);
   }
-  close(reason = "") {
+  close(reason = "", code = 1000) {
     this.readyState = 3;
-    this.dispatchEvent(new CloseEvent("close", { reason }));
+    this.dispatchEvent(new CloseEvent("close", { reason, code }));
   }
   message(message: ServerMessage | "pong") {
     this.dispatchEvent(
@@ -259,6 +259,60 @@ test("開く前に閉じた接続の券は一度だけ使い直す", async () =>
   expect(request).toHaveBeenCalledTimes(2);
   expect(Socket.instances[2]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.2"]);
   room.close();
+});
+
+test.each(["open", "retry"] as const)(
+  "別タブでセッションが終わると券を取り直す（%s）",
+  async (phase) => {
+    const events = setup();
+    const refreshed = Promise.withResolvers<void>();
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ticket: "old" }))
+      .mockImplementationOnce(async () => {
+        refreshed.resolve();
+        return Response.json({ ticket: "watch", spectator: true });
+      });
+    vi.stubGlobal("fetch", request);
+    const room = connectRoom("abc", events);
+    const tab = new BroadcastChannel("tetraboard:session");
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const first = Socket.instances[0]!;
+      if (phase === "open") first.dispatchEvent(new Event("open"));
+      else first.close();
+      expect(request).toHaveBeenCalledOnce();
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel は同じオリジンに配信する。
+      tab.postMessage("session_ended");
+      await refreshed.promise;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(first.readyState).toBe(3);
+      expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");
+    } finally {
+      room.close();
+      tab.close();
+    }
+  },
+);
+
+test("session_ended で閉じると待たずに観戦用の券を取る", async () => {
+  const events = setup();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "old" }))
+    .mockResolvedValueOnce(Response.json({ ticket: "watch", spectator: true }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    Socket.instances[0]!.close("session_ended", 4009);
+    expect(request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");
+  } finally {
+    room.close();
+  }
 });
 
 test("次に試す時点で受け取ってから 50 秒経った券は使い直さない", async () => {

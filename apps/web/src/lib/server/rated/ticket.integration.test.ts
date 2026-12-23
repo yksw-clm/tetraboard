@@ -25,7 +25,10 @@ function setup(status: "playing" | "finished" | "none" = "none") {
     queues: { getByName },
     limiter: { limit },
   };
-  const post = (gameId = "shogi", session: Session | null = { accountId, suspension: null }) =>
+  const post = (
+    gameId = "shogi",
+    session: Session | null = { accountId, tokenHash: "test-session", suspension: null },
+  ) =>
     ratedTicketResponse(
       new Request(`https://example.com/api/rated/${gameId}/ticket`, {
         method: "POST",
@@ -117,7 +120,12 @@ test("方式ごとの初期値か保存したレートで券を出す", async ()
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(await response.json()).toEqual({ ticket: "abc" });
     expect(getByName).toHaveBeenLastCalledWith("rated");
-    expect(issueTicket).toHaveBeenLastCalledWith({ accountId, gameId, rating });
+    expect(issueTicket).toHaveBeenLastCalledWith({
+      accountId,
+      gameId,
+      rating,
+      session: "test-session",
+    });
   }
   issueTicket.mockResolvedValue({ ok: false, error: { code: "rated_closed" } });
   expect((await post()).status).toBe(404);
@@ -128,6 +136,7 @@ test("利用を止めている人は、回数を数えずに account_suspended �
   await login();
   const response = await post("shogi", {
     accountId,
+    tokenHash: "test-session",
     suspension: { reason: "harassment", endsAt: null },
   });
   expect(response.status).toBe(403);

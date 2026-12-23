@@ -13,7 +13,7 @@ test("空白と空の要素を除いて管理者の一覧を読む", () => {
 test("一覧にある人でもログイン手段がなければ管理者にはしない", async () => {
   const accountId = "test-account";
   const ids = new Set([accountId]);
-  const session = { accountId, suspension: null };
+  const session = { accountId, tokenHash: "test-session", suspension: null };
   await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(accountId).run();
   expect(await isAdmin(env.DB, ids, session)).toBe(false);
   await env.DB.prepare("INSERT INTO account_identities VALUES ('google', 'test-subject', ?, 0)")

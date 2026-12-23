@@ -13,6 +13,7 @@ export type ErrorEvent =
   | "start_switch_unavailable"
   | "room_suspensions_unavailable"
   | "room_suspend_failed"
+  | "logout_end_session_failed"
   | "uncaught_error"
   | "background_failed"
   | "usage_event_failed"

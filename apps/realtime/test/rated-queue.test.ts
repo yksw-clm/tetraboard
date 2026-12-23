@@ -59,10 +59,11 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function ticket(id: string, gameId = "reversi", rating = 1600) {
+async function ticket(id: string, gameId = "reversi", rating = 1600, session?: string) {
   const result = await queue.issueTicket({
     gameId,
     accountId: prefix + id,
+    ...(session === undefined ? {} : { session }),
     rating: { rating, sigma: null, games: 5 },
   });
   assert(result.ok, JSON.stringify(result));
@@ -181,6 +182,30 @@ test.each(["protocol", "query"])("Worker から待ち行列につながる（%s�
   const expired = await ticket("b");
   vi.setSystemTime(Date.now() + 60_000);
   expect((await fetchSocket(expired)).status).toBe(401);
+});
+
+test("休止後も指定のセッションと旧版の接続を閉じ、待ち行列では切断として扱う", async () => {
+  const player = await join("a", "reversi", await ticket("a", "reversi", 1600, "current"));
+  const other = await join("b", "shogi", await ticket("b", "shogi", 1600, "current"));
+  const legacy = await join("c", "reversi");
+  await evictDurableObject(queue);
+
+  await queue.endSession({ playerId: prefix + "a", session: "old" });
+  expect((await rows()).find((row) => row.account_id === prefix + "a")?.disconnected_at).toBeNull();
+
+  const close = { code: 4009, reason: "session_ended" };
+  await queue.endSession({ playerId: prefix + "a", session: "current" });
+  expect(await player.closed).toMatchObject(close);
+  await queue.endSession({ playerId: prefix + "c", session: "old" });
+  expect(await legacy.closed).toMatchObject(close);
+  expect(await rows()).toMatchObject([
+    { account_id: prefix + "a", state: "waiting", disconnected_at: Date.now() },
+    { account_id: prefix + "b", state: "waiting", disconnected_at: null },
+    { account_id: prefix + "c", state: "waiting", disconnected_at: Date.now() },
+  ]);
+  expect(other.ws.readyState).toBe(WebSocket.OPEN);
+  await queue.endSession({ playerId: prefix + "b" });
+  expect(await other.closed).toMatchObject(close);
 });
 
 test("ルームの開始で行が消え、組む前の券は断る", async () => {

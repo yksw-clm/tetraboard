@@ -1,4 +1,8 @@
-import { activeSuspensionSql, type GameRoomRpc } from "@tetraboard/realtime-api";
+import {
+  activeSuspensionSql,
+  type GameRoomRpc,
+  type MatchQueueRpc,
+} from "@tetraboard/realtime-api";
 import { logError } from "@tetraboard/error-log";
 import { fail } from "@sveltejs/kit";
 import { parseReportNote } from "#lib/report/reasons.ts";
@@ -12,7 +16,10 @@ import {
 } from "#lib/suspension/options.ts";
 import { ACTION_RETENTION_MS, cleanupReports, REPORT_RETENTION_MS } from "../report/retention";
 import type { ReportTarget } from "./reports";
-import { accountIds } from "./user-detail";
+import { accountIds } from "@tetraboard/account-deletion";
+import { readAccountSeats } from "../room/account-seats";
+
+export { readAccountSeats as readSuspensionSeats };
 
 const accountFlags = `EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = a.id) AS deleted,
   EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id = a.id) AS record_only,
@@ -77,31 +84,12 @@ export async function readAdminSuspension(
 }
 export type AdminSuspension = NonNullable<Awaited<ReturnType<typeof readAdminSuspension>>>;
 
-export async function readSuspensionSeats(db: D1Database, id: string) {
-  const { results } = await db
-    .prepare(`WITH seats AS (
-      SELECT s.room_id, r.game_id, s.account_id
-      FROM open_room_seats s JOIN open_rooms r ON r.room_id = s.room_id
-      WHERE s.account_id IN (${accountIds})
-      UNION
-      SELECT room_id, game_id, account_id FROM rated_entries WHERE account_id IN (${accountIds})
-    )
-    SELECT room_id, MIN(game_id) AS game_id, json_group_array(DISTINCT account_id) AS accounts
-    FROM seats GROUP BY room_id ORDER BY room_id`)
-    .bind(id)
-    .all<{ room_id: string; game_id: string; accounts: string }>();
-  return results.map(({ accounts, ...room }) => ({
-    ...room,
-    playerIds: JSON.parse(accounts) as string[],
-  }));
-}
-
 type SuspensionRooms = { getByName(name: string): Pick<GameRoomRpc, "suspendPlayer"> };
 
 async function suspendSeats(db: D1Database, rooms: SuspensionRooms, id: string) {
-  let seats: Awaited<ReturnType<typeof readSuspensionSeats>>;
+  let seats: Awaited<ReturnType<typeof readAccountSeats>>;
   try {
-    seats = await readSuspensionSeats(db, id);
+    seats = await readAccountSeats(db, id);
   } catch {
     logError("room_suspend_failed", { entry: "readSuspensionSeats" });
     return false;
@@ -151,7 +139,13 @@ type SuspensionAction = "suspend" | "unsuspend";
 
 export async function moderateSuspension(
   db: D1Database,
-  rooms: SuspensionRooms,
+  {
+    rooms,
+    queues,
+  }: {
+    rooms: SuspensionRooms;
+    queues: { getByName(name: string): Pick<MatchQueueRpc, "endSession"> };
+  },
   input: Operator & {
     id: string;
     action: SuspensionAction;
@@ -273,8 +267,15 @@ export async function moderateSuspension(
     });
   }
   // 期間を変えたときも外し直す。席がなければ何もしない。
-  if (suspension && !(await suspendSeats(db, rooms, id))) {
-    return { seatRemovalFailed: true } as const;
+  if (suspension) {
+    const seatsRemoved = await suspendSeats(db, rooms, id);
+    try {
+      await queues.getByName("rated").endSession({ playerId: id });
+    } catch {
+      logError("room_suspend_failed", { entry: "MatchQueue.endSession" });
+      return { seatRemovalFailed: true } as const;
+    }
+    if (!seatsRemoved) return { seatRemovalFailed: true } as const;
   }
   return null;
 }

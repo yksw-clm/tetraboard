@@ -11,8 +11,12 @@ vi.mock("#lib/premium/perks.ts", async (importOriginal) => {
 });
 
 const accountId = "premium-portal-account";
-const member: Session = { accountId, suspension: null };
-const suspended: Session = { accountId, suspension: { reason: "spam", endsAt: null } };
+const member: Session = { accountId, tokenHash: "test-session", suspension: null };
+const suspended: Session = {
+  accountId,
+  tokenHash: "test-session",
+  suspension: { reason: "spam", endsAt: null },
+};
 const renewsAt = Date.now() + 60_000;
 const stripePortal = { status: 303, location: "https://billing.stripe.com/p/session/fake" };
 
