@@ -28,7 +28,6 @@
     serverTime,
     lobby,
     status,
-    statusReady = false,
     inert = false,
     playerLinks,
     roomId,
@@ -39,7 +38,6 @@
     serverTime: number;
     lobby?: Snippet;
     status: Snippet;
-    statusReady?: boolean;
     inert?: boolean;
     playerLinks?: "same-tab" | "new-tab";
     roomId?: string;
@@ -197,13 +195,7 @@
   {/if}
 {/snippet}
 
-<main
-  {inert}
-  class={layoutClass}
-  class:status-ready={statusReady}
-  class:two-seats={twoSeats}
-  class:no-panel={!panel}
->
+<main {inert} class={layoutClass} class:two-seats={twoSeats} class:no-panel={!panel}>
   <div class="stage" class:loading={!render}>
     {#each slots as slot (slot)}
       {#if slot === "board"}
@@ -523,9 +515,6 @@
         ),
         1px
       );
-    }
-    main.status-ready {
-      --status-h: 88px;
     }
     .stage {
       width: var(--board-size);

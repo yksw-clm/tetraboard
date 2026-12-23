@@ -508,7 +508,6 @@
     lobby={waiting && !closed && introSeconds === null ? lobby : undefined}
     inert={resultOpen || introSeconds !== null}
     {status}
-    {statusReady}
   />
   <RoomAside
     inert={resultOpen || introSeconds !== null}

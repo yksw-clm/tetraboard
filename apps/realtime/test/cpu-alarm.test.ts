@@ -1,6 +1,7 @@
+import { runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
-import { afterEach, assert, expect, test, vi } from "vitest";
+import { afterEach, assert, expect, onTestFinished, test, vi } from "vitest";
 import type { AnyGame } from "../src/games.ts";
 import { readAlarm, runAlarmLikeProduction, runCpuAlarm, startReadyMatch } from "./alarm.ts";
 import { countStorageWrites } from "./storage-writes.ts";
@@ -176,4 +177,27 @@ test("CPU が考えている間に過ぎた時計の期限を、次の Alarm で
   expect(choose).toHaveBeenCalledOnce();
   expect(unwrap(await room.record()).events).toEqual(["timeout"]);
   expect(unwrap(await room.snapshot({ playerId: null }))).toMatchObject({ pendingSeats: [1] });
+});
+
+test("前の手の保存の確定を待ってから考え始める", async () => {
+  const start = freezeTime();
+  const room = await startRoom("flush-before-think");
+  const order: string[] = [];
+  await runInDurableObject(room, (_, state) => {
+    const proto = Object.getPrototypeOf(state.storage) as DurableObjectStorage;
+    const sync = vi.spyOn(proto, "sync").mockImplementation(async () => {
+      order.push("sync");
+      await Promise.resolve();
+      order.push("synced");
+    });
+    onTestFinished(() => sync.mockRestore());
+  });
+  choose.mockImplementation(() => {
+    order.push("choose");
+    return "move";
+  });
+  await nextAlarm(room);
+  await runCpuAlarm(room, 999);
+  expect(order).toEqual(["sync", "synced", "choose"]);
+  expect(unwrap(await room.record()).events).toEqual([{ at: start + 1000 }]);
 });
