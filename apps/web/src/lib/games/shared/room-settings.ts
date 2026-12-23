@@ -6,7 +6,7 @@ import * as reversi from "@tetraboard/reversi/settings";
 import * as gomoku from "@tetraboard/gomoku/settings";
 import type { TimeControl } from "@tetraboard/game-core";
 import { modeLabels, type Mode } from "./mode";
-import { timeControlLabels } from "./presentation";
+import { timeControlLabels, type WaitingSettingKey } from "./presentation";
 
 const rules = {
   "four-shogi": fourShogi,
@@ -19,6 +19,7 @@ const rules = {
 
 type Settings = {
   readonly mode?: Mode;
+  readonly threePlayerAttackProhibited?: boolean;
   readonly timeControl: TimeControl;
 };
 
@@ -30,8 +31,7 @@ export function roomSettings(gameId: string, settings: unknown): Settings | unde
 
 export interface SettingsChange {
   readonly text: string;
-  readonly modeChanged: boolean;
-  readonly timeChanged: boolean;
+  readonly changedKeys: readonly WaitingSettingKey[];
 }
 
 export function settingsChange(
@@ -43,18 +43,35 @@ export function settingsChange(
   const next = roomSettings(gameId, after);
   if (!previous || !next || JSON.stringify(previous) === JSON.stringify(next)) return undefined;
 
-  const { mode, timeControl } = next;
+  const { mode, timeControl, threePlayerAttackProhibited } = next;
   const modeChanged = previous.mode !== mode;
   const timeChanged =
     previous.timeControl.mainMs !== timeControl.mainMs ||
     previous.timeControl.byoyomiMs !== timeControl.byoyomiMs;
-  const { mode: _previousMode, timeControl: _previousTime, ...previousRules } = previous;
-  const { mode: _mode, timeControl: _time, ...nextRules } = next;
+  const threePlayerAttackChanged =
+    previous.threePlayerAttackProhibited !== threePlayerAttackProhibited;
+  const {
+    mode: _previousMode,
+    timeControl: _previousTime,
+    threePlayerAttackProhibited: _previousAttack,
+    ...previousRules
+  } = previous;
+  const {
+    mode: _mode,
+    timeControl: _time,
+    threePlayerAttackProhibited: _attack,
+    ...nextRules
+  } = next;
   const rulesChanged = JSON.stringify(previousRules) !== JSON.stringify(nextRules);
 
+  const changedKeys: WaitingSettingKey[] = [];
+  if (modeChanged) changedKeys.push("mode");
+  if (timeChanged) changedKeys.push("time");
+  if (threePlayerAttackChanged) changedKeys.push("threePlayerAttack");
   const fields = [
     ...(modeChanged ? ["モード"] : []),
     ...(timeChanged ? ["持ち時間"] : []),
+    ...(threePlayerAttackChanged ? ["三人攻撃禁止"] : []),
     ...(rulesChanged ? ["ルール"] : []),
   ];
   let text = `${fields.join("と")}が変わりました。`;
@@ -62,5 +79,7 @@ export function settingsChange(
     text = `モードが${modeLabels[mode]}に変わりました。`;
   if (fields.length === 1 && timeChanged)
     text = `持ち時間が ${timeControlLabels(null, timeControl).waitingSubtitle} に変わりました。`;
-  return { text, modeChanged, timeChanged };
+  if (fields.length === 1 && threePlayerAttackChanged)
+    text = `三人攻撃禁止が${threePlayerAttackProhibited ? "あり" : "なし"}に変わりました。`;
+  return { text, changedKeys };
 }

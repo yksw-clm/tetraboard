@@ -25,7 +25,7 @@ const view: GameView = {
   seatCount: 4,
   moves: null,
   header: { title: "対局", subtitle: "", chips: [] },
-  waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+  waiting: { settings: [], subtitle: "", note: "", ready: "", startingTime: 0 },
   seats: { order: [], notes: [] },
   board: {},
   play: { allowResign: false },
@@ -226,7 +226,7 @@ test.each([
         name: "ルーム",
         gameId,
         settings: {
-          mode: "doubles",
+          mode: gameId === "four-shogi" ? "singles" : "doubles",
           timeControl: { mainMs: 300_000, byoyomiMs: 30_000 },
           threePlayerAttackProhibited: true,
         },

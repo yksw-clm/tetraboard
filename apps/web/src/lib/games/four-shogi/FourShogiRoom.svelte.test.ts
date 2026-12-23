@@ -114,7 +114,7 @@ const fasterSettings = {
   timeControl: { mainMs: 180_000, byoyomiMs: 10_000 },
 };
 
-test("待機中のホストは現在の設定を編集でき、表示しない設定も送る", async () => {
+test("待機中のホストは現在の設定を編集でき、ダブルスでは三人攻撃禁止の値を保持する", async () => {
   await page.viewport(375, 548);
   const screen = await render(RoomView, { roomId: "abc" });
   const edit = screen.getByRole("button", { name: "設定を変える" });
@@ -129,6 +129,14 @@ test("待機中のホストは現在の設定を編集でき、表示しない�
   await expect.element(name).toHaveValue(waiting.name);
   for (const label of ["ダブルス", "5分", "30秒"])
     await expect.element(dialog.getByRole("radio", { name: label, exact: true })).toBeChecked();
+  const restriction = dialog.getByRole("radio", { name: "入れない" });
+  await expect.element(restriction).toBeChecked();
+  await expect.element(restriction).toBeDisabled();
+  await expect.element(screen.getByText("三人攻撃禁止なし")).not.toBeInTheDocument();
+  await dialog.getByRole("radio", { name: "シングルス" }).click();
+  await expect.element(restriction).toBeChecked();
+  await expect.element(restriction).toBeEnabled();
+  await dialog.getByRole("radio", { name: "ダブルス" }).click();
   await name.fill("明日の対局");
   await dialog.getByRole("radio", { name: "3分", exact: true }).click();
   transport.updateSettings.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
@@ -753,4 +761,25 @@ test("練習の GameView には戦法の知らせを渡さない", async () => {
   await screen.rerender({ snapshot: tacticSnapshot(humanMatch, "e-shape"), selectionEpoch: 1 });
   await expect.element(screen.getByText("知らせなし")).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test.each([375, 1200])("三人攻撃ありを対局ヘッダーに表示する（幅 %i）", async (width) => {
+  await page.viewport(width, 900);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const settings = { ...editableSettings, mode: "singles" };
+  transport.snapshot?.({ ...playing, settings }, 0);
+  const label = screen
+    .getByRole("banner")
+    .getByText(width < 1024 ? /シングルス.*・三人攻撃あり/ : "三人攻撃あり", { exact: true });
+  await expect.element(label).toBeVisible();
+  transport.snapshot?.(
+    {
+      ...playing,
+      settings: { ...settings, threePlayerAttackProhibited: true },
+    },
+    0,
+  );
+  await expect
+    .element(screen.getByRole("banner").getByText(/三人攻撃あり/))
+    .not.toBeInTheDocument();
 });

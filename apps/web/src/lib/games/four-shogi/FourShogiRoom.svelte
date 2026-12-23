@@ -197,6 +197,9 @@
 
   const notice = $derived(announcement && { ...announcement, visual: noticeVisual });
   const labels = $derived(timeControlLabels(settings.mode, settings.timeControl));
+  const threePlayerAttackAllowed = $derived(
+    settings.mode === "singles" && settings.threePlayerAttackProhibited === false,
+  );
   function clear() {
     selection = undefined;
     promotion = undefined;
@@ -281,8 +284,24 @@
 {/snippet}
 {@render children({
   notice,
-  header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
+  header: {
+    title: shape.title,
+    icon: shape.icon,
+    subtitle: labels.subtitle,
+    subtitleSuffix: threePlayerAttackAllowed ? "三人攻撃あり" : undefined,
+    chips: threePlayerAttackAllowed ? [...labels.chips, "三人攻撃あり"] : labels.chips,
+  },
   waiting: {
+    settings:
+      settings.mode === "singles"
+        ? [
+            ...labels.waitingSettings,
+            {
+              key: "threePlayerAttack",
+              label: threePlayerAttackAllowed ? "三人攻撃禁止なし" : "三人攻撃禁止あり",
+            },
+          ]
+        : labels.waitingSettings,
     subtitle: labels.waitingSubtitle,
     note: waitingNote(settings.mode, "方角（南・西・北・東）"),
     ready: "全員が準備完了になると、方角を決めて対局が始まります",

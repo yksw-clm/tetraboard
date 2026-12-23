@@ -13,6 +13,7 @@ export interface OpenRoom {
   mine: boolean;
   seats: { kind: "human" | "cpu" | "empty"; host: boolean; avatar?: AvatarRef; premium?: true }[];
   mode?: LobbyMode;
+  threePlayerAttackProhibited?: boolean;
   timeControl?: TimeControl;
 }
 

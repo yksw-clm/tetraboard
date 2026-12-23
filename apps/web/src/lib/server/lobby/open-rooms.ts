@@ -99,6 +99,9 @@ export function readOpenRoomRows(
         mine: row.mine === 1,
         seats,
         ...("mode" in settings ? { mode: settings.mode } : {}),
+        ...("threePlayerAttackProhibited" in settings
+          ? { threePlayerAttackProhibited: settings.threePlayerAttackProhibited }
+          : {}),
         timeControl: settings.timeControl,
       },
     ];

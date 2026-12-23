@@ -1,8 +1,14 @@
+import { fourShogi } from "@tetraboard/four-shogi";
+import { thirdAttackKifu } from "../../../../../packages/four-shogi/test/third-attack-moves.ts";
+import { gameEntry } from "#lib/games/index.ts";
+import { gameRules } from "#lib/games/rules.ts";
 import { startAdvantage } from "#lib/advantage/client.ts";
 import { premiumInfoPath } from "#lib/premium/paths.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
+import ReplayView from "./ReplayView.svelte";
+import { replaySteps } from "./frames";
 import ReplayFrame from "./ReplayFrame.svelte";
 import { replayLayout } from "./test-fixtures";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
@@ -149,4 +155,43 @@ test("広い画面の形勢の見本は 140px の線と説明を出す", async (
   expect(message.getBoundingClientRect().top).toBeGreaterThanOrEqual(
     preview.getBoundingClientRect().bottom,
   );
+});
+
+test.each([375, 1200])("四人将棋の棋譜の帯に三人攻撃ありを表示する（幅 %i）", async (width) => {
+  await page.viewport(width, 548);
+  const { settings, events, state } = thirdAttackKifu();
+  const rules = gameRules(fourShogi.id)!;
+  const definition = await rules.load();
+  const record = {
+    publicId: "0123456789",
+    gameId: fourShogi.id,
+    rulesVersion: fourShogi.rulesVersion,
+    seatCount: 4,
+    origin: "room" as const,
+    startedAt: 100,
+    endedAt: 100,
+    viewerSeat: null,
+    viewerPremium: false,
+    settings,
+    events,
+    players: Array.from({ length: 4 }, () => ({ kind: "cpu" as const, level: 1 })),
+    placements: fourShogi.outcome(state)!.placements,
+  };
+  const steps = replaySteps(definition, rules.isAutomaticEvent, record)!;
+  const screen = await render(ReplayView, {
+    record,
+    definition,
+    steps,
+    describeStep: rules.describeStep,
+    start: steps.length - 1,
+    component: gameEntry(fourShogi.id)!.component,
+    advantageAccess: "hidden",
+  });
+  await expect
+    .element(
+      screen
+        .getByRole("banner")
+        .getByText(width < 1024 ? "対局の再生・三人攻撃あり" : "三人攻撃あり", { exact: true }),
+    )
+    .toBeVisible();
 });

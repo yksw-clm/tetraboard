@@ -478,8 +478,7 @@
     roomName={snapshot?.name ?? ""}
     {chairs}
     note={view.waiting.note}
-    modeLabel={view.header.chips.length > 1 ? view.header.chips[0] : undefined}
-    timeLabel={view.waiting.subtitle}
+    settings={view.waiting.settings}
     {settingsNotice}
     editSettings={canEditSettings && updateSettings
       ? (event) => {

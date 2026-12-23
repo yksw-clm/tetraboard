@@ -1,6 +1,7 @@
 import { shogi, type ShogiEvent } from "../../../packages/shogi/src/index.ts";
 import { fourShogi, type FourShogiEvent } from "../../../packages/four-shogi/src/index.ts";
 import { positionKey, recordPosition } from "../../../packages/shogi/src/engine/repetition.ts";
+import { thirdAttackKifu } from "../../../packages/four-shogi/test/third-attack-moves.ts";
 import { knockoutKifu } from "../../../packages/four-shogi/test/knockout-kifu.ts";
 import { teamForSide } from "../../../packages/four-shogi/src/engine/types.ts";
 import longShogi from "../../../packages/shogi/test/fixtures/cpu-4.json";
@@ -1054,6 +1055,7 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
   const { work, bots, source, output } = await prepare();
   const input = rows(source, "matches");
   const chunks = rows(source, "match_event_chunks");
+  const thirdAttack = thirdAttackKifu();
   const shogiFixtures = [
     {
       ...legacyShogi(shogi, {
@@ -1071,6 +1073,16 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
       }),
       expected: fourLast.expected,
       key: "four-shogi",
+    },
+    {
+      ...legacyShogi(fourShogi, {
+        gameId: fourShogi.id,
+        rulesVersion: fourShogi.rulesVersion,
+        seatCount: 4,
+        ...thirdAttack,
+      }),
+      expected: {},
+      key: "four-shogi-third-attack",
     },
     {
       ...legacyShogi(fourShogi, knockoutKifu()),
@@ -1118,7 +1130,11 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
   const matches = rows(output, "matches").filter(
     ({ game_id }) => game_id === "shogi" || game_id === "four-shogi",
   );
-  expect(matches).toHaveLength(9);
+  expect(matches).toHaveLength(10);
+  const allowed = matches.find(({ id }) => id === "synthetic-fixture-four-shogi-third-attack");
+  expect(JSON.parse(String(allowed?.settings))).toMatchObject({
+    threePlayerAttackProhibited: false,
+  });
   for (const match of matches) {
     const saved = JSON.parse(String(input.find(({ id }) => id === match.id)?.record_json));
     const record = {

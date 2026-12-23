@@ -173,7 +173,10 @@
     </h1>
     {#if roomName}<span class="desktop game-title">{title}</span>{/if}
     {#if !wrapped}<span class="mobile">
-        {mobileSubtitle ?? (waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle)}
+        {mobileSubtitle ??
+          (waiting
+            ? `ルーム ${roomId}・${waitingSubtitle}`
+            : subtitle)}{#if !waiting && header.subtitleSuffix}・{header.subtitleSuffix}{/if}
       </span>{/if}
   </div>
   {#each chips as chip (chip)}

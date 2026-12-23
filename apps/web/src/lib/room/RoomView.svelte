@@ -76,7 +76,7 @@
       chips: [],
       icon: entry?.shape.icon,
     },
-    waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+    waiting: { settings: [], subtitle: "", note: "", ready: "", startingTime: 0 },
     seats: { order: [], notes: [] },
     seatCount: entry ? (shape?.seatCount ?? entry.shape.seatCount) : 4,
     moves: null,
