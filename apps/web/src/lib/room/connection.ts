@@ -37,6 +37,7 @@ const PING_INTERVAL_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 45_000;
 const RESUME_TIMEOUT_MS = 3_000;
 const RATE_LIMIT_RECONNECT_MS = 10_000;
+const TICKET_REUSE_WINDOW_MS = 50_000;
 
 const errorMessages: Record<string, string> = {
   seat_taken: "その席は埋まっています。",
@@ -116,7 +117,8 @@ export function connectRoom(roomId: string, events: Events) {
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
   let resume: ReturnType<typeof setTimeout> | undefined;
-  let delay = 1000;
+  let attempt = 0;
+  let reusableTicket: { response: TicketResponse; receivedAt: number } | undefined;
   let generation = 0;
   let ready = false;
   let closed = false;
@@ -139,10 +141,27 @@ export function connectRoom(roomId: string, events: Events) {
     events.connected(false);
   }
 
-  function retry(wait = delay) {
+  function scheduleRetry(wait: number) {
     disconnect();
     timer = setTimeout(open, wait);
-    delay = Math.min(delay * 2, 10000);
+  }
+
+  function retry() {
+    const base = Math.min(1000 * 2 ** attempt, 10_000);
+    const wait = attempt === 0 ? Math.random() * base : base;
+    attempt++;
+    scheduleRetry(wait);
+  }
+
+  function retryAfterTicketLimit() {
+    // 観戦者は画面が見えるまで待ち、見えているときも再試行の間隔を空ける（ADR 0137）。
+    if (snapshot?.yourSeat !== null) {
+      retry();
+    } else if (document.visibilityState !== "visible") {
+      disconnect();
+    } else {
+      scheduleRetry(20_000 + Math.random() * 20_000);
+    }
   }
 
   function received() {
@@ -154,7 +173,7 @@ export function connectRoom(roomId: string, events: Events) {
 
   function reconnectNow() {
     disconnect();
-    delay = 1000;
+    attempt = 0;
     void open();
   }
 
@@ -173,55 +192,79 @@ export function connectRoom(roomId: string, events: Events) {
   }
 
   async function open() {
-    const attempt = ++generation;
+    const current = ++generation;
+    const retained = reusableTicket;
+    reusableTicket = undefined;
     try {
-      const response = await post(`${url}/tickets`);
-      if (attempt !== generation) return;
-      if (response.status === 404) {
-        close();
-        events.notFound();
-        return;
+      let freshTicket: typeof retained;
+      let ticketResponse: TicketResponse;
+      if (retained && Date.now() - retained.receivedAt < TICKET_REUSE_WINDOW_MS) {
+        ticketResponse = retained.response;
+      } else {
+        const response = await post(`${url}/tickets`);
+        if (current !== generation) return;
+        if (response.status === 404) {
+          close();
+          events.notFound();
+          return;
+        }
+        if (response.status === 429) {
+          retryAfterTicketLimit();
+          return;
+        }
+        if (!response.ok) throw new Error("ticket");
+        const receivedAt = Date.now();
+        ticketResponse = (await response.json()) as TicketResponse;
+        if (current !== generation) return;
+        freshTicket = { response: ticketResponse, receivedAt };
       }
-      if (!response.ok) throw new Error("ticket");
-      const { ticket, spectator } = (await response.json()) as TicketResponse;
-      if (attempt !== generation) return;
+      const { ticket, spectator } = ticketResponse;
       spectatorTicket = spectator === true;
       const endpoint = new URL(`/ws/rooms/${encodeURIComponent(roomId)}`, location.href);
       endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
       endpoint.searchParams.set("ticket", ticket);
       socket = new WebSocket(endpoint);
+      let opened = false;
       socket.addEventListener("open", () => {
-        if (attempt !== generation) return;
+        if (current !== generation) return;
+        opened = true;
+        freshTicket = undefined;
         received();
         heartbeat = setInterval(() => {
           if (socket?.readyState === WebSocket.OPEN) socket.send("ping");
         }, PING_INTERVAL_MS);
       });
       socket.addEventListener("close", (event) => {
-        if (attempt !== generation) return;
+        if (current !== generation) return;
         const stop = stopReasons.get(event.reason);
         if (event.reason === "room_closed") {
           close();
           events.closed();
         } else if (event.reason === ACCOUNT_SUSPENDED_CLOSE.reason) {
+          reusableTicket = undefined;
           events.suspended?.();
           reconnectNow();
         } else if (stop !== undefined) {
           stopped = true;
           disconnect();
           events.stopped(stop);
+        } else if (event.reason === "rate_limited") {
+          attempt++;
+          scheduleRetry(RATE_LIMIT_RECONNECT_MS);
         } else {
-          retry(event.reason === "rate_limited" ? RATE_LIMIT_RECONNECT_MS : delay);
+          // 理由が分からず開けなかったときの券は、一度だけ使い直す（ADR 0137）。
+          if (!opened && event.reason === "") reusableTicket = freshTicket;
+          retry();
         }
       });
       socket.addEventListener("message", (event) => {
-        if (attempt !== generation) return;
+        if (current !== generation) return;
         received();
         if (event.data === "pong") return;
         const message = JSON.parse(event.data as string) as ServerMessage;
         if (message.type === "snapshot") {
           snapshot = message.snapshot;
-          delay = 1000;
+          attempt = 0;
           events.snapshot(snapshot, message.serverNow - Date.now());
           ready = true;
           events.connected(true);
@@ -245,7 +288,7 @@ export function connectRoom(roomId: string, events: Events) {
         }
       });
     } catch {
-      if (attempt === generation) retry();
+      if (current === generation) retry();
     }
   }
 
@@ -259,6 +302,7 @@ export function connectRoom(roomId: string, events: Events) {
 
   function close() {
     closed = true;
+    reusableTicket = undefined;
     document.removeEventListener("visibilitychange", checkVisible);
     window.removeEventListener("online", checkConnection);
     disconnect();
@@ -273,6 +317,7 @@ export function connectRoom(roomId: string, events: Events) {
     reopen() {
       if (closed || !stopped) return;
       stopped = false;
+      reusableTicket = undefined;
       reconnectNow();
     },
     async leave(): Promise<boolean> {
@@ -312,6 +357,7 @@ export function connectRoom(roomId: string, events: Events) {
           else events.error(errorMessages[result.code ?? ""] ?? "席に着けませんでした。");
         }
         if (result.guestCreated || (result.ok && spectatorTicket)) {
+          reusableTicket = undefined;
           disconnect();
           void open();
         }
