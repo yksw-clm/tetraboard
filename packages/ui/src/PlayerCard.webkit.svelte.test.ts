@@ -85,3 +85,34 @@ test("Premium の読み上げを名前の後に入れ、札と枠の間隔を空
   );
   expect(ring.left - card.left).toBeGreaterThanOrEqual(1);
 });
+
+test("狭い札で引分の印の読み上げを変えても時計がはみ出さない", async () => {
+  const screen = await render(PlayerCard, {
+    name: "とても長い名前の四人将棋プレイヤー",
+    note: "引分",
+    clock: "10:00",
+  });
+  const card = screen.container.querySelector<HTMLElement>(".card")!;
+  card.style.width = "170px";
+  card.style.boxSizing = "border-box";
+  const chip = card.querySelector(".chip.note")!;
+  const initialWidth = chip.getBoundingClientRect().width;
+
+  await screen.rerender({ noteSpoken: "引分を提案中" });
+  const label = screen.getByText("引分", { exact: true });
+  await expect.element(label).toBeVisible();
+  expect(label.element().getAttribute("aria-hidden")).toBe("true");
+  const spoken = screen.getByText("引分を提案中", { exact: true }).element();
+  expect(spoken.closest('[aria-hidden="true"]')).toBeNull();
+  expect(getComputedStyle(spoken).clipPath).toBe("inset(50%)");
+  expect(chip.getBoundingClientRect().width).toBe(initialWidth);
+
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText("10:00", { exact: true }).element());
+  const style = getComputedStyle(card);
+  const innerRight =
+    card.getBoundingClientRect().right -
+    parseFloat(style.paddingRight) -
+    parseFloat(style.borderRightWidth);
+  expect(range.getBoundingClientRect().right).toBeLessThanOrEqual(innerRight + 0.5);
+});

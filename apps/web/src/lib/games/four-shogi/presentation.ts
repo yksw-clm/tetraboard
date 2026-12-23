@@ -150,7 +150,11 @@ export const describeStep: DescribeStep<FourShogiEvent, FourShogiView> = ({
   if (!side) throw new Error("席に方角が割り当てられていません");
   const mark = directions[side];
   if (event.type === "drawProposal") {
-    const text = event.proposed ? "引き分けの提案" : "引き分けの提案の取り消し";
+    const text = !event.proposed
+      ? "引き分けの提案の取り消し"
+      : before.drawProposals.some((proposer) => proposer !== side)
+        ? "引き分けに同意"
+        : "引き分けの提案";
     return { mark, text, move: false };
   }
 

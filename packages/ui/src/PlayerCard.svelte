@@ -13,6 +13,7 @@
     cpu,
     badge,
     note,
+    noteSpoken,
     clock,
     low,
     turn,
@@ -31,6 +32,7 @@
     cpu?: string | true;
     badge?: Snippet;
     note?: string;
+    noteSpoken?: string;
     clock?: string;
     low?: boolean;
     turn?: boolean;
@@ -75,7 +77,12 @@
           {#if elimination}<span class="chip reason">{elimination}</span>{:else if note}<span
               class="chip note"
             >
-              {note}
+              {#if noteSpoken}
+                <span aria-hidden="true">{note}</span>
+                <span class="note-spoken">{noteSpoken}</span>
+              {:else}
+                {note}
+              {/if}
             </span>{:else if turn}<span class="chip"> 手番 </span>{/if}
           {#if clock}<span class="clock" class:low><FitText text={clock} /></span>{/if}
         </div>
@@ -169,6 +176,14 @@
   .note {
     background: var(--c-note-bg);
     color: var(--c-note-text);
+  }
+  .note-spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .eliminated {
     opacity: var(--eliminated-opacity);

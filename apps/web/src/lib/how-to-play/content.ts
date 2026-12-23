@@ -155,7 +155,7 @@ export const rulesContent: Record<RulesGameId, { lead: string; sections: Section
         title: "時間と引分",
         paragraphs: [
           time + cpu("four-shogi"),
-          "同じ局面が 4 回現れると引分です。自分の手番に引分を提案でき、残っている全員が提案すると引分になります。CPU が残っている間は、この合意の引分は成立しません。",
+          "同じ局面が 4 回現れると引分です。自分の手番に下の帯の「引分を提案」で提案でき、残っている全員が提案すると引分になります。提案は取り消すまで残ります。CPU が残っている間とレート戦では、提案のボタンは出ません。",
         ],
       },
     ],
