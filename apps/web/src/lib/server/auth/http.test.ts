@@ -21,7 +21,8 @@ import { readLogin, safeReturnTo } from "./flow";
 import type { SessionSockets } from "./end-session";
 import { callback, logout as endLogin, startLogin } from "./http";
 import { completeLogin } from "./login";
-import { canMerge, mergeGuest } from "./merge";
+import { canMerge, discardGuest, mergeGuest } from "./merge";
+import { hasSession } from "@tetraboard/account-deletion";
 import { loginProviders } from "./providers";
 import type { UsageDataPoint, UsageDataset } from "@tetraboard/usage-events";
 
@@ -422,7 +423,8 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
   expect(
     await db.prepare("SELECT id FROM accounts WHERE id = ?").bind(source.accountId).first(),
   ).toBeNull();
-  expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
+  // 期限は「引き継がない」の時刻になるので、そのあとの時刻で確かめる。
+  expect((await resolveSession(db, request("/", guestCookie), Date.now())).session).toBeNull();
   expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual({
     ...member,
     tokenHash: await hashSessionToken(readCookie(request("/", sessionCookie), "session")!),
@@ -513,7 +515,8 @@ test("引き継がないと、ゲストのアカウントを残してその資�
       .bind(source.accountId)
       .first(),
   ).toBeNull();
-  expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
+  // 期限は「引き継がない」の時刻になるので、そのあとの時刻で確かめる。
+  expect((await resolveSession(db, request("/", guestCookie), Date.now())).session).toBeNull();
   expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual({
     ...member,
     tokenHash: await hashSessionToken(readCookie(request("/", sessionCookie), "session")!),
@@ -525,6 +528,88 @@ test("引き継がないと、ゲストのアカウントを残してその資�
     .bind(source.accountId, member.accountId)
     .all();
   expect(results).toEqual([{ account_id: source.accountId }]);
+});
+
+test("引き継がないと、ゲストの資格の行は期限を今にして残り、どの確かめでも使えない", async () => {
+  const { member, source, guestCookie, sessionCookie, mergeCookie } =
+    await existingLogin("discard-expired");
+  const guestHash = await hashSessionToken(readCookie(request("/", guestCookie), "session")!);
+  const endSession = vi.fn<(input: EndSessionInput) => Promise<void>>(async () => {});
+  await db.batch([
+    db
+      .prepare(`INSERT INTO open_rooms
+      (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
+      VALUES ('discard-room', 'reversi', 'ルーム', '{}', 'playing', '[]', ?, 0, 0, 0)`)
+      .bind(source.accountId),
+    db.prepare("INSERT INTO open_room_seats VALUES ('discard-room', ?)").bind(source.accountId),
+  ]);
+  const background: Promise<void>[] = [];
+  const before = Date.now();
+  const response = await discardGuest(
+    db,
+    request(mergePath, `${sessionCookie}; ${mergeCookie}`, "DELETE"),
+    before,
+    {
+      rooms: { getByName: () => ({ endSession }) },
+      queues: { getByName: () => ({ endSession }) },
+      waitUntil: (work) => background.push(work),
+    },
+  );
+  await Promise.all(background);
+  await db.batch([
+    db.prepare("DELETE FROM open_room_seats WHERE room_id = 'discard-room'"),
+    db.prepare("DELETE FROM open_rooms WHERE room_id = 'discard-room'"),
+  ]);
+
+  // 画面の動きは今までどおり（204 と統合の候補の Cookie を消す）。
+  expect(response.status).toBe(204);
+  expect(response.headers.getSetCookie().at(-1)).toContain("__Host-guest-merge=;");
+  // ログアウトと同じく、そのセッションの接続を閉じる。
+  const input: EndSessionInput = { playerId: source.accountId, session: guestHash };
+  expect(endSession.mock.calls).toEqual([[input], [input]]);
+  // 行は残り、期限は今になる。
+  expect(
+    await db
+      .prepare("SELECT expires_at FROM sessions WHERE token_hash = ?")
+      .bind(guestHash)
+      .first("expires_at"),
+  ).toBe(before);
+
+  const after = before + 1;
+  // 本人の確認では本人なしで、Cookie を消す。
+  const resolved = await resolveSession(db, request("/", guestCookie), after);
+  expect(resolved.session).toBeNull();
+  expect(resolved.setCookie).toContain("Max-Age=0");
+  // 統合の候補にならない。
+  const mergeRequest = request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST");
+  expect(await canMerge(db, mergeRequest, member, after)).toBe(false);
+  expect((await mergeGuest(db, mergeRequest, member, after)).status).toBe(409);
+  // 退会の確かめ（hasSession）でも有効と見なさない。
+  expect(
+    await db
+      .prepare(`SELECT ${hasSession} AS valid`)
+      .bind(source.accountId, after, guestHash)
+      .first("valid"),
+  ).toBe(0);
+  // 昇格の文も期限を確かめるので、本人の確認を通さずに渡しても、ゲストは昇格しない。
+  const guestToken = readCookie(request("/", guestCookie), "session")!;
+  const promoted = await completeLogin({
+    db,
+    request: request(callbackPath, guestCookie),
+    session: { accountId: source.accountId, tokenHash: guestHash, suspension: null },
+    token: guestToken,
+    provider: "google",
+    subject: "discard-expired-new",
+    returnTo: "/",
+    now: after,
+  });
+  expect(promoted.location).toBe("/login?error=signed_in");
+  expect(
+    await db
+      .prepare("SELECT 1 FROM account_identities WHERE account_id = ?")
+      .bind(source.accountId)
+      .first(),
+  ).toBeNull();
 });
 
 test("ログイン中は未登録の本人 ID を断り、同じ本人または登録済みの別の本人なら資格を作り直す", async () => {

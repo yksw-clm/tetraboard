@@ -153,9 +153,6 @@
   .two-seats {
     height: auto;
   }
-  .two-seats .actions {
-    margin-top: var(--s3);
-  }
   h2 {
     display: flex;
     justify-content: space-between;
@@ -239,14 +236,15 @@
     font-size: var(--fs-small);
     font-weight: var(--fw-ui);
   }
+  /*
+   * 四人用の板は高さが決まっているので、ボタンは余った高さ（margin-top: auto）で下に寄せる。
+   * 余りは文字の行の高さで変わり、0 になることもある（Chrome では日本語の行が WebKit より高い）。
+   * そのため、最後の席の行との間は padding で必ず空ける。2 人用の板は高さが中身に合うので、この padding だけになる。
+   */
   .actions {
     margin-top: auto;
+    padding-top: var(--s3);
     display: grid;
-  }
-  @media (max-width: 1023px) {
-    .panel:not(.two-seats) .actions {
-      padding-top: var(--s2);
-    }
   }
   /*
    * スマホの四人用の板は盤の高さまで低くなる（ADR 0057 の決定 3）。低いときは余白と行と
@@ -268,6 +266,7 @@
       text-overflow: ellipsis;
     }
     .actions {
+      padding-top: var(--s2);
       --control: var(--control-sm);
     }
   }

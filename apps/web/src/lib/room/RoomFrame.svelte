@@ -161,7 +161,8 @@
   const introSeconds = $derived(
     closed || stopped || !ready ? null : ratedIntroCountdown(snapshot, serverTime),
   );
-  const statusReady = $derived(waiting && !closed && ownSeat !== null);
+  // レート戦のルームは準備完了を受けない（ADR 0121 の決定 2）。
+  const statusReady = $derived(waiting && !closed && ownSeat !== null && !snapshot?.rated);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
@@ -432,6 +433,7 @@
       myTurn,
       detail: play.detail,
       currentName: currentChair && matchName(currentChair, cpuOptions),
+      rated: !!snapshot?.rated,
     })}
     {waiting}
     {ready}

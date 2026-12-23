@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { startingTime } from "#lib/room/presentation.ts";
   import { squareName } from "../shared/square";
   import type { HandPieceKind, PlayAction, Position, ShogiView, Side } from "@tetraboard/shogi";
   import { createInitialBoard } from "@tetraboard/shogi/board";
@@ -235,7 +236,7 @@
     subtitle: labels.waitingSubtitle,
     note: "先手・後手は始めるときに抽選で決まります。",
     ready: "全員が準備完了になると、先手・後手を決めて対局が始まります",
-    startingTime: timeControl.mainMs,
+    startingTime: startingTime(timeControl),
   },
   seats: { order, notes, badge, clock: game?.clock },
   seatCount: snapshot.seatCount,

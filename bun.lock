@@ -29,6 +29,7 @@
     "apps/realtime": {
       "name": "@tetraboard/realtime",
       "dependencies": {
+        "@tetraboard/account-deletion": "workspace:*",
         "@tetraboard/client-address": "workspace:*",
         "@tetraboard/error-log": "workspace:*",
         "@tetraboard/four-gomoku": "workspace:*",

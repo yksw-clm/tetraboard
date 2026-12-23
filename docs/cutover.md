@@ -36,6 +36,7 @@
 | 2 週間前                       | 【オーナー・作業者】 | 本番の門番ができたら、オーナーが合言葉の Cookie で門番を通して新版を開き、HTML の応答の `Content-Encoding` が 1 つだけで、本文が壊れていないことを br・gzip・圧縮なしで確かめる。`Accept-Encoding: gzip` だけの要求で `Content-Encoding: gzip` が返ることも見る（[ADR 0110](adr/0110-no-transform-html.md)）。ステージングには門番がないので、ここで初めて確かめる。                                                                                                                                                                                                                                                       | 15 分              |
 | 1 週間前                       | 【作業者】           | `http://next.tetraboard.net/` が同じパスとクエリのまま `https://next.tetraboard.net/` へ 308 で転送されることを確かめる。ステージングと本番の画面の Worker は同じコードなので、付け替えのあとの `http://tetraboard.net` の転送を前もって確かめられる。                                                                                                                                                                                                                                                                                                                                                                     | 5 分               |
 | 1 週間前                       | 【オーナー】         | 日時、深夜の読み取り専用の時間（最長 3 時間）、利用者に見える違い（ADR 0028 の決定 9）、T に終わっていない対局と T のあとの操作は移らないことを、旧版のお知らせと SNS で告知する。文言はリポジトリの外に置く。                                                                                                                                                                                                                                                                                                                                                                                                             | —                  |
+| 1 週間前                       | 【オーナー・作業者】 | 切り替えの日にどのゲームのレート戦を開いて始めるかを、作業者がオーナーに確かめる。開くゲームの一覧（`packages/rating/src/public.ts` の `ratedOpenGames`）は本番とステージングで共通の 1 つなので、違えば作業者が一覧を合わせる PR を出し、前日の確かめまでに `main` に入れる。                                                                                                                                                                                                                                                                                                                                             | —                  |
 | 1 週間前                       | 【オーナー・作業者】 | オーナーの許可を得て、旧版の D1 に週ごとの遊んだ人と対局を数える SELECT を流し、結果を非公開の場所に控える（[旧版の数を控える](legacy-numbers.md#旧版の-d1)の 1 回目）。                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 30 分              |
 | 前日                           | 【作業者】           | 本番の Worker が最新の `main` で、ステージングでも最新の `main` が動くことを確かめる。門番の 3 つの段階の版（[門番の手順](gatekeeper.md)に沿って段階 2 の許可の一覧も確認）、`cf auth login`、リポジトリの外の作業ディレクトリと BOT の一覧を確かめる。旧版の決済（Premium）が凍結中のままであることを確かめる（段階 2 では決済の通知の入口も断る）。                                                                                                                                                                                                                                                                      | —                  |
 | 前日                           | 【オーナー】         | 旧版の Web Analytics の週ごとの訪問とページビューを、Host で絞って非公開の場所に控える（[旧版の数を控える](legacy-numbers.md#web-analytics)）。                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 30 分              |
@@ -175,6 +176,27 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】ステージングの `next.tetraboard.net` が動く。
 - [ ] 【作業者・オーナー】切り替えのあとの直しで本番の realtime を上げるときは、[realtime のデプロイ](deploy.md#realtime-のデプロイ)に沿って上げる。急がない直しはまとめる。
 - [ ] 【作業者】ブラウザーの開発者ツールで、新版のページに `beacon.min.js` の読み込みと `/cdn-cgi/rum` への送信がないことを確かめる。あれば、HTML の応答の `Cache-Control` に `no-transform` が付いているかを見る（[ADR 0110](adr/0110-no-transform-html.md)）。ゾーンの Web Analytics の設定は変えない。
+
+## ゲストの片付けを入れる
+
+もう入れない、記録のないゲストのアカウントの片付け（[ADR 0157](adr/0157-guest-cleanup.md)）は、切った状態でデプロイする。D1 の `guest_cleanup` に行がない間は動かない。
+
+- **いつ:** 戻し方 B を選べる期間（S + 2 時間）が過ぎ、上の「切り替えのあとに確かめること」が済んでから入れる。切り替えの日の段の間（アカウントの段と対局の段の間）には入れない。
+- **入れる前に確かめる:** 【作業者】`SELECT name FROM d1_migrations WHERE name = '0038_guest_cleanup.sql'` が 1 行返る。`SELECT * FROM guest_cleanup` が空か `off` である。realtime の定期処理が 1 回成功し、ログに `guest cleanup: off` が出ている。
+- **入れる:** 【オーナー】`since` に新版を開いた時刻（S の Unix 時刻のミリ秒）を入れる。旧版から移したアカウントは、それより前の `created_at` なので対象にならない。
+
+  ```sql
+  INSERT INTO guest_cleanup (id, state, since, cursor, updated_at)
+  VALUES (1, 'on', <S のミリ秒>, '', <今のミリ秒>)
+  ON CONFLICT (id) DO UPDATE SET state = 'on', updated_at = excluded.updated_at;
+  ```
+
+  リポジトリのルートから `apps/web/node_modules/.bin/cf d1 query "$D1_DATABASE_ID" --sql '<上の文>'` で流す。入れ直すときも同じ文でよい（`since` とカーソルは変わらない）。
+
+- **入れたあと:** 【作業者】次の毎時 23 分の定期処理のログに `guest accounts deleted: <数>` が出て、Cron が成功していることを確かめる。最初の 180 日は、新版で作って 180 日使われていないゲストがまだいないので、ほぼ 0 が続く。
+- **保存の失敗が続くとき:** 【オーナー】見張り 7 が `match_archive_failed` で鳴ったら、保存が直るまで下の文で片付けを止める。保存が直り、見張りが鳴りやんだら、入れる文で入れ直す。
+- **止める:** 【オーナー】`UPDATE guest_cleanup SET state = 'off', updated_at = <今のミリ秒> WHERE id = 1` を流す。次の回から何もしない。デプロイは要らない。カーソルは残るので、入れ直すと続きから見る。
+- ステージングも同じ文で入れ、同じ文で止める。`since` はステージングで入れる時刻にする。
 
 ## 戻し方
 
