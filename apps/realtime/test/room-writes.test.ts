@@ -229,7 +229,7 @@ test("CPU の手番が時計の期限より早ければ Alarm を掛け直す", 
   assert(square !== undefined);
   const writes = await countStorageWrites(room, () => move(room, snapshot, [square.x, square.y]));
   expect(writes.alarmSets).toBe(1);
-  expect(await readAlarm(room)).toBe(Date.now() + 1000);
+  expect(await readAlarm(room)).toBe(Date.now());
 });
 
 test("Alarm を掛け損ねたら、次の機会に必ず掛け直す", async () => {
@@ -270,5 +270,5 @@ test("Alarm を掛け損ねたら、次の機会に必ず掛け直す", async ()
     onTestFinished(() => webSocket.close(1000));
   });
   expect(writes.alarmSets).toBe(1);
-  expect(await readAlarm(room)).toBe(movedAt + 1000);
+  expect(await readAlarm(room)).toBe(movedAt);
 });

@@ -24,6 +24,31 @@ export async function runAlarmLikeProduction(stub: DurableObjectStub): Promise<b
   return true;
 }
 
+/** Alarm 内の待ちを進める。Date は待つ前の時刻に戻して Workers の時計を再現する。 */
+export async function runCpuAlarm(stub: DurableObjectStub, waitMs: number): Promise<void> {
+  const setTimer = setTimeout;
+  let waited = 0;
+  const timer = vi
+    .spyOn(globalThis, "setTimeout")
+    .mockImplementation((callback, delay, ...args) => {
+      const result = setTimer(callback, delay, ...args);
+      waited = delay ?? 0;
+      // タイマーの継続処理は Alarm と同じ Durable Object の文脈で動かす。
+      queueMicrotask(() => {
+        const now = Date.now();
+        vi.advanceTimersByTime(waited);
+        vi.setSystemTime(now);
+      });
+      return result;
+    });
+  try {
+    assert(await runAlarmLikeProduction(stub));
+    assert(waited === waitMs, `Alarm 内で ${waitMs} ms 待つはずが ${waited} ms 待った`);
+  } finally {
+    timer.mockRestore();
+  }
+}
+
 /** 既存の時計のテストでも、呼び出した時刻を開始時刻にできるようにする。 */
 export async function startReadyMatch(
   room: GameRoomRpc,

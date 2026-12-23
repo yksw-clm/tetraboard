@@ -16,6 +16,7 @@
   import { takeArrivalNotice } from "#lib/room/arrival-notice.ts";
   import { connectRoom, type RoomCommand, type StopReason } from "#lib/room/connection.ts";
   import { forgetLeftRoom, rememberLeftRoom } from "#lib/lobby/open-rooms.ts";
+  import { createSnapshotPacer } from "./snapshot-pacer.ts";
   import type { GameView } from "./game-view";
   import RoomFrame from "./RoomFrame.svelte";
 
@@ -86,7 +87,7 @@
     notFound = false;
     openShareOnArrival = takeArrivalShare(roomId);
     error = takeArrivalNotice(roomId) ?? "";
-    const current = connectRoom(roomId, {
+    const events = {
       snapshot: (value, skew) => {
         if (snapshot?.version !== value.version) selectionEpoch++;
         now = Date.now();
@@ -108,6 +109,7 @@
       },
       connected: (value) => {
         ready = value;
+        if (!value) pacer.reset();
         if (!value) selectionEpoch++;
       },
       error: (message) => {
@@ -141,13 +143,16 @@
         error = "";
         selectionEpoch++;
       },
-    });
+    } satisfies Parameters<typeof connectRoom>[1];
+    const pacer = createSnapshotPacer(events.snapshot);
+    const current = connectRoom(roomId, { ...events, snapshot: pacer.push });
     connection = current;
     const tick = setInterval(() => (now = Date.now()), 1000);
     return () => {
       mounted = false;
       clearInterval(tick);
       clearTimeout(cooldownTimer);
+      pacer.reset();
       current.close();
     };
   });

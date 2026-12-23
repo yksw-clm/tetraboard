@@ -1,9 +1,10 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { publicEloRating, rateElo } from "@tetraboard/rating";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
 import type { AnyGame } from "../src/games.ts";
-import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
+import { readAlarm, runAlarmLikeProduction, runCpuAlarm } from "./alarm.ts";
 import { connect, snapshot, unwrap } from "./rated-room-fixture.ts";
 
 vi.hoisted(() => vi.resetModules());
@@ -55,7 +56,9 @@ afterEach(() => {
 });
 
 async function start(roomId: string, gameId = "rated-test-cpu") {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  const now = Date.now() + 60_000;
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(now);
   const playerId = `${roomId}-player`;
   const room: DurableObjectStub & GameRoomRpc = exports.GameRoom.getByName(roomId);
   await env.DB.prepare("INSERT INTO rated_entries VALUES (?, ?, ?, ?)")
@@ -126,14 +129,21 @@ test("期限の事後条件違反を記録し、あとから CPU が失敗して
   await expectExcluded(roomId, "rules_error");
 });
 
-test("人間が抜けた時点で CPU の予定を今に繰り上げる", async () => {
-  const roomId = "rated-cpu-no-humans";
+test.each([500, 0])("人間が全員抜けたあとの CPU の手の間隔は %i ms", async (gap) => {
+  const roomId = `rated-cpu-no-humans-${gap}`;
   const choose = vi.spyOn(ratedCpu, "choose");
   const { room, playerId, startsAt } = await start(roomId);
-  expect(await readAlarm(room)).toBe(startsAt + 1000);
+  expect(await readAlarm(room)).toBe(startsAt + 1);
   unwrap(await room.leave({ playerId }));
-  expect(await readAlarm(room)).toBe(startsAt);
-  await runAlarmLikeProduction(room);
+  if (gap === 0) {
+    // レート戦の作成 API は既定値を使うため、早送り設定は保存行に入れる。
+    await runInDurableObject(room, (_, { storage }) => {
+      storage.sql.exec("UPDATE room SET cpu_move_delay_ms = 0 WHERE id = 1");
+    });
+    await evictDurableObject(room);
+  }
+  vi.setSystemTime(startsAt + 1);
+  await runCpuAlarm(room, gap === 0 ? 0 : gap - 1);
   expect(choose).toHaveBeenCalledExactlyOnceWith(1, 1, "test-tier", expect.any(Function));
   const archived = await env.DB.prepare(
     "SELECT rated, rating_exclusion FROM matches WHERE room_id = ?",

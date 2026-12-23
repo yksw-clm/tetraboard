@@ -1,9 +1,9 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
 import type { AnyGame } from "../src/games.ts";
-import { readAlarm, runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
+import { readAlarm, runAlarmLikeProduction, runCpuAlarm, startReadyMatch } from "./alarm.ts";
+import { countStorageWrites } from "./storage-writes.ts";
 
 vi.hoisted(() => vi.resetModules());
 const { choose, nextDeadline } = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ vi.mock("../src/games.ts", () => {
     setup: () => [],
     apply: (state, event) => (event === "timeout" ? event : Number(state) + 1),
     pendingSeats: (state) => (state === 4 ? [] : state === "timeout" ? [1] : [0]),
-    decide: () => ({ ok: true, events: ["moved"] }),
+    decide: (_, __, ___, ctx) => ({ ok: true, events: [{ at: ctx.now }] }),
     forfeit: () => [],
     nextDeadline: (state) => (state === "timeout" ? null : nextDeadline(state)),
     onDeadline: () => ["timeout"],
@@ -57,7 +57,7 @@ function unwrap<T>(result: RoomResult<T>): T {
 
 function freezeTime(): number {
   const start = Date.now() + 60_000;
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(start);
   return start;
 }
@@ -77,25 +77,83 @@ async function startRoom(roomId: string) {
   unwrap(await room.addCpu({ playerId, seat: 0, level: 1 }));
   unwrap(await room.join({ playerId, seat: 1 }));
   await startReadyMatch(room, playerId);
-  // 対局開始時の一覧更新を先に済ませる。
-  await runDurableObjectAlarm(room);
   return room;
 }
 
-test("同じ CPU の席が続けて手番になると、手ごとに 1 秒待って打つ", async () => {
+async function nextAlarm(room: DurableObjectStub) {
+  const at = await readAlarm(room);
+  assert(at !== null);
+  vi.setSystemTime(Math.max(Date.now(), at));
+  return at;
+}
+
+test("すぐに考え始め、続く CPU の手は 1 秒空けて打つ", async () => {
   const start = freezeTime();
   const room = await startRoom("consecutive-cpu-turns");
+  expect(await nextAlarm(room)).toBe(start + 1);
+  await runCpuAlarm(room, 999);
 
-  for (const moves of [1, 2, 3]) {
-    const at = start + moves * 1000;
-    expect(await readAlarm(room)).toBe(at);
-    vi.setSystemTime(at);
-    expect(await runAlarmLikeProduction(room)).toBe(true);
-    expect(choose).toHaveBeenCalledTimes(moves);
-    expect(unwrap(await room.record()).events).toEqual(
-      Array.from({ length: moves }, () => "moved"),
-    );
-  }
+  // 次の Alarm は前の手を配信した時刻に起きる。
+  vi.setSystemTime(start + 1000);
+  await runCpuAlarm(room, 1000);
+  expect(choose).toHaveBeenCalledTimes(2);
+  expect(unwrap(await room.record()).events).toEqual([{ at: start + 1000 }, { at: start + 2000 }]);
+});
+
+test("思考中に時計が 1200 ms 進む場合は、待たずに打つ", async () => {
+  const start = freezeTime();
+  const room = await startRoom("slow-cpu-turn");
+  await nextAlarm(room);
+  await runCpuAlarm(room, 999);
+  vi.setSystemTime(start + 1000);
+  choose.mockImplementationOnce(() => {
+    vi.setSystemTime(start + 2200);
+    return "move";
+  });
+  await runCpuAlarm(room, 0);
+  expect(unwrap(await room.record()).events).toEqual([{ at: start + 1000 }, { at: start + 2200 }]);
+});
+
+test("思考中に時計が止まる場合は、次の Alarm の開始から 1 秒空ける", async () => {
+  const start = freezeTime();
+  const room = await startRoom("frozen-cpu-clock");
+  await nextAlarm(room);
+  await runCpuAlarm(room, 999);
+  vi.setSystemTime(start + 1200);
+  await runCpuAlarm(room, 1000);
+  expect(unwrap(await room.record()).events).toEqual([{ at: start + 1000 }, { at: start + 2200 }]);
+});
+
+test("持ち時間が 800 ms の CPU は時間切れになる", async () => {
+  const start = freezeTime();
+  const deadline = start + 800;
+  nextDeadline.mockReturnValue(deadline);
+  const room = await startRoom("cpu-clock-800");
+  await nextAlarm(room);
+  await runCpuAlarm(room, 799);
+  expect(unwrap(await room.record()).events).toEqual([]);
+  vi.setSystemTime(deadline);
+  await runCpuAlarm(room, 0);
+  expect(unwrap(await room.record()).events).toEqual(["timeout"]);
+});
+
+test("持ち時間が 1100 ms の CPU は 1 秒で打てる", async () => {
+  const start = freezeTime();
+  nextDeadline.mockReturnValue(start + 1100);
+  const room = await startRoom("cpu-clock-1100");
+  await nextAlarm(room);
+  await runCpuAlarm(room, 999);
+  expect(unwrap(await room.record()).events).toEqual([{ at: start + 1000 }]);
+});
+
+test("CPU の 1 手でイベントを 1 行書き、次の Alarm を 1 回掛ける", async () => {
+  const start = freezeTime();
+  const room = await startRoom("cpu-move-writes");
+  await nextAlarm(room);
+  await runCpuAlarm(room, 999);
+  vi.setSystemTime(start + 1000);
+  const writes = await countStorageWrites(room, () => runCpuAlarm(room, 1000));
+  expect(writes).toMatchObject({ sqlRows: 1, kvRows: 0, alarmSets: 1 });
 });
 
 test("CPU が考えている間に過ぎた時計の期限を、次の Alarm で処理する", async () => {
@@ -108,13 +166,11 @@ test("CPU が考えている間に過ぎた時計の期限を、次の Alarm で
   });
   const room = await startRoom("deadline-during-cpu-turn");
 
-  const at = start + 1000;
-  expect(await readAlarm(room)).toBe(at);
-  vi.setSystemTime(at);
-  expect(await runAlarmLikeProduction(room)).toBe(true);
+  const at = await nextAlarm(room);
+  await runCpuAlarm(room, 0);
   expect(choose).toHaveBeenCalledOnce();
   expect(unwrap(await room.record()).events).toEqual([]);
-  expect(await readAlarm(room)).toBe(at + 1);
+  expect(await readAlarm(room)).toBeGreaterThan(at);
 
   expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(choose).toHaveBeenCalledOnce();

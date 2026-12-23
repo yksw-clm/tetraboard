@@ -1,6 +1,6 @@
 import { ticketProtocolHeaders } from "./socket-headers.ts";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
+import { runAlarmLikeProduction, runCpuAlarm, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import { fourGomoku } from "@tetraboard/four-gomoku";
 import { fourReversi } from "@tetraboard/four-reversi";
@@ -28,10 +28,10 @@ function refusal(code: string) {
   return { ok: false, error: { code } };
 }
 
-function freezeTime() {
+function freezeTime(withTimers = false) {
   // workerd の実時間では発火させず、各テストで Alarm を起こす。
   const now = Date.now() + 10 * 60_000;
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers({ toFake: withTimers ? ["Date", "setTimeout", "clearTimeout"] : ["Date"] });
   vi.setSystemTime(now);
   return now;
 }
@@ -128,18 +128,13 @@ function readAlarm(room: Room) {
   return runInDurableObject(room, (_, { storage }) => storage.getAlarm());
 }
 
-test("CPU は既定の 1 秒を待ち、早く鳴った Alarm では打たない", async () => {
-  const now = freezeTime();
+test("CPU はすぐに Alarm を掛け、手番になってから 1 秒で打つ", async () => {
+  const now = freezeTime(true);
   const room = await startFourReversi("cpu-delay");
-  await runAlarmLikeProduction(room);
   const record = unwrap(await room.record());
-  expect(await readAlarm(room)).toBe(now + 1000);
-  vi.setSystemTime(now + 999);
-  expect(await runAlarmLikeProduction(room)).toBe(true);
-  expect(unwrap(await room.record())).toEqual(record);
-  expect(await readAlarm(room)).toBe(now + 1000);
-  vi.setSystemTime(now + 1000);
-  expect(await runAlarmLikeProduction(room)).toBe(true);
+  expect(await readAlarm(room)).toBe(now + 1);
+  vi.setSystemTime(now + 1);
+  await runCpuAlarm(room, 999);
   expect(unwrap(await room.record()).events).toHaveLength(record.events.length + 1);
 });
 
@@ -157,8 +152,8 @@ test("同時刻に CPU が打てても、時計の期限を先に処理する", 
   ]);
 });
 
-test("追い出されて起き直したら待ち時間を延ばさず CPU が打つ", async () => {
-  const now = freezeTime();
+test("追い出されて起き直したら Alarm の開始から 1 秒で打つ", async () => {
+  const now = freezeTime(true);
   const roomId = "cpu-evict";
   const room = await startFourReversi(roomId);
   const before = unwrap(await room.record());
@@ -171,7 +166,8 @@ test("追い出されて起き直したら待ち時間を延ばさず CPU が打
     human,
   ]);
   expect(await readAlarm(restored)).toBe(now);
-  expect(await runAlarmLikeProduction(restored)).toBe(true);
+  vi.setSystemTime(now + 200);
+  await runCpuAlarm(restored, 1000);
   expect(unwrap(await restored.record()).events).toHaveLength(before.events.length + 1);
 });
 
