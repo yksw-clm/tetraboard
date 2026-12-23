@@ -14,7 +14,12 @@ import {
 } from "./playing-seats.ts";
 import { DurableObject, exports } from "cloudflare:workers";
 import { guard, logError, sanitizedError } from "@tetraboard/error-log";
-import type { DecideContext, Outcome, Seat } from "@tetraboard/game-core";
+import {
+  replayMoveCount,
+  type DecideContext,
+  type Outcome,
+  type Seat,
+} from "@tetraboard/game-core";
 import {
   ACCOUNT_SUSPENDED_CLOSE,
   CPU_FAST_MOVE_GAP_MS,
@@ -1370,7 +1375,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         rated = await this.#prepareRatedMatch(room.rated, roomId, match.id, gameId, now);
       }
       const eventsJson = "[" + events.map(({ event }) => event).join(",") + "]";
-      const archivedEvents = room.game.knockouts || room.game.tactics ? JSON.parse(eventsJson) : [];
+      const archivedEvents = JSON.parse(eventsJson);
       await archiveMatch(this.env.DB, {
         ...(rated === undefined ? {} : { rated }),
         id: match.id,
@@ -1388,6 +1393,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         endedAt: match.ended_at,
         settingsJson: settings,
         eventsJson,
+        moves: replayMoveCount(room.game, archivedEvents),
         players: room.matchPlayers,
         turnOrder: room.game.turnOrder?.(room.state) ?? null,
         knockouts: room.game.knockouts?.(room.state, archivedEvents) ?? null,

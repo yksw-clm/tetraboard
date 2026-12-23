@@ -80,6 +80,7 @@ export interface RatedCpuTier {
 }
 
 export interface GameDefinition<T extends GameTypes, Id extends string = string> {
+  readonly automaticEvents?: readonly string[];
   // --- 説明 ---
 
   /** ゲーム ID。棋譜、URL、ランキングに入るので、一度決めたら変えない。 */
@@ -272,3 +273,18 @@ export function replay<T extends GameTypes, Id extends string>(
 export * from "./clock.ts";
 
 export { seededRandom } from "./random.ts";
+
+/** 棋譜の先頭を 0 とし、自動の出来事は前の手にまとめる。 */
+export function replayMoveCount(
+  def: { readonly automaticEvents?: readonly string[] },
+  events: readonly { type: string }[],
+): number | null {
+  if (events[0]?.type !== "started") return null;
+  return events
+    .slice(1)
+    .reduce(
+      (moves, event, index) =>
+        moves + Number(index === 0 || !def.automaticEvents?.includes(event.type)),
+      0,
+    );
+}

@@ -1,4 +1,10 @@
-import type { Outcome } from "../../../../packages/game-core/src/index.ts";
+import { reversi } from "../../../../packages/reversi/src/index.ts";
+import { fourReversi } from "../../../../packages/four-reversi/src/index.ts";
+import { gomoku } from "../../../../packages/gomoku/src/index.ts";
+import { fourGomoku } from "../../../../packages/four-gomoku/src/index.ts";
+import { shogi } from "../../../../packages/shogi/src/index.ts";
+import { fourShogi } from "../../../../packages/four-shogi/src/index.ts";
+import { replayMoveCount, type Outcome } from "../../../../packages/game-core/src/index.ts";
 import { newShortId } from "../../../../packages/short-id/src/index.ts";
 import { closeSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -136,13 +142,13 @@ const games = new Map<
     },
   ],
 ]);
-const gameIds = new Set([
-  "reversi",
-  "four-reversi",
-  "gomoku",
-  "four-gomoku",
-  "shogi",
-  "four-shogi",
+const definitions = new Map<string, { readonly automaticEvents?: readonly string[] }>([
+  ["reversi", reversi],
+  ["four-reversi", fourReversi],
+  ["gomoku", gomoku],
+  ["four-gomoku", fourGomoku],
+  ["shogi", shogi],
+  ["four-shogi", fourShogi],
 ]);
 const stage = "convert-matches";
 
@@ -170,11 +176,11 @@ function classify(
   const players = participants(saved.participants);
   if (!players) return unknownShape("participants");
   // 将棋系は format/version ではなく rulesVersion で出来事の形を表す。
-  const shogi = game === "shogi" || game === "four-shogi";
-  if (shogi && (saved.replay.rulesVersion !== 1 || saved.game.rulesVersion !== 1))
+  const isShogi = game === "shogi" || game === "four-shogi";
+  if (isShogi && (saved.replay.rulesVersion !== 1 || saved.game.rulesVersion !== 1))
     return unknownShape("replay_format");
   const events = chunkEvents(
-    shogi && saved.replay.format === undefined && saved.replay.version === undefined
+    isShogi && saved.replay.format === undefined && saved.replay.version === undefined
       ? { ...saved.replay, format: "events", version: 1 }
       : saved.replay,
     chunks,
@@ -326,7 +332,7 @@ export async function convertMatches(
         for (const entry of input) {
           const { id, game, started_at, ended_at, line } = entry;
           const [record] = readRange(matchFd, matchFile, entry);
-          const key = gameIds.has(game) ? game : "unknown";
+          const key = definitions.has(game) ? game : "unknown";
           const counts: Counts = byGame.get(key) ?? {
             moved: 0,
             unknown_shape: 0,
@@ -371,6 +377,11 @@ export async function convertMatches(
             settings: JSON.stringify(kifu.settings),
             started_at,
             ended_at,
+            moves: kifu.events.every(
+              (event): event is { type: string } => object(event) && typeof event.type === "string",
+            )
+              ? replayMoveCount(definitions.get(kifu.gameId)!, kifu.events)
+              : null,
             outcome_detail: JSON.stringify(kifu.outcome.detail),
             origin: "legacy",
             rated: Number(rated),

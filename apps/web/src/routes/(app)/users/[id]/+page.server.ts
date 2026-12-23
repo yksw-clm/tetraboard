@@ -1,3 +1,4 @@
+import { matchFilter } from "#lib/records/match-kind.ts";
 import { env } from "cloudflare:workers";
 import { error, redirect } from "@sveltejs/kit";
 import { deletedPlayerMessage } from "#lib/profile/public-player-copy.ts";
@@ -17,7 +18,7 @@ export const load: PageServerLoad = async ({ params, url, locals, setHeaders }) 
   if (player.kind === "redirect") redirect(player.status, player.path + url.search);
   const now = Date.now();
   const [mypage, own, cover] = await Promise.all([
-    readMypage(env.DB, player.id),
+    readMypage(env.DB, player.id, { filter: matchFilter(url.searchParams) }),
     isPublicPlayerOwner(env.DB, locals.session?.accountId, player.id),
     readCover(env.DB, player.id, now),
   ]);

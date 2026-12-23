@@ -1,3 +1,6 @@
+import type { MatchKind } from "#lib/records/match-kind.ts";
+import { readGameMatches } from "#lib/server/records/game-matches.ts";
+import { GET as getGameMatches } from "../../../routes/api/games/[gameId]/matches/+server";
 import { readTactics } from "./tactics.ts";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { env, withEnv } from "cloudflare:workers";
@@ -9,7 +12,7 @@ import { GET as getAccountTactics } from "../../../routes/api/account/tactics/+s
 import { GET as getPublicMatches } from "../../../routes/api/users/[id]/matches/+server";
 import type { Session } from "./session";
 import { readMypage, readRecentMatches } from "./mypage";
-import { countedMatch, countedMatchAggregate, countedMatchSeats } from "./own-matches.ts";
+import { countedMatch, countedMatchAggregate, countedKind } from "./own-matches.ts";
 
 vi.mock("@tetraboard/rating/public", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
@@ -22,14 +25,21 @@ type Player = { rank: number; team?: number } & (
   | { level: number | { legacy: string } | { rated: string } }
 );
 
-function saveMatch(id: string, endedAt: number, players: Player[], game = "four-shogi", rated = 0) {
+function saveMatch(
+  id: string,
+  endedAt: number,
+  players: Player[],
+  game = "four-shogi",
+  rated = 0,
+  tournamentId: string | null = null,
+) {
   return [
     env.DB.prepare(
       `
       INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count,
-        started_at, ended_at, outcome_detail, rated) VALUES (?, ?, ?, 1, '{}', ?, 0, ?, '{}', ?)
+        started_at, ended_at, outcome_detail, rated, tournament_id) VALUES (?, ?, ?, 1, '{}', ?, 0, ?, '{}', ?, ?)
     `,
-    ).bind(id, `public-${id}`, game, players.length, endedAt, rated),
+    ).bind(id, `public-${id}`, game, players.length, endedAt, rated, tournamentId),
     ...players.map((player, seat) =>
       env.DB.prepare(
         `
@@ -120,8 +130,8 @@ test("本人と統合元の対人戦とレート戦をモード別に集計し�
   ).toEqual([{ seat: 2, mate: true }, { seat: 1 }, { seat: 3 }]);
 });
 
-function get(session: Session | null, before?: string) {
-  const url = new URL("https://example.com/api/account/matches");
+function get(session: Session | null, before?: string, query = "") {
+  const url = new URL(`https://example.com/api/account/matches${query}`);
   if (before !== undefined) url.searchParams.set("before", before);
   const headers = new Headers();
   return GET({
@@ -201,8 +211,8 @@ test("API は同じ終局時刻でも 20 件ずつ続き、相手は統合先の
   });
 });
 
-function publicMatches(id: string, before?: string, address = "192.0.2.31") {
-  const url = new URL(`https://example.com/api/users/${id}/matches`);
+function publicMatches(id: string, before?: string, address = "192.0.2.31", query = "") {
+  const url = new URL(`https://example.com/api/users/${id}/matches${query}`);
   if (before !== undefined) url.searchParams.set("before", before);
   return getPublicMatches({
     url,
@@ -544,13 +554,19 @@ test("集計と 1 局 1 行の戦績の条件は、同じ局を数える", async
     ...saveMatch("humans", 1, players, "shogi"),
     ...saveMatch("room-cpu", 2, cpuPlayers, "shogi"),
     ...saveMatch("rated-cpu", 3, cpuPlayers, "shogi", 1),
-    ...saveMatch("tournament-cpu", 4, [players[0]!, cpu(2), cpu(3), cpu(4)]),
-    env.DB.prepare("UPDATE matches SET tournament_id = 'tournament' WHERE id = 'tournament-cpu'"),
+    ...saveMatch(
+      "tournament-cpu",
+      4,
+      [players[0]!, cpu(2), cpu(3), cpu(4)],
+      "four-shogi",
+      0,
+      "tournament",
+    ),
   ]);
   const aggregate = await env.DB.prepare(`
     SELECT m.id FROM matches m JOIN match_players p ON p.match_id = m.id
     WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu', 'tournament-cpu')
-    GROUP BY m.id HAVING ${countedMatchAggregate("m", "p")} ORDER BY m.id
+    GROUP BY m.id HAVING ${countedMatchAggregate("m")} ORDER BY m.id
   `).all<{ id: string }>();
   const single = await env.DB.prepare(`
     SELECT m.id FROM matches m
@@ -562,15 +578,28 @@ test("集計と 1 局 1 行の戦績の条件は、同じ局を数える", async
     { id: "tournament-cpu" },
   ]);
   expect(single.results).toEqual(aggregate.results);
-  const { results: seats } = await env.DB.prepare(`
-    SELECT m.id, m.rated, m.tournament_id AS tournamentId, p.kind FROM matches m JOIN match_players p ON p.match_id = m.id
+  const { results: kinds } = await env.DB.prepare(`
+    SELECT m.id, m.kind, p.game_id AS game, p.match_kind AS seatKind
+    FROM matches m JOIN match_players p ON p.match_id = m.id
     WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu', 'tournament-cpu') ORDER BY m.id, p.seat
-  `).all<{ id: string; rated: number; tournamentId: string | null; kind: "human" | "cpu" }>();
-  const counted = [...new Set(seats.map(({ id }) => id))].filter((id) => {
-    const rows = seats.filter((row) => row.id === id);
-    return countedMatchSeats(rows[0]!.rated, rows[0]!.tournamentId, rows);
-  });
+  `).all<{ id: string; game: string; seatKind: MatchKind; kind: MatchKind }>();
+  expect(kinds.map(({ game, kind, seatKind }) => [game, kind, seatKind])).toEqual([
+    ...Array.from({ length: 2 }, () => ["shogi", "human", "human"]),
+    ...Array.from({ length: 2 }, () => ["shogi", "rated", "rated"]),
+    ...Array.from({ length: 2 }, () => ["shogi", "cpu", "cpu"]),
+    ...Array.from({ length: 4 }, () => ["four-shogi", "tournament", "tournament"]),
+  ]);
+  const counted = [...new Set(kinds.filter(({ kind }) => countedKind(kind)).map(({ id }) => id))];
   expect(counted.map((id) => ({ id }))).toEqual(aggregate.results);
+  await env.DB.prepare("UPDATE matches SET rated = 1 WHERE id = 'room-cpu'").run();
+  const { results } = await env.DB.prepare(`
+    SELECT m.kind, p.match_kind AS seatKind FROM matches m
+    JOIN match_players p ON p.match_id = m.id WHERE m.id = 'room-cpu'
+  `).all();
+  expect(results).toEqual([
+    { kind: "rated", seatKind: "rated" },
+    { kind: "rated", seatKind: "rated" },
+  ]);
 });
 
 test("統合元と本人が参加した大会をゲームごとに重複なく数える", async () => {
@@ -655,4 +684,162 @@ test("戦法は本人と統合元の数えるシングルスだけを順位ご�
   });
   expect(await response.json()).toEqual({ used: ["tenshukaku", "e-shape"] });
   await expect(tacticsRequest(null)).rejects.toMatchObject({ status: 401 });
+});
+
+test("最近の対局は種類とゲームで絞り、統合元の席とカーソルも扱う", async () => {
+  const own = "filter-own";
+  const source = "filter-source";
+  const opponent = person("guest-filter", 2);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(own),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, own),
+    ...saveMatch("filter-a", 1, [person(own, 1), cpu(2)], "shogi"),
+    ...saveMatch("filter-b", 2, [person(source, 1), cpu(2)], "shogi"),
+    ...saveMatch("filter-c", 2, [person(own, 1), cpu(2)], "reversi"),
+    ...saveMatch("filter-d", 3, [person(own, 1), opponent], "shogi"),
+    ...saveMatch("filter-e", 4, [person(own, 1), cpu(2)], "shogi", 1),
+  ]);
+  async function ids(
+    filter: Parameters<typeof readRecentMatches>[3],
+    before?: Parameters<typeof readRecentMatches>[2],
+  ) {
+    return (await readRecentMatches(env.DB, own, before, filter)).matches.map(
+      ({ publicId }) => publicId,
+    );
+  }
+  expect(await ids({ kind: "cpu" })).toEqual([
+    "public-filter-c",
+    "public-filter-b",
+    "public-filter-a",
+  ]);
+  expect(await ids({ game: "shogi" })).toEqual([
+    "public-filter-e",
+    "public-filter-d",
+    "public-filter-b",
+    "public-filter-a",
+  ]);
+  expect(await ids({ game: "shogi", kind: "cpu" })).toEqual(["public-filter-b", "public-filter-a"]);
+  expect(await ids({ game: "shogi", kind: "cpu" }, { endedAt: 2, id: "filter-b" })).toEqual([
+    "public-filter-a",
+  ]);
+  const session = { accountId: own, tokenHash: "test-session", suspension: null };
+  const query = "?game=shogi&kind=cpu";
+  const personal = await (await get(session, undefined, query)).json();
+  expect(personal).toMatchObject({
+    matches: [{ publicId: "public-filter-b" }, { publicId: "public-filter-a" }],
+  });
+  expect(await (await publicMatches(own, undefined, "192.0.2.57", query)).json()).toEqual(personal);
+  await expect(get(session, undefined, "?game=unknown")).rejects.toMatchObject({ status: 400 });
+  await expect(publicMatches(own, undefined, "192.0.2.57", "?kind=unknown")).rejects.toMatchObject({
+    status: 400,
+  });
+});
+
+test("ゲームの最近の対局はゲストの局を載せ、CPU 戦を除く", async () => {
+  const owner = "game-history-owner";
+  const source = "game-history-source";
+  const game = "four-gomoku";
+  const guests = [
+    person("game-guest-a", 3),
+    person(source, 1),
+    person("game-guest-b", 4),
+    person("game-guest-c", 2),
+  ];
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(owner),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, owner),
+    ...saveMatch("game-history-human", 1, guests, game),
+    ...saveMatch("game-history-rated", 2, [cpu(2), guests[1]!, cpu(4), cpu(3)], game, 1),
+    ...saveMatch("game-history-cpu", 3, [guests[1]!, cpu(2), cpu(3), cpu(4)], game),
+    env.DB.prepare(
+      "UPDATE matches SET moves = 18, origin = 'legacy' WHERE id = 'game-history-human'",
+    ),
+  ]);
+  const first = await readGameMatches(env.DB, game, owner, { limit: 1 });
+  expect(first.before).toBe("2.game-history-rated");
+  expect(first.matches[0]).toMatchObject({ publicId: "public-game-history-rated", kind: "rated" });
+  const next = await readGameMatches(env.DB, game, owner, {
+    before: { endedAt: 2, id: "game-history-rated" },
+  });
+  expect(next.before).toBeNull();
+  expect(next.matches).toMatchObject([
+    {
+      publicId: "public-game-history-human",
+      moves: 18,
+      players: [
+        { result: 1, viewer: true, accountId: owner },
+        { result: 2 },
+        { result: 3 },
+        { result: 4 },
+      ],
+    },
+  ]);
+  const filtered = await readGameMatches(env.DB, game, null, { kind: "human" });
+  expect(filtered.matches.map(({ publicId }) => publicId)).toEqual(["public-game-history-human"]);
+  expect(filtered.matches[0]?.players.some(({ viewer }) => viewer)).toBe(false);
+});
+
+test("絞り込んだ履歴とゲームの一覧は、種類と終局時刻の部分索引を使う", async () => {
+  const db = env.DB;
+  const before = { endedAt: 100, id: "cursor" };
+  const prepare = vi.spyOn(Object.getPrototypeOf(db) as D1Database, "prepare");
+  const bindings = [
+    ["plan-own", before.endedAt, before.id, "shogi", "cpu"],
+    ["shogi", before.endedAt, before.id, 20, null, "rated", "tournament", "human"],
+  ];
+  let queries: string[] = [];
+  try {
+    await readRecentMatches(db, "plan-own", before, { game: "shogi", kind: "cpu" });
+    await readGameMatches(db, "shogi", null, { before });
+    queries = prepare.mock.calls.map(([sql]) => sql);
+  } finally {
+    prepare.mockRestore();
+  }
+  expect(queries).toHaveLength(4);
+  const plans = await db.batch<{ detail: string }>(
+    queries.map((sql, index) =>
+      db.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...bindings[Math.floor(index / 2)]!),
+    ),
+  );
+  plans.forEach(({ results }, index) => {
+    expect(results.map(({ detail }) => detail).join("\n")).toContain(
+      index < 2
+        ? "USING COVERING INDEX match_players_account_game_kind"
+        : "USING COVERING INDEX matches_game_kind_ended",
+    );
+    expect(results.some(({ detail }) => /^SCAN (match_players|matches)( |$)/.test(detail))).toBe(
+      false,
+    );
+  });
+});
+
+test("ゲームの対局 API はゲームと条件を確認し、公開 API の回数制限を使う", async () => {
+  const address = "192.0.2.55";
+  function request(gameId: string, params = "") {
+    const url = new URL(`https://example.com/api/games/${gameId}/matches${params}`);
+    return getGameMatches({
+      url,
+      params: { gameId },
+      locals: {},
+      request: new Request(url, { headers: { "CF-Connecting-IP": address } }),
+      setHeaders: (headers) => expect(headers["Cache-Control"]).toBe("no-store"),
+    } as Parameters<typeof getGameMatches>[0]);
+  }
+  await expect(request("unknown")).rejects.toMatchObject({ status: 404 });
+  await expect(request("shogi", "?kind=cpu")).rejects.toMatchObject({ status: 400 });
+  await expect(request("shogi", "?before=broken")).rejects.toMatchObject({ status: 400 });
+  expect(await (await request("gomoku", "?kind=human")).json()).toEqual({
+    matches: [],
+    before: null,
+  });
+  const limit = vi
+    .fn<typeof env.PLAYERS_RATE_LIMITER.limit>()
+    .mockResolvedValue({ success: false });
+  const response = await (withEnv({ ...env, PLAYERS_RATE_LIMITER: { limit } }, () =>
+    request("shogi"),
+  ) as Promise<Response>);
+  expect(limit).toHaveBeenCalledWith({ key: `game-matches:${address}` });
+  expect(response.status).toBe(429);
+  expect(response.headers.get("Retry-After")).toBe("60");
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
 });

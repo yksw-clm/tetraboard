@@ -41,6 +41,8 @@ function gamePage(
       bell: { unread: false },
       availableProviders: [],
       ownRating: null,
+      recent: { matches: [], before: null },
+      now: 0,
       ...ranking,
     },
   });
@@ -55,6 +57,7 @@ afterEach(() => {
 test("公開ルームがないときは件数と案内を出す", async () => {
   const screen = await gamePage(guest);
   await expect.element(screen.getByText("0件")).toBeVisible();
+  await expect.element(screen.getByRole("region", { name: "最近の対局" })).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("link", { name: "ルールと遊び方" }))
     .toHaveAttribute("href", "/games/four-shogi/rules");
@@ -206,6 +209,8 @@ test.each([
       ratedOpen: false,
       leader: null,
       ownRating: null,
+      recent: { matches: [], before: null },
+      now: 0,
     },
   });
   await expect.element(screen.getByRole("heading", { name, exact: true })).toBeVisible();

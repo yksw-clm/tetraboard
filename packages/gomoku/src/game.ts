@@ -1,3 +1,4 @@
+import { automaticEvents } from "./replay.ts";
 // 五目並べを、ゲームの共通の型（docs/adr/0002-game-contract.md）に載せる。
 // 規則の本文は docs/rules/gomoku.md、移し方の判断は docs/adr/0024-gomoku-port.md にある。
 //
@@ -230,6 +231,7 @@ export const gomoku = defineGame<
 >({
   id: "gomoku",
   rulesVersion: 1,
+  automaticEvents,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "none",
   cpu: { levels: [1, 2, 3], choose: chooseCpuAction },

@@ -1,3 +1,4 @@
+import { automaticEvents } from "./replay.ts";
 // 四人リバーシを、ゲームの共通の型に載せる。規則の本文は docs/rules/four-reversi.md にある。
 import {
   clockDeadline,
@@ -246,6 +247,7 @@ export const fourReversi = defineGame<
 >({
   id: "four-reversi",
   rulesVersion: 1,
+  automaticEvents,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "skill",
   cpu: { levels: [1, 2, 3] satisfies CpuLevels, choose: chooseCpuAction },

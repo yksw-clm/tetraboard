@@ -2,7 +2,7 @@ import { ticketProtocolHeaders } from "./socket-headers.ts";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
-import { replay } from "@tetraboard/game-core";
+import { replay, replayMoveCount } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
 import { assert, expect, test, vi } from "vitest";
@@ -67,6 +67,7 @@ async function archived(name: string) {
       ended_at: number;
       outcome_detail: string;
       events: string;
+      moves: number | null;
     }>();
 }
 
@@ -120,6 +121,8 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   const [row] = results;
   assert(row && row.game_id === reversi.id);
   expect(row.room_id).toBe(name);
+  expect(row.moves).toBeGreaterThan(0);
+  expect(row.moves).toBe(replayMoveCount(reversi, JSON.parse(row.events)));
   expect(isShortId(row.public_id)).toBe(true);
   expect(row.started_at).toBeLessThanOrEqual(row.ended_at);
   expect(JSON.parse(row.outcome_detail)).toEqual(outcome.detail);
@@ -342,6 +345,7 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
     endedAt: 2,
     settingsJson: "{}",
     eventsJson: "[]",
+    moves: null,
     turnOrder: null,
     knockouts: null,
     tactics: null,
@@ -476,6 +480,7 @@ test.each([false, true])(
       startedAt: match.started_at,
       endedAt: match.ended_at,
       eventsJson: JSON.stringify(record.events),
+      moves: replayMoveCount(reversi, record.events as { type: string }[]),
       players: record.players,
       turnOrder: null,
       knockouts: null,
@@ -509,6 +514,7 @@ test("四人将棋の終局保存で CPU を含む全席に撃破数と戦法を
     endedAt: 2,
     settingsJson: "{}",
     eventsJson: "[]",
+    moves: null,
     turnOrder: [1, 2, 3, 4],
     knockouts: [0, 2, 1, 0],
     tactics: [0, 3, 0, 32768],
