@@ -277,6 +277,7 @@ test("レート戦の共有シートは観戦に誘う文を出す", async () =>
     .element(dialog.getByText("対局のレート戦を観戦できます。ブラウザですぐ見られます。"))
     .toBeVisible();
   await expect.element(dialog.getByText(/今は観戦だけできます/)).not.toBeInTheDocument();
+  await expect.element(dialog.getByRole("link", { name: "X で共有" })).toBeVisible();
 });
 
 const finished: RoomSnapshot = {

@@ -579,6 +579,7 @@
       ? "URL を送ると、友達がこの対局を観戦できます。"
       : "URL を送ると、友達がこのルームに入れます。"}
     url={shareUrl}
+    xLabel={snapshot.rated ? "X で共有" : undefined}
     text={shareText(view.header.title, !!snapshot.rated)}
     note={shareNote(snapshot.status, allSeated, !!snapshot.rated)}
     close={() => (shareOpen = false)}
