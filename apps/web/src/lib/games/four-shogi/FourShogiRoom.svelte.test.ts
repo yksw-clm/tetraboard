@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import type { RoomCommand, UpdateSettingsCommand } from "#lib/room/connection.ts";
 import { createRawSnippet, tick } from "svelte";
 import { tactics, type TacticId } from "@tetraboard/four-shogi/tactics-table";
 import FourShogiRoom from "./FourShogiRoom.svelte";
@@ -13,6 +14,8 @@ import "@tetraboard/ui/tokens.css";
 
 const transport = vi.hoisted(() => ({
   act: vi.fn<(action: unknown) => void>(),
+  send: vi.fn<(command: RoomCommand) => boolean>(() => true),
+  updateSettings: vi.fn<(command: UpdateSettingsCommand) => Promise<boolean>>(),
   connected: undefined as ((ready: boolean) => void) | undefined,
   suspended: undefined as (() => void) | undefined,
   snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
@@ -40,7 +43,12 @@ vi.mock("#lib/room/connection.ts", () => ({
       events.snapshot?.(snapshot, offset);
       events.connected(true);
     };
-    return { act: transport.act, close: vi.fn<() => void>() };
+    return {
+      act: transport.act,
+      send: transport.send,
+      updateSettings: transport.updateSettings,
+      close: vi.fn<() => void>(),
+    };
   },
 }));
 const waiting: RoomSnapshot = {
@@ -95,6 +103,121 @@ const humanMatch = {
   seats: [0, 1, 2, 3].map((seat) => ({ kind: "human" as const, playerId: `player000${seat}` })),
 };
 const shogiShape = { gameId: "four-shogi", seatCount: 4 };
+
+const editableSettings = {
+  mode: "doubles",
+  threePlayerAttackProhibited: false,
+  timeControl: { mainMs: 300_000, byoyomiMs: 30_000 },
+};
+const fasterSettings = {
+  ...editableSettings,
+  timeControl: { mainMs: 180_000, byoyomiMs: 10_000 },
+};
+
+test("待機中のホストは現在の設定を編集でき、表示しない設定も送る", async () => {
+  await page.viewport(375, 548);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const edit = screen.getByRole("button", { name: "設定を変える" });
+  transport.snapshot?.({ ...waiting, settings: editableSettings, yourSeat: null }, 0);
+  await expect.element(screen.getByText("5分＋30秒", { exact: true })).toBeVisible();
+  await expect.element(edit).not.toBeInTheDocument();
+  transport.snapshot?.({ ...waiting, settings: editableSettings }, 0);
+  await edit.click();
+  const dialog = screen.getByRole("dialog", { name: "ルームの設定" });
+  const name = dialog.getByRole("textbox", { name: "ルーム名" });
+  const confirm = dialog.getByRole("button", { name: "この設定にする" });
+  await expect.element(name).toHaveValue(waiting.name);
+  for (const label of ["ダブルス", "5分", "30秒"])
+    await expect.element(dialog.getByRole("radio", { name: label, exact: true })).toBeChecked();
+  await name.fill("明日の対局");
+  await dialog.getByRole("radio", { name: "3分", exact: true }).click();
+  transport.updateSettings.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await confirm.click();
+  await expect.element(dialog.getByRole("alert")).toHaveTextContent("設定を変えられませんでした。");
+  await confirm.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(transport.updateSettings).toHaveBeenLastCalledWith({
+    type: "updateSettings",
+    name: "明日の対局",
+    settings: { ...editableSettings, timeControl: { mainMs: 180_000, byoyomiMs: 30_000 } },
+  });
+  await edit.click();
+  await expect.element(dialog).toBeVisible();
+  transport.snapshot?.({ ...waiting, settings: editableSettings, hostId: "another-player" }, 0);
+  await expect.element(dialog).not.toBeInTheDocument();
+});
+
+test("名前だけの変更では知らせず、持ち時間の変更と準備完了の解除を知らせる", async () => {
+  await page.viewport(375, 548);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const guest = {
+    ...waiting,
+    seats: humanMatch.seats,
+    yourSeat: 1,
+    readySeats: [1],
+    settings: editableSettings,
+  };
+  const notice = screen.getByText(/持ち時間が 3分＋10秒 に変わりました。/);
+  transport.snapshot?.(guest, 0);
+  await expect.element(screen.getByText("05:00", { exact: true }).first()).toBeVisible();
+  transport.snapshot?.({ ...guest, name: "新しいルーム名" }, 0);
+  await expect
+    .element(screen.getByRole("banner").getByRole("heading", { name: "新しいルーム名" }))
+    .toBeVisible();
+  await expect.element(notice).not.toBeInTheDocument();
+  transport.snapshot?.({ ...guest, readySeats: [], settings: fasterSettings }, 0);
+  await expect.element(notice).toBeVisible();
+  await expect.element(screen.getByText("準備完了を外しました。", { exact: false })).toBeVisible();
+  await expect.element(screen.getByText("設定を確かめて、準備完了を押してください")).toBeVisible();
+  await expect.element(screen.getByText("3分＋10秒", { exact: true })).toHaveClass("changed");
+  await expect.element(screen.getByText("03:00", { exact: true }).first()).toBeVisible();
+
+  const ready = screen.getByRole("button", { name: "準備完了", exact: true });
+  await expect.element(ready).toHaveClass("review-settings");
+  await ready.click();
+  await expect.element(notice).not.toBeInTheDocument();
+  await expect.element(screen.getByText("3分＋10秒", { exact: true })).not.toHaveClass("changed");
+  expect(transport.send).toHaveBeenLastCalledWith({ type: "ready", ready: true });
+});
+
+test("結果を閉じるまで終局時の設定と札の時計を表示する", async () => {
+  await page.viewport(1200, 900);
+  const screen = await render(RoomView, { roomId: "abc" });
+  const spectator = { ...waiting, yourSeat: null, settings: editableSettings };
+  transport.snapshot?.(
+    {
+      ...playing,
+      ...spectator,
+      status: "finished",
+      version: "finished",
+      game: playing.game,
+      outcome: {
+        detail: { reason: "last_player", eliminations: [] },
+        placements: [0, 1, 2, 3].map((seat) => ({ seat, rank: seat + 1 })),
+      },
+    },
+    0,
+  );
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(dialog).toBeVisible();
+  transport.snapshot?.(spectator, 0);
+  transport.snapshot?.({ ...spectator, settings: fasterSettings }, 0);
+  await tick();
+
+  expect(
+    [...screen.container.querySelectorAll(".header-chip")].map((chip) => chip.textContent),
+  ).toContain("5分＋秒読み30秒");
+  expect(screen.container.querySelector(".bottom-card .clock")?.textContent).toContain("05:00");
+  expect(screen.container.querySelector(".board.waiting")).toBeNull();
+  await expect.element(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await expect.element(screen.getByText("3分＋10秒", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("03:00", { exact: true }).first()).toBeVisible();
+  await expect.element(screen.getByText("持ち時間が 3分＋10秒 に変わりました。")).toBeVisible();
+  await expect
+    .element(screen.getByText("準備完了を外しました。", { exact: false }))
+    .not.toBeInTheDocument();
+});
 
 test("自分の手番に引分を提案・取消・同意でき、提案者の札に印を出す", async () => {
   const screen = await render(RoomView, { roomId: "abc" });

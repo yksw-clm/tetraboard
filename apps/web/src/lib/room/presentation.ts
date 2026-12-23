@@ -197,6 +197,7 @@ export function statusText({
   spectator,
   allSeated,
   waitingReady,
+  reviewSettings = false,
   ownReady,
   readyCount,
   seatCount,
@@ -223,6 +224,7 @@ export function statusText({
   snapshotStatus?: RoomSnapshot["status"];
   allSeated: boolean;
   waitingReady: string;
+  reviewSettings?: boolean;
   ownReady: boolean;
   readyCount: number;
   seatCount: number;
@@ -254,6 +256,7 @@ export function statusText({
       return `${prefix}${countdownSeconds(startsAt, serverTime)} 秒後に始まります`;
     }
     if (fixedSeats) return `${prefix}対局者がそろうと始まります`;
+    if (reviewSettings) return "設定を確かめて、準備完了を押してください";
     if (!allSeated) return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると始められます`;
     if (ownReady) return `ほかの人を待っています（${readyCount}/${seatCount}人）`;
     return `${prefix}${waitingReady}`;

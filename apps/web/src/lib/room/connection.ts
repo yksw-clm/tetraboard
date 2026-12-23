@@ -42,6 +42,9 @@ type Events = {
   chat: (messages: readonly ChatMessage[], replace: boolean) => void;
   chatError: (message: string) => void;
 };
+export type UpdateSettingsCommand = Extract<RoomCommand, { type: "updateSettings" }>;
+
+const SETTINGS_TIMEOUT_MS = 10_000;
 const PING_INTERVAL_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 45_000;
 const RESUME_TIMEOUT_MS = 3_000;
@@ -92,6 +95,8 @@ export function connectRoom(roomId: string, events: Events) {
   let seatedBeforeSessionChange = false;
   const pendingChat = new Set<string>();
 
+  let pendingSettings: { requestId: string; finish: (ok: boolean) => void } | undefined;
+
   function disconnect() {
     generation++;
     clearTimeout(timer);
@@ -102,6 +107,7 @@ export function connectRoom(roomId: string, events: Events) {
     socket?.close();
     socket = undefined;
     pendingChat.clear();
+    pendingSettings?.finish(false);
     ready = false;
     events.connected(false);
   }
@@ -276,6 +282,12 @@ export function connectRoom(roomId: string, events: Events) {
         } else if (message.type === "result") {
           // 知らない型は捨てる。サーバーが先に型を足しても、古いタブが落ちないようにする。
           const chat = message.requestId !== null && pendingChat.delete(message.requestId);
+          if (pendingSettings && message.requestId === pendingSettings.requestId) {
+            pendingSettings.finish(message.result.ok);
+            if (!message.result.ok && message.result.error.code === "account_suspended")
+              events.suspended?.();
+            return;
+          }
           if (message.result.ok) return;
           const code: string = message.result.error.code;
           if (code === "account_suspended") events.suspended?.();
@@ -295,9 +307,8 @@ export function connectRoom(roomId: string, events: Events) {
     }
   }
 
-  function send(command: WithoutId<ClientMessage>) {
+  function send(command: WithoutId<ClientMessage>, requestId = crypto.randomUUID()) {
     if (!ready || socket?.readyState !== WebSocket.OPEN) return false;
-    const requestId = crypto.randomUUID();
     socket.send(JSON.stringify({ ...command, requestId }));
     if (command.type === "chat" || command.type === "stamp") pendingChat.add(requestId);
     return true;
@@ -358,6 +369,23 @@ export function connectRoom(roomId: string, events: Events) {
       return false;
     },
     send,
+    updateSettings(command: UpdateSettingsCommand): Promise<boolean> {
+      if (pendingSettings) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        const requestId = crypto.randomUUID();
+        if (!send(command, requestId)) {
+          resolve(false);
+          return;
+        }
+        const timeout = setTimeout(() => finish(false), SETTINGS_TIMEOUT_MS);
+        function finish(ok: boolean) {
+          clearTimeout(timeout);
+          pendingSettings = undefined;
+          resolve(ok);
+        }
+        pendingSettings = { requestId, finish };
+      });
+    },
     chat(text: string) {
       return send({ type: "chat", text });
     },

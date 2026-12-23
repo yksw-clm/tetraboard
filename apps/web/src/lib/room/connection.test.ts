@@ -69,6 +69,44 @@ function setup() {
   };
   return events;
 }
+test("設定変更の返事は対応する要求だけに返す", async () => {
+  const events = setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => Response.json({ ticket: "player" })),
+  );
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+
+  const command = {
+    type: "updateSettings",
+    name: "新しい名前",
+    settings: { timeControl: { mainMs: 180_000, byoyomiMs: 10_000 } },
+  } as const;
+  const refused = room.updateSettings(command);
+  const sent = JSON.parse(socket.send.mock.calls.at(-1)![0]);
+  expect(sent).toMatchObject(command);
+  socket.message({
+    type: "result",
+    requestId: sent.requestId,
+    result: { ok: false, error: { code: "not_host" } },
+  });
+  expect(await refused).toBe(false);
+  expect(events.error).not.toHaveBeenCalled();
+
+  const accepted = room.updateSettings(command);
+  const next = JSON.parse(socket.send.mock.calls.at(-1)![0]);
+  socket.message({ type: "result", requestId: next.requestId, result: { ok: true, value: null } });
+  expect(await accepted).toBe(true);
+  const disconnected = room.updateSettings(command);
+  socket.close();
+  expect(await disconnected).toBe(false);
+  room.close();
+});
+
 test("再接続の間は操作を止め、新しい券と最新の版を使う", async () => {
   const events = setup();
   let issued = 0;

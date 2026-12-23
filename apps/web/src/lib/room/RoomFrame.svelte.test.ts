@@ -83,6 +83,39 @@ const props = {
   send: vi.fn<(command: RoomCommand) => void>(),
 };
 
+test("ホストでもレート戦と大会の設定は編集できない", async () => {
+  const waiting: RoomSnapshot = { ...snapshot, gameId: "shogi", status: "waiting" };
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: waiting,
+    updateSettings: async () => true,
+  });
+  const edit = screen.getByRole("button", { name: "設定を変える" });
+  await expect.element(edit).toBeVisible();
+  await screen.rerender({
+    snapshot: {
+      ...waiting,
+      rated: { aborted: false, saved: false, startDeadline: null, seats: [], result: null },
+    },
+  });
+  await expect.element(edit).not.toBeInTheDocument();
+  await screen.rerender({
+    snapshot: {
+      ...waiting,
+      tournament: {
+        tournamentId: "winter",
+        endsAt: 60_000,
+        startDeadline: null,
+        aborted: false,
+        saved: false,
+        youReplaced: false,
+      },
+    },
+  });
+  await expect.element(edit).not.toBeInTheDocument();
+});
+
 test("対局のメニューからルールを開き、閉じるとメニューにフォーカスが戻る", async () => {
   await page.viewport(375, 548);
   const screen = await render(RoomFrame, {
