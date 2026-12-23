@@ -1936,7 +1936,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
               );
             }
             if (write.kind === "start") {
-              storage.kv.delete(savedMatchKey);
+              if (storage.kv.get(savedMatchKey) !== undefined) storage.kv.delete(savedMatchKey);
               if (storage.kv.get(startedKey) !== true) {
                 firstMatch = storage.kv.get(createdKey) === true;
                 storage.kv.put(startedKey, true);

@@ -128,7 +128,9 @@ test("対局中の手は出来事の 1 行だけを書き、終局・開始・�
   expect(finish.alarmSets).toBe(1);
   expect(snapshot.status).toBe("finished");
   const waiting = await countStorageWrites(room, () => runAlarmLikeProduction(room));
-  expect(waiting.total).toBeLessThanOrEqual(13);
+  // 保存のあと、直近の対局（棋譜の ID）を 1 行だけ書く（ADR 0198 決定 3）。
+  expect(waiting.total).toBeLessThanOrEqual(14);
+  expect(waiting.kvRows).toBe(1);
   expect(waiting.byStatement["CREATE TABLE events ( seq INTEGER PRIMARY KEY, event TEXT NO"]).toBe(
     2,
   );
@@ -143,8 +145,9 @@ test("対局中の手は出来事の 1 行だけを書き、終局・開始・�
   });
   await prepareStart(room);
   const restart = await countStorageWrites(room, () => runAlarmLikeProduction(room));
-  expect(restart.total).toBeLessThanOrEqual(14);
-  expect(restart.kvRows).toBe(0);
+  // 次の対局が始まったら、直近の対局の行を消す。
+  expect(restart.total).toBeLessThanOrEqual(15);
+  expect(restart.kvRows).toBe(1);
   snapshot = unwrap(await room.snapshot({ playerId: null }));
   expect(snapshot.status).toBe("playing");
   await move(room, snapshot, shortestGame[0]);
