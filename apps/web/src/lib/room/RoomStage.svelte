@@ -191,6 +191,7 @@
         avatar={chair.avatar}
         premium={chair.premium}
         handle={chair.handle}
+        message={chair.message}
         {rating}
         {ratingUrl}
         disabled={inert}

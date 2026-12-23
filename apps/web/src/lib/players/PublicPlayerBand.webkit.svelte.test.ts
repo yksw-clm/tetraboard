@@ -51,3 +51,36 @@ test("390px と 1280px のカバー帯で全角10文字の名前とボタンが�
     }
   }
 });
+
+test("カバーなしの金色の枠と長い名前の横で、ひとことが帯に収まる", async () => {
+  await page.viewport(390, 664);
+  const name = "明日の対局もよろしく";
+  const message = "Ｗ".repeat(30);
+  const screen = await render(PublicPlayerBand, {
+    player: {
+      name,
+      avatar: { kind: "preset", id: autoAvatar(name) },
+      handle: "mikan",
+      guest: false,
+      premium: true,
+    },
+    createdAt: null,
+    total: 0,
+    own: false,
+    canonicalUrl: "https://example.com/users/@mikan",
+  });
+  const note = screen.getByText(message, { exact: true });
+  await screen.rerender({ message });
+  await expect.element(note).toBeVisible();
+  const band = note.element().closest(".band")!;
+  expect(band.querySelector(".premium")).not.toBeNull();
+  const bounds = band.getBoundingClientRect();
+  const range = document.createRange();
+  for (const node of [note.element(), screen.getByText(name, { exact: true }).element()]) {
+    range.selectNodeContents(node);
+    const text = range.getBoundingClientRect();
+    expect(text.left).toBeGreaterThan(bounds.left);
+    expect(text.right).toBeLessThan(bounds.right);
+    expect(text.bottom).toBeLessThan(bounds.bottom);
+  }
+});

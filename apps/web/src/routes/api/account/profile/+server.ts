@@ -9,6 +9,12 @@ import {
   summarizeHandleChange,
 } from "#lib/profile/handle-quota.ts";
 import { isReservedDisplayName, parseDisplayName, parseHandle } from "#lib/profile/rules.ts";
+import {
+  parseFavoriteGames,
+  parseProfileMessage,
+  readFavoriteGames,
+  readProfileMessage,
+} from "#lib/profile/details.ts";
 import { getAccount } from "#lib/server/account/account.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
 import { avatarKind, coverKind, imageIdPattern, type ImageKind } from "#lib/images/kinds.ts";
@@ -89,6 +95,15 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   if (account.state === "guest" && Object.hasOwn(input, "handle")) {
     return failure("handle_requires_login", 403);
   }
+  const hasMessage = Object.hasOwn(input, "message");
+  const hasFavoriteGames = Object.hasOwn(input, "favoriteGames");
+  if (account.state === "guest" && (hasMessage || hasFavoriteGames)) {
+    return failure("details_require_login", 403);
+  }
+  const message = hasMessage ? parseProfileMessage(input.message) : null;
+  if (message === undefined) return failure("invalid_message");
+  const favoriteGames = hasFavoriteGames ? parseFavoriteGames(input.favoriteGames) : [];
+  if (favoriteGames === undefined) return failure("invalid_favorite_games");
   for (const { kind, id, invalid } of selections) {
     if (typeof id !== "string") continue;
     const selection = await env.DB.prepare(`
@@ -114,8 +129,8 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   const keepCover = cover === undefined;
   // プロフィールの保存と同じ文で、選ぶ画像の持ち主・状態と Premium を確かめる。
   const save = env.DB.prepare(`
-    INSERT INTO profiles (account_id, display_name, avatar_preset, handle, updated_at, avatar_image, cover_image)
-    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8
+    INSERT INTO profiles (account_id, display_name, avatar_preset, handle, updated_at, avatar_image, cover_image, message, favorite_games)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8, ?10, ?12
     WHERE (?4 IS NULL OR EXISTS (
       SELECT 1 FROM handle_history WHERE handle = ?4 AND account_id = ?1
     )) AND ${canSelect(avatarKind, "?6", "?1", "?5")}
@@ -123,7 +138,10 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
     ON CONFLICT(account_id) DO UPDATE SET display_name = excluded.display_name,
       avatar_preset = excluded.avatar_preset, handle = excluded.handle, updated_at = excluded.updated_at,
       avatar_image = CASE WHEN ?7 THEN profiles.avatar_image ELSE excluded.avatar_image END,
-      cover_image = CASE WHEN ?9 THEN profiles.cover_image ELSE excluded.cover_image END
+      cover_image = CASE WHEN ?9 THEN profiles.cover_image ELSE excluded.cover_image END,
+      message = CASE WHEN ?11 THEN profiles.message ELSE excluded.message END,
+      favorite_games = CASE WHEN ?13 THEN profiles.favorite_games ELSE excluded.favorite_games END
+    RETURNING message, favorite_games
   `).bind(
     accountId,
     name,
@@ -134,6 +152,10 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
     Number(keepImage),
     cover ?? null,
     Number(keepCover),
+    message,
+    Number(!hasMessage),
+    favoriteGames.length ? JSON.stringify(favoriteGames) : null,
+    Number(!hasFavoriteGames),
   );
   const changedKinds = selections.filter(({ id }) => id !== undefined).map(({ kind }) => kind);
   const images = changedKinds.flatMap((kind) => updateImageStates(kind, accountId, now));
@@ -152,13 +174,16 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
     }
   }
 
+  type SavedDetails = { message: string | null; favorite_games: string | null };
+  let savedDetails: SavedDetails | undefined;
   if (handle === null) {
-    const [saved] = await env.DB.batch([save, ...images]);
+    const [saved] = await env.DB.batch<SavedDetails>([save, ...images]);
     if (!saved?.meta.changes) {
       return (await selectionFailure()) ?? failure("profile_conflict", 409);
     }
+    savedDetails = saved.results[0];
   } else {
-    const [, saved] = await env.DB.batch([
+    const [, saved] = await env.DB.batch<SavedDetails>([
       env.DB.prepare(`
         INSERT INTO handle_history (handle, account_id, claimed_at)
         SELECT ?1, ?2, ?3
@@ -197,6 +222,7 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
         { status: 409, headers },
       );
     }
+    savedDetails = saved.results[0];
   }
   for (const kind of changedKinds) {
     waitUntil(
@@ -210,5 +236,15 @@ export const PUT: RequestHandler = async ({ locals, request, url }) => {
   const ref: AvatarRef = chosen
     ? { kind: "image", id: chosen, fallback: avatar }
     : { kind: "preset", id: avatar };
-  return Response.json({ profile: { name, avatar: ref, handle, nameSet: true } }, { headers });
+  const details =
+    account.state === "member"
+      ? {
+          message: readProfileMessage(savedDetails?.message),
+          favoriteGames: readFavoriteGames(savedDetails?.favorite_games),
+        }
+      : {};
+  return Response.json(
+    { profile: { name, avatar: ref, handle, nameSet: true, ...details } },
+    { headers },
+  );
 };

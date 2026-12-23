@@ -19,6 +19,7 @@
     <PublicPlayerBand
       cover={data.cover}
       player={data.player}
+      message={data.player.message}
       createdAt={data.mypage.createdAt}
       total={data.mypage.total}
       own={data.own}
@@ -26,6 +27,7 @@
     />
     <PlayerRecords
       mypage={data.mypage}
+      favoriteGames={data.player.favoriteGames}
       now={data.now}
       matchesUrl={`/api/users/${encodeURIComponent(data.player.id)}/matches`}
     />

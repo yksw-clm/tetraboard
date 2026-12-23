@@ -44,7 +44,12 @@ export function ownProfile(id: string, member: boolean, row?: ProfileRow): OwnPr
   };
 }
 
-type LoadedRow = ProfileRow & { source_id: string; id: string; member: number };
+export type LoadedRow = ProfileRow & {
+  source_id: string;
+  id: string;
+  member: number;
+  message: string | null;
+};
 
 /** `ids` は、列 `source_id` に読みたい内部 ID を返す SELECT。ほかの列も結果に含める。 */
 export function profileRows(db: D1Database, ids: string, orderBy = "") {
@@ -52,7 +57,7 @@ export function profileRows(db: D1Database, ids: string, orderBy = "") {
     WITH ids AS (${ids})
     SELECT ids.*, COALESCE(m.target_account_id, ids.source_id) AS id,
       COALESCE(p.display_name, legacy.display_name) AS display_name,
-      image.id AS avatar_image, p.avatar_preset, p.handle,
+      image.id AS avatar_image, p.avatar_preset, p.handle, p.message,
       ${premiumUntilSql("COALESCE(m.target_account_id, ids.source_id)")} AS premium_until,
       legacy.account_id IS NOT NULL AS record_only,
       d.account_id IS NOT NULL OR target_deleted.account_id IS NOT NULL AS deleted,

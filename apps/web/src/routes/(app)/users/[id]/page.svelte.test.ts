@@ -19,8 +19,10 @@ test("公開ページの戦績カードに撃破と完全優勝を表示する",
         segment: id,
         name: "四つ葉",
         avatar: { kind: "preset", id: autoAvatar(id) },
-        guest: true,
+        guest: false,
         handle: null,
+        message: "対局募集中",
+        favoriteGames: ["four-reversi"],
       },
       mypage: {
         createdAt: null,
@@ -39,6 +41,14 @@ test("公開ページの戦績カードに撃破と完全優勝を表示する",
       now: 0,
     },
   });
+  await expect.element(screen.getByText("対局募集中")).toBeVisible();
+  await expect
+    .element(
+      screen
+        .getByRole("list", { name: "好きなゲーム" })
+        .getByRole("link", { name: "四人リバーシ" }),
+    )
+    .toHaveAttribute("href", "/games/four-reversi");
   const stats = screen.getByRole("region", { name: "戦績" });
   await expect.element(stats.getByText("1局")).toBeVisible();
   await expect.element(stats.getByText("撃破 3・撃破率 3.000・完全優勝 1回")).toBeVisible();

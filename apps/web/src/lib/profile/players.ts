@@ -9,10 +9,11 @@ export type PlayerProfile = {
   recordOnly?: true;
   premium?: true;
   coverImage?: string;
+  message?: string;
 };
 export type OwnProfile = Omit<
   PlayerProfile,
-  "deleted" | "recordOnly" | "premium" | "coverImage"
+  "deleted" | "recordOnly" | "premium" | "coverImage" | "message"
 > & {
   nameSet: boolean;
 };

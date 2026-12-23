@@ -89,3 +89,26 @@ test("375px で種類を選べる。ゲームを加え、古い応答を捨て�
     vi.unstubAllGlobals();
   }
 });
+
+test("好きなゲームを戦績の見出しより上に一覧の順で出し、空なら省く", async () => {
+  const screen = await render(PlayerRecords, {
+    mypage,
+    matchesUrl: "/api/account/matches",
+    now: 0,
+    favoriteGames: ["reversi", "four-shogi"],
+  });
+  const list = screen.getByRole("list", { name: "好きなゲーム" });
+  await expect.element(list).toBeVisible();
+  expect(
+    list
+      .getByRole("link")
+      .elements()
+      .map((link) => link.getAttribute("href")),
+  ).toEqual(["/games/four-shogi", "/games/reversi"]);
+  const standings = screen.getByRole("heading", { name: "戦績" }).element();
+  expect(
+    list.element().compareDocumentPosition(standings) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  await screen.rerender({ favoriteGames: [] });
+  await expect.element(list).not.toBeInTheDocument();
+});
