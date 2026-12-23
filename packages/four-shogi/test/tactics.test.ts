@@ -3,16 +3,18 @@ import { applyAction } from "../src/engine/game.ts";
 import { sides, type Piece } from "../src/engine/types.ts";
 import {
   currentTactics,
-  fourShogi,
   tactics,
   tacticsVersion,
   usedTactics,
+  type TacticId,
+} from "../src/tactics.ts";
+import {
+  fourShogi,
   type FourShogiEvent,
   type FourShogiState,
   type PieceKind,
   type Position,
   type Side,
-  type TacticId,
 } from "../src/index.ts";
 import { position } from "./fixture.ts";
 

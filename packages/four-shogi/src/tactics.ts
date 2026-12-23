@@ -1,4 +1,5 @@
 // 四人将棋の 16 戦法を、盤の駒の並びで見分ける。規則は docs/rules/four-shogi.md の「戦法の判定」にある。
+// 対局の画面の JS を増やさないよう、index からは出さず `@tetraboard/four-shogi/tactics` で出す。
 import { positionForSide } from "./engine/board.ts";
 import { handPieceKinds, sides, type PieceKind, type Position, type Side } from "./engine/types.ts";
 import {
