@@ -173,7 +173,7 @@ tb_secrets() {
 }
 ```
 
-次は画面の Worker の例です。表の場所で実行します。画面は先に `bun run build --mode production` を流しておき、`--prebuilt` を付けます。realtime では `--prebuilt` を付けません。門番では、前に `GATE_STAGE=maintenance` を付けます。`print` は zsh の組み込みなので、値がほかのプロセスの引数に出ません。
+次は画面の Worker の例です。表の場所で実行します。画面は先に `bun run build --mode production` を流しておき、`--prebuilt` を付けます。realtime では `--prebuilt` を付けません。realtime の `cf deploy` は中で `vite build --mode <mode>` を呼んで組み立てるためです。CI は指紋を作るために先に `vite build` で組み立て、同じ出力を `--prebuilt` で上げます。どちらも組み立ての出力は同じです（[ADR 0140](adr/0140-realtime-deploy-skip-and-delay.md)）。realtime では、`--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` も付けます。門番では、前に `GATE_STAGE=maintenance` を付けます。`print` は zsh の組み込みなので、値がほかのプロセスの引数に出ません。
 
 ```sh
 secrets=$(tb_secrets ADMIN_ACCOUNT_IDS GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET X_CLIENT_ID X_CLIENT_SECRET DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET)
@@ -232,13 +232,21 @@ pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- -X POST -H 'Content
 
 CI は D1 のマイグレーションを当て、realtime、画面の順で Worker の版を上げて切り替えます。途中で失敗した場合はそこで止まり、完了した手順の変更は残ります。
 
-- D1 のマイグレーションは 1 つ前の版のコードでも動くようにします。列や表は先に足せます。削除、改名、意味の変更は、古い列や表を使うのをやめる PR を先に出し、次の PR で行います。
+realtime のビルド出力の指紋が、いま 100% で動いている版のメッセージと同じなら、CI は realtime を飛ばして画面を上げます。稼働中の版や指紋が読めないときは realtime を上げます。判断と理由は実行の **Summary** に出ます（[ADR 0140](adr/0140-realtime-deploy-skip-and-delay.md)）。**Actions → Deploy staging → Run workflow** で `realtime: force` を選ぶと必ず上げます。
+
+CI の Durable Object のコードの入れ替えは `deferred` で最大 3600 秒待ちます（Cloudflare の既定は 300 秒）。待っている間、動いているルームは前の版のコードで、画面と realtime の新しい Worker からの呼び出しを受けます。1 時間のうちに何度か上げると、動いているルームには 2 つ以上前の版が残ることがあります。
+
+- D1 のマイグレーションは、まだ入れ替わっていないかもしれない版（直前 1 時間のうちに上げた版）すべてのコードでも動くようにします。列や表は先に足せます。削除、改名、意味の変更は、古い列や表を使うのをやめる PR を先に出し、その版のデプロイが成功してから 1 時間以上たってから、削除などの PR をマージします。
+- **画面と realtime の Worker から Durable Object を呼ぶ RPC と fetch は、まだ入れ替わっていないかもしれない版（直前 1 時間のうちに上げた版）すべての Durable Object でも動くようにします。** メソッドや引数を足すときは古い版が知らなくても動くようにします。削除や意味の変更は、呼び出し側が使うのをやめた版のデプロイが成功してから 1 時間以上たってから、その PR をマージします。
+- 本番では、使うのをやめる変更と消す変更を同じ 1 回のデプロイに入れません。消す変更は、使うのをやめた版を本番に上げてから 1 時間以上たってから、別のデプロイで上げます。1 時間はステージングと本番のそれぞれで数えます。
 - Durable Object の SQLite にあるルームの表の移行も同じ順序で行います。
 - route やカスタムドメインを変えるとき、Cron の予定（realtime の `triggers` の `scheduled`）を足す・変えるとき、Durable Object の class を追加、改名、削除するとき、ログの設定（`observability`）を変えるときは、オーナーが対象アプリで `cf deploy --mode staging` を実行します。画面では、初回と同じように `bun run build --mode staging` のあと `cf deploy --prebuilt --mode staging` を実行します。CI の `versions create` ではログの設定が反映されないため、[監視とエラーの知らせ](monitoring.md)の設定にはこの手順を使います。CI が Durable Object の class の変更で失敗した場合も、同じ手順で反映します。初回と同じように、先に `--dry-run` で変更を確かめます。
 
+急ぎの修正では **Run workflow** で `durable_objects_update: immediate` を選ぶと、動いているルームがすぐ作り直され、接続が切れます。手元から realtime を `cf deploy` で上げるときは、本番を含めて `--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` を付けます。急ぎなら `--durable-objects-code-update-mode immediate` を付けます。
+
 ## realtime のデプロイ
 
-realtime の Worker の版を上げると、ルームの Durable Object が新しいコードに移ります。移り方は Cloudflare の既定（`deferred`、最大 300 秒）です。CI の `cf workers deployments create` と手元の `cf deploy` は、どちらもこの既定を使います。
+realtime の Worker の版を上げると、ルームの Durable Object が新しいコードに移ります。移り方は `deferred` で、最大 3600 秒待ちます（Cloudflare の既定は 300 秒。[ADR 0140](adr/0140-realtime-deploy-skip-and-delay.md)）。CI はこの値を付けて上げます。手元の `cf deploy` でも、同じ引数を付けます（[デプロイとマイグレーション](#デプロイとマイグレーション)）。
 
 - 待ちの間に休止したルームは、接続を切らずに新しいコードに移ります。
 - 待ちの間に休止しなかったルームは、待ちの終わりに作り直され、そのルームの接続が切れます。画面は自動でつなぎ直します（[ADR 0137](adr/0137-reconnect-spread.md)）。対局中の人の切断の扱いは [ADR 0044](adr/0044-room-disconnect.md) のとおりです。
@@ -246,9 +254,10 @@ realtime の Worker の版を上げると、ルームの Durable Object が新�
 本番の realtime は、次のように上げます。
 
 1. 人の少ない時間に上げます。急がない変更はまとめます。
-2. `--durable-objects-code-update-mode immediate` は付けません。すぐ直さないと困る誤りのときだけ使います。そのときは、全部のルームの接続が一度に切れます。
+2. `--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` を付けます。`--durable-objects-code-update-mode immediate` は、すぐ直さないと困る誤りのときだけ使います。そのときは、全部のルームの接続が一度に切れます。
 3. 上げてから 10 分ほど、[監視](monitoring.md)の B と、画面と realtime の Worker の状態コード 429 の数を見ます。上限の binding はダッシュボードに出ないので、429 の数で見ます。
 4. 続けて何度も上げません。
+5. 上げる範囲に、列や表、Durable Object を呼ぶ形を消す変更が入るときは、それを使うのをやめた変更が前の本番のデプロイで入り、その時刻から 1 時間以上たっていることを確かめます。同じ 1 回に両方が入るなら、消す変更の手前までを先に上げ、1 時間以上たってから残りを上げます。
 
 ステージングは `main` にマージするたびに CI が上げます。ステージングで人が対局を試している間は、マージの時刻に気をつけます。
 
@@ -259,6 +268,8 @@ Cloudflare ダッシュボードの **Workers & Pages → 対象の Worker → D
 ```sh
 bun run cf workers deployments create --worker '<Worker 名>' --strategy percentage --versions '[{"version_id":"<前の版の ID>","percentage":100}]'
 ```
+
+戻した版への Durable Object の入れ替えも、版を上げたときと同じく、動いているルームでは待ちのあとに起きます。CLI で戻すときは、上のコマンドに `--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` を付けます。急いで戻すときは `--durable-objects-code-update-mode immediate` を付けます。
 
 戻したあと、原因を直すか変更を戻す PR を出します。次に `main` にマージすると、そのコミットが自動でデプロイされます。
 

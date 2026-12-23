@@ -6,6 +6,17 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      realtime:
+        description: Realtime のデプロイ
+        type: choice
+        default: auto
+        options: [auto, force]
+      durable_objects_update:
+        description: Durable Object のコードの入れ替え
+        type: choice
+        default: deferred
+        options: [deferred, immediate]
 
 permissions:
   contents: read
@@ -58,24 +69,59 @@ jobs:
           D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
           CF_SEND_TELEMETRY: "false"
           NO_COLOR: "1"
+          REALTIME_DEPLOY: ${{ inputs.realtime || 'auto' }}
+          DURABLE_OBJECTS_UPDATE: ${{ inputs.durable_objects_update || 'deferred' }}
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Set the staging API token}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Set the staging account ID}"
           : "${D1_DATABASE_ID:?Set the staging D1 database ID}"
           apps/web/node_modules/.bin/cf d1 migrations apply "$D1_DATABASE_ID" --dir apps/web/migrations
 
+          max_delay=$(bun -e 'import { deployConfig } from "./packages/deploy-env/index.ts"; console.log(deployConfig("staging").realtimeCodeUpdateMaxDelaySeconds);')
           for app in realtime web; do
             worker=$(bun -e 'import { deployConfig } from "./packages/deploy-env/index.ts"; console.log(deployConfig("staging")[process.argv[1] + "Name"]);' "$app")
             (
               cd "apps/$app"
-              output=$(mktemp)
-              trap 'rm -f "$output"' EXIT
-
-              upload_args=(--mode staging)
-              if [[ "$app" == web ]]; then
-                # cf は SvelteKit 3 の --mode を扱えないので、先に Build Output を作る（ADR 0017）。
-                node_modules/.bin/vite build --mode staging
-                upload_args+=(--prebuilt)
+              temporary=$(mktemp -d)
+              trap 'rm -rf "$temporary"' EXIT
+              output="$temporary/upload.json"
+              upload_args=(--prebuilt --mode staging)
+              deployment_args=(--worker "$worker" --strategy percentage)
+              # 指紋を作る realtime と、cf が SvelteKit 3 の --mode を扱えない画面は、先にビルドする（ADR 0017）。
+              node_modules/.bin/vite build --mode staging
+              if [[ "$app" == realtime ]]; then
+                script=../../scripts/ci/realtime-deploy.ts
+                fingerprint=$(bun "$script" fingerprint .cloudflare/output)
+                deployments="$temporary/deployments.json"
+                version="$temporary/version.json"
+                : > "$deployments"
+                : > "$version"
+                force=false
+                if [[ "$REALTIME_DEPLOY" == force ]]; then
+                  force=true
+                else
+                  node_modules/.bin/cf workers deployments list --worker "$worker" --per-page 5 > "$deployments" || : > "$deployments"
+                  version_id=$(bun "$script" active-version "$deployments") || version_id=""
+                  if [[ -n "$version_id" ]]; then
+                    node_modules/.bin/cf workers versions get "$version_id" --worker "$worker" > "$version" || : > "$version"
+                  fi
+                fi
+                decision=$(bun "$script" decide --force "$force" --fingerprint "$fingerprint" --deployments "$deployments" --version "$version") ||
+                  decision=$'deploy=true\nreason=判断の道具が失敗したので上げます'
+                reason=${decision#*$'\n'reason=}
+                deployment_args+=(--durable-objects-code-update-mode "$DURABLE_OBJECTS_UPDATE")
+                update="$DURABLE_OBJECTS_UPDATE"
+                if [[ "$DURABLE_OBJECTS_UPDATE" == deferred ]]; then
+                  deployment_args+=(--durable-objects-code-update-max-delay "$max_delay")
+                  update="deferred ${max_delay} 秒"
+                fi
+                if [[ "$decision" == deploy=false$'\n'* ]]; then
+                  message="realtime を飛ばしました。$reason。DO の入れ替え設定は $update です。"
+                  echo "::notice::$message"
+                  echo "$message" >> "$GITHUB_STEP_SUMMARY"
+                  exit 0
+                fi
+                upload_args+=(--message "realtime-fingerprint:$fingerprint")
               fi
               WRANGLER_OUTPUT_FILE_PATH="$output" node_modules/.bin/cf workers versions create "${upload_args[@]}"
               versions=$(jq -cse '
@@ -84,6 +130,11 @@ jobs:
                     [{version_id: .[0], percentage: 100}]
                   else error("Expected exactly one version-upload record with a version_id") end
               ' "$output")
-              node_modules/.bin/cf workers deployments create --worker "$worker" --strategy percentage --versions "$versions"
+              node_modules/.bin/cf workers deployments create "${deployment_args[@]}" --versions "$versions"
+              if [[ "$app" == realtime ]]; then
+                message="realtime を上げました。$reason。DO の入れ替えは $update です。"
+                echo "::notice::$message"
+                echo "$message" >> "$GITHUB_STEP_SUMMARY"
+              fi
             )
           done

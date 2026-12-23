@@ -30,10 +30,15 @@ if (filters.length === 0) {
   process.exit(1);
 }
 
+const unitScripts =
+  group === "unit"
+    ? Bun.spawn(["bun", "test", "scripts/ci"], { cwd, stdout: "inherit", stderr: "inherit" })
+    : undefined;
 const child = Bun.spawn(["bun", "run", "--parallel", "--no-exit-on-error", ...filters, "test"], {
   cwd,
   stdin: "inherit",
   stdout: "inherit",
   stderr: "inherit",
 });
-process.exit(await child.exited);
+const [workspaceStatus, scriptStatus] = await Promise.all([child.exited, unitScripts?.exited]);
+process.exit(workspaceStatus || scriptStatus || 0);
