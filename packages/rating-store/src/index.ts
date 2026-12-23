@@ -185,10 +185,17 @@ export function ratedEntryStatements<S extends Statement<S>>(
   return accountIds.map((accountId) =>
     db
       .prepare(
+        // 利用を止めている人も、退会した人と同じに書かない。止めているかの比べ方は
+        // @tetraboard/realtime-api の activeSuspensionSql と同じ（ADR 0130 決定 4）。
         `INSERT INTO rated_entries (account_id, game_id, room_id, created_at)
-         SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?)`,
+         SELECT ?1, ?2, ?3, ?4
+         WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?1)
+           AND NOT EXISTS (
+             SELECT 1 FROM account_suspensions
+             WHERE account_id = ?1 AND (ends_at IS NULL OR ends_at > ?4)
+           )`,
       )
-      .bind(accountId, gameId, roomId, now, accountId),
+      .bind(accountId, gameId, roomId, now),
   );
 }
 
