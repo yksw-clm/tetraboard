@@ -6,7 +6,8 @@ import { handle as handleRequest } from "../../../hooks.server";
 import { POST } from "../../../routes/api/account/images/covers/+server";
 import { PUT } from "../../../routes/api/account/profile/+server";
 import { GET } from "../../../routes/api/images/covers/[id]/+server";
-import { sweepImages } from "./sweep";
+import { avatarKind } from "#lib/images/kinds.ts";
+import { deleteAccountImages, retireOrphanImages, sweepImages, sweepStatement } from "./sweep";
 import { coverJpeg, coverWebp, png } from "./test-image";
 
 async function member(accountId: string, premium: boolean) {
@@ -145,27 +146,57 @@ test("WebP と JPEG を上げ、選択と片付けを行い、Premium 切れの�
   }
 });
 
-test("退会した人のカバーは、退役させ損ねた行も片付けで消す", async () => {
+test("退会のときは、その人の行と、前に退役させ損ねた退会した人の行を状態によらず消す", async () => {
   const now = 10 * 86_400_000;
   const deleted = "cover-deleted-owner";
-  const rows = (["active", "pending", "retired"] as const).map((rowState, index) => ({
-    id: `cover-deleted-${index}`,
-    rowState,
-  }));
+  const earlier = "cover-deleted-earlier";
+  const rows = (
+    [
+      [deleted, "active"],
+      [deleted, "pending"],
+      [deleted, "retired"],
+      [earlier, "active"],
+    ] as const
+  ).map(([owner, rowState], index) => ({ id: `cover-deleted-${index}`, owner, rowState }));
   await env.DB.batch([
     env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, ?)").bind(deleted, now),
-    ...rows.map(({ id, rowState }) =>
+    env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, ?)").bind(earlier, 0),
+    ...rows.map(({ id, owner, rowState }) =>
       env.DB.prepare(
         "INSERT INTO cover_images (id, account_id, format, state, created_at) VALUES (?, ?, 'jpeg', ?, ?)",
-      ).bind(id, deleted, rowState, now),
+      ).bind(id, owner, rowState, now),
     ),
   ]);
   await Promise.all(
     rows.map(({ id }) => env.IMAGE_BUCKET.put(imageKey(coverKind, id, "jpeg"), coverJpeg())),
   );
+  // ふだんの片付けは、退役していない行には触れない。
+  await sweepImages(coverKind, env.DB, env.IMAGE_BUCKET, now);
+  expect(await state(rows[0]!.id)).toBe("active");
+
+  await deleteAccountImages(env.DB, env.IMAGE_BUCKET, [deleted], now);
+  await retireOrphanImages(env.DB, now);
   await sweepImages(coverKind, env.DB, env.IMAGE_BUCKET, now);
   for (const { id } of rows) {
     expect(await state(id)).toBeNull();
     expect(await env.IMAGE_BUCKET.head(imageKey(coverKind, id, "jpeg"))).toBeNull();
   }
 });
+
+test.each([avatarKind, coverKind])(
+  "ふだんの片付け（$name）は、表をすべて読まない",
+  async (kind) => {
+    const explain = {
+      prepare: (sql: string) => env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`),
+    } as D1Database;
+    const { results } = await sweepStatement(kind, explain, 0).all<{ detail: string }>();
+    const plan = results.map(({ detail }) => detail);
+    expect(plan.join("\n")).toContain(
+      `USING INDEX ${kind.table.replace("_images", "")}_images_state`,
+    );
+    // 主キーで引く行は除き、表をそのまま読む行がないこと。
+    expect(plan.filter((line) => /^SCAN image\b/.test(line) && !line.includes("USING"))).toEqual(
+      [],
+    );
+  },
+);
