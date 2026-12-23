@@ -6,8 +6,8 @@ import { render } from "vitest-browser-svelte";
 import "@tetraboard/ui/tokens.css";
 import Mypage from "./Mypage.svelte";
 
-test("375px で相手の名前を折り返して並べ、長い名前がカードからはみ出さない", async () => {
-  await page.viewport(375, 548);
+test.each([375, 390])("%ipx で長い名前や日時がカードからはみ出さない", async (width) => {
+  await page.viewport(width, 548);
   const longName = "長い名前でも省略せずにすべて表示されることを確かめる相手";
   const now = Date.UTC(2026, 11, 21);
   const screen = await render(Mypage, {
@@ -30,14 +30,15 @@ test("375px で相手の名前を折り返して並べ、長い名前がカー�
         matches: [
           {
             publicId: "0123456789",
-            rated: false,
+            rated: true,
             gameId: "four-shogi",
-            mode: "singles",
-            result: 1,
-            endedAt: now,
+            mode: "doubles",
+            result: "draw",
+            rating: { placement: 5 },
+            endedAt: Date.UTC(2025, 11, 21),
             opponents: [
               { seat: 1, kind: "human", name: "ゲスト1234" },
-              { seat: 2, kind: "human", name: longName },
+              { seat: 2, kind: "human", name: longName, accountId: "friend", mate: true },
               { seat: 3, kind: "cpu", name: "CPU（つよい）" },
             ],
           },
@@ -53,6 +54,9 @@ test("375px で相手の名前を折り返して並べ、長い名前がカー�
   const first = container.getByText("ゲスト1234", { exact: true }).element();
   const long = container.getByText(longName, { exact: true }).element();
   const cpu = container.getByText("CPU（つよい）", { exact: true }).element();
+  const time = container.getByText("2025年12月21日 09:00", { exact: true }).element();
+  expect(getComputedStyle(time).whiteSpace).toBe("nowrap");
+  expect(time.getBoundingClientRect().right).toBeLessThanOrEqual(bounds.right);
   await expect
     .poll(() => Number.parseFloat(getComputedStyle(long).fontSize))
     .toBeLessThan(Number.parseFloat(getComputedStyle(first).fontSize));
@@ -66,5 +70,5 @@ test("375px で相手の名前を折り返して並べ、長い名前がカー�
     expect(text.bottom).toBeLessThanOrEqual(bounds.bottom);
     expect(getComputedStyle(name).textOverflow).toBe("clip");
   }
-  expect(document.documentElement.scrollWidth).toBe(375);
+  expect(document.documentElement.scrollWidth).toBe(width);
 });

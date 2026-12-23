@@ -19,12 +19,14 @@ export interface RecentMatch {
   mode: LobbyMode;
   result: MatchResult;
   endedAt: number;
+  rating?: { delta: number } | { placement: number };
   opponents: {
     seat: number;
     kind: "human" | "cpu";
     name: string;
     avatar?: AvatarRef;
     accountId?: string;
+    mate?: true;
   }[];
 }
 export interface MatchPage {

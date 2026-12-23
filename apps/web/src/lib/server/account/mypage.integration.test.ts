@@ -59,8 +59,8 @@ test("本人と統合元の戦績を対人戦だけからモード別に集計�
     ...saveMatch("stats-rated-human", 3, [person(own, 3), ...rivals], "four-shogi", 1),
     ...saveMatch("stats-team", 4, [
       person(own, 1, 0),
-      person("rival1", 1, 0),
       person("rival2", 2, 1),
+      person("rival1", 1, 0),
       person("rival3", 2, 1),
     ]),
     ...saveMatch("stats-draw", 5, [person(own, 1), person("rival1", 1)], "reversi"),
@@ -90,6 +90,11 @@ test("本人と統合元の戦績を対人戦だけからモード別に集計�
     1,
     2,
   ]);
+  expect(
+    page.recent.matches
+      .find(({ publicId }) => publicId === "public-stats-team")
+      ?.opponents.map(({ seat, mate }) => ({ seat, mate })),
+  ).toEqual([{ seat: 2, mate: true }, { seat: 1 }, { seat: 3 }]);
 });
 
 function get(session: Session | null, before?: string) {
@@ -245,18 +250,107 @@ test("最近の対局は、統合元・本人の席・席とプロフィール�
   const other = "trips-other";
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0), (?, 0)").bind(own, other),
-    ...saveMatch("trips-match", 10, [person(own, 1), person(other, 2)], "shogi"),
+    ...saveMatch("trips-match", 10, [person(own, 1), person(other, 2)], "shogi", 1),
+    env.DB.prepare(`
+      INSERT INTO rating_changes VALUES ('trips-match', ?, 'shogi', 6, 1500, 1514, NULL, NULL, 0)
+    `).bind(own),
   ]);
   const trips = countD1Trips();
   try {
     const page = await readRecentMatches(env.DB, own);
     expect(trips()).toBe(3);
+    expect(page.matches[0]?.rating).toEqual({ delta: 14 });
     expect(page.matches[0]?.opponents).toEqual([
       expect.objectContaining({ seat: 1, kind: "human", accountId: other }),
     ]);
   } finally {
     vi.restoreAllMocks();
   }
+});
+
+test("対局 API は本人の公開レートの差か認定局数だけを返す", async () => {
+  const owner = "recent-rating-owner";
+  const rival = "recent-rating-rival";
+  const cases = [
+    {
+      id: "elo",
+      game: "shogi",
+      rated: 1,
+      games: 6,
+      before: 1500.4,
+      after: 1513.6,
+      rating: { delta: 14 },
+    },
+    {
+      id: "skill",
+      game: "four-shogi",
+      rated: 1,
+      games: 6,
+      before: 25.008,
+      after: 24.816,
+      rating: { delta: -9 },
+    },
+    {
+      id: "placement",
+      game: "shogi",
+      rated: 1,
+      games: 5,
+      before: 1500,
+      after: 1514,
+      rating: { placement: 5 },
+    },
+    { id: "legacy", game: "shogi", rated: 1, games: 4, before: 1500, after: 1514 },
+    { id: "missing", game: "shogi", rated: 1, games: null, before: 1500, after: 1514 },
+    { id: "closed", game: "four-reversi", rated: 1, games: 6, before: 25, after: 26 },
+    { id: "unrated", game: "shogi", rated: 0, games: 3, before: 1500, after: 1514 },
+  ];
+  const change = env.DB.prepare(`
+    INSERT INTO rating_changes VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+  `);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(owner, rival),
+    ...cases.flatMap(({ id, game, rated, games, before, after }, index) => {
+      const players = [person(rival, 2), person(owner, 1)];
+      if (game.startsWith("four-")) players.push(cpu(3), cpu(4));
+      const sigma = game.startsWith("four-") ? 2 : null;
+      return [
+        ...saveMatch(id, index + 1, players, game, rated),
+        ...(games === null
+          ? []
+          : [change.bind(id, owner, game, games, before, after, sigma, sigma)]),
+      ];
+    }),
+    env.DB.prepare("UPDATE matches SET origin = 'legacy' WHERE id = 'legacy'"),
+    change.bind("elo", rival, "shogi", 6, 1500.6, 1487.4, null, null),
+    change.bind("missing", rival, "shogi", 5, 1500, 1514, null, null),
+  ]);
+
+  const ownPage = (await (await get({ accountId: owner, suspension: null })).json()) as MatchPage;
+  expect(await (await publicMatches(owner)).json()).toEqual(ownPage);
+  expect(ownPage.matches).toHaveLength(cases.length);
+  for (const { id, rating } of cases) {
+    const match = ownPage.matches.find(({ publicId }) => publicId === `public-${id}`)!;
+    expect(match.rating).toEqual(rating);
+    expect(Object.keys(match).toSorted()).toEqual(
+      [
+        "publicId",
+        "rated",
+        "gameId",
+        "mode",
+        "result",
+        "endedAt",
+        "opponents",
+        ...(rating ? ["rating"] : []),
+      ].toSorted(),
+    );
+  }
+  const rivalPage = (await (await publicMatches(rival)).json()) as MatchPage;
+  expect(rivalPage.matches.find(({ publicId }) => publicId === "public-elo")?.rating).toEqual({
+    delta: -14,
+  });
+  expect(rivalPage.matches.find(({ publicId }) => publicId === "public-missing")?.rating).toEqual({
+    placement: 5,
+  });
 });
 
 test("公開レートと直近30局、大会優勝を戦績と同じ batch で読む", async () => {
