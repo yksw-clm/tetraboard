@@ -6,6 +6,7 @@
     boardBanActionDetail,
     gameName,
     reportsHref,
+    profileMessageActionDetail,
     statusLabels,
     suspensionActionDetail,
     targetLabels,
@@ -90,9 +91,11 @@
               ? suspensionActionDetail(action.detail)
               : action.action === "board_ban"
                 ? boardBanActionDetail(action.detail)
-                : action.action === "delete_board_post"
-                  ? null
-                  : actionDetail(action.detail)}
+                : action.action === "reset_profile_message"
+                  ? action.detail && `元のひとこと ${profileMessageActionDetail(action.detail)}`
+                  : action.action === "delete_board_post"
+                    ? null
+                    : actionDetail(action.detail)}
           <li>
             <div class="meta">
               <strong>{actionLabels[action.action]}</strong>

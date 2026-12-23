@@ -115,13 +115,23 @@ test("公開ページの戦績は CPU 補充のレート戦とその撃破を数
     `).bind(playerId),
   ]);
 
-  const result = await load({
+  const event = {
     params: { id: playerId },
     url: new URL(`https://example.com/users/${playerId}`),
     locals: { session: null },
     setHeaders: (headers) => expect(headers["X-Robots-Tag"]).toBe("noindex"),
-  } as Parameters<typeof load>[0]);
+  } as Parameters<typeof load>[0];
+  const result = await load({
+    ...event,
+    parent: async () => ({
+      account: { state: "none" },
+      suspension: null,
+      bell: { unread: false },
+      availableProviders: [],
+    }),
+  });
   expect(result).toMatchObject({
+    viewerMember: false,
     mypage: {
       total: 2,
       standings: [{ gameId: "four-shogi", mode: "singles", result: 1, count: 1 }],

@@ -84,3 +84,53 @@ test("カバーなしの金色の枠と長い名前の横で、ひとことが�
     expect(text.bottom).toBeLessThan(bounds.bottom);
   }
 });
+
+test("長い名前と金色の枠があっても、共有とその他の操作が同じ高さで並ぶ", async () => {
+  await page.viewport(390, 664);
+  const name = "明日の対局もよろしく";
+  const screen = await render(PublicPlayerBand, {
+    player: {
+      name,
+      avatar: { kind: "preset", id: autoAvatar(name) },
+      handle: "mikan",
+      guest: false,
+      premium: true,
+    },
+    playerId: "report-player",
+    viewerMember: true,
+    message: "対局募集中",
+    createdAt: null,
+    total: 0,
+    own: false,
+    canonicalUrl: "https://example.com/users/@mikan",
+  });
+  const share = screen.getByRole("button", { name: "共有" });
+  const more = screen.getByRole("button", { name: "その他の操作" });
+  for (const cover of [null, "cover-test"]) {
+    await screen.rerender({ cover });
+    await expect.element(more).toHaveAttribute("aria-haspopup", "menu");
+    const a = share.element().getBoundingClientRect();
+    const b = more.element().getBoundingClientRect();
+    expect(b.top).toBe(a.top);
+    expect(b.height).toBe(a.height);
+    expect(b.width).toBeGreaterThanOrEqual(44);
+    expect(b.left).toBeGreaterThan(a.right);
+    expect(b.right).toBeLessThan(390);
+    expect(getComputedStyle(more.element(), "::after").top).toBe("-4px");
+    await more.click();
+    const report = screen.getByRole("menuitem", { name: "通報する" });
+    await expect.element(report).toBeVisible();
+    const menu = report.element().getBoundingClientRect();
+    expect(menu.left).toBeGreaterThan(0);
+    expect(menu.right).toBeLessThan(390);
+    await report.click();
+    const dialog = screen.getByRole("dialog", { name: "プレイヤーを通報" });
+    await expect.element(dialog.getByText("「対局募集中」")).toBeVisible();
+    await dialog.getByRole("button", { name: "閉じる" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+  }
+  await screen.rerender({ own: true });
+  await expect.element(more).not.toBeInTheDocument();
+  await screen.rerender({ own: false, viewerMember: false });
+  await expect.element(more).not.toBeInTheDocument();
+});

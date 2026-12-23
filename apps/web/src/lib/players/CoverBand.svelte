@@ -110,6 +110,11 @@
     min-width: 0;
   }
   .actions {
+    position: relative;
+    --menu-offset: var(--s1);
+    /* メニューを最後のボタンの下にそろえるため、幅はボタンの分だけにする。 */
+    width: fit-content;
+    max-width: 100%;
     display: flex;
     flex-wrap: wrap;
     gap: var(--s2);
@@ -154,7 +159,7 @@
     --c-lobby-panel: rgb(0 0 0 / 78%);
     --c-lobby-button-border: rgb(255 255 255 / 90%);
   }
-  .top .actions :global(:is(a, button)) {
+  .top .actions :global(:is(a, button):not([role="menuitem"])) {
     display: inline-flex;
     align-items: center;
     min-height: 36px;
@@ -162,7 +167,7 @@
     position: relative;
   }
   /* 見た目は 36px、押せる所は上下に 4px ずつ足して 44px。 */
-  .top .actions :global(:is(a, button))::after {
+  .top .actions :global(:is(a, button):not([role="menuitem"]))::after {
     content: "";
     position: absolute;
     inset: -4px 0;
