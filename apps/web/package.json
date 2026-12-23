@@ -31,6 +31,7 @@
     "@tetraboard/shogi-ui": "workspace:*",
     "@tetraboard/short-id": "workspace:*",
     "@tetraboard/stone-ui": "workspace:*",
+    "@tetraboard/tournament": "workspace:*",
     "@tetraboard/ui": "workspace:*",
     "@tetraboard/usage-events": "workspace:*"
   },

@@ -98,8 +98,6 @@ test.each([
 });
 
 test.each([
-  "/tournaments",
-  "/tournaments/123",
   "/posts",
   "/posts/old/topic",
   ...games.map((id) => `/games/${id}/posts`),
@@ -124,6 +122,8 @@ test.each([
     "/",
     ...games.flatMap((id) => [`/games/${id}`, `/games/${id}/practice`, `/games/${id}/rules`]),
     "/rooms/old-room",
+    "/tournaments",
+    "/tournaments/123",
     "/login",
     "/account",
     "/feedback",
