@@ -38,11 +38,12 @@ test("二人の勝敗と引き分け、観戦", () => {
   expect(share([1, 1])).toBe("将棋で引き分けでした。");
   expect(share([1, 2], { spectator: true })).toBe("将棋の対局を観戦しました。棋譜で振り返れます。");
 });
-test("個人戦の順位と同率1位", () => {
+test("個人戦の順位と同率1位、全員が同じ順位の引き分け", () => {
   const gameName = "四人リバーシ";
   expect(share([1, 2, 3, 4], { gameName })).toBe("四人リバーシで1位になりました！🏆");
   expect(share([1, 1, 3, 4], { gameName })).toBe("四人リバーシで1位になりました！🏆");
   expect(share([3, 2, 1, 4], { gameName, cpu: [1, 2] })).toBe("四人リバーシで3位でした。");
+  expect(share([1, 1, 1, 1], { gameName })).toBe("四人リバーシで引き分けでした。");
 });
 test("ダブルスは相手チームと同順位のときだけ引き分け", () => {
   const options = { gameName: "四人将棋", teams: true };
