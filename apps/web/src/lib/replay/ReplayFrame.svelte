@@ -15,7 +15,7 @@
   import { resultText } from "#lib/games/shared/result-text.ts";
   import RoomAside from "#lib/room/RoomAside.svelte";
   import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
-  import { appearanceFamily } from "#lib/appearance/catalog.ts";
+  import { appearanceFamily } from "#lib/appearance/families.ts";
   import { useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
   import RoomHeader from "#lib/room/RoomHeader.svelte";
   import RoomStage from "#lib/room/RoomStage.svelte";
@@ -227,6 +227,7 @@
 
 <div class="room" class:graph-open={graphOpen}>
   <RoomHeader
+    appearanceLabel={family === "shogi" ? "盤と駒の見た目" : "盤と石の見た目"}
     appearance={family && appearance?.canSave ? () => (appearanceOpen = true) : undefined}
     header={view.header}
     roomName={`${dateFormat.format(endedAt)} の対局`}

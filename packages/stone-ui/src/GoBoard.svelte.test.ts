@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import GoBoard from "./GoBoard.svelte";
+import StoneLookFixture from "./StoneLookFixture.svelte";
 
 test("石と五連の輪、最後の手の印を描き、交点の座標を渡す", async () => {
   const onSquare = vi.fn<(square: { x: number; y: number }) => void>();
@@ -16,6 +17,10 @@ test("石と五連の輪、最後の手の印を描き、交点の座標を渡�
     label: ({ x, y }) => `${String.fromCharCode(65 + x)}${y + 1}`,
     onSquare,
   });
+  expect(screen.container.querySelector("[data-room-board]")?.getAttribute("style")).toMatch(
+    /^--grid-inset: [\d.]+%;$/,
+  );
+  expect(screen.container.querySelector(".last-gap")).toBeNull();
   expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(1);
   expect(screen.container.querySelectorAll(".highlight")).toHaveLength(1);
   await expect.element(screen.getByRole("group", { name: "盤" })).toBeInTheDocument();
@@ -68,4 +73,20 @@ test("最後の手の輪は、呼ぶ側が渡した --last-move-mark の色で�
   screen.container.style.setProperty("--last-move-mark", "rgb(1, 2, 3)");
   const last = screen.container.querySelector<SVGCircleElement>("circle.last")!;
   expect(getComputedStyle(last).stroke).toBe("rgb(1, 2, 3)");
+});
+
+test("夜藍だけ、五連の輪と最後の手の輪の間にすき間を描く", async () => {
+  const screen = await render(StoneLookFixture, { id: "indigo" });
+  const gap = screen.container.querySelector<SVGCircleElement>("circle.last-gap")!;
+  const last = screen.container.querySelector<SVGCircleElement>("circle.last")!;
+  expect(gap.previousElementSibling?.classList.contains("highlight")).toBe(true);
+  expect(gap.nextElementSibling).toBe(last);
+  expect(gap.getAttribute("r")).toBe("0.435");
+  expect(gap.getAttribute("cx")).toBe(last.getAttribute("cx"));
+  expect(gap.getAttribute("cy")).toBe(last.getAttribute("cy"));
+  expect(getComputedStyle(gap).stroke).toBe("rgb(30, 51, 76)");
+  expect(getComputedStyle(last).stroke).toBe("rgb(196, 181, 253)");
+
+  await screen.rerender({ id: "celadon" });
+  expect(screen.container.querySelector(".last-gap")).toBeNull();
 });

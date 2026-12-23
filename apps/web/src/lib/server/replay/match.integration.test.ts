@@ -113,7 +113,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     viewerPremium: false,
     premium: false,
     canSave: true,
-    appearance: { shogi: "standard" },
+    appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
     advantageAccess: "hidden",
     placements: outcome.placements,
   });
@@ -124,7 +124,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     viewerPremium: true,
     premium: true,
     canSave: true,
-    appearance: { shogi: "dark" },
+    appearance: { shogi: "dark", reversi: "standard", gomoku: "standard" },
     advantageAccess: "graph",
   });
   expect(await loadPage(publicId).data).toMatchObject({

@@ -16,6 +16,7 @@
     layoutClass,
     home,
     appearance,
+    appearanceLabel = "盤と駒の見た目",
     report,
     rules,
     soundMenu = false,
@@ -42,6 +43,7 @@
     shareIconPath?: string;
     shareAriaLabel?: string;
     appearance?: () => void;
+    appearanceLabel?: string;
     report?: () => void;
     rules?: () => void;
     soundMenu?: boolean;
@@ -114,7 +116,7 @@
             appearance?.();
           }}
         >
-          盤と駒の見た目
+          {appearanceLabel}
         </Button>
       {/if}
       {#if report}

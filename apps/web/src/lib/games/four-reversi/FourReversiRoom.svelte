@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideStoneLookFor } from "#lib/games/shared/stone-look.ts";
   import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-reversi/settings";
@@ -81,6 +82,8 @@
     if (color) return `${base} ${colorNames[color]}`;
     return canPlace({ x, y }) ? `${base} 置ける` : base;
   }
+
+  provideStoneLookFor("reversi");
 </script>
 
 {#snippet board()}

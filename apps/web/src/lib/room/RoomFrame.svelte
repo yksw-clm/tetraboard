@@ -18,7 +18,7 @@
   import ResignDialog from "./ResignDialog.svelte";
   import RoomAside from "./RoomAside.svelte";
   import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
-  import { appearanceFamily } from "#lib/appearance/catalog.ts";
+  import { appearanceFamily } from "#lib/appearance/families.ts";
   import { useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
   import RoomHeader from "./RoomHeader.svelte";
   import RoomStage from "./RoomStage.svelte";
@@ -463,6 +463,7 @@
 
 <div class="room" class:result-open={resultOpen}>
   <RoomHeader
+    appearanceLabel={family === "shogi" ? "盤と駒の見た目" : "盤と石の見た目"}
     appearance={family && appearance?.canSave ? () => (appearanceOpen = true) : undefined}
     header={view.header}
     roomName={practice ? "CPU と練習" : snapshot?.name}

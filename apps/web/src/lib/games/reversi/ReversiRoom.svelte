@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideStoneLookFor } from "#lib/games/shared/stone-look.ts";
   import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import type { ReversiView } from "@tetraboard/reversi";
@@ -56,6 +57,8 @@
     if (seat != null) return `${base} ${colorNames[colorOf(seat)]}`;
     return canPlace({ x, y }) ? `${base} 置ける` : base;
   }
+
+  provideStoneLookFor("reversi");
 </script>
 
 {#snippet boardView()}

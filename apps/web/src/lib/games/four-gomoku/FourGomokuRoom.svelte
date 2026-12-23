@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideStoneLookFor } from "#lib/games/shared/stone-look.ts";
   import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-gomoku/settings";
@@ -59,6 +60,8 @@
     const color = seat == null ? undefined : colors?.[seat];
     return color ? `${base} ${colorNames[color]}` : base;
   }
+
+  provideStoneLookFor("gomoku");
 </script>
 
 {#snippet board()}

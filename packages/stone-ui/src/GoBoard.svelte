@@ -2,6 +2,7 @@
   // oxlint-disable-next-line import/no-unassigned-import -- 石の盤で使う色。
   import "./stone.css";
   import BoardSquares from "@tetraboard/ui/BoardSquares";
+  import { stoneLookStyle, useStoneLook } from "./look-context";
   import { setStoneShade } from "./shade";
   import Stone from "./Stone.svelte";
   import StoneDefs from "./StoneDefs.svelte";
@@ -28,6 +29,7 @@
     onSquare?: (square: Square) => void;
   } = $props();
 
+  const look = useStoneLook();
   const shade = $props.id();
   setStoneShade(shade);
 
@@ -39,7 +41,12 @@
   const stars = $derived(size === 15 ? [3, 7, 11] : []);
 </script>
 
-<div class="go-board" data-room-board style:--grid-inset={`${((padding - 0.5) / extent) * 100}%`}>
+<div
+  class="go-board"
+  style={stoneLookStyle(look())}
+  data-room-board
+  style:--grid-inset={`${((padding - 0.5) / extent) * 100}%`}
+>
   <svg viewBox={`0 0 ${extent} ${extent}`} aria-hidden="true">
     <StoneDefs id={shade} />
     <g transform={`translate(${padding} ${padding})`}>
@@ -58,6 +65,9 @@
         {/if}
       {/each}
       {#if lastMove}
+        {#if look().vars["--stone-last-move-gap"]}
+          <circle cx={lastMove.x} cy={lastMove.y} r="0.435" class="last-gap" />
+        {/if}
         <circle cx={lastMove.x} cy={lastMove.y} r="0.49" class="last" />
       {/if}
       {#each forbidden as { x, y } (y * size + x)}
@@ -81,7 +91,8 @@
     aspect-ratio: 1;
     border-radius: 6px;
     background: var(--c-grid-board);
-    box-shadow: 0 3px 12px rgb(0 40 20 / 18%);
+    background-image: var(--stone-board-texture, none);
+    box-shadow: var(--stone-board-shadow, 0 3px 12px rgb(0 40 20 / 18%));
     overflow: hidden;
   }
   svg {
@@ -92,7 +103,7 @@
   .line {
     fill: none;
     stroke: var(--c-grid-board-line);
-    stroke-width: 0.04;
+    stroke-width: var(--stone-line-width, 0.04);
   }
   .star {
     fill: var(--c-grid-board-line);
@@ -104,17 +115,22 @@
   }
   .forbidden {
     fill: none;
-    stroke: var(--c-danger);
+    stroke: var(--stone-forbidden, var(--c-danger));
     stroke-width: 0.08;
     stroke-linecap: round;
   }
   .dot {
-    fill: rgb(255 255 255 / 70%);
+    fill: var(--stone-dot, rgb(255 255 255 / 70%));
+  }
+  .last-gap {
+    fill: none;
+    stroke: var(--stone-last-move-gap);
+    stroke-width: 0.05;
   }
   .last {
     fill: none;
     /* 最後の手の輪の色は、盤を置くゲームの側が --last-move-mark で渡す（ADR 0082） */
-    stroke: var(--last-move-mark, #ffd34d);
+    stroke: var(--stone-last-move, var(--last-move-mark, #ffd34d));
     stroke-width: 0.08;
   }
 </style>

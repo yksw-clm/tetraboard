@@ -15,6 +15,9 @@ test("石と目印を描き、押したマスの座標を渡す", async () => {
     label: ({ x, y }) => `${String.fromCharCode(65 + x)}${y + 1}`,
     onSquare,
   });
+  expect(screen.container.querySelector("[data-room-board]")?.getAttribute("style")).toMatch(
+    /^--grid-inset: [\d.]+%;$/,
+  );
   expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(2);
   expect(screen.container.querySelectorAll(".dot")).toHaveLength(1);
   expect(screen.container.querySelectorAll(".last")).toHaveLength(1);

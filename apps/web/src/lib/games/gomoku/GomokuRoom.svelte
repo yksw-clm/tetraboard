@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideStoneLookFor } from "#lib/games/shared/stone-look.ts";
   import { lastMoveMark } from "../shared/last-move-mark";
   import { squareName } from "../shared/square";
   import type { GomokuView, Square } from "@tetraboard/gomoku";
@@ -83,6 +84,8 @@
     const reasons = forbidden.get(y * size + x);
     return reasons ? `${base} 禁手（${forbiddenLabel(reasons)}）` : base;
   }
+
+  provideStoneLookFor("gomoku");
 </script>
 
 {#snippet boardView()}

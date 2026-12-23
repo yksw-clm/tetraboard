@@ -15,19 +15,26 @@ test("各仲間の先頭は無料の標準で、ID は重ならない", () => {
   }
 });
 
-test("将棋と四人将棋は同じ組を共有する", () => {
-  expect(appearanceFamily("shogi")).toBe("shogi");
-  expect(appearanceFamily("four-shogi")).toBe("shogi");
-  expect(appearanceFamily("reversi")).toBeUndefined();
+test.each(appearanceFamilies)("%s の二人用と四人用は同じ組を共有する", (family) => {
+  expect(appearanceFamily(family)).toBe(family);
+  expect(appearanceFamily(`four-${family}`)).toBe(family);
+});
+
+test("知らないゲームには仲間がない", () => {
   expect(appearanceFamily("unknown")).toBeUndefined();
 });
 
-test("一覧と資格から使える組を決める", () => {
+test.each(appearanceFamilies)("%s の一覧と資格から使える組を決める", (family) => {
+  expect(usableChoice(family, "unknown", true)).toBe("standard");
+  expect(usableChoice(family, undefined, true)).toBe("standard");
+  expect(usableChoice(family, "clear", false)).toBe("clear");
+  expect(usableChoice(family, "clear", true)).toBe("clear");
+  for (const { id, tier } of appearanceCatalog[family]) {
+    expect(usableChoice(family, id, true)).toBe(id);
+    expect(usableChoice(family, id, false)).toBe(tier === "premium" ? "standard" : id);
+  }
+});
+
+test("知らない仲間の組は標準にする", () => {
   expect(usableChoice("unknown" as AppearanceFamily, "clear", true)).toBe("standard");
-  expect(usableChoice("shogi", "unknown", true)).toBe("standard");
-  expect(usableChoice("shogi", undefined, true)).toBe("standard");
-  expect(usableChoice("shogi", "dark", false)).toBe("standard");
-  expect(usableChoice("shogi", "dark", true)).toBe("dark");
-  expect(usableChoice("shogi", "clear", false)).toBe("clear");
-  expect(usableChoice("shogi", "clear", true)).toBe("clear");
 });

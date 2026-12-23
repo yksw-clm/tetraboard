@@ -2,6 +2,7 @@
   // oxlint-disable-next-line import/no-unassigned-import -- 石の盤で使う色。
   import "./stone.css";
   import BoardSquares from "@tetraboard/ui/BoardSquares";
+  import { stoneLookStyle, useStoneLook } from "./look-context";
   import { setStoneShade } from "./shade";
   import Stone from "./Stone.svelte";
   import StoneDefs from "./StoneDefs.svelte";
@@ -23,6 +24,7 @@
     onSquare?: (square: Square) => void;
   } = $props();
 
+  const look = useStoneLook();
   const shade = $props.id();
   setStoneShade(shade);
 
@@ -32,7 +34,12 @@
   const stars = $derived(size > 4 ? [2, size - 2] : []);
 </script>
 
-<div class="stone-board" data-room-board style:--grid-inset={`${(padding / extent) * 100}%`}>
+<div
+  class="stone-board"
+  style={stoneLookStyle(look())}
+  data-room-board
+  style:--grid-inset={`${(padding / extent) * 100}%`}
+>
   <svg viewBox={`0 0 ${extent} ${extent}`} aria-hidden="true">
     <StoneDefs id={shade} />
     <g transform={`translate(${padding} ${padding})`}>
@@ -66,7 +73,8 @@
     aspect-ratio: 1;
     border-radius: 6px;
     background: var(--c-felt);
-    box-shadow: 0 3px 12px rgb(0 40 20 / 18%);
+    background-image: var(--stone-board-texture, none);
+    box-shadow: var(--stone-board-shadow, 0 3px 12px rgb(0 40 20 / 18%));
     overflow: hidden;
   }
   svg {
@@ -77,16 +85,16 @@
   .line {
     fill: none;
     stroke: var(--c-felt-line);
-    stroke-width: 0.025;
+    stroke-width: var(--stone-line-width, 0.025);
   }
   .rim {
-    stroke-width: 0.04;
+    stroke-width: var(--stone-rim-width, 0.04);
   }
   .star {
     fill: var(--c-felt-line);
   }
   .dot {
-    fill: rgb(255 255 255 / 70%);
+    fill: var(--stone-dot, rgb(255 255 255 / 70%));
   }
   .last {
     /* 直前の手の印の色は、盤を置くゲームの側が --last-move-mark で渡す（ADR 0082） */
