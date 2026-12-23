@@ -5,6 +5,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./replay": "./src/replay.ts",
     "./game": "./src/game.ts",
     "./settings": "./src/settings.ts"
   },

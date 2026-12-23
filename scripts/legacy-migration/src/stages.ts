@@ -74,6 +74,7 @@ const tableStages = {
         unique: [["public_id"]],
         strings: ["id", "public_id", "game_id", "settings", "outcome_detail", "origin"],
         nullableStrings: ["room_id", "rating_exclusion"],
+        nullableIntegers: ["moves"],
         integers: ["rules_version", "seat_count", "started_at", "ended_at", "rated"],
         cleanupGuard:
           "NOT EXISTS (SELECT 1 FROM match_players WHERE match_id = matches.id) AND NOT EXISTS (SELECT 1 FROM match_events WHERE match_id = matches.id)",

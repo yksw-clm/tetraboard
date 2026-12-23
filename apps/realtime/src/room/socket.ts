@@ -36,6 +36,14 @@ export function parseClientMessage(message: string | ArrayBuffer): {
         return { requestId, input: { type, requestId, seat: value.seat } };
       }
       break;
+    case "updateSettings":
+      if ("name" in value && typeof value.name === "string" && "settings" in value) {
+        return {
+          requestId,
+          input: { type, requestId, name: value.name, settings: value.settings },
+        };
+      }
+      break;
     case "addCpu":
       if ("level" in value) {
         if (!("seat" in value))

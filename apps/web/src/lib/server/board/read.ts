@@ -1,18 +1,14 @@
 import type { BoardAuthor, BoardPost, BoardTopic } from "#lib/board/types.ts";
 import { BOARD_PREVIEW_MAX } from "#lib/board/text.ts";
+import type { BoardIndexingRow } from "./seo";
 import { profileRows, readPlayers } from "../profile/players";
 
-type TopicRow = {
-  kind: BoardTopic["kind"];
+type TopicRow = BoardIndexingRow & {
   game_id: string | null;
   title: string | null;
   match_public_id: string | null;
   match_step: number | null;
-  live_posts: number;
   sort_at: number;
-  created_at: number;
-  deleted_at: number | null;
-  first_body: string | null;
   last_post_at: number | null;
   source_id: string | null;
   number: number;
@@ -91,7 +87,7 @@ export function readPost(row: PostRow, viewerId: string | null): BoardPost {
 
 const topicSelect = `
   SELECT t.id AS number, t.kind, t.game_id, t.title, t.match_public_id, t.match_step,
-    t.live_posts, t.sort_at, t.created_at, t.deleted_at, first.body AS first_body,
+    t.live_posts, t.sort_at, t.created_at, t.listed_at, t.deleted_at, first.body AS first_body,
     CASE
       WHEN t.live_posts = 0 THEN NULL
       WHEN t.kind = 'tournament' AND t.sort_at = t.listed_at
@@ -180,6 +176,7 @@ export async function getTopic(
   if (!row) return null;
   const page = (posts!.results as PostRow[]).slice(0, 50).map((post) => readPost(post, viewerId));
   return {
+    indexing: row as BoardIndexingRow,
     topic: readTopic(row, viewerId),
     posts: page,
     nextAfter: posts!.results.length > 50 ? page[49]!.seq : null,

@@ -5,12 +5,17 @@
   import Button from "@tetraboard/ui/Button";
   import Menu from "@tetraboard/ui/Menu";
   import FitText from "@tetraboard/ui/FitText";
+  import type { SettingsChange } from "#lib/games/shared/room-settings.ts";
   import type { RoomCommand } from "./connection";
   import { chairName, cpuLabel, type Chair, type CpuOption } from "./presentation";
   let {
     roomName,
     chairs,
     note,
+    modeLabel,
+    timeLabel,
+    settingsNotice,
+    editSettings,
     options,
     host,
     seated,
@@ -24,6 +29,10 @@
     roomName: string;
     chairs: readonly Chair[];
     note: string;
+    modeLabel?: string;
+    timeLabel: string;
+    settingsNotice?: SettingsChange & { readyCleared: boolean };
+    editSettings?: (event: MouseEvent) => void;
     options: readonly CpuOption[];
     host: boolean;
     seated: boolean;
@@ -44,7 +53,31 @@
       {filled}/{chairs.length}人
     </span>
   </h2>
-  <p class="note">{note}</p>
+  {#if modeLabel || timeLabel || editSettings}
+    <div class="settings">
+      <div class="chips">
+        {#if modeLabel}<span class="chip" class:changed={settingsNotice?.modeChanged}>
+            {modeLabel}
+          </span>{/if}
+        {#if timeLabel}<span class="chip" class:changed={settingsNotice?.timeChanged}>
+            {timeLabel}
+          </span>{/if}
+      </div>
+      {#if editSettings}
+        <div class="edit">
+          <Button size="small" disabled={!ready} onclick={editSettings}>設定を変える</Button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+  {#if settingsNotice}
+    <div class="settings-notice" role="status">
+      {settingsNotice.text}
+      {#if seated && settingsNotice.readyCleared}<br />準備完了を外しました。{/if}
+    </div>
+  {:else}
+    <p class="note">{note}</p>
+  {/if}
   {#each chairs as chair, seat (seat)}
     {@const level = chair.kind === "cpu" ? cpuLabel(options, chair.level) : undefined}
     {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
@@ -179,6 +212,52 @@
     color: var(--c-muted);
     font-size: var(--fs-label);
   }
+  /*
+   * 設定の行は見出しと説明の間に入る。四人用の板は高さが決まっているので、行を「設定を変える」の
+   * 高さ（28px）に抑え、そのぶん板の上の余白を詰める（ADR 0196 の決定 5）。
+   */
+  .settings {
+    --control-sm: 28px;
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    margin-top: var(--s1);
+  }
+  .panel:has(.settings) {
+    padding-top: var(--s3);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+    min-width: 0;
+  }
+  .edit {
+    margin-inline-start: auto;
+    flex: none;
+  }
+  .settings + p {
+    margin-block: 2px var(--s1);
+  }
+  .chip {
+    padding: 2px var(--s2);
+    border-radius: var(--r-pill);
+    background: var(--c-chip);
+    color: var(--c-chip-text);
+    font-size: var(--fs-small);
+    white-space: nowrap;
+  }
+  .chip.changed {
+    box-shadow: inset 0 0 0 var(--bw) var(--c-note-text);
+  }
+  .settings-notice {
+    margin-block: 2px var(--s1);
+    padding: var(--s1) var(--s2);
+    border-radius: var(--r-chip);
+    background: var(--c-note-bg);
+    color: var(--c-note-text);
+    font-size: var(--fs-small);
+  }
   .row {
     --avatar-ring-w: 1.75px;
     position: relative;
@@ -253,7 +332,8 @@
    * ボタンを詰め、説明を 1 行にする。さらに低いときは説明を出さない（色や方角は始めるときに決まる）。
    */
   @container (max-height: 329px) {
-    .panel {
+    .panel,
+    .panel:has(.settings) {
       padding: var(--s2) var(--s3);
       --wait-row-min: var(--control-sm);
     }
@@ -270,6 +350,11 @@
     .actions {
       padding-top: var(--s2);
       --control: var(--control-sm);
+    }
+  }
+  @container (max-height: 290px) {
+    .settings + .note {
+      display: none;
     }
   }
   @container (max-height: 259px) {

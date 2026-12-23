@@ -158,5 +158,7 @@ test("静的ファイルの規則は画面の Worker と同じ値を返す", () 
     `  Strict-Transport-Security: ${strictTransportSecurity}`,
     "/avatars/v1/*",
     "  Cache-Control: public, max-age=31536000, immutable",
+    "/badges/v1/*",
+    "  Cache-Control: public, max-age=31536000, immutable",
   ]);
 });

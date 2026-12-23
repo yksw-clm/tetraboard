@@ -1,3 +1,4 @@
+import { gameMatchesStatements, readGameMatchRows } from "#lib/server/records/game-matches.ts";
 import { env } from "cloudflare:workers";
 import { error } from "@sveltejs/kit";
 import { gameEntry } from "#lib/games/index.ts";
@@ -22,15 +23,18 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
   const db = env.DB;
   const ratedOpen = ratingSystem(game.id) !== null;
   const now = Date.now();
-  const [roomRows, playerRows, rankRows, ownRows] = await db.batch([
+  const [roomRows, playerRows, rankRows, matchRows, matchProfiles, ownRows] = await db.batch([
     openRoomsStatement(db, accountId, game.id),
     openRoomPlayersStatement(db, accountId, game.id),
     countRankingTopStatement(db, game.id, rankingMonth(now), "wins", 1, now),
+    ...gameMatchesStatements(db, game.id, accountId, { limit: 3 }),
     ...(accountId && ratedOpen ? [ownRatingsStatement(db, accountId, { membersOnly: true })] : []),
   ]);
   const [leader] = readCountTop(rankRows!, now);
   return {
     game,
+    recent: readGameMatchRows(game.id, matchRows!.results, matchProfiles!.results, now),
+    now,
     rooms: readOpenRoomRows(roomRows!.results, playerRows!.results),
     ratedOpen,
     ownRating: readOwnRatings(ownRows?.results ?? []).find((row) => row.gameId === game.id) ?? null,

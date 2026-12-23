@@ -131,6 +131,13 @@ test.each([
     const ready = screen.getByRole("button", { name: "準備完了", exact: true });
     await expect.element(ready).toBeEnabled();
     await expectBand(/準備完了になると/);
+    const settings = screen.getByRole("button", { name: "設定を変える" });
+    await expect.element(settings).toBeVisible();
+    const panel = screen.getByRole("region", { name: "対局前の席" }).element();
+    const lastRow = panel.querySelector(".actions") ?? panel.querySelector(".row:last-child")!;
+    expect(lastRow.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      panel.getBoundingClientRect().bottom + 0.5,
+    );
     const before = layout();
 
     receive({ ...waiting, readySeats: [0, ...cpuSeats] });

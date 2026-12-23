@@ -88,4 +88,5 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 - 切り替えの門番: [docs/gatekeeper.md](docs/gatekeeper.md)
 - 監視とエラーの知らせ: [docs/monitoring.md](docs/monitoring.md)
 - 運営の手順（通報への対応）: [docs/moderation.md](docs/moderation.md)
+- バッジの絵の作り方と足し方: [docs/badge-art.md](docs/badge-art.md)
 - ゲームの規則: [docs/rules/](docs/rules/)

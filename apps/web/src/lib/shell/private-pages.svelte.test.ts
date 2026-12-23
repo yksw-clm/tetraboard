@@ -78,7 +78,10 @@ test.each([
         data: { ...data, error: null, provider: null, returnTo: "/" },
       }),
   ],
-  ["/login/merge", () => render(MergePage)],
+  [
+    "/login/merge",
+    () => render(MergePage, { params, form: null, data: { ...data, returnTo: "/" } }),
+  ],
   ["/settings/sound", () => render(SoundPage)],
   [
     "/settings/appearance",

@@ -3,16 +3,15 @@
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import TopicList from "#lib/board/TopicList.svelte";
-  import { boardGameHref } from "#lib/board/topic.ts";
+  import { boardDescription as description, boardGameHref } from "#lib/board/topic.ts";
   import { lobbyGames } from "#lib/lobby/catalog.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
-  const description = "感想戦、質問、大会の話。だれでも読めます。";
 </script>
 
-<PageMeta title="掲示板 | TetraBoard" {description} noindex />
+<PageMeta title="掲示板 | TetraBoard" {description} robots="noindex, follow" />
 
 <main class="board">
   <GreenBand compact>

@@ -3,15 +3,15 @@
   import { jsonLdScript } from "#lib/seo/structured-data.ts";
   import { ogpHeight, ogpWidth, pageMeta } from "./page-meta.ts";
 
-  let props: Parameters<typeof pageMeta>[1] & { jsonLd?: object } = $props();
+  let props: Parameters<typeof pageMeta>[1] & { jsonLd?: object; robots?: string } = $props();
   const meta = $derived(pageMeta(page.url, props));
 </script>
 
 <svelte:head>
   <title>{meta.title}</title>
   <meta name="description" content={meta.description} />
-  {#if props.noindex}
-    <meta name="robots" content="noindex" />
+  {#if props.noindex || props.robots}
+    <meta name="robots" content={props.robots ?? "noindex"} />
   {:else}
     <link rel="canonical" href={meta.url} />
   {/if}

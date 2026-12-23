@@ -1,3 +1,4 @@
+import { automaticEvents } from "./replay.ts";
 // リバーシを、ゲームの共通の型（docs/adr/0002-game-contract.md）に載せる。
 // 規則の本文は docs/rules/reversi.md にある。
 //
@@ -203,6 +204,7 @@ export const reversi = defineGame<
 >({
   id: "reversi",
   rulesVersion: 1,
+  automaticEvents,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "elo",
   defaultSettings,

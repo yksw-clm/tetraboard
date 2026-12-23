@@ -1,3 +1,4 @@
+import { automaticEvents } from "@tetraboard/four-reversi/replay";
 import type { ResultSummary } from "../shared/result-text";
 import type { FourReversiEvent, FourReversiView } from "@tetraboard/four-reversi";
 import type { DescribeStep } from "#lib/replay/moves.ts";
@@ -105,7 +106,7 @@ export function describeResult(
 }
 
 export function isAutomaticEvent(event: { type: string }): boolean {
-  return event.type === "passed";
+  return automaticEvents.includes(event.type);
 }
 
 export const describeStep: DescribeStep<FourReversiEvent, FourReversiView> = ({

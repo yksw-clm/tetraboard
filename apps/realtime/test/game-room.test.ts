@@ -430,6 +430,147 @@ function nextMessage(socket: WebSocket) {
   );
 }
 
+test("待機中の設定を検証し、名前だけなら準備完了と秒読みを保つ", async () => {
+  const roomId = "edit-settings";
+  const room = roomByName(roomId);
+  const settings = fourShogi.defaultSettings;
+  const update = (name: string, value: unknown = settings, playerId = hostId) =>
+    room.updateSettings({ playerId, name, settings: value });
+  expect(await update("新しい名前")).toEqual(refusal("room_not_found"));
+  unwrap(await room.create({ name: "ルーム", roomId, gameId: fourShogi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId, seat: 0 }));
+  unwrap(await room.join({ playerId: guestId, seat: 1 }));
+  unwrap(await room.addCpu({ playerId: hostId, seat: 2, level: 1 }));
+  unwrap(await room.addCpu({ playerId: hostId, seat: 3, level: 3 }));
+
+  expect(await update("新しい名前", settings, guestId)).toEqual(refusal("not_host"));
+  expect(await update("https://example.com")).toEqual(refusal("invalid_room_name"));
+  expect(await update("新しい名前", { ...settings, mode: "invalid" })).toEqual(
+    refusal("invalid_settings"),
+  );
+
+  const host = await connect(room, hostId);
+  const spectator = await connect(room, null);
+  unwrap(await room.ready({ playerId: hostId, ready: true }));
+  const before = unwrap(await room.ready({ playerId: guestId, ready: true }));
+  expect(before.startsAt).not.toBeNull();
+  expect(before.readySeats).toEqual([0, 1, 2, 3]);
+
+  const renamed = unwrap(await update(" 新しい名前 "));
+  expect(renamed).toEqual({ ...before, name: "新しい名前", yourSeat: 0 });
+
+  const timeControl = { mainMs: 180_000, byoyomiMs: 10_000 };
+  const changed = unwrap(await update(renamed.name, { ...settings, timeControl }));
+  expect(changed).toEqual({
+    ...renamed,
+    settings: { ...settings, timeControl },
+    readySeats: [2, 3],
+    startsAt: null,
+  });
+
+  const doubles = { ...settings, mode: "doubles", timeControl };
+  const broadcast = new Promise<string>((resolve) => {
+    function receive({ data }: MessageEvent) {
+      if (JSON.parse(data as string).snapshot?.settings?.mode !== "doubles") return;
+      spectator.removeEventListener("message", receive);
+      resolve(data as string);
+    }
+    spectator.addEventListener("message", receive);
+  });
+  const result = new Promise<string>((resolve) => {
+    function receive({ data }: MessageEvent) {
+      if (JSON.parse(data as string).requestId !== "update") return;
+      host.removeEventListener("message", receive);
+      resolve(data as string);
+    }
+    host.addEventListener("message", receive);
+  });
+  host.send(
+    JSON.stringify({
+      type: "updateSettings",
+      requestId: "update",
+      name: changed.name,
+      settings: doubles,
+    }),
+  );
+  expect(JSON.parse(await result)).toMatchObject({ type: "result", result: { ok: true } });
+  expect(JSON.parse(await broadcast)).toMatchObject({
+    type: "snapshot",
+    snapshot: { ...changed, yourSeat: null, settings: doubles },
+  });
+  const updatedAt = () =>
+    runInDurableObject(
+      room,
+      (_, { storage }) =>
+        storage.sql.exec<{ updated_at: number }>("SELECT updated_at FROM room").one().updated_at,
+    );
+  const timestamp = await updatedAt();
+  expect(
+    unwrap(
+      await update(changed.name, {
+        timeControl,
+        mode: "doubles",
+        threePlayerAttackProhibited: true,
+      }),
+    ),
+  ).toEqual({ ...changed, settings: doubles });
+  expect(await updatedAt()).toBe(timestamp);
+
+  await runAlarmLikeProduction(room);
+  const indexed = await env.DB.prepare("SELECT name, settings FROM open_rooms WHERE room_id = ?")
+    .bind(roomId)
+    .first<{ name: string; settings: string }>();
+  assert(indexed);
+  expect(indexed.name).toBe(changed.name);
+  expect(JSON.parse(indexed.settings)).toEqual(doubles);
+
+  await evictDurableObject(room);
+  expect(unwrap(await roomByName(roomId).snapshot({ playerId: hostId }))).toEqual({
+    ...changed,
+    settings: doubles,
+  });
+});
+
+test("対局は開始時の設定を使い、待機に戻って変えた設定は次の対局から使う", async () => {
+  const roomId = "match-settings";
+  let room = roomByName(roomId);
+  const name = "ルーム";
+  unwrap(await room.create({ name, roomId, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  await connect(room, hostId);
+
+  const first = { timeControl: { mainMs: 180_000, byoyomiMs: 10_000 } };
+  const second = { timeControl: { mainMs: 60_000, byoyomiMs: 30_000 } };
+  const update = (settings: ReversiSettings) =>
+    room.updateSettings({ playerId: hostId, name, settings });
+  unwrap(await update(first));
+  const started = await startReadyMatch(room, hostId);
+  expect((started.game as ReversiView).clock.timeControl).toEqual(first.timeControl);
+  expect((started.game as ReversiView).clock.remainingMs).toEqual([180_000, 180_000]);
+  expect(unwrap(await room.record()).settings).toEqual(first);
+  await evictDurableObject(room);
+  room = roomByName(roomId);
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toEqual(started);
+  expect(unwrap(await room.record()).settings).toEqual(first);
+  expect(await update(second)).toEqual(refusal("already_started"));
+  unwrap(await room.resign({ playerId: turn(started).playerId }));
+  expect(await update(second)).toEqual(refusal("already_started"));
+
+  await runAlarmLikeProduction(room);
+  expect(unwrap(await room.snapshot({ playerId: hostId })).status).toBe("waiting");
+  unwrap(await update(second));
+  const rematch = await startReadyMatch(room, hostId);
+  expect((rematch.game as ReversiView).clock.timeControl).toEqual(second.timeControl);
+  expect(unwrap(await room.record()).settings).toEqual(second);
+
+  const saved = await env.DB.prepare("SELECT settings FROM matches WHERE room_id = ?")
+    .bind(roomId)
+    .first<{ settings: string }>();
+  assert(saved);
+  expect(JSON.parse(saved.settings)).toEqual(first);
+});
+
 async function ageDisconnect(room: RoomStub, seat: Seat, duration: number) {
   await runInDurableObject(room, (_, { storage }) => {
     storage.sql.exec(

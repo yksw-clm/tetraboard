@@ -97,7 +97,9 @@ export async function topicResponse(
   const after = integer(url.searchParams.get("after") ?? "0", 0);
   if (number === null || after === null) return failure("invalid_request");
   const result = await getTopic(db, number, after, session?.accountId ?? null);
-  return result ? json(result) : failure("topic_not_found", 404);
+  if (!result) return failure("topic_not_found", 404);
+  const { topic: detail, posts, nextAfter } = result;
+  return json({ topic: detail, posts, nextAfter });
 }
 
 const recentPosts =
@@ -257,13 +259,19 @@ export async function replyResponse(
   const accountId = session.accountId;
   const requestId = input.requestId.toLowerCase();
   const id = deps.newId();
+  // 大会の話題だけ主キーで 1 行を読み、列の追加と中止 batch の書き込みを増やさない。
+  const tournamentClosed = `CASE WHEN t.kind = 'tournament' THEN
+    t.listed_at > ?3 OR EXISTS (
+      SELECT 1 FROM tournaments WHERE id = t.tournament_id AND cancelled_at IS NOT NULL
+    )
+    ELSE 0 END`;
   const [inserted, , , result] = await db.batch([
     db
       .prepare(`INSERT INTO board_posts (id, topic_id, seq, author_account_id, request_id, body, created_at)
       SELECT ?5, t.id, COALESCE((SELECT MAX(seq) FROM board_posts WHERE topic_id = t.id), 0) + 1,
         ?1, ?2, ?6, ?3 FROM board_topics t
       WHERE t.id = ?4 AND t.deleted_at IS NULL AND (t.live_posts > 0 OR t.kind = 'tournament')
-        AND (t.kind <> 'tournament' OR t.listed_at <= ?3)
+        AND NOT (${tournamentClosed})
         AND ?7 = 1 AND ${boardHasIdentity} AND NOT ${boardIsBanned("?3")} AND NOT ${boardIsClosed}
         AND NOT EXISTS (SELECT 1 FROM board_posts WHERE ${requestPost})
         AND NOT EXISTS (SELECT 1 ${recentPosts})`)
@@ -285,10 +293,10 @@ export async function replyResponse(
       db,
       `(SELECT CASE
         WHEN deleted_at IS NOT NULL THEN 'deleted'
-        WHEN kind = 'tournament' AND listed_at > ?3 THEN 'closed'
+        WHEN (${tournamentClosed}) THEN 'closed'
         ELSE 'open'
       END
-      FROM board_topics WHERE id = ?4 AND (live_posts > 0 OR kind = 'tournament')) AS topic`,
+      FROM board_topics t WHERE id = ?4 AND (live_posts > 0 OR kind = 'tournament')) AS topic`,
     ).bind(accountId, requestId, now, number),
   ]);
   const state = result!.results[0] as Eligibility & { topic: "open" | "deleted" | "closed" | null };

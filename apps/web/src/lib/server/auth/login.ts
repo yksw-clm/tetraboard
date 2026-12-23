@@ -11,6 +11,7 @@ import {
 } from "../account/session";
 
 import { endSessionInBackground, type SessionSockets } from "./end-session";
+import { roomReturnTo } from "./flow";
 
 interface LoginInput {
   db: D1Database;
@@ -113,7 +114,7 @@ export async function completeLogin({
     (await getAccount(db, session)).state === "guest";
   await db.batch(pendingMerge ? [next.statement] : [next.statement, removePrevious]);
   return {
-    location: pendingMerge ? "/login/merge" : returnTo,
+    location: pendingMerge ? mergeLocation(returnTo) : returnTo,
     result: "existing",
     cookies: [
       next.setCookie,
@@ -122,4 +123,10 @@ export async function completeLogin({
         : setCookie(request, "guest-merge", "", 0),
     ],
   };
+}
+
+/** 引き継ぎの確かめの画面。ルームから来たときは、確かめのあとにそのルームへ戻す。 */
+function mergeLocation(returnTo: string): string {
+  const room = roomReturnTo(returnTo);
+  return room === null ? "/login/merge" : `/login/merge?${new URLSearchParams({ returnTo: room })}`;
 }

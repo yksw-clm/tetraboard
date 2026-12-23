@@ -1,5 +1,6 @@
 import { readCookie, setCookie } from "../account/cookie";
 import { isSessionToken, randomToken } from "../account/session";
+import { isRoomId } from "../room/room-id";
 import type { LoginProvider } from "./providers";
 
 export function safeReturnTo(value: unknown): string {
@@ -13,6 +14,15 @@ export function safeReturnTo(value: unknown): string {
   }
   const url = new URL(value, "https://example.invalid");
   return url.pathname.startsWith("//") ? "/" : url.pathname + url.search + url.hash;
+}
+
+/**
+ * 引き継ぎの確かめのあとに戻すルームのパス。同じサイトの `/rooms/{ルームの ID}` だけを受け、ほかは null を返す。
+ */
+export function roomReturnTo(value: unknown): string | null {
+  const path = safeReturnTo(value);
+  const roomId = /^\/rooms\/([^/?#]+)$/u.exec(path)?.[1];
+  return roomId !== undefined && isRoomId(roomId) ? path : null;
 }
 
 export function redirectUri(request: Request, provider: string): string {

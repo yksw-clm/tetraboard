@@ -31,6 +31,7 @@
       roomId={page.params.roomId ?? ""}
       shape={data.shape}
       initialPlayers={data.players}
+      guest={data.guest}
     />
   </SuspensionNotice>
 {/key}

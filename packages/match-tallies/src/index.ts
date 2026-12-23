@@ -32,11 +32,7 @@ function insertTallies(ownSeats: string): string {
   JOIN match_players p ON p.match_id = own.match_id AND p.seat = own.seat
   WHERE NOT EXISTS (
     SELECT 1 FROM match_players WHERE match_id = m.id AND team IS NOT NULL
-  ) AND (
-    m.rated = 1 OR m.tournament_id IS NOT NULL OR NOT EXISTS (
-      SELECT 1 FROM match_players WHERE match_id = m.id AND kind = 'cpu'
-    )
-  )
+  ) AND m.kind <> 'cpu'
 )${tallyInsert}`;
 }
 

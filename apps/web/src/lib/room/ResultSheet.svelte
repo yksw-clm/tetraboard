@@ -33,6 +33,7 @@
     close,
     playerLinks,
     rated,
+    loginHref,
   }: {
     keyboard: boolean;
     /** ルームが閉じたか。真なら見出しの下に一文を出す。 */
@@ -51,6 +52,8 @@
     close: () => void;
     playerLinks?: "same-tab" | "new-tab";
     rated?: { gameId: string; info: NonNullable<RoomSnapshot["rated"]> };
+    /** ゲストに出す「ログインして記録を残す」の行き先。 */
+    loginHref?: string;
   } = $props();
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
@@ -192,6 +195,7 @@
           </Button>{/if}
         <Button size="large" onclick={close}>閉じる</Button>
       </div>
+      {#if loginHref}<a class="login" href={loginHref}>ログインして記録を残す</a>{/if}
     </SheetActions>
   </section>
 </Overlay>
@@ -338,6 +342,14 @@
   }
   .actions {
     display: grid;
+  }
+  .login {
+    justify-self: center;
+    margin-top: calc(-1 * var(--s1));
+    padding: var(--s1) var(--s2);
+    color: var(--c-accent-text);
+    font-size: var(--fs-label);
+    text-underline-offset: 3px;
   }
   .pair {
     grid-template-columns: 1fr 1fr;

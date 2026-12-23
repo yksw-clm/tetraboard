@@ -16,6 +16,7 @@
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import { modeLabels } from "#lib/games/shared/mode.ts";
   import CreateRoom from "#lib/lobby/CreateRoom.svelte";
+  import GameMatchList from "#lib/records/GameMatchList.svelte";
   import GameArt from "#lib/lobby/GameArt.svelte";
   import RoomList from "#lib/lobby/RoomList.svelte";
   import RankingLink from "#lib/lobby/RankingLink.svelte";
@@ -169,6 +170,17 @@
       />
     {/if}
   </section>
+  {#if data.recent.matches.length}
+    <section aria-labelledby="recent-matches">
+      <div class="heading">
+        <h2 id="recent-matches">最近の対局</h2>
+        {#if data.recent.before}
+          <a class="matches-link" href={`/games/${game.id}/matches`}>もっと見る ›</a>
+        {/if}
+      </div>
+      <GameMatchList matches={data.recent.matches} now={data.now} />
+    </section>
+  {/if}
 </main>
 
 {#if practice}
@@ -282,6 +294,11 @@
   .heading span {
     color: var(--c-muted);
     font-size: var(--fs-note);
+  }
+  .matches-link {
+    color: var(--c-accent-text);
+    font-size: var(--fs-note);
+    font-weight: var(--fw-ui);
   }
   .filters {
     display: flex;

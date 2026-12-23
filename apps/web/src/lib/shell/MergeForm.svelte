@@ -1,6 +1,8 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
   import { goto } from "$app/navigation";
+  /** 確かめたあとに移る先。サーバーが同じサイトのパスに絞って渡す。 */
+  let { returnTo = "/" }: { returnTo?: string } = $props();
   let busy = $state(false);
   let failed = $state(false);
 
@@ -11,7 +13,7 @@
     try {
       const response = await fetch("/api/account/merge", { method });
       if (!response.ok) throw new Error("merge");
-      await goto("/", { invalidateAll: true });
+      await goto(returnTo, { invalidateAll: true });
     } catch {
       failed = true;
     } finally {

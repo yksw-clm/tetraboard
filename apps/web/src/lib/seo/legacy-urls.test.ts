@@ -159,9 +159,12 @@ test("410 の回り先のルートがある", () => {
   expect(routes.has(legacyGoneRoute)).toBe(true);
 });
 
-test.each(["/board", "/board/123", "/board/new"])("%s は旧 URL の扱いに当たらない", (path) => {
-  expect(hasRoute(path)).toBe(true);
-  expect(legacyUrls.find((row) => row.path.test(path))).toBeUndefined();
-  expect(isLegacyGone(path)).toBe(false);
-  expect(legacyRedirect(new URL(path, origin))).toBeNull();
-});
+test.each(["/board", "/board/123", "/board/new", "/sitemap-board.xml", "/sitemap-board-1.xml"])(
+  "%s は旧 URL の扱いに当たらない",
+  (path) => {
+    expect(hasRoute(path)).toBe(true);
+    expect(legacyUrls.find((row) => row.path.test(path))).toBeUndefined();
+    expect(isLegacyGone(path)).toBe(false);
+    expect(legacyRedirect(new URL(path, origin))).toBeNull();
+  },
+);
