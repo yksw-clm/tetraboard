@@ -1,5 +1,15 @@
+import type { RoomSnapshot } from "@tetraboard/realtime-api";
+
 /** 席ごとの人の内部 ID（人がいない席は null）。 */
 export type SeatPlayers = readonly (string | null)[];
+
+export function seatPlayers(snapshot: RoomSnapshot): SeatPlayers {
+  return snapshot.seats.map((seat) => (seat?.kind === "human" ? seat.playerId : null));
+}
+
+export function arrivalTitle(count: number): string {
+  return `(${count}) 参加者が来ました`;
+}
 
 /** 隠れている間に新しく座った人の数を返す。 */
 export function countArrivals(baseline: SeatPlayers, current: SeatPlayers): number {

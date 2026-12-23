@@ -27,6 +27,14 @@ const room: OpenRoom = {
   mode: "singles",
   timeControl: { mainMs: 300_000, byoyomiMs: 30_000 },
 };
+test("レート戦のルームだけ見出しに印を出す", async () => {
+  const screen = await render(RoomCard, { room, account });
+  const mark = screen.getByText("レート戦", { exact: true });
+  await expect.element(mark).not.toBeInTheDocument();
+  await screen.rerender({ room: { ...room, rated: true, status: "playing", openSeats: 0 } });
+  await expect.element(mark).toBeVisible();
+});
+
 test.each([
   [{ openSeats: 0 }, "満席", "観戦する"],
   [{ status: "playing", openSeats: 0 }, "対局中", "観戦する"],

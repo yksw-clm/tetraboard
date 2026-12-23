@@ -11,6 +11,7 @@ export interface OpenRoom {
   status: "waiting" | "playing";
   openSeats: number;
   mine: boolean;
+  rated?: true;
   seats: { kind: "human" | "cpu" | "empty"; host: boolean; avatar?: AvatarRef; premium?: true }[];
   mode?: LobbyMode;
   threePlayerAttackProhibited?: boolean;

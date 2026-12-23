@@ -2,7 +2,7 @@
 
 Cloudflare の Workers Logs では、決まった項目のエラーを見ます。呼び出しごとの自動の記録は切り、失敗の割合や処理時間は Cloudflare の集計で見ます。Monitors が集計とログを定期的に確かめ、Discord の非公開チャンネルとメールに知らせます。決定の経緯は [ADR 0089](adr/0089-monitoring.md) と [ADR 0093](adr/0093-monitor-limit.md) にあります。
 
-ダッシュボードの設定と最後に合わせた日: 2026-12-23（ステージングの見張り 7。A・B・4・6 は 2026-12-22。合わせ直したら、この行と ADR 0093 の同じ行に日付を書きます）
+ダッシュボードの設定と最後に合わせた日: 2026-12-24（ステージングの見張り 7。A・B・4・6 は 2026-12-22。合わせ直したら、この行と ADR 0093 の同じ行に日付を書きます）
 
 ## 記録すること・しないこと
 
@@ -56,7 +56,7 @@ Cloudflare の Workers Logs では、決まった項目のエラーを見ます�
 | `guest_cleanup_failed`             | realtime の定期処理          | ゲストの片付けが失敗し、あとの処理（セッションの片付け、毎週の大会の作成）のどれかも失敗したときの、ゲストの片付けの誤り。最後に失敗した処理の誤りは `uncaught_error` で出る（[ADR 0157](adr/0157-guest-cleanup.md)） | なし   |
 | `session_cleanup_failed`           | realtime の定期処理          | セッションの片付けが失敗し、あとの毎週の大会の作成も失敗したときの、セッションの片付けの誤り。セッションの片付けが最後に失敗した処理なら `uncaught_error` で出る                                                      | なし   |
 | `weekly_tournaments_failed`        | realtime の定期処理          | 毎週の大会の作成の誤り。定期処理の最後に流すので、今は `uncaught_error` で出る。あとに処理を足したときに使う（[ADR 0172](adr/0172-tournaments.md)）                                                                   | なし   |
-| `client_error`                     | 画面の受け口                 | ブラウザだけで起きたエラー（[ADR 0205](adr/0205-browser-errors.md)）。見張りに入れるかは決定 8 の提案                                                                                                                 | なし   |
+| `client_error`                     | 画面の受け口                 | ブラウザだけで起きたエラー（[ADR 0205](adr/0205-browser-errors.md)）。見張りは `kind` が `resource` のものを除き、15 分に 20 件以上で鳴る                                                                             | 7      |
 | `tournament_finalize_check_failed` | realtime の定期処理          | 終わった大会の確定を起こす処理の誤り。大会ごとの起こしの誤りは `background_failed` で出る（[ADR 0208](adr/0208-tournament-standings-and-finalization.md)）                                                            | なし   |
 
 事件を足すときは、この表に行を足し、見張りに入れるかを決めます。
@@ -78,7 +78,7 @@ ORDER BY count DESC
 
 元の行をたどるには、デプロイしたものと同じコミットを `git worktree` などで取り出します。`apps/web` で `TB_SOURCEMAP=1 bun run build --mode <mode>` を実行します。モードはデプロイした環境に合わせます。`bun scripts/trace-client-error.ts` に、記録の `source` と `stack` の `path:line:col` を引数か標準入力で渡します。source map は調査用のローカルビルドで作ります。
 
-見張り 7 への条件の追加は提案（ADR 0205 の決定 8）です。入れていません。
+15 分に 20 件以上になると、見張り 7 が値 2 で鳴ります（[7. 止まると困るエラー](#7-止まると困るエラー)）。部品の読み込みの失敗（`kind` が `resource`）は数えません。
 
 ## ログの取り込み上限
 
@@ -90,19 +90,19 @@ ORDER BY count DESC
 
 見張りは **Observability → モニター** で作ります（[Monitors](https://developers.cloudflare.com/notifications/monitors/)）。作れる見張りはアカウント全体で 5 つまでで、ステージングと本番で共有します（作るときに `this account can have at most 5 custom analytics policies` で止まります）。そのため、同じ集計を読む条件をまとめ、5 つすべてを使っています。決定の経緯は [ADR 0093](adr/0093-monitor-limit.md) にあります。
 
-| 名前                                | 集計                               | 値と条件                                                                                                                                                            | しきい値・平均・実行間隔 |
-| ----------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| A. 画面と Worker（1 急増・2 割合）  | `events.workersInvocations`        | 1: 画面と対局の Worker で、15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: 画面の Worker が 15 分で 50 件以上あり、失敗の割合が 2% を超える | 1 以上、15m、15m         |
-| B. Durable Object（1 急増・2 遅さ） | `events.durableObjectsInvocations` | 1: 15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: alarm・jsrpc・hibernation が 15 分で 30 件以上あり、95% 点が 2000 ms を超える            | 1 以上、15m、15m         |
-| 4. 画面の遅さ                       | `events.workersInvocations`        | 画面の Worker の 15 分の 95% 点（ms）。15 分で 50 件未満なら 0                                                                                                      | 3000 を超える、15m、15m  |
-| 6. D1 のエラー                      | `events.d1Queries`                 | 1 時間のエラーの件数                                                                                                                                                | 5 以上、1h、1h           |
-| 7. 止まると困るエラー               | `logs.workersLogs`                 | 15 分の `match_archive_failed`・`deadline_left_over`・`cpu_move_save_failed`・`premium_owner_missing`・`premium_config_invalid`・`premium_deletion_refused` の件数  | 1 以上、15m、15m         |
+| 名前                                | 集計                               | 値と条件                                                                                                                                                                                                                                           | しきい値・平均・実行間隔 |
+| ----------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| A. 画面と Worker（1 急増・2 割合）  | `events.workersInvocations`        | 1: 画面と対局の Worker で、15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: 画面の Worker が 15 分で 50 件以上あり、失敗の割合が 2% を超える                                                                                | 1 以上、15m、15m         |
+| B. Durable Object（1 急増・2 遅さ） | `events.durableObjectsInvocations` | 1: 15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: alarm・jsrpc・hibernation が 15 分で 30 件以上あり、95% 点が 2000 ms を超える                                                                                           | 1 以上、15m、15m         |
+| 4. 画面の遅さ                       | `events.workersInvocations`        | 画面の Worker の 15 分の 95% 点（ms）。15 分で 50 件未満なら 0                                                                                                                                                                                     | 3000 を超える、15m、15m  |
+| 6. D1 のエラー                      | `events.d1Queries`                 | 1 時間のエラーの件数                                                                                                                                                                                                                               | 5 以上、1h、1h           |
+| 7. 止まると困るエラー               | `logs.workersLogs`                 | 1: 15 分の `match_archive_failed`・`deadline_left_over`・`cpu_move_save_failed`・`premium_owner_missing`・`premium_config_invalid`・`premium_deletion_refused` が 1 件以上<br>2: 15 分の `client_error`（`kind` が `resource` を除く）が 20 件以上 | 1 以上、15m、15m         |
 
 ステージングでは名前の先頭に `staging` を付けます。どの見張りにも Discord とメールの両方を付け、知らせ直し（通知の繰り返し）は 6h にします。
 
 ### 値の読み方
 
-A と B は、満たした条件の番号を値として返します。条件を満たさないときは 0 です。いくつかの条件を同時に満たすときは、小さい番号の値だけが返ります。4 は 95% 点の ms をそのまま返します。知らせを受けたら、ダッシュボードの見張りの画面で値を見て、どの条件で鳴ったかを確かめます。同時に満たしたほかの条件は、集計の画面で確かめます。
+A・B・7 は、満たした条件の番号を値として返します。条件を満たさないときは 0 です。いくつかの条件を同時に満たすときは、小さい番号の値だけが返ります。4 は 95% 点の ms をそのまま返します。知らせを受けたら、ダッシュボードの見張りの画面で値を見て、どの条件で鳴ったかを確かめます。同時に満たしたほかの条件は、集計の画面で確かめます。
 
 A の 2 は、もとの「画面の失敗の割合」（SLO、目標 98%）を 15 分の窓だけで判定します。見張りの画面は SQL に時刻の条件を書けず、時間範囲は実行間隔の長さになります。そのため、長い窓（1 時間）の条件は外しています。
 
@@ -185,7 +185,9 @@ WHERE accountTag = '<ACCOUNT_TAG>' AND databaseId = '<D1 の ID>'
 
 ```sql
 -- 7
-SELECT COUNT() AS value
+SELECT CASE WHEN countIf(level != 'warn') >= 1 THEN 1.0
+  WHEN countIf(level = 'warn') >= 20 THEN 2.0
+  ELSE 0.0 END AS value
 FROM logs.workersLogs
 WHERE accountTag = '<ACCOUNT_TAG>'
   AND (scriptName = '<対局の Worker 名>'
@@ -195,11 +197,18 @@ WHERE accountTag = '<ACCOUNT_TAG>'
   OR scriptName = '<画面の Worker 名>'
     AND (attributes['event'] = 'premium_owner_missing'
       OR attributes['event'] = 'premium_config_invalid'
-      OR attributes['event'] = 'premium_deletion_refused'))
+      OR attributes['event'] = 'premium_deletion_refused')
+  OR scriptName = '<画面の Worker 名>' AND attributes['event'] = 'client_error' AND attributes['kind'] != 'resource')
 ```
 
-- `accountTag` は一番外に 1 回だけ書きます。`OR` の両側に書くと、保存のときに「`accountTag` は一番外の等号か `IN` の条件でしか使えない」と断られます。Worker ごとの条件をさらに括弧で囲むと、入れ子が深すぎると断られるため、`AND` が `OR` より先に結び付くことに任せています。`attributes['event'] IN (…)` も使えません（2026-12-23 に確認）。
+- 値で見分けます。1 は止まると困るエラー、2 は 15 分に 20 件以上のブラウザのエラーです。両方を満たすときは 1 だけが返ります。
+- `client_error` だけが `console.warn`（`level` が `warn`）で出て、ほかの事件は `console.error` で出ます。それを使い、`level` で 1 と 2 を分けています。`client_error` を出す重さを変えたり、ほかの事件を `console.warn` で出したりすると、数え方が崩れます。そのときはこの SQL も直します。
+- `kind` が `resource`（部品の読み込みの失敗）は数えません。デプロイの直後 1〜2 分に、新しい部品が 404 になることがあり、それで鳴るのを避けるためです（直すのは TB-224）。
+- `countIf` の中では `attributes[…]` を比べられません（`JSON attributes must be compared, grouped directly…` で断られます。2026-12-24 に確認）。そのため列の `level` を使います。
+- `attributes['kind'] != 'resource'` を一番外に書くと、`kind` のない事件の行まで落ちます。そのため `client_error` の枝の中にだけ書きます。
+- `accountTag` は一番外に 1 回だけ書きます。`OR` の両側に書くと、保存のときに「`accountTag` は一番外の等号か `IN` の条件でしか使えない」と断られます。Worker ごとの条件をさらに括弧で囲むと、入れ子が深すぎると断られる（`recursion limit exceeded`）ため、`AND` が `OR` より先に結び付くことに任せています。`attributes['event'] IN (…)` も使えません（2026-12-23 に確認）。この段落の決まりは、2026-12-24 にもう一度確かめました。
 - ステージングのダッシュボードでの名前は「staging 7. 対局が止まるエラー」です。
+- 2026-12-24 に、SQL API で、前からの事件の条件では 1、`client_error` の条件では 2 が返ること、`kind` が `resource` の記録だけでは 0 になることを確かめました。2 の知らせが届くところは試していません。
 
 - 対局の Worker の WebSocket の正常な切断は `clientDisconnected`・`responseStreamDisconnected` として数えられるので、失敗から外しています。
 - 対局の Worker の `http` の呼び出しは WebSocket の接続の長さを含むので、B の遅さの条件から外しています。

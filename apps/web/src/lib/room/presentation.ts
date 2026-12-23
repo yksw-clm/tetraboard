@@ -82,6 +82,14 @@ export function ratedCpuNames(
   return names.map((name) => (name === undefined ? undefined : `${name} ${++number}`));
 }
 
+export function shownSeatAccount(
+  snapshot?: Pick<RoomSnapshot, "yourSeat" | "seats">,
+): string | undefined {
+  if (snapshot?.yourSeat == null) return undefined;
+  const seat = snapshot.seats[snapshot.yourSeat];
+  return seat?.kind === "human" ? seat.playerId : undefined;
+}
+
 export function readSeats(
   snapshot: RoomSnapshot,
   ready: boolean,
