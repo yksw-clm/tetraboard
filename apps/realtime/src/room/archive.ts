@@ -1,3 +1,4 @@
+import { releasePlayingSeatsStatement } from "@tetraboard/playing-seats";
 import { tallyStatements } from "@tetraboard/match-tallies";
 import type { Outcome } from "@tetraboard/game-core";
 import type { SeatOccupant } from "@tetraboard/realtime-api";
@@ -28,6 +29,7 @@ interface MatchArchive {
   players: readonly SeatOccupant[];
   turnOrder: readonly number[] | null;
   knockouts: readonly number[] | null;
+  tactics: readonly number[] | null;
   outcome: Outcome<unknown>;
 }
 
@@ -66,8 +68,8 @@ export function archiveMatch(
       if (placement === undefined) throw new Error(`結果に席がない: ${seat}`);
       return db
         .prepare(
-          `INSERT INTO match_players (match_id, seat, kind, account_id, rank, team, cpu_level, ended_at, turn_order, knockouts)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+          `INSERT INTO match_players (match_id, seat, kind, account_id, rank, team, cpu_level, ended_at, turn_order, knockouts, tactics)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         )
         .bind(
           match.id,
@@ -81,6 +83,7 @@ export function archiveMatch(
           match.endedAt,
           match.turnOrder?.[seat] ?? null,
           match.knockouts?.[seat] ?? null,
+          match.tactics?.[seat] ?? null,
         );
     }),
     db
@@ -102,6 +105,9 @@ export function archiveMatch(
         ),
     ),
     ...(match.rated?.statements ?? []),
+    ...(match.roomId === null
+      ? []
+      : [releasePlayingSeatsStatement(db, { roomId: match.roomId, matchId: match.id })]),
     ...tallyStatements("match").map((sql) => db.prepare(sql).bind(match.id)),
   ]);
 }

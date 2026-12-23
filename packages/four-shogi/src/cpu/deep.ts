@@ -1,7 +1,7 @@
 import type { Seat } from "@tetraboard/game-core";
 import { fromEngine, toEngine, type PlayAction } from "../action.ts";
 import { sides, teamForSide } from "../engine/types.ts";
-import type { FourShogiView } from "../game.ts";
+import type { FourShogiView } from "../rules.ts";
 import { squares } from "./fast/board.ts";
 import { createDeepEvaluator, type DeepWeights } from "./fast/evaluate.ts";
 import { actionOf, FastPosition, FastWork, fastWorkLimit, type FastMove } from "./fast/position.ts";

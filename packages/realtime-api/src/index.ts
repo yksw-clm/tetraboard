@@ -203,6 +203,7 @@ export type RoomErrorCode =
 /** 操作を断ったルームまたはゲームの理由。 */
 export type RoomError =
   | { readonly code: RoomErrorCode }
+  | { readonly code: "playing_elsewhere"; readonly roomId: string }
   /** ゲームの decide が断った。reason はゲームの rejection の値。 */
   | { readonly code: "rejected"; readonly reason: unknown };
 
@@ -286,6 +287,7 @@ export interface GameRoomRpc {
   }): Promise<RoomResult<RoomSnapshot>>;
   /** 退室する。対局中なら脱落し、席がない場合や退室済みの場合も成功する。 */
   leave(input: { readonly playerId: PlayerId }): Promise<RoomResult<RoomSnapshot>>;
+  leaveWaiting(input: { readonly playerId: PlayerId }): Promise<void>;
   /** 退室させ、本人の接続を閉じる。 */
   suspendPlayer(input: { readonly playerId: PlayerId }): Promise<RoomResult<null>>;
   /** ホストが対局前に CPU を座らせる。 */

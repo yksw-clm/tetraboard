@@ -4,7 +4,7 @@ import {
   TICKET_PROTOCOL_PREFIX,
   type ServerMessage,
 } from "@tetraboard/realtime-api";
-import { assert, expect, onTestFinished, test } from "vitest";
+import { assert, expect, onTestFinished, test, vi } from "vitest";
 import type { CreateRoomResponse, JoinRoomResponse, TicketResponse } from "../../room-api";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { guestResponse } from "../account/guest";
@@ -88,6 +88,7 @@ test("ゲスト 2 人が HTTP で着席し、入室券でつないだ WebSocket 
   const player = await guest(ip);
   const created = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), host, {
     rooms: env.GAME_ROOM,
+    db: env.DB,
     createLimiter: env.ROOM_CREATE_RATE_LIMITER,
     accountName: async () => "ゲスト",
     newRoomId,
@@ -145,6 +146,7 @@ test("セッションなしの入室券で観戦できる", async () => {
   const host = await guest(ip);
   const created = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), host, {
     rooms: env.GAME_ROOM,
+    db: env.DB,
     createLimiter: env.ROOM_CREATE_RATE_LIMITER,
     accountName: async () => "ゲスト",
     newRoomId,
@@ -174,6 +176,7 @@ test("ルーム作成時に本人の席と CPU の席・強さを指定できる
     host,
     {
       rooms: env.GAME_ROOM,
+      db: env.DB,
       createLimiter: env.ROOM_CREATE_RATE_LIMITER,
       accountName: async () => "ゲスト",
       newRoomId,
@@ -202,6 +205,7 @@ test.each(
       host,
       {
         rooms: env.GAME_ROOM,
+        db: env.DB,
         createLimiter: env.ROOM_CREATE_RATE_LIMITER,
         accountName: async () => "ゲスト",
         newRoomId,
@@ -224,6 +228,7 @@ test("利用停止中の入室券では観戦者になる", async () => {
   const host = await guest(ip);
   const room = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), host, {
     rooms: env.GAME_ROOM,
+    db: env.DB,
     createLimiter: env.ROOM_CREATE_RATE_LIMITER,
     accountName: async () => "ゲスト",
     newRoomId,
@@ -235,4 +240,38 @@ test("利用停止中の入室券では観戦者になる", async () => {
     ip,
   );
   expect(await watcher.initial).toMatchObject({ snapshot: { yourSeat: null } });
+});
+
+test("対局中は作成と着席が同じ 409 を返し、観戦の券は出る", async () => {
+  const ip = "192.0.2.216";
+  const player = await guest(ip);
+  const playingId = newRoomId();
+  const roomId = newRoomId();
+  const room = env.GAME_ROOM.getByName(roomId);
+  expect(
+    (await room.create({ name: "待機中", roomId, gameId: "reversi", hostId: "host" })).ok,
+  ).toBe(true);
+  await env.DB.prepare("INSERT INTO playing_seats VALUES (?, ?, 'match', ?)")
+    .bind(player.accountId, playingId, Date.now())
+    .run();
+  const newId = vi.fn<() => string>(newRoomId);
+  const created = await createRoomResponse(post("rooms", ip, { gameId: "reversi" }), player, {
+    db: env.DB,
+    rooms: env.GAME_ROOM,
+    createLimiter: env.ROOM_CREATE_RATE_LIMITER,
+    newRoomId: newId,
+    accountName: async () => "ゲスト",
+  });
+  const access = { rooms: env.GAME_ROOM, accessLimiter: env.ROOM_ACCESS_RATE_LIMITER };
+  const joined = await joinRoomResponse(post(`rooms/${roomId}/join`, ip), roomId, player, access);
+  expect(newId).not.toHaveBeenCalled();
+  for (const response of [created, joined]) {
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: { code: "playing_elsewhere" },
+      roomId: playingId,
+    });
+  }
+  const ticket = await ticketResponse(post(`rooms/${roomId}/ticket`, ip), roomId, null, access);
+  expect(ticket.status).toBe(201);
 });

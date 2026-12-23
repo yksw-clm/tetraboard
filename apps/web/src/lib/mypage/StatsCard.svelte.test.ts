@@ -84,3 +84,23 @@ test.each(["progress", "earned"] as const)(
     }
   },
 );
+test("本人の戦法図鑑は四人将棋のシングルスでだけ開ける", async () => {
+  const screen = await render(StatsCard, {
+    ...empty,
+    standings,
+    badges: "progress",
+    usedTactics: ["e-shape"],
+  });
+  const link = screen.getByRole("link", { name: /戦法図鑑/ });
+  await expect.element(link).toHaveAttribute("href", "/account/tactics");
+  await expect.element(link.getByText("1/16", { exact: true })).toBeVisible();
+  await screen.getByRole("button", { name: "ダブルス" }).click();
+  await expect.element(link).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "シングルス" }).click();
+  await expect.element(link).toBeVisible();
+  await screen.getByRole("button", { name: "四人リバーシ" }).click();
+  await expect.element(link).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "四人将棋" }).click();
+  await screen.rerender({ badges: "earned", usedTactics: undefined });
+  await expect.element(link).not.toBeInTheDocument();
+});

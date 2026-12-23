@@ -7,7 +7,17 @@ export type SeatNote =
   | { kind: "out"; label: string; message: string; rank?: number }
   | { kind: "info"; label: string; spoken?: string };
 
+export type GameNotice = {
+  key: string;
+  label: string;
+  text: string;
+  emphasis: boolean;
+  durationMs: number;
+  visual?: Snippet;
+};
+
 export type GameView = {
+  notice?: GameNotice;
   /**
    * 盤と札に効く CSS 変数（着せ替えと最後の手の印の色。ADR 0082・0150）。
    * 枠（ルーム・練習・棋譜）が外側の要素に付け、継承で盤と札に届ける。
@@ -73,6 +83,8 @@ export type GameViewProps = {
   ready: boolean;
   serverTime: number;
   selectionEpoch: number;
+  /** ルームに再接続するたびに変わる。練習・棋譜では渡さない。 */
+  connectionEpoch?: number;
   act: (action: unknown) => void;
   children: Snippet<[GameView]>;
 };

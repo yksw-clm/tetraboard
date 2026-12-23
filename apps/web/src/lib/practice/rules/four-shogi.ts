@@ -1,1 +1,1 @@
-export { fourShogi as rules } from "@tetraboard/four-shogi";
+export { fourShogiRules as rules } from "@tetraboard/four-shogi/rules";

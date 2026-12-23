@@ -1,3 +1,4 @@
+import { leaveOtherWaitingRooms } from "../room/playing-seats.ts";
 import { DurableObject, exports } from "cloudflare:workers";
 import { guard, logError } from "@tetraboard/error-log";
 import { ratedQueueSettings } from "@tetraboard/rating/public";
@@ -378,6 +379,15 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     const rows = this.#sql
       .exec<Player>("SELECT * FROM players WHERE room_id = ?", roomId)
       .toArray();
+    if (outcome.kind === "matched") {
+      this.ctx.waitUntil(
+        leaveOtherWaitingRooms(
+          this.env.DB,
+          roomId,
+          rows.map((row) => row.account_id),
+        ),
+      );
+    }
     const notices: (() => void)[] = [];
     this.ctx.storage.transactionSync(() => {
       for (const row of rows) {

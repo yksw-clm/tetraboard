@@ -1,10 +1,20 @@
+import {
+  claimPlayingSeatStatements,
+  isUniqueConflict,
+  resolvePlayingSeats,
+} from "@tetraboard/playing-seats";
+import {
+  askPlayingRoom,
+  formationSeatsStatement,
+  refreshFormationSeats,
+  releaseRatedRoom,
+} from "../room/playing-seats.ts";
 import { exports } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
 import { eloPolicy, skillPolicy } from "@tetraboard/rating";
 import {
   blockingRatedEntry,
   ratedEntryStatements,
-  releaseRoomEntriesStatement,
   resolveRatedEntries,
   type LiveRatedEntry,
 } from "@tetraboard/rating-store";
@@ -125,27 +135,49 @@ export async function formRoom(
     const { accountIds, gameId } = progress;
     let written = false;
     if (recover) {
-      const { results } = await db
-        .prepare("SELECT account_id FROM rated_entries WHERE room_id = ? AND game_id = ?")
-        .bind(roomId, gameId)
-        .all<{ account_id: string }>();
-      written = accountIds.every((id) => results.some((row) => row.account_id === id));
-      if (!written && results.length) await releaseRoomEntriesStatement(db, roomId).run();
+      const [{ results: entries }, { results: seats }] = await Promise.all([
+        db
+          .prepare("SELECT account_id FROM rated_entries WHERE room_id = ? AND game_id = ?")
+          .bind(roomId, gameId)
+          .all<{ account_id: string }>(),
+        formationSeatsStatement(db, roomId).all<{ account_id: string }>(),
+      ]);
+      written = accountIds.every(
+        (id) =>
+          entries.some((row) => row.account_id === id) &&
+          seats.some((row) => row.account_id === id),
+      );
+      if (!written) await releaseRatedRoom(db, roomId);
     }
     if (!written) {
       try {
-        const results = await db.batch(
-          ratedEntryStatements(db, { roomId, gameId, accountIds, now: Date.now() }),
-        );
+        const now = Date.now();
+        const results = await db.batch([
+          ...ratedEntryStatements(db, { roomId, gameId, accountIds, now }),
+          ...claimPlayingSeatStatements(db, {
+            roomId,
+            matchId: "",
+            accountIds,
+            now,
+            replaceRoom: false,
+          }),
+        ]);
         // 書けなかったのは、退会した人か利用を止めている人。どちらも同じに外す。
         const deleted = accountIds.filter((_, i) => results[i]?.meta.changes === 0);
         if (deleted.length) progress = { step: "release", discard: false, deleted };
       } catch (error) {
-        if (!(error instanceof Error && error.message.includes("UNIQUE constraint failed")))
-          throw error;
+        if (!isUniqueConflict(error)) throw error;
+        const playing = await resolvePlayingSeats(db, accountIds, {
+          now: Date.now(),
+          askRoom: askPlayingRoom,
+        });
         const blocked = new Map<string, LiveRatedEntry>();
         for (const id of accountIds) {
-          const entry = await blockingEntry(db, gameId, id);
+          const seat = playing.get(id);
+          const entry =
+            seat && seat.roomId !== roomId
+              ? { ...seat, gameId, status: "playing" as const }
+              : await blockingEntry(db, gameId, id);
           if (entry) blocked.set(id, entry);
         }
         return { kind: "blocked", blocked };
@@ -155,6 +187,24 @@ export async function formRoom(
       progress = { step: "create", input: await snapshots(db, roomId, progress), attempts: 0 };
     }
     saveProgress(sql, roomId, progress);
+  }
+
+  if (progress.step === "create" && progress.attempts < 3) {
+    const { gameId, seats } = progress.input;
+    const accountIds = seats.flatMap((seat) => (seat.kind === "human" ? [seat.playerId] : []));
+    const refreshed = await refreshFormationSeats(db, roomId, accountIds);
+    if (refreshed.kind === "blocked") {
+      await releaseRatedRoom(db, roomId);
+      const blocked = new Map<string, LiveRatedEntry>();
+      for (const [id, seat] of refreshed.blocked) {
+        blocked.set(id, { ...seat, gameId, status: "playing" });
+      }
+      return { kind: "blocked", blocked };
+    }
+    if (refreshed.kind === "release") {
+      progress = { step: "release", discard: false, deleted: refreshed.deleted };
+      saveProgress(sql, roomId, progress);
+    }
   }
 
   if (progress.step === "create") {
@@ -189,6 +239,6 @@ export async function formRoom(
     saveProgress(sql, roomId, progress);
   }
   const keepEntries = progress.keepEntries === true;
-  if (!keepEntries) await releaseRoomEntriesStatement(db, roomId).run();
+  if (!keepEntries) await releaseRatedRoom(db, roomId);
   return { kind: "release", discard: progress.discard, deleted: progress.deleted, keepEntries };
 }

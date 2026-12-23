@@ -122,6 +122,11 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
     state: T["state"],
     events: readonly T["event"][],
   ) => readonly number[] | null;
+  /** ADR 0188。席ごとの戦法のビット（0 以上の整数）。戦法を数えない局は null。 */
+  readonly tactics?: (record: {
+    readonly settings: T["settings"];
+    readonly events: readonly T["event"][];
+  }) => readonly number[] | null;
   /** 操作を確かめ、受け付けるなら出来事を返す。状態は変えない。 */
   readonly decide: (
     state: T["state"],

@@ -136,7 +136,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   ).toEqual(outcome);
 
   const players = await env.DB.prepare(
-    "SELECT seat, kind, account_id, rank, team, ended_at, turn_order, knockouts FROM match_players WHERE match_id = ? ORDER BY seat",
+    "SELECT seat, kind, account_id, rank, team, ended_at, turn_order, knockouts, tactics FROM match_players WHERE match_id = ? ORDER BY seat",
   )
     .bind(row.id)
     .all();
@@ -155,6 +155,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
       team: null,
       ended_at: row.ended_at,
       knockouts: null,
+      tactics: null,
       turn_order: seat === snapshot.pendingSeats[0] ? 1 : 2,
     })),
   );
@@ -343,6 +344,7 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
     eventsJson: "[]",
     turnOrder: null,
     knockouts: null,
+    tactics: null,
     players: [
       { kind: "human", playerId: "public-id-player" },
       { kind: "cpu", level: 1 },
@@ -477,6 +479,7 @@ test.each([false, true])(
       players: record.players,
       turnOrder: null,
       knockouts: null,
+      tactics: null,
       outcome: finished.outcome,
     });
     if (marked) {
@@ -494,7 +497,7 @@ test.each([false, true])(
   },
 );
 
-test("四人将棋の終局保存で CPU を含む全席に撃破数を書く", async () => {
+test("四人将棋の終局保存で CPU を含む全席に撃破数と戦法を書く", async () => {
   const id = "archive-knockouts";
   await archiveMatch(env.DB, {
     id,
@@ -508,6 +511,7 @@ test("四人将棋の終局保存で CPU を含む全席に撃破数を書く", 
     eventsJson: "[]",
     turnOrder: [1, 2, 3, 4],
     knockouts: [0, 2, 1, 0],
+    tactics: [0, 3, 0, 32768],
     players: [
       { kind: "human", playerId: "host" },
       { kind: "cpu", level: 1 },
@@ -525,9 +529,14 @@ test("四人将棋の終局保存で CPU を含む全席に撃破数を書く", 
     },
   });
   const { results } = await env.DB.prepare(
-    "SELECT knockouts FROM match_players WHERE match_id = ? ORDER BY seat",
+    "SELECT knockouts, tactics FROM match_players WHERE match_id = ? ORDER BY seat",
   )
     .bind(id)
     .all();
-  expect(results).toEqual([0, 2, 1, 0].map((knockouts) => ({ knockouts })));
+  expect(results).toEqual([
+    { knockouts: 0, tactics: 0 },
+    { knockouts: 2, tactics: 3 },
+    { knockouts: 1, tactics: 0 },
+    { knockouts: 0, tactics: 32768 },
+  ]);
 });

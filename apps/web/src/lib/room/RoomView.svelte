@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playingRoomHref } from "#lib/room/playing-elsewhere.ts";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import type { PlayerProfile } from "#lib/profile/players.ts";
   import { goto, invalidateAll, preloadData } from "$app/navigation";
@@ -45,6 +46,7 @@
   let stopped = $state<StopReason>();
   let openShareOnArrival = $state(false);
   let error = $state("");
+  let playingRoomId = $state<string>();
   let messages = $state<ChatMessage[]>([]);
   let chatError = $state("");
   let recentChat = $state<readonly ChatMessage[]>([]);
@@ -54,6 +56,7 @@
   let offset = $state(0);
   let now = $state(0);
   let selectionEpoch = $state(0);
+  let connectionEpoch = $state(0);
   /** 退室やトップへ移る途中。画面を止め、帯を「退室しています…」にする（ADR 0162）。 */
   let leaving = $state(false);
   let mounted = false;
@@ -86,6 +89,7 @@
     mounted = true;
     notFound = false;
     openShareOnArrival = takeArrivalShare(roomId);
+    playingRoomId = undefined;
     error = takeArrivalNotice(roomId) ?? "";
     const events = {
       snapshot: (value, skew) => {
@@ -110,10 +114,14 @@
       connected: (value) => {
         ready = value;
         if (!value) pacer.reset();
-        if (!value) selectionEpoch++;
+        if (!value) {
+          selectionEpoch++;
+          connectionEpoch++;
+        }
       },
-      error: (message) => {
+      error: (message, returnRoomId) => {
         error = message;
+        playingRoomId = returnRoomId;
       },
       chat: (incoming, replace) => {
         messages = (replace ? [...incoming] : [...messages, ...incoming]).slice(-100);
@@ -142,6 +150,7 @@
         }
       },
       stale: () => {
+        playingRoomId = undefined;
         error = "";
         selectionEpoch++;
       },
@@ -169,6 +178,7 @@
   }
 
   function act(action: unknown) {
+    playingRoomId = undefined;
     error = "";
     connection?.act(action);
   }
@@ -176,6 +186,7 @@
   async function home() {
     if (leaving) return;
     leaving = true;
+    playingRoomId = undefined;
     error = "";
     try {
       if (snapshot?.yourSeat == null) {
@@ -199,11 +210,13 @@
 
   async function join(seat: number) {
     if (await suspensionNotice?.block()) return;
+    playingRoomId = undefined;
     error = "";
     void connection?.join(seat);
   }
 
   function send(command: RoomCommand) {
+    playingRoomId = undefined;
     error = "";
     connection?.send(command);
   }
@@ -250,6 +263,9 @@
     {openShareOnArrival}
     arrivalShared={() => (openShareOnArrival = false)}
     {serverTime}
+    returnAction={playingRoomId === undefined
+      ? undefined
+      : { label: "対局へ戻る", onclick: () => void goto(playingRoomHref(playingRoomId!)) }}
     error={snapshot && !entry ? "このルームのゲームは表示できません。" : error}
     {home}
     {messages}
@@ -272,6 +288,7 @@
     ready={ready && !leaving}
     {serverTime}
     {selectionEpoch}
+    {connectionEpoch}
     {act}
     children={frame}
   />

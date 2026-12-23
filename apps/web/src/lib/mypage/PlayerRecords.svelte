@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TacticId } from "@tetraboard/four-shogi/tactics-table";
   import type { BadgeShow } from "#lib/badges/catalog.ts";
   import Button from "@tetraboard/ui/Button";
   import RecentMatchCard from "./RecentMatchCard.svelte";
@@ -11,12 +12,14 @@
     matchesUrl,
     mypage,
     statsEntry,
+    usedTactics,
     now,
   }: {
     showStandings?: boolean;
     badges?: BadgeShow;
     matchesUrl: string;
     mypage: MypageData;
+    usedTactics?: readonly TacticId[] | undefined;
     statsEntry?: boolean | undefined;
     now: number;
   } = $props();
@@ -59,6 +62,7 @@
     {:else}
       <StatsCard
         {statsEntry}
+        {usedTactics}
         {badges}
         standings={mypage.standings}
         ratings={mypage.ratings}

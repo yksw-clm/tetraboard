@@ -25,7 +25,11 @@ test("理由のない切断ではつなぎ直す", () => {
 });
 
 test("券が発行されたら WebSocket へ進む", () => {
-  expect(ticketAction(201, { ticket: "ticket" })).toEqual({ type: "connect", ticket: "ticket" });
+  expect(ticketAction(201, { ticket: "ticket" })).toEqual({
+    type: "connect",
+    ticket: "ticket",
+    waitingRoom: false,
+  });
 });
 
 test.each([
@@ -49,7 +53,7 @@ test.each([
 });
 
 test.each([
-  ["playing", { type: "state", state: { type: "room", roomId: "room" } }],
+  ["playing", { type: "state", state: { type: "playing", roomId: "room" } }],
   ["finished", { type: "retry", after: 5000, saving: true }],
 ] as const)("前の対局が %s のときの動き", (status, action) => {
   const entry = { roomId: "room", status };

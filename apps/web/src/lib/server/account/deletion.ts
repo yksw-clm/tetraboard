@@ -1,3 +1,4 @@
+import { resolvePlayingSeats } from "@tetraboard/playing-seats";
 import { imageKinds } from "#lib/images/kinds.ts";
 import { waitUntil } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
@@ -6,7 +7,7 @@ import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { resolveRatedEntries, type RoomEntryStatus } from "@tetraboard/rating-store";
 import { accountIds, deletionSql, hasSeat, hasSession } from "@tetraboard/account-deletion";
 
-type Rooms = { getByName(name: string): Pick<GameRoomRpc, "ratedEntryStatus"> };
+type Rooms = { getByName(name: string): Pick<GameRoomRpc, "ratedEntryStatus" | "isPlaying"> };
 
 /**
  * ルームに本人の席の状態を聞く（ADR 0043 決定 9 の askRoom）。席がなければ印を片付けてよい。
@@ -17,14 +18,27 @@ function askRoom(rooms: Rooms) {
     rooms.getByName(roomId).ratedEntryStatus({ accountId });
 }
 
-/** 退会の batch の前に、ルームが消えたあとも残ったレート戦の印を片付ける（ADR 0043 決定 9）。 */
-async function settleRatedEntries(db: D1Database, rooms: Rooms, id: string, now: number) {
+/** 退会を確かめる前に、本人と統合元の古い印を片付ける。 */
+async function settleSeatEntries(db: D1Database, rooms: Rooms, id: string, now: number) {
   const { results } = await db
-    .prepare(`SELECT DISTINCT account_id FROM rated_entries WHERE account_id IN (${accountIds})`)
+    .prepare(`
+    SELECT ids.account_id, EXISTS (
+      SELECT 1 FROM rated_entries WHERE account_id = ids.account_id
+    ) AS rated
+    FROM (${accountIds}) AS ids
+  `)
     .bind(id)
-    .all<{ account_id: string }>();
-  for (const { account_id: accountId } of results) {
-    await resolveRatedEntries(db, accountId, { now, askRoom: askRoom(rooms) });
+    .all<{ account_id: string; rated: number }>();
+  await resolvePlayingSeats(
+    db,
+    results.map((row) => row.account_id),
+    {
+      now,
+      askRoom: (roomId, playerId) => rooms.getByName(roomId).isPlaying({ playerId }),
+    },
+  );
+  for (const { account_id: accountId, rated } of results) {
+    if (rated) await resolveRatedEntries(db, accountId, { now, askRoom: askRoom(rooms) });
   }
 }
 
@@ -63,7 +77,7 @@ export async function deleteAccount(
   // 退会の前に Premium の契約を止める（ADR 0124 の決定 6）。止められなければ false。
   stopPremium: () => Promise<boolean>,
 ) {
-  await settleRatedEntries(db, rooms, id, now);
+  await settleSeatEntries(db, rooms, id, now);
   // 契約を止めたのに退会を断ることがないよう、Stripe を呼ぶ前に断る理由を確かめる。
   const before = await db
     .prepare(`
