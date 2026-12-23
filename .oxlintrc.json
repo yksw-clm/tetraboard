@@ -22,6 +22,41 @@
                   "**/realtime/src/**"
                 ],
                 "message": "realtime の実装は読み込まず、RPC の型は @tetraboard/realtime-api から読み込んでください（ADR 0005）。"
+              },
+              {
+                "group": ["#lib/practice/rules/shogi*", "**/practice/rules/shogi*"],
+                "message": "将棋の CPU 付きの規則は、将棋の練習のルートと cpu-rules.ts（CPU の Worker）だけが読みます。ほかから読むと、その画面の bundle に将棋の CPU が入ります（ADR 0056、ADR 0146）。"
+              }
+            ],
+            "paths": [
+              {
+                "name": "@tetraboard/shogi",
+                "allowTypeImports": true,
+                "message": "画面の bundle に将棋の CPU が入るので、値は @tetraboard/shogi/rules・/board・/adjudication・/settings から読み込んでください（ADR 0056）。"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/routes/games/shogi/practice/+page.svelte",
+        "apps/web/src/lib/practice/cpu-rules.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tetraboard/realtime",
+                  "@tetraboard/realtime/**",
+                  "**/apps/realtime/**",
+                  "**/realtime/src/**"
+                ],
+                "message": "realtime の実装は読み込まず、RPC の型は @tetraboard/realtime-api から読み込んでください（ADR 0005）。"
               }
             ],
             "paths": [

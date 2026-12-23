@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import { lobbyGames } from "../../apps/web/src/lib/lobby/catalog.ts";
 
 type Assets = { imports: string[]; stylesheets: string[] };
 type Manifest = {
@@ -9,6 +10,11 @@ type Manifest = {
 };
 const output = new URL("../../apps/web/.svelte-kit/output/", import.meta.url);
 export const client = new URL("client/", output);
+
+/** 練習のルート。練習できるゲームごとにある（ADR 0146）。 */
+export function practiceRoutes(): string[] {
+  return lobbyGames.filter((game) => game.canAddCpu).map(({ id }) => `/games/${id}/practice`);
+}
 
 export async function initialAssets(ids: readonly string[]) {
   const manifestUrl = new URL("server/manifest.js", output);
