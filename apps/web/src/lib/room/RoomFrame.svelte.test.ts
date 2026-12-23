@@ -26,6 +26,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   localStorage.removeItem(settingsKey);
   localStorage.removeItem("tetraboard:rating-prompt");
   sessionStorage.removeItem("rated-elimination:abc:0");
@@ -1251,4 +1252,123 @@ test("大会も数え、次のルームの結果を閉じるまで評価を待�
     .toHaveTextContent("送れませんでした。もう一度押してください。");
   await userEvent.keyboard("{Escape}");
   await expect.element(region).not.toBeInTheDocument();
+});
+
+const waiting: RoomSnapshot = {
+  ...snapshot,
+  status: "waiting",
+  pendingSeats: [],
+  seats: [snapshot.seats[0]!, null],
+};
+const guestArrived: RoomSnapshot = { ...waiting, seats: snapshot.seats };
+const ratedWaiting: RoomSnapshot = {
+  ...waiting,
+  rated: { aborted: false, saved: false, startDeadline: null, seats: [], result: null },
+};
+
+function noticeBrowser(permission: NotificationPermission = "granted") {
+  const requestPermission = vi
+    .fn<() => Promise<NotificationPermission>>()
+    .mockResolvedValue(permission);
+  vi.stubGlobal("Notification", { permission, requestPermission });
+  vi.stubGlobal("PushManager", function PushManager() {});
+  const close = vi.fn<() => void>();
+  const showNotification = vi
+    .fn<ServiceWorkerRegistration["showNotification"]>()
+    .mockResolvedValue(undefined);
+  const getNotifications = vi
+    .fn<(options: GetNotificationOptions) => Promise<{ close: () => void }[]>>()
+    .mockResolvedValue([{ close }]);
+  const getRegistration = vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue({
+    active: {},
+    showNotification,
+    getNotifications,
+  } as unknown as ServiceWorkerRegistration);
+  const visibilityState = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  function visibility(value: DocumentVisibilityState) {
+    visibilityState.mockReturnValue(value);
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+  return {
+    requestPermission,
+    getRegistration,
+    showNotification,
+    getNotifications,
+    close,
+    visibility,
+  };
+}
+
+test("非表示中に満席と開始を知らせ、戻ると同じタグの通知を閉じる", async () => {
+  const browser = noticeBrowser();
+  settings.setRoomNotice(true);
+  const screen = await render(RoomFrame, { ...props, view, snapshot: waiting });
+  browser.visibility("hidden");
+  await screen.rerender({ snapshot: guestArrived });
+  await expect.poll(() => browser.showNotification.mock.calls.length).toBe(1);
+  expect(browser.showNotification).toHaveBeenCalledWith("2人そろいました", {
+    body: "準備完了を押すと始まります。",
+    tag: "room-abc",
+    renotify: true,
+    icon: "/apple-touch-icon.png",
+    data: { url: location.pathname },
+  });
+  await screen.rerender({ snapshot: { ...guestArrived, readySeats: [0] } });
+  await screen.rerender({ snapshot });
+  await expect.poll(() => browser.showNotification.mock.calls.length).toBe(2);
+  expect(browser.showNotification).toHaveBeenLastCalledWith(
+    "対局が始まりました",
+    expect.objectContaining({ tag: "room-abc" }),
+  );
+  await screen.rerender({ snapshot: waiting });
+  await screen.rerender({ snapshot: guestArrived });
+  browser.visibility("visible");
+  await expect.poll(() => browser.close.mock.calls.length).toBe(1);
+  expect(browser.getNotifications).toHaveBeenCalledWith({ tag: "room-abc" });
+  expect(browser.showNotification).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  { reason: "表示中", hidden: false },
+  { reason: "ホスト以外", before: { yourSeat: null } },
+  { reason: "設定オフ", enabled: false },
+  { reason: "許可なし", permission: "default" as const },
+  { reason: "レート戦", before: { rated: ratedWaiting.rated } },
+])(
+  "$reason のルームは通知しない",
+  async ({ hidden = true, enabled = true, permission, before }) => {
+    const browser = noticeBrowser(permission);
+    settings.setRoomNotice(enabled);
+    const screen = await render(RoomFrame, { ...props, view, snapshot: { ...waiting, ...before } });
+    if (hidden) browser.visibility("hidden");
+    await screen.rerender({ snapshot: { ...guestArrived, ...before } });
+    expect(browser.getRegistration).not.toHaveBeenCalled();
+  },
+);
+
+test("ホストの通知ボタンは先に許可を聞いてから登録し、オンを表示する", async () => {
+  const browser = noticeBrowser("default");
+  browser.requestPermission.mockResolvedValue("granted");
+  const screen = await render(RoomFrame, { ...props, view, snapshot: waiting });
+  const button = screen.getByRole("button", { name: "人が来たら通知" });
+  await expect.element(button).toHaveAttribute("aria-pressed", "false");
+  await button.click();
+  const on = screen.getByRole("button", { name: "通知：オン" });
+  await expect.element(on).toHaveAttribute("aria-pressed", "true");
+  expect(browser.requestPermission).toHaveBeenCalledBefore(browser.getRegistration);
+  await expect.element(screen.getByText(/このタブは閉じないでください/u)).toBeVisible();
+  await on.click();
+  await expect.element(button).toHaveAttribute("aria-pressed", "false");
+  await screen.rerender({ snapshot: { ...waiting, yourSeat: null } });
+  await expect.element(button).not.toBeInTheDocument();
+});
+
+test("許可が拒否されていてもホストは押して案内を確認できる", async () => {
+  const browser = noticeBrowser("denied");
+  const screen = await render(RoomFrame, { ...props, view, snapshot: waiting });
+  const button = screen.getByRole("button", { name: "人が来たら通知" });
+  await button.click();
+  await expect.element(screen.getByText(/ブラウザの設定で許可してください/u)).toBeVisible();
+  await expect.element(button).toHaveAttribute("aria-pressed", "false");
+  expect(browser.getRegistration).not.toHaveBeenCalled();
 });

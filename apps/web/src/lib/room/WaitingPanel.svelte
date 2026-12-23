@@ -24,6 +24,9 @@
     join,
     invite,
     inviteLabel,
+    toggleNotice,
+    noticeEnabled = false,
+    noticePending = false,
     send,
   }: {
     roomName: string;
@@ -39,6 +42,9 @@
     ready: boolean;
     invite?: () => void;
     inviteLabel: string;
+    toggleNotice?: () => void;
+    noticeEnabled?: boolean;
+    noticePending?: boolean;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
   } = $props();
@@ -159,9 +165,36 @@
       {/if}
     </div>
   {/each}
-  {#if invite}
-    <div class="actions">
-      <Button onclick={invite}>{inviteLabel}</Button>
+  {#if invite || (host && toggleNotice)}
+    <div class="actions" class:paired={!!invite && host && !!toggleNotice}>
+      {#if invite}<Button onclick={invite}>{inviteLabel}</Button>{/if}
+      {#if host && toggleNotice}
+        <Button
+          class="notice-toggle"
+          aria-pressed={noticeEnabled}
+          disabled={!ready || noticePending}
+          onclick={toggleNotice}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              fill={noticeEnabled ? "currentColor" : "none"}
+              d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"
+            />
+            <path d="M10 21h4" />
+          </svg>
+          <FitText text={noticeEnabled ? "通知：オン" : "人が来たら通知"} minimum={0} />
+        </Button>
+      {/if}
     </div>
   {/if}
 </section>
@@ -324,6 +357,30 @@
     margin-top: auto;
     padding-top: var(--s3);
     display: grid;
+  }
+  .actions.paired {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2);
+  }
+  .actions.paired :global(.button) {
+    padding-inline: var(--s2);
+  }
+  .actions :global(.notice-toggle) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s1);
+    min-width: 0;
+    --fit-base: var(--fs-label);
+  }
+  .actions :global(.notice-toggle[aria-pressed="true"]) {
+    background: var(--c-accent-soft);
+    color: var(--c-accent-text);
+    --button-hover: var(--c-accent-soft);
+    --button-pressed: var(--c-accent-soft);
+  }
+  .actions svg {
+    flex: none;
   }
   /*
    * スマホの四人用の板は盤の高さまで低くなる（ADR 0057 の決定 3）。低いときは余白と行と

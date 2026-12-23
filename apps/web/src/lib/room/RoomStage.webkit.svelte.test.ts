@@ -9,6 +9,8 @@ import type { GameView } from "./game-view";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
+vi.mock("#lib/push/support.ts", () => ({ pushSupport: () => "ok" }));
+
 const transport = vi.hoisted(() => ({
   snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
   connected: undefined as ((ready: boolean) => void) | undefined,
@@ -307,6 +309,17 @@ test.each([
     const gap = parseFloat(style.getPropertyValue(lobby.height < 330 ? "--s2" : "--s3"));
     expect(invite.top - rect(".lobby .row:nth-last-child(2)").bottom).toBeGreaterThanOrEqual(gap);
     expect(invite.bottom).toBeLessThan(lobby.bottom);
+    const actions = rect(".lobby .actions");
+    const toggle = panel.getByRole("button", { name: "人が来たら通知" }).element();
+    const button = toggle.getBoundingClientRect();
+    expect(actions.bottom).toBeLessThanOrEqual(rect(".lobby .panel").bottom);
+    expect(button.right).toBeLessThanOrEqual(actions.right);
+    expect(button.top).toBe(invite.top);
+    const label = toggle.querySelector(".label")!;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    expect(range.getClientRects()).toHaveLength(1);
+    expect(range.getBoundingClientRect().right).toBeLessThanOrEqual(button.right);
     await screen.unmount();
   }
 });

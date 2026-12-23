@@ -41,6 +41,10 @@
   import RoomStage from "./RoomStage.svelte";
   import RatedIntro from "#lib/rated/RatedIntro.svelte";
   import RoomStatus from "./RoomStatus.svelte";
+  import { loadSettings, settings } from "#lib/settings/settings.svelte.ts";
+  import { pushSupport } from "#lib/push/support.ts";
+  import { enableRoomNotice } from "#lib/push/enable-room-notice.ts";
+  import { watchRoomNotice } from "./room-notice.ts";
   import WaitingPanel from "./WaitingPanel.svelte";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
@@ -449,7 +453,49 @@
     if (duration !== undefined) untrack(() => soundPlayer.play(["clock"], duration));
   });
 
+  const roomNotices = watchRoomNotice();
+  const noticeEligible = $derived(host && !practice && !fixedSeats && !closed);
+  let canNotify = $state(false);
+  let savingNotice = $state(false);
+  let noticeToast = $state("");
+  let noticeToastTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function updateRoomNotice() {
+    roomNotices.update(
+      noticeEligible && settings.roomNotice,
+      roomId,
+      snapshot,
+      rulesGame?.name ?? view.header.title,
+    );
+  }
+
+  $effect(updateRoomNotice);
+
+  async function toggleRoomNotice() {
+    if (settings.roomNotice) {
+      settings.setRoomNotice(false);
+      noticeToast = "";
+      clearTimeout(noticeToastTimer);
+      return;
+    }
+    const enabling = enableRoomNotice();
+    savingNotice = true;
+    try {
+      const permission = await enabling;
+      if (permission === undefined) return;
+      noticeToast =
+        permission === "granted"
+          ? "ほかのタブを見ている間に人が来たら通知します。このタブは閉じないでください。"
+          : "ブラウザで通知が止められています。ブラウザの設定で許可してください。";
+      clearTimeout(noticeToastTimer);
+      noticeToastTimer = setTimeout(() => (noticeToast = ""), 5000);
+    } finally {
+      savingNotice = false;
+    }
+  }
+
   function visibility() {
+    updateRoomNotice();
     if (document.visibilityState !== "visible") {
       firstClockSnapshot = false;
       clockBaseline = true;
@@ -460,6 +506,9 @@
 
   onMount(() => {
     soundPlayer.prepare();
+    loadSettings();
+    const support = pushSupport();
+    canNotify = support === "ok" || support === "denied";
     const media = matchMedia("(min-width: 1024px)");
     document.addEventListener("visibilitychange", visibility);
     const update = () => (desktop = media.matches);
@@ -470,6 +519,8 @@
       document.removeEventListener("visibilitychange", visibility);
       soundPlayer.stopClock();
       clearTimeout(toastTimer);
+      clearTimeout(noticeToastTimer);
+      roomNotices.reset();
     };
   });
 
@@ -579,6 +630,9 @@
     {join}
     invite={canInvite ? invite : undefined}
     {inviteLabel}
+    toggleNotice={noticeEligible && waiting && canNotify ? toggleRoomNotice : undefined}
+    noticeEnabled={settings.roomNotice}
+    noticePending={savingNotice}
     {send}
   />
 {/snippet}
@@ -702,7 +756,11 @@
       seconds={introSeconds}
     />
   {/if}
-  {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
+  {#if noticeToast && !resultOpen}
+    <div class="notice-toast" role="status">{noticeToast}</div>
+  {:else if toast && !resultOpen}
+    <ChatToast {players} message={toast} open={openChat} />
+  {/if}
   <RatingAfterMatch bind:this={rating} {snapshot} practice={!!practice} />
   {#if resultOpen && result && snapshot?.outcome}
     {@const badgeGame = lobbyGame(snapshot.gameId)}
@@ -848,6 +906,22 @@
 {/if}
 
 <style>
+  .notice-toast {
+    position: fixed;
+    inset-block-start: var(--s2);
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    z-index: var(--chat-toast-layer);
+    width: min(calc(100% - var(--s4)), var(--chat-toast-width));
+    padding: var(--s2) var(--s3);
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-button);
+    background: var(--c-surface);
+    color: var(--c-text);
+    box-shadow: var(--shadow-overlay);
+    font-size: var(--fs-label);
+  }
+
   .room {
     display: contents;
     --top-height: 48px;

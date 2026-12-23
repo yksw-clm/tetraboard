@@ -2,10 +2,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import NotificationsPage from "../../routes/(app)/settings/(tabs)/notifications/+page.svelte";
 import TournamentPush from "../tournaments/TournamentPush.svelte";
-import { readGames, setGames } from "./client.ts";
+import { ensureRegistration, readGames, setGames } from "./client.ts";
 import { pushSupport } from "./support.ts";
+import { settings as localSettings } from "#lib/settings/settings.svelte.ts";
 
 vi.mock("./client.ts", () => ({
+  ensureRegistration: vi.fn<typeof ensureRegistration>(),
   readGames: vi.fn<typeof readGames>(),
   setGames: vi.fn<typeof setGames>(),
 }));
@@ -30,6 +32,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();
+  localSettings.setRoomNotice(false);
 });
 
 test("大会では許可を聞いたあとゲームをオンにし、止めるとオフに戻す", async () => {
@@ -142,6 +145,8 @@ test.each([
   vi.mocked(pushSupport).mockReturnValue(support);
   const screen = await settings(key);
   await expect.element(screen.getByText(notice)).toBeVisible();
+  const room = screen.getByRole("group", { name: /ルームに人が来た/u });
+  await expect.element(room.getByRole("radio", { name: "オン" })).toBeDisabled();
   const shogi = screen.getByRole("group", { name: /四人将棋大会の開始/u });
   await expect.element(shogi.getByRole("radio", { name: "オン" })).toBeDisabled();
 });
@@ -152,11 +157,15 @@ test("許可済みなら設定の帯に受け取れることを表示する", as
   await expect.element(screen.getByText("このブラウザは通知を受け取れます。")).toBeVisible();
 });
 
-test("公開鍵がなければ端末の設定は出ない", async () => {
+test("公開鍵がなくてもルームの通知だけを選べる", async () => {
   const screen = await settings(null);
-  await expect
-    .element(screen.getByRole("heading", { name: "ブラウザ通知（この端末）" }))
-    .not.toBeInTheDocument();
+  const room = screen.getByRole("group", { name: /ルームに人が来た/u });
+  const roomOn = room.getByRole("radio", { name: "オン" });
+  await roomOn.click();
+  await expect.element(roomOn).toBeChecked();
+  expect(localSettings.roomNotice).toBe(true);
+  expect(requestPermission).toHaveBeenCalledBefore(vi.mocked(ensureRegistration));
+  await expect.element(screen.getByRole("group", { name: /大会の開始/u })).not.toBeInTheDocument();
   expect(readGames).not.toHaveBeenCalled();
 });
 
@@ -176,11 +185,20 @@ test("セッションがなければ大会ページと通知設定で切り替�
   const settingsPage = await settings(key, false);
   const card = settingsPage.getByRole("group", { name: "ブラウザ通知（この端末）" });
   await expect
-    .element(card.getByText("ログインするか、ゲストで遊び始めると選べます。"))
+    .element(card.getByText("ログインするか、ゲストで遊び始めると大会の開始の通知を選べます。"))
     .toBeVisible();
   await expect
     .element(card.getByRole("link", { name: "ログイン" }))
     .toHaveAttribute("href", "/login?returnTo=%2Fsettings%2Fnotifications");
   const shogi = card.getByRole("group", { name: /四人将棋大会の開始/u });
   await expect.element(shogi.getByRole("radio", { name: "オン" })).toBeDisabled();
+});
+
+test("ルームの通知を許可しなければオフに戻す", async () => {
+  requestPermission.mockResolvedValue("default");
+  const screen = await settings(null);
+  const room = screen.getByRole("group", { name: /ルームに人が来た/u });
+  await room.getByRole("radio", { name: "オン" }).click();
+  await expect.element(room.getByRole("radio", { name: "オフ" })).toBeChecked();
+  expect(ensureRegistration).not.toHaveBeenCalled();
 });

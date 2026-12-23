@@ -4,10 +4,12 @@
   import { onMount } from "svelte";
   import Segmented from "@tetraboard/ui/Segmented";
   import InstallHelp from "./InstallHelp.svelte";
+  import { loadSettings, settings } from "#lib/settings/settings.svelte.ts";
+  import { enableRoomNotice } from "./enable-room-notice.ts";
   import { pushDevice } from "./device.svelte.ts";
   import { pushGameIds, pushGameLabels, type PushGameId } from "./games.ts";
 
-  let { publicKey, canSave }: { publicKey: string; canSave: boolean } = $props();
+  let { publicKey, canSave }: { publicKey?: string | null; canSave: boolean } = $props();
   const device = pushDevice(() => publicKey);
   const options = [
     { value: "on", label: "オン" },
@@ -15,7 +17,31 @@
   ];
   const unavailable = $derived(!!device.support && device.support !== "ok");
   let pending = $state<{ game: PushGameId; enabled: boolean }>();
-  onMount(device.start);
+  let roomSaving = $state(false);
+  let roomFailed = $state(false);
+  onMount(() => {
+    loadSettings();
+    return device.start();
+  });
+
+  async function chooseRoom(value: string | undefined) {
+    if (value === undefined || settings.roomNotice === (value === "on")) return;
+    roomFailed = false;
+    if (value === "off") {
+      settings.setRoomNotice(false);
+      roomFailed = settings.saveFailed;
+      return;
+    }
+    const requested = enableRoomNotice();
+    roomSaving = true;
+    try {
+      const permission = await requested;
+      roomFailed = permission === undefined || (permission === "granted" && settings.saveFailed);
+      device.refreshSupport();
+    } finally {
+      roomSaving = false;
+    }
+  }
 
   async function choose(game: PushGameId, value: string | undefined) {
     if (value === undefined || device.games[game] === (value === "on")) return;
@@ -31,10 +57,11 @@
 
 <h2 id="browser-push-heading">ブラウザ通知（この端末）</h2>
 <div class="card" role="group" aria-labelledby="browser-push-heading">
-  {#if !canSave}
-    <p>ログインするか、ゲストで遊び始めると選べます。</p>
+  {#if publicKey && !canSave}
+    <p class="login">ログインするか、ゲストで遊び始めると大会の開始の通知を選べます。</p>
     <Button href="/login?returnTo=%2Fsettings%2Fnotifications">ログイン</Button>
-  {:else if device.support}
+  {/if}
+  {#if device.support}
     <div class="status" class:unavailable>
       {#if device.support === "denied"}
         このブラウザで、TetraBoard
@@ -51,10 +78,21 @@
       {/if}
     </div>
   {/if}
-  {#each pushGameIds as game (game)}
+  <fieldset class:unavailable disabled={device.support !== "ok" || roomSaving || device.saving}>
+    <legend>
+      ルームに人が来た
+      <small>自分が作ったルームの待機の画面を開いている間</small>
+    </legend>
+    <Segmented
+      name="room-notice"
+      {options}
+      bind:value={() => (roomSaving || settings.roomNotice ? "on" : "off"), chooseRoom}
+    />
+  </fieldset>
+  {#each publicKey ? pushGameIds : [] as game (game)}
     <fieldset
       class:unavailable
-      disabled={!canSave || !device.ready || device.saving || unavailable}
+      disabled={!canSave || !device.ready || device.saving || roomSaving || unavailable}
     >
       <legend>
         {pushGameLabels[game].name}大会の開始
@@ -73,7 +111,7 @@
       />
     </fieldset>
   {/each}
-  {#if device.failed}<p role="alert">通知の設定を保存できませんでした。</p>{/if}
+  {#if device.failed || roomFailed}<p role="alert">通知の設定を保存できませんでした。</p>{/if}
 </div>
 
 <style>
