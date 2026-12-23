@@ -96,13 +96,16 @@ test("開始時に Alarm を合わせ、期限ちょうどに時間切れで終�
 });
 
 test("持ち時間を使い切っても手番ごとに秒読みで打て、秒読みを過ぎると時間切れになる", async () => {
-  const { room, snapshot, startedAt } = await startGame("clock-byoyomi");
+  const { room, snapshot, startedAt, deadline } = await startGame("clock-byoyomi");
   const { seat } = turn(snapshot);
   let now = startedAt + mainMs + 400;
   vi.setSystemTime(now);
   let current = unwrap(await room.act(move(snapshot)));
   expect(turn(current).seat).not.toBe(seat);
   expect((current.game as ReversiView).clock.remainingMs[seat]).toBe(0);
+  expect(await readAlarm(room)).toBe(deadline);
+  vi.setSystemTime(deadline);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
   expect(await readAlarm(room)).toBe(now + mainMs + byoyomiMs);
 
   for (let i = 0; i < 2; i += 1) {
