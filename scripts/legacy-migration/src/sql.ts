@@ -146,3 +146,10 @@ export function applyStatements(d1: D1, files: StatementFile[], replay?: "replay
     }
   }
 }
+
+// 集計と tallied の書き込みは、再試行しても二重にならないようにまとめる。
+export function applyTallyBatch(d1: D1, sql: readonly string[]): void {
+  const db = d1 as Partial<BatchD1>;
+  if (!db.atomic) violation("tallies", 1, "集計には D1 のトランザクションが必要");
+  db.atomic(sql, "replay-safe");
+}

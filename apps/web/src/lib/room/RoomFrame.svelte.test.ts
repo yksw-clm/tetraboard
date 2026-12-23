@@ -315,7 +315,7 @@ test("レート戦の秒読みで対局者を紹介し、開始後は CPU の札
       saved: false,
       startDeadline: 5000,
       seats: [
-        { rating: 1523, games: 2 },
+        { rating: 1523, games: 2, record: { matches: 412, wins: 121 } },
         { rating: 1550, games: null },
       ],
       result: null,
@@ -326,6 +326,9 @@ test("レート戦の秒読みで対局者を紹介し、開始後は CPU の札
   const intro = screen.getByRole("region", { name: "対局者の紹介" });
   await expect.element(intro.getByRole("timer")).toHaveTextContent("4 秒後に始まります");
   await expect.element(intro.getByText("認定中 2/5局")).toBeVisible();
+  await expect.element(intro.getByText("412局")).toBeVisible();
+  await expect.element(intro.getByText("勝利 121回")).toBeVisible();
+  await expect.element(intro.getByText(/撃破/)).not.toBeInTheDocument();
   await expect.element(intro.getByText("1550")).toBeVisible();
   expect(screen.container.querySelector(".lobby")).toBeNull();
   await screen.rerender({ serverTime: 1100 });
@@ -372,7 +375,18 @@ test("四人将棋のレート戦では紹介・席札・手番・カード・�
       { kind: "cpu", level: { rated: "four-shogi-rated-5-v1" } },
     ],
     pendingSeats: [2],
-    rated: { aborted: false, saved: false, startDeadline: null, seats: [], result: null },
+    rated: {
+      aborted: false,
+      saved: false,
+      startDeadline: null,
+      result: null,
+      seats: [
+        { rating: 1700, games: 10, record: { matches: 412, wins: 121, knockouts: 389 } },
+        { rating: 1500, games: null },
+        { rating: 1500, games: null },
+        { rating: 1600, games: null },
+      ],
+    },
   };
   const screen = await render(RoomFrame, {
     ...props,
@@ -390,6 +404,8 @@ test("四人将棋のレート戦では紹介・席札・手番・カード・�
   });
   const intro = screen.getByRole("region", { name: "対局者の紹介" });
   await expect.element(intro.getByText(/^ヨツメ 2\s*（CPU）$/)).toBeVisible();
+  await expect.element(intro.getByText("優勝 121回")).toBeVisible();
+  await expect.element(intro.getByText("撃破 389人")).toBeVisible();
   await screen.rerender({ snapshot: { ...rated, status: "playing", startsAt: null } });
   for (const name of ["ヨツメ 1", "ヨツメ 2", "カコイ 3"]) {
     await expect.element(screen.getByText(name, { exact: true })).toBeVisible();
@@ -709,7 +725,7 @@ test("レート戦の結果は保存を待って本人の順位を出し、除�
   });
   await expect
     .element(dialog.getByRole("link", { name: "順位はランキングのページで確かめられます" }))
-    .toHaveAttribute("href", "/games/reversi/ranking");
+    .toHaveAttribute("href", "/games/reversi/ranking?type=rating");
 });
 
 test("自分の発言とチャットを見ている間はトーストを出さない", async () => {

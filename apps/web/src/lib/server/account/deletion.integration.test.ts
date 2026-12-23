@@ -556,6 +556,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "legacy_record_accounts.account_id", // accounts の削除で連鎖する。
     "legacy_tournament_results.account_id", // アカウントの削除で連鎖して消す。
     "match_players.account_id",
+    "match_tallies.account_id", // アカウントの削除で連鎖して消す。
     "moderation_actions.admin_id",
     "moderation_actions.target_id",
     "open_room_seats.account_id",

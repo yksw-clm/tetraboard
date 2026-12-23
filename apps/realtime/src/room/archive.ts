@@ -1,3 +1,4 @@
+import { tallyStatements } from "@tetraboard/match-tallies";
 import type { Outcome } from "@tetraboard/game-core";
 import type { SeatOccupant } from "@tetraboard/realtime-api";
 
@@ -101,5 +102,6 @@ export function archiveMatch(
         ),
     ),
     ...(match.rated?.statements ?? []),
+    ...tallyStatements("match").map((sql) => db.prepare(sql).bind(match.id)),
   ]);
 }

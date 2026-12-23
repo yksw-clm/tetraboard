@@ -97,6 +97,9 @@
           </span>
         </span>
       {/if}
+      <a class="ranking-link" href={`/games/${game.id}/ranking`}>
+        ランキング <span aria-hidden="true">›</span>
+      </a>
     </div>
     {#if game.seats === 4}
       <div class="modes" role="group" aria-label="モード">
@@ -216,6 +219,12 @@
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-panel);
     padding: var(--s4);
+  }
+  .ranking-link {
+    margin-inline-start: auto;
+    color: var(--c-accent);
+    font-size: var(--fs-small);
+    white-space: nowrap;
   }
   .heading,
   .game-heading {

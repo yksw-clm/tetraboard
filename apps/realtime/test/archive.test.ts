@@ -334,6 +334,7 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
     id: "public-id-first",
     roomId: null,
     gameId: "reversi",
+    tournamentId: "cup",
     rulesVersion: 1,
     seatCount: 2,
     startedAt: 1,
@@ -343,7 +344,7 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
     turnOrder: null,
     knockouts: null,
     players: [
-      { kind: "human", playerId: "first" },
+      { kind: "human", playerId: "public-id-player" },
       { kind: "cpu", level: 1 },
     ],
     outcome: {
@@ -357,8 +358,20 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
   const firstId = "1111111111";
   const secondId = "2222222222";
   const other = { ...match, id: "public-id-second" };
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind("public-id-player").run();
   await archiveMatch(env.DB, match, () => firstId);
   await archiveMatch(env.DB, match, () => secondId);
+  const readTally = () =>
+    env.DB.prepare(`
+    SELECT period, matches, wins FROM match_tallies
+    WHERE account_id = ? AND game_id = ? ORDER BY period
+  `)
+      .bind(match.players[0].playerId, match.gameId)
+      .all();
+  expect((await readTally()).results).toEqual([
+    { period: "1970-01", matches: 1, wins: 1 },
+    { period: "all", matches: 1, wins: 1 },
+  ]);
   await expect(archiveMatch(env.DB, other, () => firstId)).rejects.toThrow(/matches\.public_id/);
   const readIds = () =>
     env.DB.prepare("SELECT id, public_id FROM matches WHERE id IN (?, ?) ORDER BY id")
@@ -369,6 +382,10 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
   expect((await readIds()).results).toEqual([
     { id: match.id, public_id: firstId },
     { id: other.id, public_id: secondId },
+  ]);
+  expect((await readTally()).results).toEqual([
+    { period: "1970-01", matches: 2, wins: 2 },
+    { period: "all", matches: 2, wins: 2 },
   ]);
 });
 

@@ -7,9 +7,9 @@ import {
   openRoomPlayersStatement,
   openRoomsStatement,
   readOpenRoomRows,
-  readOpenRooms,
 } from "#lib/server/lobby/open-rooms.ts";
-import { rankingTopStatement, readRankingResults } from "#lib/server/rating/ranking.ts";
+import { countRankingTopStatement, readCountTop } from "#lib/server/rating/count-ranking.ts";
+import { rankingMonth } from "#lib/rating/count-ranking.ts";
 import { ownRatingsStatement, readOwnRatings } from "#lib/server/rating/reads.ts";
 import { ratingSystem } from "#lib/rating/open-games.ts";
 import type { PageServerLoad } from "./$types";
@@ -20,27 +20,20 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
   depends(openRoomsDependency);
   const accountId = locals.session?.accountId ?? null;
   const db = env.DB;
-  if (ratingSystem(game.id) === null) {
-    return {
-      game,
-      rooms: await readOpenRooms(db, accountId, game.id),
-      rankingOpen: false,
-      leader: null,
-      ownRating: null,
-    };
-  }
+  const ratedOpen = ratingSystem(game.id) !== null;
+  const now = Date.now();
   const [roomRows, playerRows, rankRows, ownRows] = await db.batch([
     openRoomsStatement(db, accountId, game.id),
     openRoomPlayersStatement(db, accountId, game.id),
-    rankingTopStatement(db, game.id, 1),
-    ...(accountId ? [ownRatingsStatement(db, accountId, { membersOnly: true })] : []),
+    countRankingTopStatement(db, game.id, rankingMonth(now), "wins", 1, now),
+    ...(accountId && ratedOpen ? [ownRatingsStatement(db, accountId, { membersOnly: true })] : []),
   ]);
-  const [leader] = readRankingResults(game.id, [rankRows!]).top;
+  const [leader] = readCountTop(rankRows!, now);
   return {
     game,
     rooms: readOpenRoomRows(roomRows!.results, playerRows!.results),
-    rankingOpen: true,
+    ratedOpen,
     ownRating: readOwnRatings(ownRows?.results ?? []).find((row) => row.gameId === game.id) ?? null,
-    leader: leader ? { name: leader.player.name, rating: leader.rating } : null,
+    leader: leader ? { name: leader.player.name, wins: leader.value } : null,
   };
 };

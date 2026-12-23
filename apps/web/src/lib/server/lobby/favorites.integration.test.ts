@@ -4,6 +4,7 @@ import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
 import * as announcements from "#lib/server/announcements/reads.ts";
 import { countD1Trips } from "../../../../test/d1-trips.ts";
 import { load } from "../../../routes/(app)/+page.server";
+import { rankingMonth } from "#lib/rating/count-ranking.ts";
 import { load as loadGame } from "../../../routes/(app)/games/[gameId]/+page.server";
 import { DELETE, PUT } from "../../../routes/api/account/favorite-games/[gameId]/+server";
 
@@ -214,7 +215,7 @@ test("開いたゲームがなければ、ロビーは本人のレートの文�
   }
 });
 
-test("ゲームのページは開いたゲームの首位だけを公開ルームと一緒に読む", async () => {
+test("ゲームのページは今月の首位だけを公開ルームと一緒に読む", async () => {
   const leader = "game-ranking-leader";
   const second = "game-ranking-second";
   await env.DB.batch([
@@ -226,20 +227,26 @@ test("ゲームのページは開いたゲームの首位だけを公開ルー�
       "INSERT INTO profiles (account_id, display_name, updated_at) VALUES (?, 'たろう', 0)",
     ).bind(leader),
     env.DB.prepare(`
-      INSERT INTO ratings VALUES (?1, 'four-shogi', 27.24, 2, 6, 0),
-        (?2, 'four-shogi', 26, 2, 8, 0), (?1, 'four-reversi', 27, 2, 7, 0)
-    `).bind(leader, second),
+      INSERT INTO match_tallies VALUES
+        (?1, 'four-shogi', ?3, 18, 8, 0, 1, 1, NULL),
+        (?2, 'four-shogi', ?3, 24, 6, 0, 1, 1, NULL),
+        (?2, 'four-shogi', 'all', 100, 99, 0, 1, 1, NULL),
+        (?1, 'four-reversi', ?3, 5, 3, 0, 1, 1, NULL)
+    `).bind(leader, second, rankingMonth(Date.now())),
   ]);
   const trips = countD1Trips();
   try {
     expect(await loadGamePage("four-shogi")).toMatchObject({
-      rankingOpen: true,
-      leader: { name: "たろう", rating: 1612 },
+      ratedOpen: true,
+      leader: { name: "たろう", wins: 8 },
     });
     expect(trips()).toBe(1);
-    expect(await loadGamePage("reversi")).toMatchObject({ rankingOpen: true, leader: null });
+    expect(await loadGamePage("reversi")).toMatchObject({ ratedOpen: true, leader: null });
     expect(trips()).toBe(2);
-    expect(await loadGamePage("four-reversi")).toMatchObject({ rankingOpen: false, leader: null });
+    expect(await loadGamePage("four-reversi")).toMatchObject({
+      ratedOpen: false,
+      leader: { name: "たろう", wins: 3 },
+    });
     expect(trips()).toBe(3);
   } finally {
     vi.restoreAllMocks();

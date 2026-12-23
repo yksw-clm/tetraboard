@@ -25,6 +25,7 @@ export interface D1 {
 
 export interface BatchD1 extends D1 {
   batch(statements: readonly string[], replay?: Replay): void;
+  atomic(statements: readonly string[], replay?: Replay): void;
 }
 
 export type Destination = { local: true } | { local: false; database: string; name: string };
@@ -300,6 +301,15 @@ export function connectCf(
         replay === "replay-safe",
       );
     },
+    atomic(statements, replay) {
+      // SQL を 1 つのクエリにまとめ、文の途中までを流し直すことがないようにする。
+      request(
+        "--body",
+        JSON.stringify({ sql: statements.join("\n") }),
+        1,
+        replay === "replay-safe",
+      );
+    },
     query<T>(sql: string, params: readonly string[]): T[] {
       checkSelect({ sql, params });
       const results = params.length
@@ -315,21 +325,23 @@ export function connectCf(
 }
 
 export function connectSqlite(database: DatabaseSync): BatchD1 {
+  function batch(statements: readonly string[]) {
+    database.exec("BEGIN");
+    try {
+      for (const sql of statements) database.exec(sql);
+      database.exec("COMMIT");
+    } catch (error) {
+      database.exec("ROLLBACK");
+      throw error;
+    }
+  }
   return {
     local: true,
     execute(sql) {
       database.exec(sql);
     },
-    batch(statements) {
-      database.exec("BEGIN");
-      try {
-        for (const sql of statements) database.exec(sql);
-        database.exec("COMMIT");
-      } catch (error) {
-        database.exec("ROLLBACK");
-        throw error;
-      }
-    },
+    batch,
+    atomic: batch,
     query<T>(sql: string, params: readonly string[]): T[] {
       assertSelect(sql);
       return database.prepare(sql).all(...params) as T[];

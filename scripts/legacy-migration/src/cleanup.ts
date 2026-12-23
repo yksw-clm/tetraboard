@@ -1,3 +1,4 @@
+import { rebuildTallyStatements } from "@tetraboard/match-tallies";
 import { primaryKey, tableColumns, tableRows } from "./account-tables.ts";
 import { checkStageOrder, finishCleanup, readBaseline } from "./baseline.ts";
 import { checkCleanup, checkWriteTarget } from "./guards.ts";
@@ -5,7 +6,7 @@ import { manifest } from "./jsonl.ts";
 import { violation } from "./errors.ts";
 import type { D1 } from "./d1.ts";
 import { publishFile, stagePath } from "./paths.ts";
-import { applyStatements, literal, statements } from "./sql.ts";
+import { applyStatements, applyTallyBatch, literal, statements } from "./sql.ts";
 
 import { accountsStage, stageTableNames, tableStageDefinition } from "./stages.ts";
 import type { TableStage } from "./stages.ts";
@@ -53,13 +54,15 @@ export function cleanup(
     );
   }
   const name = "cleanup.sql";
-  publishFile(work, definition.output, name, batches.join(""), force);
+  const rebuild = stage === "matches" ? rebuildTallyStatements() : [];
+  publishFile(work, definition.output, name, [...batches, ...rebuild].join("\n"), force);
   if (d1 && before) {
     applyStatements(
       d1,
       batches.map((sql, index) => ({ name, sql, line: index + 1 })),
       "replay-safe", // 同じ条件の DELETE で消した行は、次の実行では見つからない。
     );
+    if (rebuild.length) applyTallyBatch(d1, rebuild);
     return finishCleanup(work, d1, before, stage, tables);
   }
   return true;

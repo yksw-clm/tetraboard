@@ -128,6 +128,7 @@ const migrations = [
     released_at INTEGER
   );`,
   "ALTER TABLE tournament ADD COLUMN points TEXT",
+  "ALTER TABLE rated_seats ADD COLUMN record TEXT;",
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {

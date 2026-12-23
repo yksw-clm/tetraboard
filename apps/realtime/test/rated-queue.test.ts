@@ -248,7 +248,7 @@ test("ルームの開始で行が消え、組む前の券は断る", async () =>
   const id = await match();
   const game = room(id);
   expect((await snapshot(game)).rated?.seats).toEqual(
-    Array.from({ length: 2 }, () => ({ rating: 1500, games: 0 })),
+    Array.from({ length: 2 }, () => ({ rating: 1500, games: 0, record: { matches: 0, wins: 0 } })),
   );
   const again = await join("a");
   await again.closed;
@@ -433,19 +433,35 @@ test("印を書いたあとに起き直すと、同じ組の控えを読んで�
   await env.DB.prepare("INSERT INTO accounts(id,created_at) VALUES (?,0)")
     .bind(prefix + "a")
     .run();
-  await env.DB.prepare("INSERT INTO ratings VALUES (?, 'reversi', 1750, NULL, 12, 0)")
-    .bind(prefix + "a")
-    .run();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO ratings VALUES (?, 'reversi', 1750, NULL, 12, 0)").bind(
+      prefix + "a",
+    ),
+    env.DB.prepare(`
+      INSERT INTO match_tallies VALUES
+        (?1, 'reversi', 'all', 42, 12, 0, 1, 1, NULL),
+        (?1, 'reversi', '2026-12', 5, 2, 0, 1, 1, NULL)
+    `).bind(prefix + "a"),
+  ]);
   await evictDurableObject(queue);
   await tick();
   expect(await rows()).toMatchObject([
     { state: "matched", room_id: id },
     { state: "matched", room_id: id },
   ]);
-  expect((await snapshot(room(id))).rated?.seats).toEqual([
-    { rating: 1750, games: 12 },
-    { rating: 1500, games: 0 },
-  ]);
+  const game = room(id);
+  const expected = [
+    { rating: 1750, games: 12, record: { matches: 42, wins: 12 } },
+    { rating: 1500, games: 0, record: { matches: 0, wins: 0 } },
+  ];
+  expect((await snapshot(game)).rated?.seats).toEqual(expected);
+  await env.DB.prepare(
+    "UPDATE match_tallies SET matches = 43 WHERE account_id = ? AND period = 'all'",
+  )
+    .bind(prefix + "a")
+    .run();
+  await evictDurableObject(game);
+  expect((await snapshot(game)).rated?.seats).toEqual(expected);
 });
 
 test("組んでいる間の別ゲームへの接続を断り、cancel した人は成立後に退室する", async () => {
