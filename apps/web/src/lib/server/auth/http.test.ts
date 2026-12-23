@@ -728,12 +728,14 @@ test.each([
   expect(resolve).not.toHaveBeenCalled();
 });
 
+// now はファイルを読み込んだときの時刻なので、期限はテストが動くまでに過ぎないよう時間単位で離す。
+const HOUR = 3_600_000;
 test.each([
-  { from: 3000, to: undefined, keep: "guest" },
-  { from: 3000, to: 2000, keep: "guest" },
-  { from: 2000, to: 3000, keep: "member" },
-  { from: null, to: 3000, keep: "guest" },
-  { from: 3000, to: null, keep: "member" },
+  { from: 3 * HOUR, to: undefined, keep: "guest" },
+  { from: 3 * HOUR, to: 2 * HOUR, keep: "guest" },
+  { from: 2 * HOUR, to: 3 * HOUR, keep: "member" },
+  { from: null, to: 3 * HOUR, keep: "guest" },
+  { from: 3 * HOUR, to: null, keep: "member" },
   { from: -1, to: undefined, keep: "none" },
 ] as const)("統合で期限の遅い利用停止を残す ($from, $to)", async ({ from, to, keep }) => {
   const { member, source, sessionCookie, mergeCookie } = await existingLogin(crypto.randomUUID());
