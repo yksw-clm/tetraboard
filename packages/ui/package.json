@@ -6,6 +6,7 @@
     "./observe-resize": "./src/observe-resize.ts",
     "./keyboard": "./src/keyboard.ts",
     "./motion": "./src/motion.ts",
+    "./premium-ring": "./src/premium-ring.ts",
     "./BoardSquares": {
       "svelte": "./src/BoardSquares.svelte",
       "default": "./src/BoardSquares.svelte"

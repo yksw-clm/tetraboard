@@ -5,6 +5,7 @@ import Avatar from "./Avatar.svelte";
 import {
   premiumRing,
   resetPremiumRingObserverForTest,
+  stillPremiumRings,
   synchronizePremiumRing,
 } from "./premium-ring";
 
@@ -146,6 +147,36 @@ test("Avatar の光と星を表示中に同期し、getAnimations がなけれ�
     await fallback.unmount();
   } finally {
     Object.defineProperty(Element.prototype, "getAnimations", descriptor);
+    restoreRingObserver();
+    await commands.setReducedMotion("reduce");
+  }
+});
+
+test("盤のある画面が出ているあいだは、光と星を描かず、止まった金の枠だけを残す", async () => {
+  const { visibility } = stubRingObserver();
+  try {
+    await commands.setReducedMotion("no-preference");
+    const screen = await render(Avatar, { premium: true });
+    const ring = screen.container.querySelector(".ring-effects")!;
+    visibility(ring, true);
+    await expect.poll(() => ring.getAnimations({ subtree: true }).length).toBe(2);
+
+    const releaseRoom = stillPremiumRings();
+    const releaseOther = stillPremiumRings();
+    expect(document.documentElement.hasAttribute("data-ring-still")).toBe(true);
+    for (const part of [".fx", ".spark"]) {
+      expect(getComputedStyle(ring.querySelector(part)!).display).toBe("none");
+    }
+    expect(getComputedStyle(ring.querySelector(".ring")!).display).not.toBe("none");
+    expect(ring.getAnimations({ subtree: true })).toHaveLength(0);
+
+    releaseOther();
+    expect(document.documentElement.hasAttribute("data-ring-still")).toBe(true);
+    releaseRoom();
+    expect(document.documentElement.hasAttribute("data-ring-still")).toBe(false);
+    await expect.poll(() => ring.getAnimations({ subtree: true }).length).toBe(2);
+    await screen.unmount();
+  } finally {
     restoreRingObserver();
     await commands.setReducedMotion("reduce");
   }

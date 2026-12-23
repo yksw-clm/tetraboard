@@ -134,3 +134,11 @@ test("幅 1024px をまたいで順を切り替えても、動いた駒台の駒
     .toContain("left-card");
   await expect.element(button).toHaveFocus();
 });
+
+test("盤のある画面が出ているあいだだけ、ページの金の枠を止める", async () => {
+  const status = createRawSnippet(() => ({ render: () => "<span></span>" }));
+  const screen = await render(RoomStage, { view, chairs, serverTime: 0, status });
+  expect(document.documentElement.hasAttribute("data-ring-still")).toBe(true);
+  await screen.unmount();
+  expect(document.documentElement.hasAttribute("data-ring-still")).toBe(false);
+});
