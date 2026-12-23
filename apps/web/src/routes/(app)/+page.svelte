@@ -15,6 +15,7 @@
   import GameCard from "#lib/lobby/GameCard.svelte";
   import { createFavorites } from "#lib/lobby/favorites.svelte.ts";
   import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
+  import LobbyAnnouncement from "#lib/announcements/LobbyAnnouncement.svelte";
   import RoomList from "#lib/lobby/RoomList.svelte";
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
@@ -157,6 +158,8 @@
       {/if}
     {/if}
   </GreenBand>
+
+  {#if data.announcement}<LobbyAnnouncement announcement={data.announcement} />{/if}
 
   {#if rooms.length}
     <section class="rooms" aria-labelledby="lobby-rooms">

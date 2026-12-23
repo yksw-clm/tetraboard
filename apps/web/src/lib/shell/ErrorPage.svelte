@@ -4,10 +4,12 @@
   let {
     status,
     roomNotFound = false,
+    announcementNotFound = false,
     matchPublicId,
   }: {
     status: number;
     roomNotFound?: boolean;
+    announcementNotFound?: boolean;
     matchPublicId?: string;
   } = $props();
   const title = $derived(
@@ -15,11 +17,13 @@
       ? "対局は終わりました"
       : roomNotFound
         ? "ルームが見つかりません"
-        : status === 404
-          ? "ページが見つかりません"
-          : status === 410
-            ? "このページはなくなりました"
-            : "問題が起きました",
+        : announcementNotFound
+          ? "お知らせが見つかりません"
+          : status === 404
+            ? "ページが見つかりません"
+            : status === 410
+              ? "このページはなくなりました"
+              : "問題が起きました",
   );
 </script>
 
@@ -32,11 +36,13 @@
       ? "ルームは閉じました。棋譜で結果と手順を見られます。"
       : roomNotFound
         ? "ルームが終わったか、URL が違います。"
-        : status === 404
-          ? "URL が正しいか確認してください。"
-          : status === 410
-            ? "ロビーからゲームを選んで遊べます。"
-            : "しばらくしてから、もう一度お試しください。"}
+        : announcementNotFound
+          ? "非公開になったか、URL が違います。"
+          : status === 404
+            ? "URL が正しいか確認してください。"
+            : status === 410
+              ? "ロビーからゲームを選んで遊べます。"
+              : "しばらくしてから、もう一度お試しください。"}
   </p>
   {#if matchPublicId}
     <div class="actions">
@@ -45,6 +51,8 @@
       </Button>
       <Button href="/">ロビーへ</Button>
     </div>
+  {:else if announcementNotFound}
+    <Button href="/updates" variant="primary">お知らせの一覧へ</Button>
   {:else}
     <Button href="/" variant="primary">ロビーへ</Button>
   {/if}

@@ -48,6 +48,7 @@ function lobby(
   return render(Page, {
     data: {
       account,
+      announcement: null,
       previous: match,
       rooms: [],
       suspension: null,
@@ -122,6 +123,7 @@ test("公開ルームがあるときだけ見出しを出す", async () => {
   const screen = await render(Page, {
     data: {
       account: guest,
+      announcement: null,
       previous: null,
       favorites: [],
       ratings: [],
@@ -324,6 +326,7 @@ test("ゲストを一度だけ作り、作成を待って最後の状態を保�
       suspension: null,
       availableProviders: [],
       rooms: [],
+      announcement: null,
       previous: null,
       favorites: ["shogi"],
       ratings: [],
@@ -355,6 +358,7 @@ test("同じゲームは送信を重ねず、三度押した結果と異なる�
       suspension: null,
       availableProviders: [],
       rooms: [],
+      announcement: null,
       previous: null,
       favorites: ["reversi"],
       ratings: [],
@@ -392,6 +396,7 @@ test("保存より前に始まった読み直しは★を戻さず、保存の�
       suspension: null,
       availableProviders: [],
       rooms: [],
+      announcement: null,
       previous: null,
       favorites,
       ratings: [],
