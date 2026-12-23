@@ -4,6 +4,7 @@ import { error } from "@sveltejs/kit";
 import { gameEntry } from "#lib/games/index.ts";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import { openRoomsDependency } from "#lib/lobby/open-rooms.ts";
+import { gameIntro } from "#lib/server/games/intro.ts";
 import {
   openRoomPlayersStatement,
   openRoomsStatement,
@@ -33,6 +34,7 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
   const [leader] = readCountTop(rankRows!, now);
   return {
     game,
+    intro: gameIntro(game.id, { tournaments: env.WEEKLY_TOURNAMENTS === "open" }),
     recent: readGameMatchRows(game.id, matchRows!.results, matchProfiles!.results, now),
     now,
     rooms: readOpenRoomRows(roomRows!.results, playerRows!.results),

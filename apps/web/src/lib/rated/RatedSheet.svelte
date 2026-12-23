@@ -10,7 +10,7 @@
   import SheetActions from "@tetraboard/ui/SheetActions";
   import { ratedQueueSettings } from "@tetraboard/rating/public";
   import type { Account } from "#lib/auth.ts";
-  import { timeOptionLabel } from "#lib/games/shared/time-control.ts";
+  import { clockText } from "#lib/games/shared/time-control.ts";
   import type { LobbyGame } from "#lib/lobby/catalog.ts";
   import GameArt from "#lib/lobby/GameArt.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
@@ -40,16 +40,7 @@
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
   const queue = $derived(ratedQueueSettings[game.id]);
-  const clock = $derived(queue.settings.timeControl);
-  const main = $derived(timeOptionLabel("main", clock.mainMs));
-  const overtime = $derived(timeOptionLabel("byoyomi", clock.byoyomiMs));
-  const clockLabel = $derived(
-    clock.mainMs === 0
-      ? `一手 ${overtime}`
-      : clock.byoyomiMs === 0
-        ? `${main}・切れ負け`
-        : `${main}＋秒読み${overtime}`,
-  );
+  const clockLabel = $derived(clockText(queue.settings.timeControl));
   let view = $state<QueueState | { type: "start" }>({ type: "start" });
   const login = $derived(account.state !== "member" || view.type === "login");
   const searching = $derived(view.type === "waiting" || view.type === "saving");
