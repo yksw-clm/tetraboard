@@ -274,7 +274,12 @@ test("レート戦のシートで人数と停止を知らせ、閉じると探�
   await dialog.getByRole("button", { name: "対戦相手を探す" }).click();
   const [, events] = vi.mocked(connectRatedQueue).mock.calls[0]!;
   await expect.element(dialog.getByText(/ほかに .* 人が待っています/)).not.toBeInTheDocument();
-  events.state({ type: "waiting", others: 2, paused: true });
+  const fillNotice = dialog.getByText("20秒たつと CPU と対局します");
+  await expect.element(fillNotice).not.toBeInTheDocument();
+  events.state({ type: "waiting", others: 2, paused: false, cpuFill: true });
+  await expect.element(fillNotice).toBeVisible();
+  events.state({ type: "waiting", others: 2, paused: true, cpuFill: true });
+  await expect.element(fillNotice).not.toBeInTheDocument();
   await expect.element(dialog.getByText("ほかに 2 人が待っています")).toBeVisible();
   await expect
     .element(dialog.getByText("メンテナンスのため、いまは対局を始めていません"))
