@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ACCOUNT_CHANGED, useShownAccount } from "#lib/shown-account.ts";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { graphemeLength, textLooksLikeUrl } from "@tetraboard/realtime-api";
@@ -15,6 +16,7 @@
   import { onDestroy, untrack } from "svelte";
   import type { PageProps } from "./$types";
 
+  const shownAccount = useShownAccount();
   let { data }: PageProps = $props();
   const suspensionNotice = useSuspensionNotice();
   const suspensionTitle = "いまは掲示板に書けません";
@@ -65,26 +67,32 @@
       bodyCount > BOARD_BODY_MAX
     )
       return;
+    const headers = shownAccount.headers();
     busy = true;
     titleError = "";
     error = "";
     try {
       if ((await suspensionNotice?.block(suspensionTitle)) || !active) return;
       request = boardRequest(request, [title, body, game ?? ""]);
-      const response = await writeBoard("/api/board/topics", {
-        requestId: request.requestId,
-        kind: "free",
-        gameId: game ?? undefined,
-        title,
-        body,
-      });
+      const response = await writeBoard(
+        "/api/board/topics",
+        {
+          requestId: request.requestId,
+          kind: "free",
+          gameId: game ?? undefined,
+          title,
+          body,
+        },
+        headers,
+      );
       if (!active) return;
       if (response.ok) {
         await goto(`/board/${response.result.number}`);
         return;
       }
       const { code, status, retryAfter } = response;
-      if (needsBoardLogin(code)) login = code;
+      if (status === 409 && code === ACCOUNT_CHANGED) error = await shownAccount.changed();
+      else if (needsBoardLogin(code)) login = code;
       else if (code === "invalid_title") {
         titleError = textLooksLikeUrl(title)
           ? boardError("url_not_allowed", null, "title")
@@ -109,6 +117,7 @@
   <h1 class="board-heading">話題を作る</h1>
   {#if posting !== "open"}
     <PostingNotice {posting} creating next={page.url.pathname + page.url.search} />
+    {#if error}<p class="board-field-error" role="alert">{error}</p>{/if}
   {:else}
     <p class="board-muted">大会の話題は大会ごとに自動でできます。</p>
     <form class="board-panel" onsubmit={submit}>

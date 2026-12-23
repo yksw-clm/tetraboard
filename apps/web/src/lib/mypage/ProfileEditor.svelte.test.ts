@@ -1,3 +1,4 @@
+import { invalidateAll } from "$app/navigation";
 import { avatarKind } from "#lib/images/kinds.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -10,6 +11,10 @@ import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { checkImage } from "#lib/images/check.ts";
 import { selectTestImage } from "./avatar-test-image";
 import ProfileEditor from "./ProfileEditor.svelte";
+
+vi.mock("$app/navigation", () => ({
+  invalidateAll: vi.fn<() => Promise<void>>(async () => {}),
+}));
 
 const now = Date.parse("2026-12-22T00:00:00+09:00");
 const nextAt = Date.parse("2027-01-05T00:00:00+09:00");
@@ -516,3 +521,38 @@ test.each([
     }
   },
 );
+
+test("本人が替わったときは入力を残し、編集を閉じると表示を読み直す", async () => {
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ error: { code: "account_changed" } }, { status: 409 }));
+  const invalidation = Promise.withResolvers<void>();
+  vi.mocked(invalidateAll).mockClear().mockReturnValueOnce(invalidation.promise);
+  const close = vi.fn<() => void>();
+  try {
+    await render(ProfileEditor, { account, close });
+    const name = page.getByRole("textbox", { name: "名前" });
+    const save = page.getByRole("button", { name: "保存", exact: true });
+    await name.fill("ねこ棋士");
+    await save.click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("ほかの画面でアカウントが替わりました。閉じると表示を新しくします。");
+    await expect.element(name).toHaveValue("ねこ棋士");
+    await expect.element(save).toBeDisabled();
+    expect(invalidateAll).not.toHaveBeenCalled();
+
+    await page.getByRole("button", { name: "閉じる" }).click();
+    await page
+      .getByRole("dialog", { name: "変更を保存せずに閉じますか？" })
+      .getByRole("button", { name: "閉じる" })
+      .click();
+    expect(invalidateAll).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    invalidation.resolve();
+    await expect.poll(() => close.mock.calls.length).toBe(1);
+  } finally {
+    invalidation.resolve();
+    request.mockRestore();
+  }
+});

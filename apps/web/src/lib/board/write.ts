@@ -12,8 +12,8 @@ export function boardRequest(
   return previous?.draft === draft ? previous : { draft, requestId: newId() };
 }
 
-export async function writeBoard(path: string, payload: object) {
-  const response = await post(path, payload);
+export async function writeBoard(path: string, payload: object, headers?: Record<string, string>) {
+  const response = await post(path, payload, undefined, headers);
   if (response.status === 200 || response.status === 201) {
     return {
       ok: true,
