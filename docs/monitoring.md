@@ -28,29 +28,31 @@ Cloudflare の Workers Logs では、決まった項目のエラーを見ます�
 
 ### 事件の名前と見張り
 
-| 事件                          | 出る所                       | 意味                                                                                                     | 見張り |
-| ----------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------- | ------ |
-| `match_archive_failed`        | 対局の保存                   | 終わった対局を D1 に保存できない                                                                         | 7      |
-| `deadline_left_over`          | 期限の処理                   | 処理しても過ぎた期限が残る                                                                               | 7      |
-| `cpu_move_save_failed`        | CPU の着手                   | CPU の着手を保存できない                                                                                 | 7      |
-| `uncaught_error`              | realtime と GameRoom の入口  | 入口の失敗として集計に数えられる                                                                         | A・B   |
-| `unexpected_error`            | 画面の `handleError`         | 予期しない失敗で、5xx として数えられる                                                                   | A      |
-| `open_room_index_failed`      | 公開ルームの索引             | 再試行があり、ロビーの一覧の更新が遅れる。続くときはログで見る                                           | なし   |
-| `background_failed`           | Alarm の掛け直し             | 次の入口で掛け直す。続くと対局が止まるので、見直しのときに見張りに入れるか決める                         | なし   |
-| `rated_release_failed`        | レート戦の取りやめ           | 取りやめたルームの印を D1 から消せない。Alarm で繰り返し、そのあいだ本人は同じゲームのレート戦に入れない | なし   |
-| `rated_queue_notice_failed`   | レート戦の待ち行列への知らせ | 開始か取りやめを待ち行列に知らせられない。待ち行列の見切りで片付く                                       | なし   |
-| `rating_error`                | レート戦の終局               | レートを計算できず、その局をレートから外した                                                             | なし   |
-| `rating_conflict`             | レート戦の保存               | 控えと今のレートの局数がずれていたので、レートを書かずに対局だけを保存した                               | なし   |
-| `test_error`                  | ステージングの試験ページ     | 届け先を確かめるための試験                                                                               | 試験   |
-| `ws_message_limited`          | ルームの WebSocket           | メッセージ数の上限で閉じた接続の数を、ルームごとに 60 秒に 1 回まで記録する                              | なし   |
-| `usage_event_failed`          | 利用状況の計測               | 計測の出来事を書けなかった。呼んだ処理は止めない（[計測の定義](measurement.md)）                         | なし   |
-| `usage_read_failed`           | 管理画面の「数字」           | 計測の出来事を読めなかった。対局の記録の数だけを出す（[計測の定義](measurement.md)）                     | なし   |
-| `premium_config_invalid`      | Premium の設定・同期         | 決済の設定や Stripe の応答が環境・契約の決まりに合わない                                                 | 7      |
-| `premium_stripe_failed`       | Stripe API                   | Stripe の呼び出しに失敗した                                                                              | なし   |
-| `premium_webhook_failed`      | Stripe Webhook               | 処理に失敗し、Stripe に再送を求めた                                                                      | なし   |
-| `premium_duplicate_cancelled` | Stripe Webhook               | 二重の契約を止めた。契約 ID と成功した返金要求の件数を記録する                                           | なし   |
-| `premium_orphan_cancelled`    | Stripe Webhook               | 本人のいない契約を止めた。契約 ID と成功した返金要求の件数を記録する                                     | なし   |
-| `premium_owner_missing`       | Stripe Webhook               | アカウントは残っているが、Stripe の顧客との対応がない                                                    | 7      |
+| 事件                               | 出る所                       | 意味                                                                                                                    | 見張り                |
+| ---------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `match_archive_failed`             | 対局の保存                   | 終わった対局を D1 に保存できない                                                                                        | 7                     |
+| `deadline_left_over`               | 期限の処理                   | 処理しても過ぎた期限が残る                                                                                              | 7                     |
+| `cpu_move_save_failed`             | CPU の着手                   | CPU の着手を保存できない                                                                                                | 7                     |
+| `uncaught_error`                   | realtime と GameRoom の入口  | 入口の失敗として集計に数えられる                                                                                        | A・B                  |
+| `unexpected_error`                 | 画面の `handleError`         | 予期しない失敗で、5xx として数えられる                                                                                  | A                     |
+| `open_room_index_failed`           | 公開ルームの索引             | 再試行があり、ロビーの一覧の更新が遅れる。続くときはログで見る                                                          | なし                  |
+| `background_failed`                | Alarm の掛け直し             | 次の入口で掛け直す。続くと対局が止まるので、見直しのときに見張りに入れるか決める                                        | なし                  |
+| `rated_release_failed`             | レート戦の取りやめ           | 取りやめたルームの印を D1 から消せない。Alarm で繰り返し、そのあいだ本人は同じゲームのレート戦に入れない                | なし                  |
+| `rated_queue_notice_failed`        | レート戦の待ち行列への知らせ | 開始か取りやめを待ち行列に知らせられない。待ち行列の見切りで片付く                                                      | なし                  |
+| `rating_error`                     | レート戦の終局               | レートを計算できず、その局をレートから外した                                                                            | なし                  |
+| `rating_conflict`                  | レート戦の保存               | 控えと今のレートの局数がずれていたので、レートを書かずに対局だけを保存した                                              | なし                  |
+| `test_error`                       | ステージングの試験ページ     | 届け先を確かめるための試験                                                                                              | 試験                  |
+| `ws_message_limited`               | ルームの WebSocket           | メッセージ数の上限で閉じた接続の数を、ルームごとに 60 秒に 1 回まで記録する                                             | なし                  |
+| `usage_event_failed`               | 利用状況の計測               | 計測の出来事を書けなかった。呼んだ処理は止めない（[計測の定義](measurement.md)）                                        | なし                  |
+| `usage_read_failed`                | 管理画面の「数字」           | 計測の出来事を読めなかった。対局の記録の数だけを出す（[計測の定義](measurement.md)）                                    | なし                  |
+| `premium_config_invalid`           | Premium の設定・同期         | 決済の設定や Stripe の応答が環境・契約の決まりに合わない                                                                | 7                     |
+| `premium_stripe_failed`            | Stripe API                   | Stripe の呼び出しに失敗した                                                                                             | なし                  |
+| `premium_webhook_failed`           | Stripe Webhook               | 処理に失敗し、Stripe に再送を求めた                                                                                     | なし                  |
+| `premium_duplicate_cancelled`      | Stripe Webhook               | 二重の契約を止めた。契約 ID と成功した返金要求の件数を記録する                                                          | なし                  |
+| `premium_orphan_cancelled`         | Stripe Webhook               | 本人のいない契約を止めた。契約 ID と成功した返金要求の件数を記録する                                                    | なし                  |
+| `premium_owner_missing`            | Stripe Webhook               | アカウントは残っているが、Stripe の顧客との対応がない                                                                   | 7                     |
+| `premium_deletion_refused`         | 退会                         | 退会の前に Stripe の顧客を消せず（設定がない場合も含む）、退会を断った。続くと Premium の顧客がいる人は誰も退会できない | 7（まだ入れていない） |
+| `premium_deletion_checkout_failed` | 退会                         | 退会の前に、開いたままの Checkout を閉じられなかった。退会は続けた                                                      | なし                  |
 
 事件を足すときは、この表に行を足し、見張りに入れるかを決めます。
 
@@ -64,13 +66,13 @@ Cloudflare の Workers Logs では、決まった項目のエラーを見ます�
 
 見張りは **Observability → モニター** で作ります（[Monitors](https://developers.cloudflare.com/notifications/monitors/)）。作れる見張りはアカウント全体で 5 つまでで、ステージングと本番で共有します（作るときに `this account can have at most 5 custom analytics policies` で止まります）。そのため、同じ集計を読む条件をまとめ、5 つすべてを使っています。決定の経緯は [ADR 0093](adr/0093-monitor-limit.md) にあります。
 
-| 名前                                | 集計                               | 値と条件                                                                                                                                                            | しきい値・平均・実行間隔 |
-| ----------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| A. 画面と Worker（1 急増・2 割合）  | `events.workersInvocations`        | 1: 画面と対局の Worker で、15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: 画面の Worker が 15 分で 50 件以上あり、失敗の割合が 2% を超える | 1 以上、15m、15m         |
-| B. Durable Object（1 急増・2 遅さ） | `events.durableObjectsInvocations` | 1: 15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: alarm・jsrpc・hibernation が 15 分で 30 件以上あり、95% 点が 2000 ms を超える            | 1 以上、15m、15m         |
-| 4. 画面の遅さ                       | `events.workersInvocations`        | 画面の Worker の 15 分の 95% 点（ms）。15 分で 50 件未満なら 0                                                                                                      | 3000 を超える、15m、15m  |
-| 6. D1 のエラー                      | `events.d1Queries`                 | 1 時間のエラーの件数                                                                                                                                                | 5 以上、1h、1h           |
-| 7. 止まると困るエラー               | `logs.workersLogs`                 | 15 分の `match_archive_failed`・`deadline_left_over`・`cpu_move_save_failed`・`premium_owner_missing`・`premium_config_invalid` の件数                              | 1 以上、15m、15m         |
+| 名前                                | 集計                               | 値と条件                                                                                                                                                                              | しきい値・平均・実行間隔 |
+| ----------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| A. 画面と Worker（1 急増・2 割合）  | `events.workersInvocations`        | 1: 画面と対局の Worker で、15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: 画面の Worker が 15 分で 50 件以上あり、失敗の割合が 2% を超える                   | 1 以上、15m、15m         |
+| B. Durable Object（1 急増・2 遅さ） | `events.durableObjectsInvocations` | 1: 15 分の失敗が 20 件以上、または 3 件以上かつ失敗の割合が 50% 以上<br>2: alarm・jsrpc・hibernation が 15 分で 30 件以上あり、95% 点が 2000 ms を超える                              | 1 以上、15m、15m         |
+| 4. 画面の遅さ                       | `events.workersInvocations`        | 画面の Worker の 15 分の 95% 点（ms）。15 分で 50 件未満なら 0                                                                                                                        | 3000 を超える、15m、15m  |
+| 6. D1 のエラー                      | `events.d1Queries`                 | 1 時間のエラーの件数                                                                                                                                                                  | 5 以上、1h、1h           |
+| 7. 止まると困るエラー               | `logs.workersLogs`                 | 15 分の `match_archive_failed`・`deadline_left_over`・`cpu_move_save_failed`・`premium_owner_missing`・`premium_config_invalid`・`premium_deletion_refused`（まだ入れていない）の件数 | 1 以上、15m、15m         |
 
 ステージングでは名前の先頭に `staging` を付けます。どの見張りにも Discord とメールの両方を付け、知らせ直し（通知の繰り返し）は 6h にします。
 
@@ -162,8 +164,11 @@ WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = '<対局の Worker 名>'
     OR attributes['event'] = 'cpu_move_save_failed')
   OR accountTag = '<ACCOUNT_TAG>' AND scriptName = '<画面の Worker 名>'
   AND (attributes['event'] = 'premium_owner_missing'
-    OR attributes['event'] = 'premium_config_invalid')
+    OR attributes['event'] = 'premium_config_invalid'
+    OR attributes['event'] = 'premium_deletion_refused')
 ```
+
+- `premium_deletion_refused` は、この文書の条件に足しただけで、Cloudflare の見張り 7 にはまだ入れていません。入れるまでは、ログで見ます。
 
 - 対局の Worker の WebSocket の正常な切断は `clientDisconnected`・`responseStreamDisconnected` として数えられるので、失敗から外しています。
 - 対局の Worker の `http` の呼び出しは WebSocket の接続の長さを含むので、B の遅さの条件から外しています。

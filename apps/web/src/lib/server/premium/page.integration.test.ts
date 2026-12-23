@@ -17,6 +17,7 @@ const login = { status: 303, location: "/login?returnTo=%2Fpremium" };
 
 function setup(open = true, allowed = true) {
   const fake = fakeStripe();
+  fake.customers.set(customer, { id: customer });
   vi.stubGlobal("fetch", fake.fetch);
   const limit = vi.fn<RateLimit["limit"]>(async () => ({ success: allowed }));
   const events: UsageDataPoint[] = [];

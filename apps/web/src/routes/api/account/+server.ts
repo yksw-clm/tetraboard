@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { readCookie, setCookie } from "#lib/server/account/cookie.ts";
 import { deleteAccount } from "#lib/server/account/deletion.ts";
+import { stopPremiumBeforeDeletion } from "#lib/server/premium/deletion.ts";
 import { hashSessionToken, isSessionToken } from "#lib/server/account/session.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
 import { readBody } from "#lib/server/read-body.ts";
@@ -20,16 +21,19 @@ export const DELETE: RequestHandler = async ({ locals, request, url }) => {
   }
 
   const hash = await hashSessionToken(token);
+  const { accountId } = locals.session;
   const result = await deleteAccount(
     env.DB,
     env.GAME_ROOM,
-    locals.session.accountId,
+    accountId,
     hash,
     Date.now(),
     env.IMAGE_BUCKET,
+    () => stopPremiumBeforeDeletion({ db: env.DB, env, accountId }),
   );
   if (result === "unauthorized") return failure(result, 401);
   if (result === "in_room") return failure(result, 409);
+  if (result === "premium_failed") return failure("premium_unavailable", 503);
 
   const headers = new Headers({ "Cache-Control": "no-store" });
   headers.append("Set-Cookie", setCookie(request, "session", "", 0));

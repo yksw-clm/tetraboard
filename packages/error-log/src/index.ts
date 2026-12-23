@@ -25,7 +25,9 @@ export type ErrorEvent =
   | "premium_webhook_failed"
   | "premium_duplicate_cancelled"
   | "premium_orphan_cancelled"
-  | "premium_owner_missing";
+  | "premium_owner_missing"
+  | "premium_deletion_refused"
+  | "premium_deletion_checkout_failed";
 
 const fieldNames = [
   "route",
