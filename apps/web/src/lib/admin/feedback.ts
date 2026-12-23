@@ -7,9 +7,15 @@ export const feedbackStatusLabels: Record<FeedbackStatus, string> = {
   checked: "確認済み",
 };
 
-export function feedbackHref(status: FeedbackStatus, kind?: FeedbackKind, id?: string): string {
+export function feedbackHref(
+  status: FeedbackStatus,
+  kind?: FeedbackKind,
+  id?: string,
+  stars?: number,
+): string {
   const params = new URLSearchParams({ status });
   if (kind) params.set("kind", kind);
+  if (kind === "rating" && stars) params.set("stars", String(stars));
   if (id) params.set("id", id);
   return `/admin/feedback?${params}`;
 }

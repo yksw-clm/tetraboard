@@ -81,3 +81,36 @@ test("確認済みにする操作は一度だけ書き込み、期限切れも�
     { id: "selected", status: "checked", checked_by: locals.admin, checked_at: expect.any(Number) },
   ]);
 });
+
+test("星で絞り込んでも集計は全状態の最近 30 日を使う", async () => {
+  const stars = (id: string, n: number, status: string, days: number) =>
+    env.DB.prepare(`
+    INSERT INTO feedback (id, account_id, kind, body, rating, game_id, match_kind, with_cpu, status, created_at)
+    VALUES (?, 'sender','rating','',?,'shogi','room',1,?,?)`).bind(
+      id,
+      n,
+      status,
+      now - days * 86_400_000,
+    );
+  await env.DB.batch([
+    stars("four", 4, "new", 1),
+    stars("one", 1, "checked", 29),
+    stars("old", 2, "new", 31),
+    stars("expired", 4, "new", 181),
+    row("bug", "sender", "bug", "new", now),
+  ]);
+  const data = await page("?kind=rating&stars=4&id=four");
+  expect(data.list.map((item) => item.id)).toEqual(["four"]);
+  expect(data.selected).toMatchObject({
+    rating: 4,
+    game_id: "shogi",
+    match_kind: "room",
+    with_cpu: 1,
+    body: "",
+  });
+  expect(data.summary).toEqual({ count: 2, average: 2.5 });
+  expect((await page("?kind=rating&stars=2&id=four")).selected).toBeNull();
+  expect((await page("?kind=rating&stars=6")).list).toHaveLength(2);
+  expect((await page("?kind=bug&stars=4")).summary).toBeNull();
+  expect(await newFeedbackCount(env.DB, now)).toBe(3);
+});
