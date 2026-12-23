@@ -21,6 +21,8 @@ export const actionLabels = {
   reset_room_name: "ルーム名を戻す",
   suspend: "利用を止める",
   unsuspend: "利用停止を解除する",
+  create_tournament: "特別な回を足す",
+  cancel_tournament: "大会を中止",
 };
 
 const time = new Intl.DateTimeFormat("ja-JP", {

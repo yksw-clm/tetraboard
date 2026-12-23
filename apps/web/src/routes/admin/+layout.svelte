@@ -27,6 +27,15 @@
       お知らせ
     </a>
     <a
+      href="/admin/tournaments"
+      aria-current={page.url.pathname === "/admin/tournaments" ||
+      page.url.pathname.startsWith("/admin/tournaments/")
+        ? "page"
+        : undefined}
+    >
+      大会
+    </a>
+    <a
       href="/admin/users"
       aria-current={page.url.pathname === "/admin/users" ||
       page.url.pathname.startsWith("/admin/users/")

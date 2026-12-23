@@ -231,7 +231,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 
 ## 毎週の大会を開く
 
-本番は `packages/deploy-env/index.ts` の `weeklyTournaments` を `"closed"` のままデプロイする。本番の realtime の定期処理のログに `weekly tournaments: closed` が出る。ステージングと手元は開いた状態で使う。
+本番は `packages/deploy-env/index.ts` の `weeklyTournaments` を `"closed"` のままデプロイする。同じ設定で web の特別な回の作成も閉じる。本番の realtime の定期処理のログに `weekly tournaments: closed` が出る。ステージングと手元は開いた状態で使う。
 
 - **いつ:** 対局の段で旧版の大会を移し、「[切り替えのあとに確かめること](#切り替えのあとに確かめること)」が済んでから開く。大会の番号を旧版の続きにするためである。先に作ると旧版の大会の番号とぶつかる。開く PR は、閉じた状態で毎週の大会の作成を入れる PR より先にマージしない。上の条件を満たすまでもマージしない。本番は `main` から手でデプロイするため、先に入っていると旧版の大会を移す前に番号を取る。
 - **開く前に確かめる:** 【作業者】次の順に流す。1 つ目が 0、2 つ目が旧版の大会の最大の番号と同じ、3 つ目が 1 行であることを確かめる。
@@ -242,7 +242,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
   SELECT name FROM d1_migrations WHERE name = '0044_tournaments.sql';
   ```
 
-- **開く:** 【作業者】`packages/deploy-env/index.ts` の本番の `weeklyTournaments` を `"open"` にし、`apps/realtime/test/cloudflare.config.test.ts` の期待も直す PR を出す。【オーナー】マージしたら、[realtime のデプロイ](deploy.md#realtime-のデプロイ)の手順で本番の realtime を上げる。
+- **開く:** 【作業者】`packages/deploy-env/index.ts` の本番の `weeklyTournaments` を `"open"` にし、`apps/realtime/test/cloudflare.config.test.ts` と `apps/web/src/deploy-env.test.ts` の期待も直す PR を出す。【オーナー】マージしたら、[realtime のデプロイ](deploy.md#realtime-のデプロイ)の手順で本番の realtime を上げる。画面の Worker も上げて、特別な回の作成を開く。
 - **開いたあと:** 【作業者】次の毎時 23 分の定期処理のログに `weekly tournaments created: N` が出ることを確かめる。次の文を流し、新版の最小の番号が旧版の最大の番号 + 1 であることを確かめる。
 
   ```sql
