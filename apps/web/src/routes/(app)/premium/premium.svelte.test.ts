@@ -7,6 +7,7 @@ import type { PageData } from "./$types";
 const data: PageData = {
   account: { state: "none" },
   suspension: null,
+  bell: { unread: false },
   availableProviders: [],
   applicant: "member",
   suspended: false,

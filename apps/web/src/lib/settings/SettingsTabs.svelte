@@ -5,6 +5,7 @@
     { href: "/settings/sound", label: "音" },
     { href: "/settings/appearance", label: "外観" },
     { href: "/settings/account", label: "アカウント" },
+    { href: "/settings/notifications", label: "通知" },
   ];
   const selected = $derived(tabs.findIndex(({ href }) => href === page.url.pathname));
 </script>

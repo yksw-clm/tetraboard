@@ -16,3 +16,15 @@ export function refreshBoardTopics(posts: string) {
     WHERE t.id IN (SELECT topic_id FROM board_posts WHERE ${posts})
   `;
 }
+
+export function refreshReplyNotifications(posts: string) {
+  const affected = `kind = 'reply' AND topic_id IN (SELECT topic_id FROM board_posts WHERE ${posts})`;
+  const live = `FROM board_posts p WHERE p.topic_id = n.topic_id AND p.seq >= n.from_seq
+    AND p.author_account_id <> n.account_id AND p.deleted_at IS NULL`;
+  return [
+    `DELETE FROM notifications AS n WHERE ${affected}
+      AND (EXISTS (SELECT 1 FROM board_topics WHERE id = n.topic_id AND deleted_at IS NOT NULL)
+        OR NOT EXISTS (SELECT 1 ${live}))`,
+    `UPDATE notifications AS n SET created_at = (SELECT MAX(p.created_at) ${live}) WHERE ${affected}`,
+  ];
+}

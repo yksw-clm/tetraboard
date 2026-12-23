@@ -9,6 +9,7 @@ test("開催前は時計、開始までの時間、点の決まりを出す", as
     data: {
       account: { state: "none" },
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       version: "current",
       next: null,

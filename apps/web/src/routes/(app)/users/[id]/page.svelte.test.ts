@@ -11,6 +11,7 @@ test("公開ページの戦績カードに撃破と完全優勝を表示する",
     data: {
       account: { state: "none" },
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       player: {
         kind: "player",

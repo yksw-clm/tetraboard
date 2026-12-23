@@ -1,4 +1,4 @@
-import { refreshBoardTopics } from "@tetraboard/account-deletion";
+import { refreshBoardTopics, refreshReplyNotifications } from "@tetraboard/account-deletion";
 
 export function markBoardPostDeleted(
   db: D1Database,
@@ -11,12 +11,14 @@ export function markBoardPostDeleted(
 
 export async function deletePost(db: D1Database, accountId: string, id: string, now: number) {
   const owned = "id = ?1 AND author_account_id = ?2";
-  const [, , result] = await db.batch([
+  const deleted = `${owned} AND deleted_by = 'author'`;
+  const results = await db.batch([
     markBoardPostDeleted(db, "author", owned).bind(id, accountId, now),
-    db.prepare(refreshBoardTopics(`${owned} AND deleted_by = 'author'`)).bind(id, accountId),
+    db.prepare(refreshBoardTopics(deleted)).bind(id, accountId),
+    ...refreshReplyNotifications(deleted).map((sql) => db.prepare(sql).bind(id, accountId)),
     db
       .prepare(`SELECT 1 FROM board_posts WHERE ${owned} AND deleted_by = 'author'`)
       .bind(id, accountId),
   ]);
-  return Boolean(result?.results.length);
+  return Boolean(results.at(-1)?.results.length);
 }

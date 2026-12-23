@@ -2,12 +2,16 @@ import { env } from "cloudflare:workers";
 import type { PremiumMenu } from "#lib/premium/menu.ts";
 import { getAccountWithPremium } from "#lib/server/account/account.ts";
 import { loginProviders } from "#lib/server/auth/providers.ts";
+import { readUnread } from "#lib/server/notifications/header.ts";
 import { premiumOffered } from "#lib/server/premium/offer.ts";
 import type { LayoutServerLoad } from "./$types";
 
-export const load = (async ({ locals, setHeaders }) => {
+export const load = (async ({ locals, cookies, setHeaders }) => {
   setHeaders({ "Cache-Control": "no-store" });
-  const { account, paymentIssue } = await getAccountWithPremium(env.DB, locals.session);
+  const [{ account, paymentIssue }, unread] = await Promise.all([
+    getAccountWithPremium(env.DB, locals.session),
+    readUnread(env.DB, locals.session?.accountId ?? null, cookies).catch(() => false),
+  ]);
   let premiumMenu: PremiumMenu | null = null;
   if (account.state === "member") {
     if (paymentIssue) premiumMenu = "payment";
@@ -17,6 +21,7 @@ export const load = (async ({ locals, setHeaders }) => {
   return {
     suspension: locals.session?.suspension ?? null,
     account,
+    bell: { unread },
     ...(premiumMenu === null ? {} : { premiumMenu }),
     availableProviders: loginProviders(env).map(({ id }) => id),
   };

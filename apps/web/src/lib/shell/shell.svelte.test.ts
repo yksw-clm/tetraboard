@@ -63,6 +63,51 @@ test("ヘッダーにマーク画像付きの TetraBoard ホームリンクが�
   await expect.poll(() => (mark.element() as HTMLImageElement).naturalWidth).toBeGreaterThan(0);
 });
 
+test.each([390, 1024])("%i px のベルを開くと一覧の時刻を既読にする", async (width) => {
+  await page.viewport(width, 700);
+  const fetch = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(async (path) => {
+    if (path === "/api/notifications/seen") {
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({
+      items: [
+        {
+          id: "news",
+          announcementId: "news",
+          kind: "announcement",
+          title: "新しいお知らせ",
+          unread: true,
+          createdAt: 123,
+        },
+      ],
+      through: 123,
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const screen = await render(AppHeader, {
+    account: member,
+    pathname: "/",
+    bell: { unread: true },
+  });
+  const unread = screen.getByRole("button", { name: "通知（未読あり）", exact: true });
+  await unread.click();
+  const overlay = page.getByRole(width < 1024 ? "dialog" : "group", { name: "通知", exact: true });
+  await expect
+    .element(overlay.getByRole("link", { name: /新しいお知らせ/ }))
+    .toHaveAttribute("href", "/updates/news");
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[0]?.[0]).toBe("/api/notifications");
+  expect(fetch.mock.calls[1]).toEqual([
+    "/api/notifications/seen",
+    expect.objectContaining({ method: "POST", body: '{"through":123}' }),
+  ]);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(overlay).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "通知", exact: true }))
+    .toHaveAttribute("aria-expanded", "false");
+});
+
 test("PC ではヘッダーのナビを強調し、アカウントメニューは Esc と外側で閉じる", async () => {
   await page.viewport(1024, 700);
   const screen = await render(AppHeader, { account: member, pathname: "/" });

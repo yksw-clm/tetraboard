@@ -1,5 +1,6 @@
 import { boardPostingState } from "./posting";
 import { env } from "cloudflare:workers";
+import { deletionSql } from "@tetraboard/account-deletion";
 import { beforeEach, expect, test } from "vitest";
 import type {
   BoardTopicResponse,
@@ -7,6 +8,8 @@ import type {
   BoardWriteResponse,
 } from "#lib/board/types.ts";
 import type { Session } from "../account/session";
+import { listNotifications } from "../notifications/list.ts";
+import { updateNotificationSetting } from "../notifications/settings.ts";
 import {
   createTopicResponse,
   deletePostResponse,
@@ -23,9 +26,96 @@ const url = new URL("https://test.example/api/board/topics");
 
 beforeEach(async () => {
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM notifications WHERE kind = 'reply'"),
     env.DB.prepare("DELETE FROM board_posts"),
     env.DB.prepare("DELETE FROM board_topics"),
   ]);
+});
+
+test("返信通知は未読ならまとめ、既読後は新しい返信から始める", async () => {
+  const author = await account();
+  const replier = await account();
+  const { number } = await success(await create(author));
+  const row = () =>
+    env.DB.prepare("SELECT from_seq, created_at FROM notifications WHERE topic_id = ?")
+      .bind(number)
+      .first();
+  await success(await reply(author, number, start + interval));
+  expect(await row()).toBeNull();
+  const first = start + interval + 1;
+  const request = input();
+  await success(await reply(replier, number, first, request));
+  await success(await reply(replier, number, first + interval, request), 200);
+  expect(await row()).toEqual({ from_seq: 3, created_at: first });
+  await success(await reply(replier, number, first + interval));
+  expect(await row()).toEqual({ from_seq: 3, created_at: first + interval });
+  await env.DB.prepare("INSERT INTO notification_state (account_id, seen_at) VALUES (?, ?)")
+    .bind(author.accountId, first + interval)
+    .run();
+  await success(await reply(replier, number, first + interval * 2));
+  expect(await row()).toEqual({ from_seq: 5, created_at: first + interval * 2 });
+
+  await updateNotificationSetting(env.DB, author.accountId, "replies", false);
+  expect(await row()).toBeNull();
+  await success(await reply(replier, number, first + interval * 3));
+  expect(await row()).toBeNull();
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(author.accountId).run();
+  await success(await reply(replier, number, first + interval * 4));
+  expect(await row()).toBeNull();
+});
+
+test("返信の削除と退会で通知を直し、最初の書き込みを消したら通知も消す", async () => {
+  const author = await account();
+  const firstReplier = await account();
+  const secondReplier = await account();
+  const { number, post: topic } = await success(await create(author));
+  await env.DB.prepare(
+    "INSERT INTO profiles (account_id, display_name, updated_at) VALUES (?, '返信の人', 0)",
+  )
+    .bind(firstReplier.accountId)
+    .run();
+  await success(await reply(firstReplier, number, start + 1));
+  const { post: second } = await success(await reply(secondReplier, number, start + 2));
+  const cookies = { get: () => undefined };
+  const notices = async () =>
+    (await listNotifications(env.DB, author.accountId, cookies, start + interval * 2)).items.filter(
+      (item) => item.kind === "reply",
+    );
+  expect(await notices()).toMatchObject([{ count: 2, authors: 2, firstSeq: 2, unread: true }]);
+  const guest = await account(false);
+  await env.DB.prepare(`
+    INSERT INTO notifications (account_id, kind, created_at, topic_id, from_seq)
+    VALUES (?, 'reply', ?, ?, 2)
+  `)
+    .bind(guest.accountId, start + 2, number)
+    .run();
+  const guestItems = (
+    await listNotifications(env.DB, guest.accountId, cookies, start + interval * 2)
+  ).items;
+  expect(guestItems.every((item) => item.kind !== "reply")).toBe(true);
+  await env.DB.prepare("DELETE FROM notifications WHERE account_id = ?")
+    .bind(guest.accountId)
+    .run();
+  expect((await remove(secondReplier, second!.id, start + 3)).status).toBe(204);
+  expect(await notices()).toMatchObject([{ count: 1, author: "返信の人", createdAt: start + 1 }]);
+  await env.DB.prepare(
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms) VALUES ('reply-deletion', ?, 0, ?, ?)",
+  )
+    .bind(firstReplier.accountId, start + interval, interval)
+    .run();
+  await env.DB.batch(
+    deletionSql().map((sql) =>
+      env.DB.prepare(sql).bind(firstReplier.accountId, start + 4, "reply-deletion"),
+    ),
+  );
+  expect(await notices()).toEqual([]);
+  const stored = () =>
+    env.DB.prepare("SELECT id FROM notifications WHERE topic_id = ?").bind(number).first();
+  expect(await stored()).toBeNull();
+  await success(await reply(secondReplier, number, start + 2 + interval));
+  expect(await stored()).not.toBeNull();
+  expect((await remove(author, topic!.id, start + 3 + interval)).status).toBe(204);
+  expect(await stored()).toBeNull();
 });
 
 async function account(member = true): Promise<Session> {

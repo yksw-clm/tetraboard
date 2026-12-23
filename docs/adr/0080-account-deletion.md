@@ -1,6 +1,7 @@
 # 0080 退会
 
 - 状態: 採用
+- 一部を [0190](0190-notification-bell.md) で変更: 決定 10 の表に、アカウントの削除で連鎖する知らせの表（`notifications`、`notification_state`）を足す
 - 一部を [0183](0183-board-moderation.md) で変更: 決定 10 の表に、アカウントの削除で連鎖する `board_posting_bans` を足す
 - 一部を [0175](0175-board.md) で変更: 決定 10 の表に、掲示板の書き込み（本文を空にして消したことにする）と話題（最初の書き込みが本人のものなら題を消す）を足す
 - 一部を [0172](0172-tournaments.md) で変更: 決定 10 で、大会の結果（`tournament_points`、`tournament_results`、`legacy_tournament_results`）を退会で消さずに残し、「退会したプレイヤー」と出す。退会の確かめに大会の印（`tournament_seats`）を足す

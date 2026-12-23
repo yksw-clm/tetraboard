@@ -28,6 +28,7 @@ test("★をタップして並びが変わっても焦点の枠が出ず、カ�
       data: {
         account: { state: "guest", id: "guest", profile: testProfile("guest") },
         suspension: null,
+        bell: { unread: false },
         availableProviders: [],
         announcement: null,
         now: 0,
@@ -73,6 +74,7 @@ test("390px で四人五目並べの名前を 4 桁では縮めず、375px の 5
       providers: ["google" as const],
     },
     suspension: null,
+    bell: { unread: false },
     availableProviders: [],
     announcement: null,
     now: 0,

@@ -29,7 +29,6 @@
 
 <style>
   .account {
-    margin-inline-start: auto;
     /* メニューはヘッダー（位置の基準）の右端の余白にそろえ、下端から少し重ねて出す。 */
     --menu-inset-end: var(--app-header-padding);
     --menu-offset: calc(-1 * var(--s1));

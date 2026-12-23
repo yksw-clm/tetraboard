@@ -24,7 +24,12 @@ function layout(open: boolean, session: Session | null = member) {
       STRIPE_PRICE_MONTH: "price_month",
       STRIPE_PRICE_YEAR: "price_year",
     },
-    () => load({ locals: { session }, setHeaders: () => {} } as never),
+    () =>
+      load({
+        locals: { session },
+        cookies: { get: () => undefined, set: () => {} },
+        setHeaders: () => {},
+      } as never),
   ) as ReturnType<typeof load>;
 }
 
@@ -38,7 +43,8 @@ test("アカウントとメニューの状態を同じ D1 の往復で読み、�
   const menu = async (open: boolean, session: Session | null = member) => {
     const before = trips();
     const data = await layout(open, session);
-    expect(trips() - before).toBe(session ? 1 : 0);
+    // 本人ありの共通レイアウトは、アカウントと並べてベルを 1 往復で読む。
+    expect(trips() - before).toBe(session ? 2 : 0);
     return data.premiumMenu;
   };
   expect(await menu(true, null)).toBeUndefined();
@@ -50,7 +56,9 @@ test("アカウントとメニューの状態を同じ D1 の往復で読み、�
     .run();
   expect(await menu(false)).toBeUndefined();
   expect(await menu(true)).toBe("offer");
+  const before = trips();
   const account = await getAccount(env.DB, member);
+  expect(trips() - before).toBe(1);
   expect(account).toEqual({
     state: "member",
     id: accountId,

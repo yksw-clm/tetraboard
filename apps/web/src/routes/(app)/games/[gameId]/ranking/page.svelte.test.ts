@@ -44,6 +44,7 @@ function rankingPage(data: Partial<PageProps["data"]> = {}) {
       accountId: null,
       account: { state: "none" },
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       ...data,
     } as PageProps["data"],
