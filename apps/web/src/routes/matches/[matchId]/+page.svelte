@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { provideShogiLook, shogiLook } from "@tetraboard/shogi-ui/look";
   import {
     createCurrentAppearance,
@@ -13,7 +14,9 @@
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
-  const current = $derived(createCurrentAppearance(data.record));
+  // 1 度だけ作り、data を読み直したときは選んだ組を残して合わせる。
+  const current = createCurrentAppearance(untrack(() => data.record));
+  $effect.pre(() => current.sync(data.record));
   provideCurrentAppearance(() => current);
   const look = () => shogiLook(current.appearance.shogi);
   provideShogiLook(look);

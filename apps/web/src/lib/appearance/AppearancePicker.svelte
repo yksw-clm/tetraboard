@@ -3,6 +3,7 @@
   import { appearanceCatalog, appearanceFamilies, type AppearanceFamily } from "./catalog";
   import type { CurrentAppearance } from "./current.svelte";
   import ShogiSwatch from "./ShogiSwatch.svelte";
+  import { onDestroy } from "svelte";
 
   let {
     current,
@@ -17,6 +18,8 @@
   const names: Record<AppearanceFamily, string> = { shogi: "将棋・四人将棋" };
   let message = $state<{ family: AppearanceFamily; premiumName?: string }>();
   let selection = 0;
+  // 閉じたら、待っている保存をすぐ送る。
+  onDestroy(() => current.flush());
 
   async function select(family: AppearanceFamily, index: number) {
     const { id, name, tier } = appearanceCatalog[family][index]!;
@@ -50,6 +53,8 @@
   }
 </script>
 
+<svelte:window onpagehide={() => current.flush()} />
+
 {#if current.canSave}
   {#each families as family (family)}
     <h3 id={`${uid}-${family}`}>{names[family]}</h3>
@@ -61,7 +66,6 @@
           type="button"
           role="radio"
           aria-checked={checked}
-          aria-label={name}
           tabindex={checked ? 0 : -1}
           onclick={() => select(family, index)}
           onkeydown={(event) => move(event, family, index)}

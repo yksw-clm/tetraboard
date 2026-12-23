@@ -3,7 +3,7 @@
   import { createCurrentAppearance } from "#lib/appearance/current.svelte.ts";
   import PremiumManage from "#lib/premium/PremiumManage.svelte";
   import PageMeta from "#lib/shell/PageMeta.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Segmented from "@tetraboard/ui/Segmented";
   import Button from "@tetraboard/ui/Button";
   import { settings, loadSettings } from "#lib/settings/settings.svelte.ts";
@@ -13,7 +13,9 @@
 
   let { data, form }: PageProps = $props();
 
-  const appearance = $derived(createCurrentAppearance(data));
+  // 1 度だけ作り、data を読み直したときは選んだ組を残して合わせる。
+  const appearance = createCurrentAppearance(untrack(() => data));
+  $effect.pre(() => appearance.sync(data));
 
   const options: readonly { value: SoundLevel; label: string }[] = [
     { value: "off", label: "オフ" },

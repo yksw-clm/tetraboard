@@ -1,20 +1,21 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import AppearancePicker from "./AppearancePicker.svelte";
-import { createCurrentAppearance } from "./current.svelte";
+import { createCurrentAppearance, type SendAppearance } from "./current.svelte";
 
-afterEach(() => vi.unstubAllGlobals());
-
-function appearance(premium: boolean) {
-  return createCurrentAppearance({ appearance: { shogi: "standard" }, premium, canSave: true });
+function appearance(premium: boolean, send = vi.fn<SendAppearance>(async () => true)) {
+  return createCurrentAppearance(
+    { appearance: { shogi: "standard" }, premium, canSave: true },
+    { send },
+  );
 }
 
 test("無料の人には名前の横に Premium の印を出し、押しても選ばない", async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>();
-  vi.stubGlobal("fetch", fetch);
-  const screen = await render(AppearancePicker, { current: appearance(false) });
+  const send = vi.fn<SendAppearance>(async () => true);
+  const screen = await render(AppearancePicker, { current: appearance(false, send) });
   const group = screen.getByRole("radiogroup", { name: "将棋・四人将棋" });
-  const dark = group.getByRole("radio", { name: "ダーク" });
+  // 読み上げでも Premium の組だと分かる（名前と印を続けて読む）。
+  const dark = group.getByRole("radio", { name: "ダーク Premium" });
   const badge = dark.getByText("Premium", { exact: true });
   await expect.element(badge).toBeVisible();
   expect(badge.element().parentElement).toBe(
@@ -35,15 +36,12 @@ test("無料の人には名前の横に Premium の印を出し、押しても�
   await expect
     .element(screen.getByRole("link", { name: "Premium について" }))
     .toHaveAttribute("href", "/premium");
-  expect(fetch).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });
 
 test("Premium の人には印を出さず、矢印キーで組を選べる", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 })),
-  );
-  const screen = await render(AppearancePicker, { current: appearance(true) });
+  const send = vi.fn<SendAppearance>(async () => true);
+  const screen = await render(AppearancePicker, { current: appearance(true, send) });
   await expect.element(screen.getByText("Premium", { exact: true })).not.toBeInTheDocument();
   const standard = screen.getByRole("radio", { name: "標準" });
   standard
@@ -52,4 +50,7 @@ test("Premium の人には印を出さず、矢印キーで組を選べる", asy
   await expect
     .element(screen.getByRole("radio", { name: "くっきり" }))
     .toHaveAttribute("aria-checked", "true");
+  // 閉じると、待っている保存をすぐ送る。
+  screen.unmount();
+  expect(send.mock.calls).toEqual([["shogi", "clear"]]);
 });
