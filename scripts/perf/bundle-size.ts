@@ -1,5 +1,5 @@
 // 先に bun run --filter @tetraboard/web build を実行する。
-// 使い方: bun scripts/perf/bundle-size.ts [--sources] ['/(app)' '/games/[gameId]/practice' ...]
+// 使い方: bun scripts/perf/bundle-size.ts [--sources] ['/(app)' '/games/shogi/practice' ...]
 // --sources を使うときは apps/web で bun run build --sourcemap を実行する。
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -13,7 +13,12 @@ const defaultRoutes = [
   "/(app)",
   "/(app)/games/[gameId]",
   "/(app)/games/[gameId]/rules",
-  "/games/[gameId]/practice",
+  "/games/shogi/practice",
+  "/games/four-shogi/practice",
+  "/games/reversi/practice",
+  "/games/four-reversi/practice",
+  "/games/gomoku/practice",
+  "/games/four-gomoku/practice",
   "/rooms/[roomId]",
   "/matches/[matchId]",
   "/(app)/users/[id]",
