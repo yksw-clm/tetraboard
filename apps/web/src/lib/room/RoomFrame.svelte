@@ -30,6 +30,10 @@
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
   import ResultSheet from "./ResultSheet.svelte";
+  import BadgeNotice from "#lib/badges/BadgeNotice.svelte";
+  import type { BadgeProgress } from "#lib/badges/catalog.ts";
+  import { badgeNoticeEligible } from "#lib/badges/notice.ts";
+  import { readEarnedBadges } from "#lib/badges/notice-client.ts";
   import { resultText } from "#lib/games/shared/result-text.ts";
   import RatedEliminationSheet from "./RatedEliminationSheet.svelte";
   import type { GameView } from "./game-view";
@@ -54,6 +58,7 @@
     initialPlayers,
     view,
     snapshot,
+    matchSaved = false,
     ready,
     serverTime,
     error,
@@ -91,6 +96,7 @@
     initialPlayers?: ReadonlyMap<string, PlayerProfile>;
     view: GameView;
     snapshot?: RoomSnapshot;
+    matchSaved?: boolean;
     ready: boolean;
     serverTime: number;
     error: string;
@@ -172,6 +178,25 @@
   const statusReady = $derived(waiting && !closed && ownSeat !== null && !fixedSeats);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
+  let earnedBadges = $state.raw<BadgeProgress[]>([]);
+  let badgeNoticeRequested = false;
+  const playing = $derived(snapshot?.status === "playing");
+  const canReadBadgeNotice = $derived(
+    !practice && finished && matchSaved && !!snapshot && badgeNoticeEligible(snapshot),
+  );
+  $effect(() => {
+    if (playing) {
+      badgeNoticeRequested = false;
+      earnedBadges = [];
+    }
+    if (!canReadBadgeNotice || badgeNoticeRequested) return;
+    badgeNoticeRequested = true;
+    const request = new AbortController();
+    void readEarnedBadges(roomId, request.signal).then((badges) => {
+      if (!request.signal.aborted) earnedBadges = badges;
+    });
+    return () => request.abort();
+  });
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
   const ownNote = $derived(ownSeat === null ? undefined : seats.notes[ownSeat]);
   const currentSeat = $derived(snapshot?.pendingSeats[0]);
@@ -534,12 +559,19 @@
   {/if}
   {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
   {#if resultOpen && result && snapshot?.outcome}
+    {@const badgeGame = lobbyGame(snapshot.gameId)}
+    {#snippet notice()}
+      {#if badgeGame && (canReadBadgeNotice || earnedBadges.length)}
+        <BadgeNotice gameId={badgeGame.id} badges={earnedBadges} />
+      {/if}
+    {/snippet}
     <ResultSheet
       playerLinks={practice ? undefined : "new-tab"}
       modal={false}
       {closed}
       keyboard={resultKeyboard}
       outcome={snapshot.outcome}
+      notice={practice ? undefined : notice}
       reason={resultText(
         result.summary,
         (seat) => {
