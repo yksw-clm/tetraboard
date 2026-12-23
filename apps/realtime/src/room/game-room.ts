@@ -35,7 +35,8 @@ import {
   actAsCpu,
   actInRoom,
   activeSeatOf,
-  hasActiveRatedSeat,
+  hasActiveSeat,
+  isStarted,
   addCpuToRoom,
   canStart,
   createRoom,
@@ -311,6 +312,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       }
       const now = Date.now();
       return this.#save(createRatedRoom(this.#room, input, now), now);
+    });
+  }
+
+  isPlaying({ playerId }: Parameters<GameRoomRpc["isPlaying"]>[0]): Promise<boolean> {
+    return guard("GameRoom.isPlaying", () => {
+      const room = this.#room;
+      if (!room || !isStarted(room) || room.game.outcome(room.state) !== null) return false;
+      const seat = activeSeatOf(room, playerId);
+      return seat !== null && hasActiveSeat(room, seat, decideContext());
     });
   }
 
@@ -965,7 +975,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       room.rated !== null &&
       pending.length > 0 &&
       room.matchPlayers.every(
-        (occupant, seat) => occupant.kind === "cpu" || !hasActiveRatedSeat(room, seat, ctx),
+        (occupant, seat) => occupant.kind === "cpu" || !hasActiveSeat(room, seat, ctx),
       );
     for (const seat of pending) {
       const version = gameVersion(room.game.view(room.state, { kind: "seat", seat }));

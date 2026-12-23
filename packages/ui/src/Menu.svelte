@@ -47,7 +47,12 @@
   }
 
   function escape(event: KeyboardEvent) {
-    if (open && event.key === "Escape" && !event.defaultPrevented) {
+    if (
+      open &&
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      !document.querySelector(":modal")
+    ) {
       event.preventDefault();
       close(true);
     }

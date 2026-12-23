@@ -1,3 +1,4 @@
+import type { ResultSummary } from "../shared/result-text";
 import type { FourShogiEvent } from "@tetraboard/four-shogi";
 import type { DescribeStep } from "#lib/replay/moves.ts";
 import { forfeitLabel } from "../shared/move-label";
@@ -10,7 +11,7 @@ import type {
   Side,
   FourShogiOutcomeDetail,
 } from "@tetraboard/four-shogi";
-import type { GameEntry } from "#lib/room/game-view.ts";
+import type { GameEntry, GameView } from "#lib/room/game-view.ts";
 import { cpuOptions as optionsForLevels, forfeitCopy, waitingSeats } from "../shared/presentation";
 
 export const sides: readonly Side[] = ["south", "west", "north", "east"];
@@ -72,15 +73,7 @@ export function selectedActions(actions: readonly Play[], selection: Selection |
       : "piece" in selection && selection.piece === action.piece,
   );
 }
-const reasons: Record<FourShogiOutcomeDetail["reason"], string> = {
-  last_player: "最後の 1 人が決まりました。",
-  no_survivors: "全員が脱落しました。",
-  no_humans: "人間のプレイヤーがいなくなったため終局しました。",
-  repetition: "千日手で引き分けです。",
-  agreement: "合意により引き分けです。",
-  team_eliminated: "相手チームが脱落しました。",
-  simultaneous_mate: "両チームが同時に詰みました。",
-};
+
 export const eliminationCopy: Record<
   FourShogiOutcomeDetail["eliminations"][number]["reason"],
   { label: string; message: string }
@@ -89,17 +82,49 @@ export const eliminationCopy: Record<
   checkmate: { label: "詰み", message: "詰みになりました" },
   no_legal_actions: { label: "合法手なし", message: "合法手がなくなりました" },
 };
-export function describeResult(outcome: NonNullable<RoomSnapshot["outcome"]>) {
+const reasons = {
+  last_player: "最後の 1 人が決まりました。",
+  no_survivors: "全員が脱落しました。",
+  no_humans: "人間のプレイヤーがいなくなったため終局しました。",
+  repetition: "千日手で引き分けです。",
+  agreement: "合意により引き分けです。",
+  team_eliminated: "チームが脱落しました。",
+  simultaneous_mate: "両チームが同時に詰みました。",
+};
+
+export function describeResult(
+  outcome: NonNullable<RoomSnapshot["outcome"]>,
+  assigned: readonly Side[] | null,
+): NonNullable<GameView["result"]> {
   const detail = outcome.detail as FourShogiOutcomeDetail;
-  const winner =
-    detail.reason === "last_player"
-      ? outcome.placements.find(({ rank }) => rank === 1)?.seat
-      : undefined;
+  const winners = outcome.placements.filter(({ rank }) => rank === 1);
+  const [first] = winners;
+  const fallback = reasons[detail.reason];
+  let summary: ResultSummary = { kind: "neutral", text: fallback };
+  if (detail.reason === "last_player" && first) {
+    summary = { kind: "win", cause: detail.reason, winner: { seat: first.seat }, fallback };
+  }
+  if (detail.reason === "team_eliminated" && assigned) {
+    const elimination = detail.eliminations[0];
+    const winningSeats = winners.map(({ seat }) => seat);
+    // 規則の teamForSide で決まった勝ちチームの席から、南・西・北・東の順に方角の名前を並べる。
+    const team = sides
+      .filter((side) => winningSeats.includes(assigned.indexOf(side)))
+      .map((side) => directions[side])
+      .join("・");
+    if (elimination && team) {
+      const winner = { team, seats: winningSeats };
+      summary = {
+        kind: "loss",
+        cause: elimination.reason,
+        loser: elimination.seat,
+        winner,
+        fallback,
+      };
+    }
+  }
   return {
-    reason: (seatName: (seat: number) => string | undefined) => {
-      const name = winner === undefined ? undefined : seatName(winner);
-      return name ? `最後の 1 人になったため、${name}さんの勝ちです。` : reasons[detail.reason];
-    },
+    summary,
     draw:
       detail.reason === "repetition" ||
       detail.reason === "agreement" ||

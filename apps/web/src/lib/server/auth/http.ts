@@ -1,8 +1,12 @@
+import { logError } from "@tetraboard/error-log";
+import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { clientAddress } from "@tetraboard/client-address";
 import { writeUsage, type UsageDataset } from "@tetraboard/usage-events";
 import { getAccount } from "../account/account";
 import { readCookie, setCookie } from "../account/cookie";
 import type { Session } from "../account/session";
+import { readBody } from "../read-body";
+import { readAccountSeats } from "../room/account-seats";
 import { endSessionInBackground, type SessionSockets } from "./end-session";
 import { authRedirect, beginLogin, readLogin } from "./flow";
 import { completeLogin } from "./login";
@@ -64,16 +68,63 @@ export async function callback(
   }
 }
 
+interface LogoutSockets extends SessionSockets {
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "endSession" | "isPlaying"> };
+}
+
+const playingCheckMs = 1500;
+
+async function hasPlayingSeat(db: D1Database, rooms: LogoutSockets["rooms"], playerId: string) {
+  const result = Promise.withResolvers<boolean>();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    logError("logout_playing_check_failed", { entry: "timeout" });
+    result.resolve(false);
+  }, playingCheckMs);
+
+  const check = async () => {
+    const seats = await readAccountSeats(db, playerId);
+    if (timedOut) return;
+    await Promise.all(
+      seats.map(async ({ room_id: roomId, playerIds }) => {
+        await Promise.all(
+          playerIds.map(async (seatedPlayerId) => {
+            try {
+              if (await rooms.getByName(roomId).isPlaying({ playerId: seatedPlayerId })) {
+                result.resolve(true);
+              }
+            } catch {
+              logError("logout_playing_check_failed", { entry: "GameRoom.isPlaying" });
+            }
+          }),
+        );
+      }),
+    );
+  };
+
+  void check()
+    .catch(() => {
+      logError("logout_playing_check_failed", { entry: "readAccountSeats" });
+    })
+    .then(() => result.resolve(false));
+  return result.promise.finally(() => clearTimeout(timer));
+}
+
 export async function logout(
   db: D1Database,
   request: Request,
   session: Session | null,
-  sockets: SessionSockets,
+  sockets: LogoutSockets,
 ) {
   const headers = new Headers({ "Cache-Control": "no-store" });
   const account = await getAccount(db, session);
   if (account.state === "guest") return new Response(null, { status: 403, headers });
   if (account.state === "member") {
+    const body = await readBody(request, true);
+    if (body?.check === true && (await hasPlayingSeat(db, sockets.rooms, account.id))) {
+      return Response.json({ error: { code: "playing" } }, { status: 409, headers });
+    }
     if (session) {
       const { tokenHash } = session;
       await db

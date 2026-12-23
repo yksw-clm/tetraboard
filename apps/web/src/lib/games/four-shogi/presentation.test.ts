@@ -1,3 +1,4 @@
+import { resultText } from "../shared/result-text";
 import { assert, expect, test } from "vitest";
 import { fourShogi, type Side } from "@tetraboard/four-shogi";
 import {
@@ -47,9 +48,10 @@ test("旧版の終局理由を結果と手の一覧に表示し、同率 1 位�
   const event = { type: "legacyEnded", at: 1, reason: "no_humans" } as const;
   const outcome = fourShogi.outcome(fourShogi.apply(state, event));
   assert(outcome !== null);
-  const result = describeResult(outcome);
+  const result = describeResult(outcome, sides);
   const text = "人間のプレイヤーがいなくなったため終局しました。";
-  expect(result.reason(() => undefined)).toBe(text);
+  expect(result.summary).toEqual({ kind: "neutral", text });
+  expect(resultText(result.summary, () => undefined, null)).toBe(text);
   expect(result.draw).toBe(false);
   expect(
     describeStep({ before: fourShogi.view(state, { kind: "spectator" }), events: [event] }),
@@ -92,4 +94,48 @@ test("南の着手に自動の脱落を添え、西の引き分け提案を表�
       events: [{ type: "drawProposal", seat: 1, at: 2, proposed: true }],
     }),
   ).toEqual({ mark: "西", text: "引き分けの提案", move: false });
+});
+
+test.each([
+  ["no_survivors", "全員が脱落しました。", false],
+  ["repetition", "千日手で引き分けです。", true],
+  ["agreement", "合意により引き分けです。", true],
+  ["simultaneous_mate", "両チームが同時に詰みました。", true],
+] as const)("四人将棋の %s は立場に依存しない", (reason, text, draw) => {
+  const result = describeResult({ placements: [], detail: { reason, eliminations: [] } }, sides);
+  expect(result.summary).toEqual({ kind: "neutral", text });
+  expect(result.draw).toBe(draw);
+});
+
+test("最後まで残った席を勝者にする", () => {
+  const result = describeResult(
+    {
+      placements: [{ seat: 3, rank: 1 }],
+      detail: { reason: "last_player", eliminations: [] },
+    },
+    sides,
+  );
+  expect(result.summary).toMatchObject({ kind: "win", cause: "last_player", winner: { seat: 3 } });
+});
+
+test.each([
+  ["checkmate", 0, "南・北", [1, 2]],
+  ["no_legal_actions", 1, "西・東", [0, 3]],
+  ["resigned", 0, "南・北", [1, 2]],
+] as const)("ダブルスの %s は脱落した席と勝ったチームを表す", (cause, loser, team, seats) => {
+  const result = describeResult(
+    {
+      placements: sides.map((_, seat) => ({
+        seat,
+        rank: seats.some((winner) => winner === seat) ? 1 : 2,
+      })),
+      detail: {
+        reason: "team_eliminated",
+        mode: "doubles",
+        eliminations: [{ seat: loser, reason: cause }],
+      },
+    },
+    ["east", "north", "south", "west"],
+  );
+  expect(result.summary).toMatchObject({ kind: "loss", cause, loser, winner: { team, seats } });
 });

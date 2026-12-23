@@ -21,7 +21,11 @@ const view: GameView = {
   board: {},
   play: { allowResign: false },
   cpuOptions: [],
-  result: { reason: () => "対局が終わりました", draw: false, notes: new Map() },
+  result: {
+    summary: { kind: "neutral", text: "対局が終わりました" },
+    draw: false,
+    notes: new Map(),
+  },
 };
 const snapshot: RoomSnapshot = {
   name: "ルーム",

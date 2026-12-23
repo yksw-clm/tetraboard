@@ -1,4 +1,4 @@
-import type { EndSessionInput } from "@tetraboard/realtime-api";
+import type { EndSessionInput, GameRoomRpc } from "@tetraboard/realtime-api";
 import type { RequestEvent } from "@sveltejs/kit";
 import { env, withEnv } from "cloudflare:workers";
 import { assert, expect, test, vi } from "vitest";
@@ -656,21 +656,18 @@ test.each([
     };
     const endRoomSession = vi.fn<(input: EndSessionInput) => Promise<void>>(finish);
     const endQueueSession = vi.fn<(input: EndSessionInput) => Promise<void>>(finish);
-    const rooms = {
-      getByName: vi.fn<(name: string) => { endSession: typeof endRoomSession }>(() => ({
-        endSession: endRoomSession,
-      })),
-    };
+    const room = { endSession: endRoomSession, isPlaying: vi.fn<GameRoomRpc["isPlaying"]>() };
+    const rooms = { getByName: vi.fn<(name: string) => typeof room>(() => room) };
     const queues = {
       getByName: vi.fn<(name: string) => { endSession: typeof endQueueSession }>(() => ({
         endSession: endQueueSession,
       })),
     };
     const background: Promise<void>[] = [];
-    const sockets: SessionSockets = {
+    const sockets = {
       rooms,
       queues,
-      waitUntil: (work) => {
+      waitUntil: (work: Promise<void>) => {
         background.push(work);
       },
     };
@@ -696,7 +693,71 @@ test.each([
         : { playerId: accountId, session: tokenHash };
     expect(endRoomSession.mock.calls).toEqual([[input], [input]]);
     expect(endQueueSession).toHaveBeenCalledExactlyOnceWith(input);
+    expect(room.isPlaying).not.toHaveBeenCalled();
     expect(remainingSessions).toEqual([null, null, null]);
+  },
+);
+
+test.each(["playing", "waiting", "no-seats", "rpc-error", "timeout", "no-check"] as const)(
+  "ログアウトの前に対局中の席を確かめる（%s）",
+  async (scenario) => {
+    const cookie = responseCookie(await login(`logout-check-${scenario}`), "session");
+    const { session } = await resolveSession(db, request("/", cookie), now);
+    assert(session);
+    const roomId = crypto.randomUUID();
+    if (scenario !== "no-seats") {
+      await db
+        .prepare("INSERT INTO rated_entries VALUES (?, 'reversi', ?, 0)")
+        .bind(session.accountId, roomId)
+        .run();
+    }
+    const checked = Promise.withResolvers<void>();
+    const finishCheck = Promise.withResolvers<boolean>();
+    const isPlaying = vi.fn<GameRoomRpc["isPlaying"]>(async () => {
+      checked.resolve();
+      if (scenario === "rpc-error") throw new Error("RPC failed");
+      return scenario === "timeout" ? finishCheck.promise : scenario === "playing";
+    });
+    const endSession = vi.fn<GameRoomRpc["endSession"]>(async () => {});
+    const background: Promise<void>[] = [];
+    const check = scenario !== "no-check";
+    const incoming = new Request(origin + logoutPath, {
+      method: "POST",
+      headers: { Cookie: cookie, "Content-Type": "application/json" },
+      body: JSON.stringify(check ? { check: true } : {}),
+    });
+
+    if (scenario === "timeout") vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const response = endLogin(db, incoming, session, {
+        rooms: { getByName: () => ({ isPlaying, endSession }) },
+        queues: { getByName: () => ({ endSession }) },
+        waitUntil: (work) => {
+          background.push(work);
+        },
+      });
+      if (scenario === "timeout") {
+        await checked.promise;
+        await vi.advanceTimersByTimeAsync(1500);
+      }
+      const result = await response;
+      expect(result.headers.get("Cache-Control")).toBe("no-store");
+      const playing = scenario === "playing";
+      expect(result.status).toBe(playing ? 409 : 204);
+      expect(await result.text()).toBe(
+        playing ? JSON.stringify({ error: { code: "playing" } }) : "",
+      );
+      const current = await resolveSession(db, request("/", cookie), now);
+      expect(current.session).toEqual(playing ? session : null);
+      expect(isPlaying.mock.calls).toEqual(
+        check && scenario !== "no-seats" ? [[{ playerId: session.accountId }]] : [],
+      );
+      await Promise.all(background);
+      expect(endSession).toHaveBeenCalledTimes(playing ? 0 : scenario === "no-seats" ? 1 : 2);
+    } finally {
+      finishCheck.resolve(true);
+      vi.useRealTimers();
+    }
   },
 );
 

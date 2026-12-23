@@ -269,6 +269,7 @@ test("抜けた人の印の状態を対局中に照会できる", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const { room, input } = fixture("rated-status-four", fourReversi);
   unwrap(await room.createRated(input));
+  expect(await room.isPlaying({ playerId: "p0" })).toBe(false);
   for (const id of ["p0", "p1", "p2", "p3"]) await connect(room, id);
   const { startsAt } = await snapshot(room);
   assert(startsAt !== null);
@@ -278,8 +279,10 @@ test("抜けた人の印の状態を対局中に照会できる", async () => {
   const [leaver, staying] = ["p0", "p1", "p2", "p3"].filter((id) => id !== actor);
   assert(leaver !== undefined && staying !== undefined);
   expect(await room.ratedEntryStatus({ accountId: actor })).toBe("playing");
+  expect(await room.isPlaying({ playerId: actor })).toBe(true);
   expect(unwrap(await room.resign({ playerId: actor })).status).toBe("playing");
   expect(await room.ratedEntryStatus({ accountId: actor })).toBe("finished");
+  expect(await room.isPlaying({ playerId: actor })).toBe(false);
   expect(unwrap(await room.leave({ playerId: leaver })).status).toBe("playing");
   expect(await room.ratedEntryStatus({ accountId: leaver })).toBe("finished");
   expect(await room.ratedEntryStatus({ accountId: staying })).toBe("playing");

@@ -2,7 +2,7 @@ import type { RatingChange, RatingExclusion } from "@tetraboard/rating-store";
 import { ratedCpuTier } from "@tetraboard/game-core";
 import { publicEloRating, publicSkillRating, skillPolicy } from "@tetraboard/rating/public";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
-import { gameVersion, parseRoomName } from "@tetraboard/realtime-api";
+import { gameVersion, parseRoomName, PLAYING_DISCONNECT_MS } from "@tetraboard/realtime-api";
 import type {
   CreateRatedRoomInput,
   CreateRoomInput,
@@ -33,7 +33,6 @@ export interface RoomValues {
 export const COUNTDOWN_MS = 3000;
 export const RATED_COUNTDOWN_MS = 5000;
 const RATED_DEADLINE_MS = 30_000;
-const PLAYING_DISCONNECT_MS = 60_000;
 const OUTSIDE_PLAY_DISCONNECT_MS = 180_000;
 
 export type RatedSeat = {
@@ -148,7 +147,7 @@ export function settleHost(room: LoadedRoom): LoadedRoom {
   return hostId === null ? room : { ...room, values: { ...room.values, hostId, hostLeft: false } };
 }
 
-function isStarted(room: LoadedRoom): boolean {
+export function isStarted(room: LoadedRoom): boolean {
   return room.matchPlayers.length > 0;
 }
 
@@ -544,10 +543,10 @@ export function ratedEntryStatus(
   // 取りやめの Alarm が遅れたり止まったりしても、期限を過ぎた印を片付けられるようにする。
   if (!isStarted(room)) return ratedStartExpired(room, ctx.now) ? "none" : "playing";
   if (game.outcome(state) !== null) return "finished";
-  return hasActiveRatedSeat(room, seat, ctx) ? "playing" : "finished";
+  return hasActiveSeat(room, seat, ctx) ? "playing" : "finished";
 }
 
-export function hasActiveRatedSeat(room: LoadedRoom, seat: Seat, ctx: DecideContext): boolean {
+export function hasActiveSeat(room: LoadedRoom, seat: Seat, ctx: DecideContext): boolean {
   return (
     !room.leftSeats.has(seat) &&
     !room.droppedSeats.has(seat) &&

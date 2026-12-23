@@ -1,3 +1,5 @@
+import type { ForfeitReason } from "@tetraboard/game-core";
+import type { ResultSummary } from "../shared/result-text";
 import type { FourGomokuEvent, FourGomokuView } from "@tetraboard/four-gomoku";
 import type { DescribeStep } from "#lib/replay/moves.ts";
 import { stoneMoveLabel } from "../shared/move-label";
@@ -6,7 +8,6 @@ import {
   teamForColor,
   type Color,
   type CpuLevels,
-  type EndReason,
   type FourGomokuOutcomeDetail,
 } from "@tetraboard/four-gomoku";
 import { colorNames } from "@tetraboard/stone-ui/colors";
@@ -31,7 +32,7 @@ export function orderSeats(colors: readonly Color[] | null, ownSeat: number | nu
   );
 }
 
-const teams = new Map(
+const teams = new Map<number, { label: string }>(
   [...new Set(colorOrder.map((color) => teamForColor[color]))].map((id) => [
     id,
     {
@@ -43,12 +44,12 @@ const teams = new Map(
   ]),
 );
 
-const reasons: Record<EndReason, string> = {
+const reasons = {
   ranked: "順位がすべて決まりました。",
   last_player: "最後の 1 人が決まりました。",
   board_full: "盤が埋まりました。",
   five: "5 つ並びました。",
-  team_eliminated: "相手チームが脱落しました。",
+  team_eliminated: "チームが脱落しました。",
 };
 
 export function describeResult(
@@ -64,21 +65,36 @@ export function describeResult(
     else if (r === "board_full" && !draw) notes.set(seat, "引き分け");
     else if (r && r !== "last_player" && r !== "board_full") notes.set(seat, forfeitCopy[r].label);
   }
-  return {
-    reason: (seatName) => {
-      if (reason === "last_player") {
-        const winner = outcome.placements.find(({ rank }) => rank === 1);
-        if (winner) {
-          const name = seatName(winner.seat);
-          if (name) {
-            return seatReasons[winner.seat] === "last_player"
-              ? `最後の 1 人になったため、${name}さんの勝ちです。`
-              : `最後の 1 人が決まりました。${name}さんの勝ちです。`;
-          }
+  const winners = outcome.placements.filter(({ rank }) => rank === 1);
+  const [first] = winners;
+  const fallback = reasons[reason];
+  let summary: ResultSummary = { kind: "neutral", text: fallback };
+  if (first && (reason === "ranked" || reason === "last_player")) {
+    const cause =
+      reason === "last_player" && seatReasons[first.seat] === "last_player"
+        ? "last_player"
+        : "ranked";
+    summary = { kind: "win", cause, winner: { seat: first.seat }, fallback };
+  }
+  if (first?.team !== undefined && mode === "doubles") {
+    const team = teams.get(first.team)?.label;
+    if (team) {
+      const winner = { team, seats: winners.map(({ seat }) => seat) };
+      if (reason === "five") summary = { kind: "win", cause: reason, winner, fallback };
+      if (reason === "team_eliminated") {
+        const elimination = [...seatReasons.entries()].find(
+          (entry): entry is [number, ForfeitReason] =>
+            entry[1] !== null && Object.hasOwn(forfeitCopy, entry[1]),
+        );
+        if (elimination) {
+          const [loser, cause] = elimination;
+          summary = { kind: "loss", cause, loser, winner, fallback };
         }
       }
-      return reasons[reason];
-    },
+    }
+  }
+  return {
+    summary,
     notes,
     teams: mode === "doubles" ? teams : undefined,
     draw,
