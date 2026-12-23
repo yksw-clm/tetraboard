@@ -332,7 +332,13 @@ test("保存後は終局の盤を残し、Alarm をすぐには掛け直さな�
   expect(await room.ratedEntryStatus({ accountId: "p1" })).toBe("finished");
   await runAlarmLikeProduction(room);
   expect(await room.ratedEntryStatus({ accountId: "p1" })).toBe("none");
-  expect((await snapshot(room)).status).toBe("finished");
+  const saved = await snapshot(room);
+  expect(saved.status).toBe("finished");
+  const publicId = await env.DB.prepare("SELECT public_id FROM matches WHERE room_id = ?")
+    .bind(input.roomId)
+    .first<string>("public_id");
+  assert(publicId);
+  expect(saved.lastMatch?.publicId).toBe(publicId);
   expect(await readAlarm(room)).toBeGreaterThan(Date.now());
   first.close(1000);
   second.close(1000);

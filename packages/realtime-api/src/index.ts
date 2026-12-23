@@ -136,8 +136,20 @@ export interface TournamentTicketInput {
   address: string | null;
 }
 
+export interface LastMatch {
+  /** 棋譜の URL（/matches/{publicId}）に使う ID。保存が済むまで null。 */
+  readonly publicId: string | null;
+  readonly outcome: Outcome<unknown>;
+  /** 対局を始めたときの、席の番号ごとの参加者。 */
+  readonly players: readonly SeatOccupant[];
+  /** 見ている人がその対局で着いていた席。観戦していたなら null。 */
+  readonly yourSeat: Seat | null;
+}
+
 /** 見る人ごとのルームの状態。 */
 export interface RoomSnapshot {
+  /** 直近に終局した対局。終局から次の対局が始まるまで入る（ADR 0198 決定 3）。 */
+  readonly lastMatch: LastMatch | null;
   readonly name: string;
   readonly gameId: string;
   /** ルームの設定。規則の parseSettings を通した値。中身はゲームごとに違い、待機中だけ変更できる。 */

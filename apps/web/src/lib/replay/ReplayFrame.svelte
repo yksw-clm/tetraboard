@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Button from "@tetraboard/ui/Button";
+  import { lobbyGame } from "#lib/lobby/catalog.ts";
   import type { PlayerProfile } from "#lib/profile/players.ts";
   // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
   import "#lib/room/layout.css";
@@ -71,6 +73,7 @@
   );
   const ownSeat = $derived(snapshot.yourSeat);
   const gameId = $derived(snapshot.gameId);
+  const playGame = $derived(ownSeat === null ? lobbyGame(gameId) : undefined);
   const canShowResult = $derived(snapshot.status === "finished" && !!result && !!snapshot.outcome);
   let resultOpen = $state(false);
   let resultKeyboard = $state(false);
@@ -230,7 +233,7 @@
   {#if asideTab === graphTab}{@render graphPanel(false)}{/if}
 {/snippet}
 
-<div class="room" style={view.look} class:graph-open={graphOpen}>
+<div class="room" class:play={!!playGame} style={view.look} class:graph-open={graphOpen}>
   <RoomHeader
     appearance={family && appearance?.canSave
       ? { label: appearanceFamilyInfo[family].title, open: () => (appearanceOpen = true) }
@@ -251,6 +254,14 @@
     rightLabel="対局の再生"
     mobileSubtitle="対局の再生"
   />
+  {#if playGame}
+    <section class="play-bar" aria-label="このゲームを遊ぶ">
+      <span>{playGame.name}は登録なしですぐ遊べます。</span>
+      <Button size="small" variant="primary" href={"/games/" + gameId}>
+        {playGame.name}を遊ぶ
+      </Button>
+    </section>
+  {/if}
   <RoomStage playerLinks="same-tab" view={stageView} {chairs} {snapshot} {serverTime} {status} />
   <RoomAside
     {record}
@@ -313,6 +324,34 @@
     display: contents;
     --top-height: 48px;
     --side-width: 300px;
+  }
+  .room.play {
+    --play-h: 44px;
+    --top-height: calc(48px + var(--play-h));
+  }
+  .room.play > :global(header) {
+    --top-height: 48px;
+    margin-bottom: var(--play-h);
+  }
+  .play-bar {
+    position: fixed;
+    inset: 48px 0 auto;
+    height: var(--play-h);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s3);
+    background: var(--c-surface);
+    border-bottom: var(--bw) solid var(--c-border);
+    white-space: nowrap;
+  }
+  .play-bar span {
+    font-size: var(--fs-note);
+  }
+  @media (max-width: 560px) {
+    .play-bar span {
+      display: none;
+    }
   }
   .move-popup,
   .graph-popup {

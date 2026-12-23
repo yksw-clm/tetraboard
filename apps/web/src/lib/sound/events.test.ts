@@ -15,6 +15,7 @@ const waiting: RoomSnapshot = {
   leftSeats: [],
   readySeats: [],
   startsAt: null,
+  lastMatch: null,
   disconnectedSeats: [],
   yourSeat: null,
   pendingSeats: [],

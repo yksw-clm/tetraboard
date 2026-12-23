@@ -15,6 +15,7 @@ import type {
   RoomRecord,
   RoomResult,
   RoomSnapshot,
+  LastMatch,
   SeatOccupant,
 } from "@tetraboard/realtime-api";
 import { findGame, type AnyGame } from "../games.ts";
@@ -75,7 +76,11 @@ export interface TournamentRoom {
   readonly originalSeats: readonly SeatOccupant[];
 }
 
+export type SavedMatch = Omit<LastMatch, "yourSeat"> & { readonly matchId: string };
+
 export interface LoadedRoom {
+  readonly matchId: string | null;
+  readonly savedMatch: SavedMatch | null;
   readonly fixed: FixedRoom | null;
   readonly fixedSaved: boolean;
   readonly tournament: TournamentRoom | null;
@@ -215,6 +220,20 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
   const yourSeat = seatOf(room, playerId);
   const started = isStarted(room);
   const outcome = started ? game.outcome(state) : null;
+  const saved = room.savedMatch;
+  const last =
+    outcome !== null
+      ? {
+          outcome,
+          players: room.matchPlayers,
+          publicId: saved?.matchId === room.matchId ? saved.publicId : null,
+        }
+      : !started && room.startsAt === null
+        ? saved
+        : null;
+  const lastSeat =
+    last?.players.findIndex((player) => player.kind === "human" && player.playerId === playerId) ??
+    -1;
   const view = started
     ? game.view(state, yourSeat === null ? { kind: "spectator" } : { kind: "seat", seat: yourSeat })
     : null;
@@ -227,6 +246,15 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
           saved: room.fixedSaved,
         };
   return {
+    lastMatch:
+      last === null
+        ? null
+        : {
+            publicId: last.publicId,
+            outcome: last.outcome,
+            players: last.players,
+            yourSeat: lastSeat === -1 ? null : lastSeat,
+          },
     name: values.name,
     gameId: values.gameId,
     settings: values.settings,
@@ -429,6 +457,8 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
       startsAt: null,
       disconnectedAt: Array.from({ length: seatCount }, () => null),
       droppedSeats: new Set(),
+      matchId: null,
+      savedMatch: null,
       matchPlayers: [],
       events: [],
       state: null,
@@ -545,6 +575,8 @@ function createFixedRoom(
       readySeats: new Set(),
       startsAt: null,
       droppedSeats: new Set(),
+      matchId: null,
+      savedMatch: null,
       matchPlayers: [],
       events: [],
       state: null,
@@ -1024,6 +1056,8 @@ export function startRoom(
   return withEvents(
     {
       ...room,
+      matchId,
+      savedMatch: null,
       matchPlayers,
       fixed: room.fixed === null ? null : { ...room.fixed, startedAt: ctx.now },
       readySeats: new Set(),
