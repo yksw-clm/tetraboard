@@ -45,6 +45,10 @@ const HEARTBEAT_TIMEOUT_MS = 45_000;
 const RESUME_TIMEOUT_MS = 3_000;
 const RATE_LIMIT_RECONNECT_MS = 10_000;
 const TICKET_REUSE_WINDOW_MS = 50_000;
+/** セッションが作り直されたとき、新しい Cookie が届くのを待ってからつなぎ直す（ADR 0148 決定 7）。 */
+export const SESSION_CHANGED_RECONNECT_MS = 1000;
+/** 作り直しのあとに席のない券で入ったときに、もう一度だけ試すまでの待ち。 */
+const SESSION_CHANGED_RETRY_MS = 2000;
 
 const errorMessages: Record<string, string> = {
   seat_taken: "その席は埋まっています。",
@@ -132,6 +136,8 @@ export function connectRoom(roomId: string, events: Events) {
   let stopped = false;
   let joining = false;
   let spectatorTicket = false;
+  /** セッションの作り直しで閉じる前に席があったら、つなぎ直したあと席に戻るまで 1 度だけ試し直す。 */
+  let seatedBeforeSessionChange = false;
   const pendingChat = new Set<string>();
 
   function disconnect() {
@@ -187,6 +193,14 @@ export function connectRoom(roomId: string, events: Events) {
   function sessionEnded() {
     reusableTicket = undefined;
     if (!closed && !stopped) reconnectNow();
+  }
+
+  function sessionChanged() {
+    reusableTicket = undefined;
+    seatedBeforeSessionChange = snapshot !== undefined && snapshot.yourSeat !== null;
+    if (closed || stopped) return;
+    attempt = 0;
+    scheduleRetry(SESSION_CHANGED_RECONNECT_MS);
   }
 
   function checkConnection() {
@@ -256,12 +270,15 @@ export function connectRoom(roomId: string, events: Events) {
           events.suspended?.();
           reconnectNow();
         } else if (
-          (event.code === SESSION_ENDED_CLOSE.code &&
-            event.reason === SESSION_ENDED_CLOSE.reason) ||
-          (event.code === SESSION_CHANGED_CLOSE.code &&
-            event.reason === SESSION_CHANGED_CLOSE.reason)
+          event.code === SESSION_ENDED_CLOSE.code &&
+          event.reason === SESSION_ENDED_CLOSE.reason
         ) {
           sessionEnded();
+        } else if (
+          event.code === SESSION_CHANGED_CLOSE.code &&
+          event.reason === SESSION_CHANGED_CLOSE.reason
+        ) {
+          sessionChanged();
         } else if (stop !== undefined) {
           stopped = true;
           disconnect();
@@ -281,6 +298,15 @@ export function connectRoom(roomId: string, events: Events) {
         if (event.data === "pong") return;
         const message = JSON.parse(event.data as string) as ServerMessage;
         if (message.type === "snapshot") {
+          if (seatedBeforeSessionChange) {
+            seatedBeforeSessionChange = false;
+            // 新しい Cookie より先に券を取ると、席のない券になる。1 度だけ取り直す。
+            if (message.snapshot.yourSeat === null) {
+              reusableTicket = undefined;
+              scheduleRetry(SESSION_CHANGED_RETRY_MS);
+              return;
+            }
+          }
           snapshot = message.snapshot;
           attempt = 0;
           events.snapshot(snapshot, message.serverNow - Date.now());

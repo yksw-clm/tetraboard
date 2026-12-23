@@ -64,11 +64,13 @@ test("利用停止で閉じたら利用停止の状態にする", async () => {
   expect(fetch).toHaveBeenCalledOnce();
 });
 
-test("セッションが変わって閉じたら新しい券ですぐつなぎ直す", async () => {
+test("セッションが変わって閉じたら 1 秒待って新しい券でつなぎ直す", async () => {
   const { fetch } = setup();
   await vi.advanceTimersByTimeAsync(0);
   Socket.instances[0]!.close(4010, "session_changed");
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(999);
+  expect(fetch).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("ticket-2");
 });

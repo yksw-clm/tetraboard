@@ -57,7 +57,8 @@ export function sessionEnded(): QueueTransition {
 export function queueClose(code: number, reason: string): QueueTransition {
   switch (reason) {
     case SESSION_CHANGED_CLOSE.reason:
-      if (code === SESSION_CHANGED_CLOSE.code) return { type: "retry", after: 0 };
+      // 新しい Cookie が届くのを待ってからつなぎ直す（ADR 0148 決定 7）。
+      if (code === SESSION_CHANGED_CLOSE.code) return { type: "retry", after: 1000 };
       break;
     case "account_suspended":
       if (code === ratedQueueClose.account_suspended)

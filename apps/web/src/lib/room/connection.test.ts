@@ -296,23 +296,70 @@ test.each(["open", "retry"] as const)(
   },
 );
 
-test.each([
-  [4009, "session_ended"],
-  [4010, "session_changed"],
-] as const)("%s %s で閉じると待たずに新しい券を取る", async (code, reason) => {
+test.each([[4009, "session_ended"]] as const)(
+  "%s %s で閉じると待たずに新しい券を取る",
+  async (code, reason) => {
+    const events = setup();
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ticket: "old" }))
+      .mockResolvedValueOnce(Response.json({ ticket: "watch", spectator: true }));
+    vi.stubGlobal("fetch", request);
+    const room = connectRoom("abc", events);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      Socket.instances[0]!.close(reason, code);
+      expect(request).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");
+    } finally {
+      room.close();
+    }
+  },
+);
+
+test("4010 session_changed で閉じたら 1 秒待ってから新しい券を取る", async () => {
   const events = setup();
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ ticket: "old" }))
-    .mockResolvedValueOnce(Response.json({ ticket: "watch", spectator: true }));
+    .mockResolvedValueOnce(Response.json({ ticket: "new" }));
   vi.stubGlobal("fetch", request);
   const room = connectRoom("abc", events);
   try {
     await vi.advanceTimersByTimeAsync(0);
-    Socket.instances[0]!.close(reason, code);
+    Socket.instances[0]!.close("session_changed", 4010);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(request).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
     expect(request).toHaveBeenCalledTimes(2);
+    expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("new");
+  } finally {
+    room.close();
+  }
+});
+
+test("4010 のあと席のない券で入ったら、1 度だけ取り直して席に戻る", async () => {
+  const events = setup();
+  let issued = 0;
+  const request = vi.fn<typeof fetch>(async () => Response.json({ ticket: String(++issued) }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  const seated = { ...snapshot, yourSeat: 0 };
+  try {
     await vi.advanceTimersByTimeAsync(0);
-    expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");
+    Socket.instances[0]!.message({ type: "snapshot", snapshot: seated, serverNow: Date.now() });
+    Socket.instances[0]!.close("session_changed", 4010);
+    await vi.advanceTimersByTimeAsync(1000);
+    Socket.instances[1]!.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+    expect(events.snapshot).toHaveBeenLastCalledWith(seated, 0);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(request).toHaveBeenCalledTimes(3);
+    Socket.instances[2]!.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+    // 試し直すのは 1 度だけ。それでも席がなければ、観戦者として見せる。
+    expect(events.snapshot).toHaveBeenLastCalledWith(snapshot, 0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(request).toHaveBeenCalledTimes(3);
   } finally {
     room.close();
   }

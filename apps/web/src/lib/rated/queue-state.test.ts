@@ -17,7 +17,7 @@ test.each([
 });
 
 test("セッションが変わったら待たずにつなぎ直す", () => {
-  expect(queueClose(4010, "session_changed")).toEqual({ type: "retry", after: 0 });
+  expect(queueClose(4010, "session_changed")).toEqual({ type: "retry", after: 1000 });
 });
 
 test("理由のない切断ではつなぎ直す", () => {
