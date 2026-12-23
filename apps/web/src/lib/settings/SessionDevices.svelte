@@ -83,7 +83,7 @@
       ほかの端末をすべてログアウト
     </Button>
   </div>
-{:else if status !== noOthers}
+{:else if !status}
   <p class="hint">{noOthers}</p>
 {/if}
 {#if status}

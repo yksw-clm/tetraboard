@@ -55,8 +55,8 @@ export async function endOtherSessions(
   const single = id !== undefined;
   const { results } = await db
     .prepare(`DELETE FROM sessions
-      WHERE account_id = ?1 AND token_hash != ?2
-        ${single ? "AND id = ?4 AND expires_at > ?3" : ""}
+      WHERE account_id = ?1 AND token_hash != ?2 AND expires_at > ?3
+        ${single ? "AND id = ?4" : ""}
         AND EXISTS (SELECT 1 FROM sessions WHERE ${current})
         AND ${member}
       RETURNING token_hash`)

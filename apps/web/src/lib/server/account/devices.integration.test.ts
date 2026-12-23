@@ -200,7 +200,7 @@ test("本人なしは 401、ゲストは 403", async () => {
 test("利用停止中も消せて、残る端末がなければ RPC を呼ばない", async () => {
   const member = await account();
   const current = await browser(member);
-  await browser(member, now - LOGIN_SESSION_MAX_AGE_MS);
+  await browser(member);
   const session = {
     ...current.session,
     suspension: { reason: "spam", endsAt: null },
