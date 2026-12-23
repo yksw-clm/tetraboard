@@ -199,6 +199,33 @@ test("レート戦は上限を確かめてから 1 つの待ち行列に渡す",
   expect(queues.fetch).toHaveBeenCalledExactlyOnceWith(request);
 });
 
+test.each(["/ws/rooms/x", "/ws/rated/reversi"])(
+  "%s の内部要求にはクエリにも券を付ける",
+  async (path) => {
+    const deps = fakeDeps(true);
+    const protocol = `tetraboard.v1,  tetraboard.ticket.${validTicket}`;
+    const request = new Request(`https://example.com${path}?ticket=old&other=1`, {
+      headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": protocol },
+    });
+    expect(await handleRequest(request, { ...deps, queues: deps.rooms })).toBe(deps.response);
+    expect(deps.fetch).toHaveBeenCalledOnce();
+    const forwarded = deps.fetch.mock.calls[0]![0];
+    expect(new URL(forwarded.url).searchParams.getAll("ticket")).toEqual([validTicket]);
+    expect(new URL(forwarded.url).searchParams.get("other")).toBe("1");
+    expect(forwarded.headers.get("Sec-WebSocket-Protocol")).toBe(protocol);
+    expect(forwarded.headers.get("Upgrade")).toBe("websocket");
+  },
+);
+
+test("サブプロトコルの券の形が違うと待ち行列を呼ぶ前に断る", async () => {
+  const deps = fakeDeps(true);
+  const request = new Request(`https://example.com/ws/rated/reversi?ticket=${validTicket}`, {
+    headers: { "Sec-WebSocket-Protocol": "tetraboard.v1, tetraboard.ticket.x" },
+  });
+  expect((await handleRequest(request, { ...deps, queues: deps.rooms })).status).toBe(401);
+  expect(deps.rooms.getByName).not.toHaveBeenCalled();
+});
+
 test.each([
   [`/ws/rated/shogi?ticket=${validTicket}`, 404],
   [`/ws/rated/unknown?ticket=${validTicket}`, 404],
@@ -210,4 +237,56 @@ test.each([
   const response = await handleRequest(requestFor(path), { ...deps, queues: queues.rooms });
   expect(response.status).toBe(status);
   expect(queues.rooms.getByName).not.toHaveBeenCalled();
+});
+
+/** クエリだけから券を読み、応答にサブプロトコルを付けない、前の版の Durable Object。 */
+function previousVersionObject() {
+  const received: (string | null)[] = [];
+  const object = {
+    async fetch(request: Request) {
+      received.push(new URL(request.url).searchParams.get("ticket"));
+      const { 0: client, 1: server } = new WebSocketPair();
+      server.accept();
+      return new Response(null, { status: 101, webSocket: client });
+    },
+  };
+  return { received, getByName: vi.fn<(name: string) => typeof object>(() => object) };
+}
+
+test.each(["/ws/rooms/x", "/ws/rated/reversi"])(
+  "サブプロトコルの券は、前の版の Durable Object にも届き、応答に tetraboard.v1 が付く（%s）",
+  async (path) => {
+    const previous = previousVersionObject();
+    const { limiter } = fakeDeps(true);
+    const request = new Request(`https://example.com${path}`, {
+      headers: {
+        Upgrade: "websocket",
+        "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${validTicket}`,
+      },
+    });
+    const response = await handleRequest(request, { limiter, rooms: previous, queues: previous });
+    expect(response.status).toBe(101);
+    expect(response.webSocket).not.toBeNull();
+    expect(response.headers.get("Sec-WebSocket-Protocol")).toBe("tetraboard.v1");
+    expect(previous.received).toEqual([validTicket]);
+  },
+);
+
+test("クエリの券を受けたときだけ、券を出さずに道の種類を記録する", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+  const deps = fakeDeps(true);
+  const options = { ...deps, queues: deps.rooms };
+  await handleRequest(requestFor(`/ws/rooms/x?ticket=${validTicket}`), options);
+  await handleRequest(requestFor(`/ws/rated/reversi?ticket=${validTicket}`), options);
+  await handleRequest(
+    new Request("https://example.com/ws/rooms/x", {
+      headers: { "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${validTicket}` },
+    }),
+    options,
+  );
+  expect(log.mock.calls).toEqual([
+    [{ event: "ws_ticket_query", route: "rooms" }],
+    [{ event: "ws_ticket_query", route: "rated" }],
+  ]);
 });

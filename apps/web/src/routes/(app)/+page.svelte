@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { page } from "$app/state";
   import { websiteJsonLd } from "#lib/seo/structured-data.ts";
@@ -140,6 +141,7 @@
       <h1 class="greeting">
         <AccountAvatar account={data.account} />
         <FitText text={`おかえりなさい、${data.account.profile.name}さん`} />
+        <PremiumNameSuffix premium={data.account.premium} />
       </h1>
       {#if data.previous && previousGame}
         {@const previous = data.previous}
@@ -230,7 +232,7 @@
   .greeting {
     display: flex;
     align-items: center;
-    gap: var(--s2);
+    gap: var(--s1);
     --avatar-size: var(--app-avatar-size);
     margin: 0;
     --fit-base: var(--fs-lobby-greeting);

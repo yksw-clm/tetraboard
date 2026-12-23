@@ -1,3 +1,4 @@
+import { isPremium, premiumUntilSql } from "#lib/server/premium/entitlement.ts";
 import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
 import { autoAvatar, isAvatarPresetId } from "#lib/profile/avatars.ts";
 import type { OwnProfile, PlayerProfile } from "#lib/profile/players.ts";
@@ -10,6 +11,7 @@ export type ProfileRow = {
   handle: string | null;
   deleted?: number;
   record_only?: number;
+  premium_until?: number | null;
 };
 
 /**
@@ -51,6 +53,7 @@ export function profileRows(db: D1Database, ids: string, orderBy = "") {
     SELECT ids.*, COALESCE(m.target_account_id, ids.source_id) AS id,
       COALESCE(p.display_name, legacy.display_name) AS display_name,
       image.id AS avatar_image, p.avatar_preset, p.handle,
+      ${premiumUntilSql("COALESCE(m.target_account_id, ids.source_id)")} AS premium_until,
       legacy.account_id IS NOT NULL AS record_only,
       d.account_id IS NOT NULL OR target_deleted.account_id IS NOT NULL AS deleted,
       EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = COALESCE(m.target_account_id, ids.source_id)) AS member
@@ -95,7 +98,10 @@ export function matchesPlayersStatement(db: D1Database, matchIds: readonly strin
 }
 
 /** 対局の席のプロフィールを読む文の結果を、内部 ID ごとのプロフィールにする。 */
-export function readPlayers(rows: readonly unknown[]): Map<string, PlayerProfile> {
+export function readPlayers(
+  rows: readonly unknown[],
+  now = Date.now(),
+): Map<string, PlayerProfile> {
   return new Map(
     (rows as LoadedRow[]).map((row) => {
       const { name, avatar, handle } = ownProfile(row.id, Boolean(row.member), row);
@@ -107,6 +113,7 @@ export function readPlayers(rows: readonly unknown[]): Map<string, PlayerProfile
           handle,
           deleted: Boolean(row.deleted),
           ...(row.record_only ? { recordOnly: true } : {}),
+          ...(!row.deleted && isPremium(row.premium_until ?? null, now) ? { premium: true } : {}),
         },
       ];
     }),

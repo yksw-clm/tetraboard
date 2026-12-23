@@ -15,8 +15,8 @@ const waiting: OpenRoom = {
   openSeats: 1,
   mine: false,
   seats: [
-    { kind: "human", host: true },
-    { kind: "cpu", host: false },
+    { kind: "human", host: true, premium: true },
+    { kind: "human", host: false, premium: true },
     { kind: "cpu", host: false },
     { kind: "empty", host: false },
   ],
@@ -68,6 +68,12 @@ test.each([
 
     for (const [index, card] of cards.entries()) {
       const seats = card.querySelector(".seats")!.getBoundingClientRect();
+      const rings = Array.from(card.querySelectorAll(".ring"), (ring) =>
+        ring.getBoundingClientRect(),
+      );
+      expect(rings).toHaveLength(2);
+      expect(rings[0].left).toBeGreaterThan(card.getBoundingClientRect().left);
+      expect(rings[1].left - rings[0].right).toBeGreaterThanOrEqual(1);
       const buttons = Array.from(card.querySelectorAll("a"), (link) =>
         link.getBoundingClientRect(),
       );

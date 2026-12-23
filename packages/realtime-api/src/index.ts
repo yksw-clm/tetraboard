@@ -344,3 +344,6 @@ export interface MatchQueueRpc {
   ratedStarted(input: { roomId: string }): Promise<void>;
   ratedAborted(input: { roomId: string; returnees: readonly PlayerId[] }): Promise<void>;
 }
+
+export const TICKET_PROTOCOL = "tetraboard.v1";
+export const TICKET_PROTOCOL_PREFIX = "tetraboard.ticket.";

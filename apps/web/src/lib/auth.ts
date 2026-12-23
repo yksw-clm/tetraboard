@@ -10,5 +10,5 @@ export const providerLabels: Record<ProviderId, string> = {
 
 export type Account =
   | { state: "none" }
-  | { state: "guest"; id: string; profile: OwnProfile }
-  | { state: "member"; id: string; profile: OwnProfile; providers: ProviderId[] };
+  | { state: "guest"; id: string; profile: OwnProfile; premium?: true }
+  | { state: "member"; id: string; profile: OwnProfile; premium?: true; providers: ProviderId[] };

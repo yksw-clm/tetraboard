@@ -80,11 +80,15 @@ export function readOpenRoomRows(
   return rooms.flatMap((row) => {
     const settings = parseSavedSettings(row.game_id, JSON.parse(row.settings));
     if (settings === null) return [];
-    const seats = row.seats.map((seat) => ({
-      kind: seat?.kind ?? ("empty" as const),
-      ...(seat?.kind === "human" ? { avatar: players.get(seat.playerId)?.avatar } : {}),
-      host: row.rated === 0 && seat?.kind === "human" && seat.playerId === row.host_id,
-    }));
+    const seats = row.seats.map((seat) => {
+      const profile = seat?.kind === "human" ? players.get(seat.playerId) : undefined;
+      return {
+        kind: seat?.kind ?? ("empty" as const),
+        ...(seat?.kind === "human" ? { avatar: profile?.avatar } : {}),
+        ...(profile?.premium ? { premium: true as const } : {}),
+        host: row.rated === 0 && seat?.kind === "human" && seat.playerId === row.host_id,
+      };
+    });
     return [
       {
         roomId: row.room_id,

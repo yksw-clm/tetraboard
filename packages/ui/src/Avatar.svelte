@@ -1,3 +1,7 @@
+<!--
+  枠が出ることがある場所では premium と一緒に ringSpace を渡す。
+  ringSpace は契約の有無にかかわらず枠の幅と隙間を外側の余白に取り、並びをそろえる。
+-->
 <script lang="ts" module>
   /**
    * 画像が読めなかったときに呼ぶ。サーバーで描いた画像は、画面が動き出す前に読み終えていることがあるので、
@@ -15,6 +19,7 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { premiumRing } from "./premium-ring";
   import Crown from "./Crown.svelte";
   let {
     kind = "human",
@@ -23,15 +28,22 @@
     connection,
     image,
     fallback,
+    premium = false,
+    ringSpace = false,
+    calm = false,
   }: {
     kind?: "human" | "cpu" | "empty";
     host?: boolean;
+    premium?: boolean;
+    ringSpace?: boolean;
+    calm?: boolean;
     children?: Snippet;
     image?: string;
     fallback?: string;
     connection?: "online" | "offline";
   } = $props();
 
+  const showRing = $derived(premium && kind === "human");
   let failedImage = $state<string>();
   let failedFallback = $state<string>();
   let source = $derived(
@@ -44,7 +56,20 @@
   });
 </script>
 
-<span class="avatar" class:cpu={kind === "cpu"} class:empty={kind === "empty"}>
+<span
+  class="avatar"
+  class:cpu={kind === "cpu"}
+  class:empty={kind === "empty"}
+  class:premium={showRing}
+  class:ring-space={ringSpace}
+>
+  {#if showRing}
+    <span class="ring-effects" aria-hidden="true" {@attach premiumRing(calm)}>
+      <span class="ring" aria-hidden="true"></span>
+      <span class="fx" aria-hidden="true"><i></i></span>
+      <span class="spark" aria-hidden="true"></span>
+    </span>
+  {/if}
   {#if kind === "human" && source}
     {#key source}
       {@const src = source}
@@ -94,12 +119,23 @@
 
 <style>
   .avatar {
+    --ring-width: var(--avatar-ring-w, max(2px, calc(var(--avatar-size) * 0.07)));
+    --ring-gap: var(--avatar-ring-gap, max(1px, calc(var(--avatar-size) * 0.03)));
+    --avatar-ring-out: calc(var(--ring-width) + var(--ring-gap));
+    isolation: isolate;
     position: relative;
     display: inline-grid;
     flex: none;
     width: var(--avatar-size);
     height: var(--avatar-size);
     color: var(--c-surface);
+  }
+  .crown,
+  .presence {
+    z-index: 2;
+  }
+  .ring-space {
+    margin: var(--avatar-ring-out);
   }
   .crown {
     position: absolute;
@@ -139,5 +175,150 @@
   }
   .eye {
     fill: var(--c-cpu);
+  }
+
+  .ring-effects,
+  .ring-effects::before,
+  .ring,
+  .fx,
+  .fx > i,
+  .spark {
+    position: absolute;
+    pointer-events: none;
+  }
+  .ring-effects {
+    inset: 0;
+  }
+  .ring-effects::before,
+  .ring,
+  .fx {
+    inset: calc(-1 * var(--avatar-ring-out));
+    border-radius: 50%;
+  }
+  .ring-effects::before {
+    content: "";
+    z-index: -2;
+    box-shadow: var(--shadow-premium-ring);
+  }
+  .ring,
+  .fx {
+    --ring-inner: calc(100% - var(--ring-width));
+    --ring-mask: radial-gradient(
+      closest-side,
+      transparent calc(var(--ring-inner) - 0.5px),
+      #000 var(--ring-inner)
+    );
+    -webkit-mask: var(--ring-mask);
+    mask: var(--ring-mask);
+  }
+  .ring {
+    z-index: -2;
+    background:
+      radial-gradient(
+        closest-side,
+        var(--c-premium-ring-edge) var(--ring-inner),
+        transparent calc(var(--ring-inner) + 0.8px)
+      ),
+      var(--c-premium-ring);
+  }
+  .fx {
+    z-index: -1;
+    overflow: hidden;
+  }
+  .fx > i {
+    inset: 0 -100%;
+    background: var(--c-premium-glint);
+    transform: translateX(-34%);
+  }
+  .spark {
+    --spark-size: max(8px, calc(var(--avatar-size) * 0.28));
+    /* 45° の位置で金の帯の中央に合わせる。 */
+    --spark-offset: calc(
+      14.645% - (var(--ring-gap) + var(--ring-width) / 2) * 0.7071 - var(--spark-size) / 2
+    );
+    z-index: 1;
+    top: var(--spark-offset);
+    right: var(--spark-offset);
+    width: var(--spark-size);
+    height: var(--spark-size);
+    opacity: 0;
+    filter: drop-shadow(0 0 1px var(--c-premium-spark-glow));
+  }
+  .spark::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--c-premium-spark);
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  }
+  .ring-effects:global([data-ring-live]) .fx > i {
+    animation: glint 6s ease-in-out infinite;
+  }
+  .ring-effects:global([data-ring-live]) .spark {
+    animation: spark 6s ease-out infinite;
+  }
+  .ring-effects:global([data-ring-live][data-ring-calm]) .fx > i {
+    animation-name: glint-calm;
+    animation-duration: 30s;
+  }
+  .ring-effects:global([data-ring-live][data-ring-calm]) .spark {
+    animation-name: spark-calm;
+    animation-duration: 30s;
+  }
+  @keyframes glint {
+    from {
+      transform: translateX(-34%);
+    }
+    12%,
+    to {
+      transform: translateX(34%);
+    }
+  }
+  @keyframes glint-calm {
+    from {
+      transform: translateX(-34%);
+    }
+    2.4%,
+    to {
+      transform: translateX(34%);
+    }
+  }
+  @keyframes spark {
+    from,
+    7% {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    10% {
+      opacity: 1;
+      transform: scale(1) rotate(20deg);
+    }
+    15%,
+    to {
+      opacity: 0;
+      transform: scale(0.3) rotate(40deg);
+    }
+  }
+  @keyframes spark-calm {
+    from,
+    1.4% {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    2% {
+      opacity: 1;
+      transform: scale(1) rotate(20deg);
+    }
+    3%,
+    to {
+      opacity: 0;
+      transform: scale(0.3) rotate(40deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fx,
+    .spark {
+      display: none;
+    }
   }
 </style>

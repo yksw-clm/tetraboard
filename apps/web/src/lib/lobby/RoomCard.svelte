@@ -63,8 +63,8 @@
   <p class="settings">{settings}</p>
   <div class="room-footer">
     <div class="seats">
-      {#each room.seats as { kind, host, avatar }, index (index)}
-        <Avatar {kind} {host} {...avatarImage(avatar)} />
+      {#each room.seats as { kind, host, avatar, premium }, index (index)}
+        <Avatar ringSpace {kind} {host} {premium} {...avatarImage(avatar)} />
       {/each}
       <span class="count">{room.seats.length - room.openSeats}/{room.seats.length}人</span>
     </div>
@@ -168,11 +168,11 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: var(--s1);
+    gap: calc(var(--s1) / 2);
     --avatar-size: var(--lobby-room-avatar);
+    --avatar-ring-w: 1.5px;
   }
   .count {
-    margin-left: var(--s1);
     white-space: nowrap;
     font-size: var(--fs-label);
     font-weight: var(--fw-ui);

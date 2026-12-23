@@ -9,6 +9,7 @@
   .badge {
     --seat-badge-font: max(9px, calc(var(--seat-badge-size) * 0.5));
     position: absolute;
+    z-index: 2;
     left: 50%;
     bottom: 0;
     transform: translate(-50%, 42%);

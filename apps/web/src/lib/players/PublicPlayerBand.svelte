@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
   import GreenBand from "@tetraboard/ui/GreenBand";
@@ -13,7 +14,13 @@
     own,
     canonicalUrl,
   }: {
-    player: { name: string; avatar: AvatarRef; handle: string | null; guest: boolean };
+    player: {
+      name: string;
+      avatar: AvatarRef;
+      handle: string | null;
+      guest: boolean;
+      premium?: true;
+    };
     createdAt: number | null;
     total: number;
     own: boolean;
@@ -24,9 +31,11 @@
 
 <GreenBand compact>
   <div class="profile">
-    <span class="avatar-frame"><Avatar kind="human" {...avatarImage(player.avatar)} /></span>
+    <span class="avatar-frame">
+      <Avatar ringSpace kind="human" premium={player.premium} {...avatarImage(player.avatar)} />
+    </span>
     <div class="details">
-      <h1><FitText text={player.name} wrap /></h1>
+      <h1><FitText text={player.name} wrap /><PremiumNameSuffix premium={player.premium} /></h1>
       {#if player.handle}<p>@{player.handle}</p>{/if}
       {#if player.guest}<p><span class="guest">ゲスト</span></p>{/if}
       <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
@@ -59,7 +68,7 @@
   .profile {
     display: flex;
     align-items: center;
-    gap: var(--s4);
+    gap: var(--s2);
   }
   .avatar-frame {
     --avatar-size: var(--mypage-avatar);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import FitText from "@tetraboard/ui/FitText";
   import type { PremiumMenu } from "#lib/premium/menu.ts";
   import { providerLabels, type Account } from "#lib/auth.ts";
@@ -20,6 +21,7 @@
     {:else}
       <div class="details">
         <FitText text={account.profile.name} />
+        <PremiumNameSuffix premium={account.premium} />
         {#if account.state === "guest"}
           <small>ゲストで遊んでいます</small>
         {:else}
@@ -60,7 +62,7 @@
   .who {
     display: flex;
     align-items: center;
-    gap: var(--s3);
+    gap: var(--s2);
     min-width: 0;
   }
   .details {

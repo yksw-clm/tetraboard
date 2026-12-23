@@ -11,7 +11,7 @@ export interface OpenRoom {
   status: "waiting" | "playing";
   openSeats: number;
   mine: boolean;
-  seats: { kind: "human" | "cpu" | "empty"; host: boolean; avatar?: AvatarRef }[];
+  seats: { kind: "human" | "cpu" | "empty"; host: boolean; avatar?: AvatarRef; premium?: true }[];
   mode?: LobbyMode;
   timeControl?: TimeControl;
 }

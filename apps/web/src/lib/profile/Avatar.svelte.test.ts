@@ -24,3 +24,21 @@ test("付ける前に読めなかった画像も、付けた時点で切り替�
   detach();
   image.remove();
 });
+
+test("人の Premium アバターにだけ読み上げ対象外の金色の枠を出す", async () => {
+  const screen = await render(Avatar, { premium: true });
+  const avatar = screen.container.querySelector(".avatar")!;
+  for (const selector of [".ring", ".fx", ".spark"]) {
+    expect(avatar.querySelector(selector)?.getAttribute("aria-hidden")).toBe("true");
+  }
+  // 可視の状態でも、reduced motion では光のアニメーションを作らない。
+  avatar.querySelector(".ring-effects")!.setAttribute("data-ring-live", "");
+  expect(avatar.getAnimations({ subtree: true })).toHaveLength(0);
+
+  await screen.rerender({ kind: "cpu" });
+  expect(avatar.querySelector(".ring")).toBeNull();
+  await screen.rerender({ kind: "empty" });
+  expect(avatar.querySelector(".ring")).toBeNull();
+  await screen.rerender({ kind: "human", premium: false });
+  expect(avatar.querySelector(".ring")).toBeNull();
+});
