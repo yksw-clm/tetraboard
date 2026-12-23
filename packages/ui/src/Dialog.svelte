@@ -30,7 +30,9 @@
           );
         if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self"))
           return;
-        if (!link.closest("dialog:modal")) return;
+        // モーダルが開いている間は、その外のリンクは押せない。非モーダルだけのときは、
+        // 上の帯のリンクも押せるので、どこのリンクでも固定を解く。
+        if (document.querySelector(":modal") && !link.closest("dialog:modal")) return;
         const url = new URL(link.href);
         if (url.origin === location.origin && url.protocol === location.protocol) {
           // ルーターが移動元の位置を記録する前に固定を解く。
@@ -88,6 +90,7 @@
      * 偽なら非モーダル（`show()`）で開き、幕を自分で描く。非モーダルは焦点を閉じ込めないので、
      * 幕の下を `inert` にするのは呼ぶ側の役目。幕とダイアログの重なりの順は `--dialog-layer`、
      * 幕の上端は `--dialog-top`（上に押せる帯を残すとき）で、呼ぶ側が決める。
+     * 後ろのページのスクロールは、モーダルと同じく止める。
      */
     modal?: boolean;
     dismissOnBackdrop?: boolean;
@@ -115,7 +118,8 @@
   $effect(() => {
     const wantModal = modal;
     if (dialog.open) dialog.close();
-    const unlock = wantModal ? lockPageScroll() : undefined;
+    // 非モーダルも幕で後ろを覆うので、後ろのページを止める（ADR 0159）。
+    const unlock = lockPageScroll();
     if (wantModal) dialog.showModal();
     else dialog.show();
     // 開き方に応じて、最初の操作か、枠を付けない内容の箱に焦点を置く。焦点は最初の 1 回だけ動かす。

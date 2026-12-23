@@ -89,7 +89,7 @@ test.each(["bottom", "center", "left"] as const)(
   },
 );
 
-test("重なったモーダルの最後が閉じるとページの位置が戻り、非モーダルでは固定しない", async () => {
+test("重なったモーダルの最後が閉じるとページの位置が戻る", async () => {
   const spacer = document.createElement("div");
   spacer.style.height = "300vh";
   document.body.append(spacer);
@@ -109,14 +109,49 @@ test("重なったモーダルの最後が閉じるとページの位置が戻�
     expect(getComputedStyle(document.body).position).toBe("fixed");
     toggle(first);
     await expect.poll(() => window.scrollY).toBe(120);
-    await first.rerender({ modal: false });
-    toggle(first);
-    window.scrollTo(0, 400);
-    expect(window.scrollY).toBe(400);
     await first.unmount();
   } finally {
     spacer.remove();
     window.scrollTo(0, 0);
+  }
+});
+
+test("非モーダルのシートでも後ろは動かず、シートの中だけが動き、外のリンクで固定を解く", async () => {
+  await page.viewport(390, 664);
+  const spacer = document.createElement("div");
+  spacer.style.height = "300vh";
+  const link = document.createElement("a");
+  link.href = "#outside";
+  link.textContent = "外へ";
+  spacer.prepend(link);
+  document.body.append(spacer);
+  try {
+    window.scrollTo(0, 40);
+    const screen = await render(DialogHarness, {
+      duration: "0ms",
+      modal: false,
+      placement: "bottom",
+      tall: true,
+      actions: true,
+    });
+    flushSync(() => screen.container.querySelector("button")!.click());
+    const dialog = screen.getByRole("dialog").element() as HTMLDialogElement;
+    expect(dialog.matches(":modal")).toBe(false);
+    window.scrollTo(0, 400);
+    expect(window.scrollY).toBe(0);
+    expect(document.body.getBoundingClientRect().top).toBeCloseTo(-40);
+    expect(getComputedStyle(document.documentElement).overscrollBehaviorY).toBe("none");
+    expect(dialog.scrollHeight).toBeGreaterThan(dialog.clientHeight);
+    dialog.scrollTop = 50;
+    expect(dialog.scrollTop).toBe(50);
+    // 上の帯のような、幕の外に残したリンクで移るときは、閉じる前に固定を解く。
+    link.click();
+    expect(document.documentElement.classList).not.toContain("dialog-scroll-locked");
+    await screen.unmount();
+  } finally {
+    spacer.remove();
+    window.scrollTo(0, 0);
+    history.replaceState(null, "", location.pathname + location.search);
   }
 });
 

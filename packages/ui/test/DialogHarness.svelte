@@ -9,6 +9,7 @@
     dismissOnBackdrop = true,
     tall = false,
     busy = false,
+    actions = false,
     href,
   }: {
     duration?: string;
@@ -17,6 +18,8 @@
     dismissOnBackdrop?: boolean;
     tall?: boolean;
     busy?: boolean;
+    /** 結果のシートのように、下に固定した操作の行を置く。 */
+    actions?: boolean;
     href?: string;
   } = $props();
   let open = $state(false);
@@ -45,6 +48,7 @@
         <div style:height="700px"></div>
         <label>入力 <input /></label>
       {/if}
+      {#if actions}<div data-sheet-actions></div>{/if}
     </Dialog>
   {/if}
 </div>
