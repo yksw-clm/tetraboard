@@ -274,11 +274,7 @@
   {/if}
 </div>
 
-<p class="foot">
-  対人戦の記録です。CPU が入った対局は数えません。{#if chart && chart.points.length >= 2}
-    レートの線には、CPU が入ったレート戦も入ります。
-  {/if}
-</p>
+<p class="foot">人どうしの対局とレート戦の記録です。</p>
 
 <style>
   .stats,

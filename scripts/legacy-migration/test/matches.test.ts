@@ -1,6 +1,7 @@
 import { shogi, type ShogiEvent } from "../../../packages/shogi/src/index.ts";
 import { fourShogi, type FourShogiEvent } from "../../../packages/four-shogi/src/index.ts";
 import { positionKey, recordPosition } from "../../../packages/shogi/src/engine/repetition.ts";
+import { knockoutKifu } from "../../../packages/four-shogi/test/knockout-kifu.ts";
 import { teamForSide } from "../../../packages/four-shogi/src/engine/types.ts";
 import longShogi from "../../../packages/shogi/test/fixtures/cpu-4.json";
 import fourLast from "../../../packages/four-shogi/test/fixtures/last_player.json";
@@ -1059,6 +1060,7 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
         events: longShogi.record.events as ShogiEvent[],
       }),
       expected: longShogi.expected,
+      key: "shogi",
     },
     {
       ...legacyShogi(fourShogi, {
@@ -1067,12 +1069,18 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
         events: fourLast.record.events as FourShogiEvent[],
       }),
       expected: fourLast.expected,
+      key: "four-shogi",
+    },
+    {
+      ...legacyShogi(fourShogi, knockoutKifu()),
+      expected: {},
+      key: "four-shogi-knockout",
     },
   ];
-  for (const { assigned, rules, game, actions, settings, expected } of shogiFixtures) {
+  for (const { assigned, rules, game, actions, settings, expected, key } of shogiFixtures) {
     const template = input.find((row) => row.game === settings.game)!;
     const record = JSON.parse(String(template.record_json));
-    const id = "synthetic-fixture-" + settings.game;
+    const id = "synthetic-fixture-" + key;
     const participants = record.participants.map((p: Row, seat: number) => ({
       ...p,
       side: assigned[seat],
@@ -1109,7 +1117,7 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
   const matches = rows(output, "matches").filter(
     ({ game_id }) => game_id === "shogi" || game_id === "four-shogi",
   );
-  expect(matches).toHaveLength(8);
+  expect(matches).toHaveLength(9);
   for (const match of matches) {
     const saved = JSON.parse(String(input.find(({ id }) => id === match.id)?.record_json));
     const record = {
@@ -1122,6 +1130,16 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
       match.game_id === "shogi"
         ? replay(shogi, { ...record, gameId: "shogi" })
         : replay(fourShogi, { ...record, gameId: "four-shogi" });
+    const savedKnockouts = seats
+      .filter(({ match_id }) => match_id === match.id)
+      .map(({ knockouts }) => knockouts);
+    const singlesKnockouts =
+      match.id === "synthetic-fixture-four-shogi-knockout" ? [1, 0, 0, 0] : [0, 0, 0, 0];
+    expect(savedKnockouts).toEqual(
+      match.game_id === "four-shogi" && saved.game.result.mode === "singles"
+        ? singlesKnockouts
+        : Array.from({ length: Number(match.seat_count) }, () => null),
+    );
     expect(record.events.every(({ at }: { at: number }) => at === match.started_at)).toBe(true);
     expect(state).toMatchObject({
       board: saved.game.board,

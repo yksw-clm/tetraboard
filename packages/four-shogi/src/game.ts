@@ -72,6 +72,17 @@ export type FourShogiEvent =
     }>
   | Readonly<{ type: "legacyEnded"; at: number; reason: "no_humans" }>;
 
+export function countKnockouts(events: readonly FourShogiEvent[]): number[] {
+  const counts = Array<number>(SEAT_COUNT).fill(0);
+  for (const event of events) {
+    if (event.type !== "played") continue;
+    for (const { seat, reason } of event.eliminated) {
+      if (reason === "checkmate" && seat !== event.seat) counts[event.seat]!++;
+    }
+  }
+  return counts;
+}
+
 export type FourShogiRejection = MoveError | "invalid_proposal" | "not_started" | "time_expired";
 
 type PublicState<T> = T extends FourShogiState ? Omit<T, "repetitions" | "lastMove"> : never;
@@ -253,6 +264,7 @@ export const fourShogi = defineGame<
   apply,
 
   turnOrder: (state) => state.sides?.map((side) => sides.indexOf(side) + 1) ?? null,
+  knockouts: (state, events) => (state.mode === "doubles" ? null : countKnockouts(events)),
   pendingSeats,
   decide: (state, seat, action, ctx) => {
     if (state.status === "finished") return { ok: false, reason: "game_finished" };

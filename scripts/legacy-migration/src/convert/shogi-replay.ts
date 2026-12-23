@@ -166,6 +166,7 @@ export function rebuildShogi<T extends GameTypes & { state: ShogiPosition }, Sid
       ...kifu,
       outcome,
       turnOrder: definition.turnOrder?.(state) ?? null,
+      knockouts: definition.knockouts?.(state, events) ?? null,
       exception:
         end !== undefined ? ("no_humans" as const) : compared === true ? undefined : compared,
     };
