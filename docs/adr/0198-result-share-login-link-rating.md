@@ -49,12 +49,12 @@
 
 - 表 `feedback`（0078 決定 6）に種類 `rating` を足す。migration `0060_feedback_rating.sql` で次の列を足す。
 
-| 列           | 中身                                                                   |
-| ------------ | ---------------------------------------------------------------------- |
-| `rating`     | 星の数（1〜5）。`rating` の行だけ入る。ほかは null                     |
-| `game_id`    | ゲーム。`rating` の行だけ入る                                          |
-| `match_kind` | 対局の種類（`room`、`rated`、`tournament`、`practice`）。同上          |
-| `with_cpu`   | CPU が入っていたか（0、1）。同上                                       |
+| 列           | 中身                                                          |
+| ------------ | ------------------------------------------------------------- |
+| `rating`     | 星の数（1〜5）。`rating` の行だけ入る。ほかは null            |
+| `game_id`    | ゲーム。`rating` の行だけ入る                                 |
+| `match_kind` | 対局の種類（`room`、`rated`、`tournament`、`practice`）。同上 |
+| `with_cpu`   | CPU が入っていたか（0、1）。同上                              |
 
 - `rating` の行は、内容（`body`）を空で受ける。ほかの種類は今までどおり 1〜1,000 字。
 - 受け付けは `POST /api/feedback` を使う（0078 決定 5）。体は `{ kind: "rating", rating, gameId, matchKind, withCpu, page?, viewport? }`。応答の `201` に行の `id` を返す。上限（接続元 1 分 5 件、本人 1 時間 10 件）は今のフィードバックと共通。セッションがなければ、今のフィードバックの画面と同じくゲストを作ってから送る。
