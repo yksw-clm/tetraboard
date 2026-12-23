@@ -1,3 +1,4 @@
+import { isBoardId } from "#lib/board/id.ts";
 import { isShortId } from "@tetraboard/short-id";
 import { hasDisallowedUrl, parseBoardBody, parseBoardTitle } from "#lib/board/text.ts";
 import type { BoardMatch, BoardWriteResponse } from "#lib/board/types.ts";
@@ -5,6 +6,8 @@ import { lobbyGame } from "#lib/lobby/catalog.ts";
 import type { Session } from "../account/session";
 import { profileRows } from "../profile/players";
 import { readBody } from "../read-body";
+import { boardHasIdentity, boardIsBanned } from "./posting";
+import { boardIsClosed } from "./settings";
 import { deletePost } from "./deletion";
 import { getTopic, listTopics, postColumns, readPost, type PostRow } from "./read";
 
@@ -41,10 +44,6 @@ function integer(value: string, min: number): number | null {
   if (!/^(0|[1-9][0-9]*)$/.test(value)) return null;
   const number = Number(value);
   return Number.isSafeInteger(number) && number >= min ? number : null;
-}
-
-function uuid(value: unknown): value is string {
-  return typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 }
 
 function gameId(value: unknown): value is string {
@@ -100,7 +99,6 @@ export async function topicResponse(
   return result ? json(result) : failure("topic_not_found", 404);
 }
 
-const member = "EXISTS (SELECT 1 FROM account_identities WHERE account_id = ?1)";
 const recentPosts =
   "FROM board_posts WHERE author_account_id = ?1 AND created_at > ?3 - " + POST_INTERVAL;
 const recentTopics =
@@ -117,7 +115,8 @@ function writeState(db: D1Database, fields: string) {
   return profileRows(
     db,
     `
-    SELECT ${postColumns}, ${member} AS has_identity, ${postLimit} AS latest_post, ${fields}
+    SELECT ${postColumns}, ${boardHasIdentity} AS has_identity, ${postLimit} AS latest_post,
+      ${boardIsBanned("?3")} AS banned, ${boardIsClosed} AS closed, ${fields}
     FROM (SELECT 1)
     LEFT JOIN board_posts p ON p.author_account_id = ?1 AND p.request_id = ?2
   `,
@@ -139,6 +138,8 @@ function bodyError(body: string | null, url: URL) {
 
 type Eligibility = {
   has_identity: number;
+  banned: number;
+  closed: number;
   latest_post: number | null;
 } & (PostRow | { post_id: null });
 
@@ -146,6 +147,8 @@ function authorError(session: Session, eligible: Eligibility, validation: string
   if (validation) return failure(validation);
   if (!eligible.has_identity) return failure("login_required", 403);
   if (session.suspension) return failure("account_suspended", 403);
+  if (eligible.banned) return failure("board_banned", 403);
+  if (eligible.closed) return failure("board_closed", 503);
   return null;
 }
 
@@ -156,7 +159,7 @@ export async function createTopicResponse(
   deps: BoardDeps,
 ) {
   const input = await readBody(request, false, BODY_BYTES);
-  if (!input || !uuid(input.requestId)) return failure("invalid_request");
+  if (!input || !isBoardId(input.requestId)) return failure("invalid_request");
 
   const { kind, gameId: game } = input;
   const requestId = input.requestId.toLowerCase();
@@ -185,7 +188,7 @@ export async function createTopicResponse(
        created_at, listed_at, sort_at, live_posts)
       SELECT ?5, CASE WHEN ?5 = 'match' THEN (SELECT game_id FROM matches WHERE public_id = ?4) ELSE ?6 END,
         ?7, ?1, ?2, ?4, ?8, ?3, ?3, ?3, 1
-      WHERE ?9 = 1 AND ${member}
+      WHERE ?9 = 1 AND ${boardHasIdentity} AND NOT ${boardIsBanned("?3")} AND NOT ${boardIsClosed}
         AND (?4 IS NULL OR EXISTS (SELECT 1 FROM matches WHERE public_id = ?4))
         AND NOT EXISTS (SELECT 1 ${matchingTopic})
         AND NOT EXISTS (SELECT 1 FROM board_posts WHERE ${requestPost})
@@ -219,7 +222,7 @@ export async function createTopicResponse(
     duplicate: number | null;
     match_exists: number;
   };
-  if (state.post_id !== null && state.has_identity && !session.suspension)
+  if (state.post_id !== null && state.has_identity && !session.suspension && !state.banned)
     return writeResult(state, accountId, Boolean(inserted?.meta.changes));
   const error = authorError(session, state, validation);
   if (error) return error;
@@ -242,7 +245,7 @@ export async function replyResponse(
 ) {
   const number = integer(topic, 1);
   const input = await readBody(request, false, BODY_BYTES);
-  if (number === null || !input || !uuid(input.requestId)) return failure("invalid_request");
+  if (number === null || !input || !isBoardId(input.requestId)) return failure("invalid_request");
 
   const body = parseBoardBody(input.body);
   const validation = bodyError(body, url);
@@ -260,7 +263,7 @@ export async function replyResponse(
         ?1, ?2, ?6, ?3 FROM board_topics t
       WHERE t.id = ?4 AND t.deleted_at IS NULL AND (t.live_posts > 0 OR t.kind = 'tournament')
         AND (t.kind <> 'tournament' OR t.listed_at <= ?3)
-        AND ?7 = 1 AND ${member}
+        AND ?7 = 1 AND ${boardHasIdentity} AND NOT ${boardIsBanned("?3")} AND NOT ${boardIsClosed}
         AND NOT EXISTS (SELECT 1 FROM board_posts WHERE ${requestPost})
         AND NOT EXISTS (SELECT 1 ${recentPosts})`)
       .bind(
@@ -287,7 +290,7 @@ export async function replyResponse(
     ).bind(accountId, requestId, now, number),
   ]);
   const state = result!.results[0] as Eligibility & { topic: "open" | "deleted" | "closed" | null };
-  if (state.post_id !== null && state.has_identity && !session.suspension)
+  if (state.post_id !== null && state.has_identity && !session.suspension && !state.banned)
     return writeResult(state, accountId, Boolean(inserted?.meta.changes));
   const error = authorError(session, state, validation);
   if (error) return error;
@@ -305,7 +308,7 @@ export async function deletePostResponse(
   { db, now }: Pick<BoardDeps, "db" | "now">,
 ) {
   if (!session) return failure("unauthenticated", 401);
-  if (!uuid(id) || !(await deletePost(db, session.accountId, id, now()))) {
+  if (!isBoardId(id) || !(await deletePost(db, session.accountId, id, now()))) {
     return failure("post_not_found", 404);
   }
   return new Response(null, { status: 204, headers: NO_STORE });

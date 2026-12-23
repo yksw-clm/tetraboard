@@ -21,15 +21,15 @@ import { readAccountSeats } from "../room/account-seats";
 
 export { readAccountSeats as readSuspensionSeats };
 
-const accountFlags = `EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = a.id) AS deleted,
+export const accountFlags = `EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = a.id) AS deleted,
   EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id = a.id) AS record_only,
   EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = a.id) AS merged`;
 const notChanged = "COALESCE(json_extract(detail, '$.changed'), 0) = 0";
 
-type AccountFlags = { deleted: number; record_only: number; merged: number };
-type Operator = { adminId: string; admins: ReadonlySet<string> };
+export type AccountFlags = { deleted: number; record_only: number; merged: number };
+export type Operator = { adminId: string; admins: ReadonlySet<string> };
 
-function blockedReason(id: string, row: AccountFlags, operator: Operator) {
+export function blockedReason(id: string, row: AccountFlags, operator: Operator) {
   if (id === operator.adminId) return "自分の利用は止められません。";
   if (operator.admins.has(id)) return "管理者は止められません。";
   if (row.deleted) return "退会した人は止められません。";
@@ -112,8 +112,8 @@ async function suspendSeats(db: D1Database, rooms: SuspensionRooms, id: string) 
 }
 
 const reportScope = "target_kind = ? AND target_id = ? AND created_at >= ?";
-const openReportScope = `status = 'open' AND ${reportScope}`;
-const reportBindings = (target: ReportTarget, now: number) =>
+export const openReportScope = `status = 'open' AND ${reportScope}`;
+export const reportBindings = (target: ReportTarget, now: number) =>
   [target.kind, target.id, now - REPORT_RETENTION_MS] as const;
 
 export async function reportSuspensionAccount(

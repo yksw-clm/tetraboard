@@ -28,6 +28,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     list: [item],
     selected: null,
     suspension: null,
+    boardBan: null,
   };
   const screen = await render(Reports, { data, params: {}, form: null });
   await expect
@@ -39,6 +40,8 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     ...item,
     currentAvatar: undefined,
     currentCover: null,
+    boardPost: null,
+    boardAuthorId: null,
     reports: [],
     actions: [],
   };
@@ -137,4 +140,69 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     .element(screen.getByRole("button", { name: "対応済みにする" }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByRole("heading", { name: "対応の記録" })).toBeVisible();
+});
+
+test("書き込みの写しと運営の操作を表示する", async () => {
+  const item = {
+    kind: "board_post",
+    id: "00000000-0000-4000-8000-000000000001",
+    roomId: null,
+    gameId: null,
+    name: "書いた人の名前",
+    playerId: undefined,
+    currentName: undefined,
+    snapshot: {
+      body: "一行目\n二行目",
+      topicId: 42,
+      topicKind: "free",
+      seq: 2,
+      createdAt: 0,
+      status: "waiting",
+    },
+    members: 1,
+    guests: 0,
+    createdAt: 0,
+  } as const;
+  const selected = {
+    ...item,
+    currentAvatar: undefined,
+    currentCover: null,
+    boardPost: { deleted_by: null, title: "今の題", topic_deleted_at: null },
+    boardAuthorId: "writer",
+    reports: [],
+    actions: [],
+  };
+  const data: PageData = {
+    openCount: 1,
+    testErrorEnabled: false,
+    newFeedbackCount: 0,
+    status: "open",
+    list: [item],
+    selected,
+    suspension: null,
+    boardBan: {
+      id: "writer",
+      name: item.name,
+      handle: "writer",
+      state: { active: null, blocked: null, count: 0, lastMemo: null, now: 0 },
+    },
+  };
+  const screen = await render(Reports, { data, params: {}, form: null });
+  await expect.element(screen.getByRole("link", { name: /書いた人の名前.*一行目/ })).toBeVisible();
+  const detail = screen.getByRole("region", { name: "通報の詳細" });
+  await expect.element(detail.getByText("話題の題 今の題")).toBeVisible();
+  await expect.element(detail.getByText("今の状態 残っている")).toBeVisible();
+  const body = detail.getByText(/一行目/).element();
+  expect(body.textContent).toBe("一行目\n二行目");
+  expect(getComputedStyle(body).whiteSpace).toBe("pre-wrap");
+  await detail.getByRole("button", { name: "書き込みを消す…" }).click();
+  await expect.element(screen.getByRole("dialog").getByLabelText(/運営メモ/)).toBeVisible();
+  await screen.getByRole("dialog").getByRole("button", { name: "戻る" }).click();
+  await detail.getByRole("button", { name: "掲示板の投稿を止める…" }).click();
+  await expect
+    .element(screen.getByRole("dialog").getByRole("button", { name: "7 日止める" }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("dialog").getByText(/理由（本人に見せます）/))
+    .not.toBeInTheDocument();
 });

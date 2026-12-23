@@ -9,6 +9,7 @@ export const statusLabels = { open: "未対応", resolved: "対応済み", dismi
 export const targetLabels: Record<ReportTargetKind, string> = {
   room_name: "ルーム名",
   account: "プレイヤー",
+  board_post: "書き込み",
   chat_message: "発言",
 };
 export const actionLabels = {
@@ -20,6 +21,10 @@ export const actionLabels = {
   set_image_switch: "画像の全体設定を切り替える",
   reset_room_name: "ルーム名を戻す",
   suspend: "利用を止める",
+  delete_board_post: "書き込みを消す",
+  board_ban: "掲示板の投稿を止める",
+  board_unban: "掲示板の投稿の停止を解除する",
+  set_board_switch: "掲示板の受付を切り替える",
   unsuspend: "利用停止を解除する",
   create_tournament: "特別な回を足す",
   cancel_tournament: "大会を中止",
@@ -113,4 +118,13 @@ export function suspensionActionDetail(detail: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+export function boardBanActionDetail(detail: string | null): string | null {
+  if (!detail) return null;
+  const { endsAt, changed } = JSON.parse(detail) as { endsAt: number | null; changed?: boolean };
+  return (
+    (changed ? "期間を変更・" : "") +
+    (endsAt === null ? "期限なし" : adminTime(endsAt, true) + " まで")
+  );
 }

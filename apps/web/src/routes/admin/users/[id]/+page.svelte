@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import BoardBanPanel from "#lib/admin/BoardBanPanel.svelte";
   import SuspendPanel from "#lib/admin/SuspendPanel.svelte";
   import { userSearchHref } from "#lib/admin/presentation.ts";
   import UserInfo from "./UserInfo.svelte";
@@ -9,10 +10,12 @@
   import "../../admin.css";
 
   let { data, form }: PageProps = $props();
-  function suspensionAction(action: "suspend" | "unsuspend") {
+  function suspensionAction(action: "suspend" | "unsuspend" | "boardBan" | "boardUnban") {
     const query = new URLSearchParams(page.url.search);
     query.delete("/suspend");
     query.delete("/unsuspend");
+    query.delete("/boardBan");
+    query.delete("/boardUnban");
     return `?/${action}&${query}`;
   }
 </script>
@@ -40,6 +43,18 @@
           ? "旧版の記録だけの人は止められません。"
           : (data.suspension?.blocked ?? null)}
       seats={data.seats}
+      action={suspensionAction}
+    />
+    <BoardBanPanel
+      id={data.user.id}
+      name={data.user.profile.name}
+      handle={data.user.profile.handle}
+      ban={data.boardBan}
+      blocked={data.user.deleted
+        ? "退会した人は止められません。"
+        : data.user.recordOnly
+          ? "旧版の記録だけの人は止められません。"
+          : (data.boardBan?.blocked ?? null)}
       action={suspensionAction}
     />
   {/key}
