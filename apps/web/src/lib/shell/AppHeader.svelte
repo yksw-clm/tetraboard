@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import { lazy } from "#lib/sheet/lazy.ts";
+
+  const appDrawer = lazy(() => import("./AppDrawer.svelte"));
+</script>
+
 <script lang="ts">
   import { onNavigate } from "$app/navigation";
   import { onMount } from "svelte";
@@ -8,7 +14,7 @@
   import AppLogo from "./AppLogo.svelte";
   import AppIcon from "./AppIcon.svelte";
   import AppNav from "./AppNav.svelte";
-  import AppDrawer from "./AppDrawer.svelte";
+  import LazyMount from "#lib/sheet/LazyMount.svelte";
   import AccountMenu from "./AccountMenu.svelte";
   let {
     account,
@@ -33,6 +39,8 @@
       })
       .catch(() => {});
   });
+
+  onMount(appDrawer.preload);
 
   onNavigate(() => {
     drawer = false;
@@ -79,13 +87,13 @@
   {/if}
   <AccountMenu {account} {premiumMenu} />
 </header>
-{#if drawer}<AppDrawer
-    {account}
-    {premiumMenu}
-    {pathname}
-    {keyboard}
-    close={() => (drawer = false)}
-  />{/if}
+{#if drawer}
+  <LazyMount load={appDrawer.load} failed={() => (drawer = false)}>
+    {#snippet children({ default: AppDrawer })}
+      <AppDrawer {account} {premiumMenu} {pathname} {keyboard} close={() => (drawer = false)} />
+    {/snippet}
+  </LazyMount>
+{/if}
 
 <style>
   header {

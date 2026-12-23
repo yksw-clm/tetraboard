@@ -16,6 +16,18 @@ export function practiceRoutes(): string[] {
   return lobbyGames.filter((game) => game.canAddCpu).map(({ id }) => `/games/${id}/practice`);
 }
 
+export function defaultRoutes(): string[] {
+  return [
+    "/(app)",
+    "/(app)/games/[gameId]",
+    "/(app)/games/[gameId]/rules",
+    ...practiceRoutes(),
+    "/rooms/[roomId]",
+    "/matches/[matchId]",
+    "/(app)/users/[id]",
+  ];
+}
+
 export async function initialAssets(ids: readonly string[]) {
   const manifestUrl = new URL("server/manifest.js", output);
   if (!existsSync(manifestUrl)) {
