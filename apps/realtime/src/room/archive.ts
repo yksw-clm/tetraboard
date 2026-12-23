@@ -34,15 +34,15 @@ interface MatchArchive {
   outcome: Outcome<unknown>;
 }
 
-export function archiveMatch(
+export async function archiveMatch(
   db: D1Database,
   match: MatchArchive,
   publicId = newShortId,
-): Promise<D1Result[]> {
+): Promise<string | null> {
   const placements = new Map(
     match.outcome.placements.map((placement) => [placement.seat, placement]),
   );
-  return db.batch([
+  const results = await db.batch<{ public_id: string }>([
     db
       .prepare(
         `INSERT INTO matches
@@ -111,5 +111,7 @@ export function archiveMatch(
       ? []
       : [releasePlayingSeatsStatement(db, { roomId: match.roomId, matchId: match.id })]),
     ...tallyStatements("match").map((sql) => db.prepare(sql).bind(match.id)),
+    db.prepare("SELECT public_id FROM matches WHERE id = ?").bind(match.id),
   ]);
+  return results.at(-1)?.results[0]?.public_id ?? null;
 }

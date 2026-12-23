@@ -70,6 +70,7 @@ const snapshot: RoomSnapshot = {
   leftSeats: [],
   readySeats: [],
   startsAt: null,
+  lastMatch: null,
   disconnectedSeats: [],
   pendingSeats: [0],
   version: "v",
@@ -1199,6 +1200,11 @@ test("3 局目の練習で結果を閉じ、ゲストとして星とひとこと
     matchKind: "practice",
     page: location.pathname,
   });
+  await expect
+    .element(region.getByRole("textbox"))
+    .toHaveAccessibleDescription(
+      /星とひとことは、ブラウザの種類、画面の大きさ、このページの場所と一緒に送ります。/,
+    );
   await region.getByRole("textbox").fill(" 楽しい ");
   await region.getByRole("button", { name: "ひとことを送る" }).click();
   expect(requests).toHaveBeenLastCalledWith(
@@ -1265,4 +1271,74 @@ test("大会も数え、次のルームの結果を閉じるまで評価を待�
     .toHaveTextContent("送れませんでした。もう一度押してください。");
   await userEvent.keyboard("{Escape}");
   await expect.element(region).not.toBeInTheDocument();
+});
+
+const lastMatch = {
+  outcome: {
+    placements: [
+      { seat: 0, rank: 1 },
+      { seat: 1, rank: 2 },
+    ],
+    detail: null,
+  },
+  players: snapshot.seats.filter((player) => player !== null),
+  yourSeat: 0,
+  publicId: "abcdefghij",
+};
+test("終局の共有は保存を待ち、待機に戻っても結果を送り、ルームの募集に切り替えられる", async () => {
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: {
+      ...snapshot,
+      gameId: "shogi",
+      status: "finished",
+      outcome: lastMatch.outcome,
+      lastMatch: { ...lastMatch, publicId: null },
+    },
+  });
+  await screen.getByRole("button", { name: "共有", exact: true }).click();
+  const dialog = screen.getByRole("dialog", { name: "共有" });
+  await expect.element(dialog.getByRole("radio", { name: "この対局の結果" })).toBeChecked();
+  const text = "将棋で勝ちました！🏆";
+  await expect.element(dialog.getByText(text)).toBeVisible();
+  await expect.element(dialog.getByRole("status")).toHaveTextContent("棋譜を保存しています…");
+  await expect.element(dialog.getByRole("button", { name: "結果を X で共有" })).toBeDisabled();
+  const copy = dialog.getByRole("button", { name: "棋譜の URL をコピー" });
+  await expect.element(copy).toBeDisabled();
+  const waiting = { ...snapshot, gameId: "shogi", status: "waiting" as const, lastMatch };
+  await screen.rerender({ snapshot: waiting });
+  const url = location.origin + "/matches/abcdefghij";
+  await expect.element(dialog.getByText(url)).toBeVisible();
+  await expect.element(copy).toBeEnabled();
+  const post = dialog.getByRole("link", { name: "結果を X で共有" });
+  await expect
+    .element(post)
+    .toHaveAttribute("href", "https://x.com/intent/post?" + new URLSearchParams({ text, url }));
+  await dialog.getByRole("radio", { name: "ルームに呼ぶ" }).click();
+  await expect
+    .element(dialog.getByText("対局の相手を募集中！ブラウザですぐ遊べます。"))
+    .toBeVisible();
+  await expect.element(dialog.getByText(location.origin + "/rooms/abc")).toBeVisible();
+  await expect.element(dialog.getByRole("link", { name: "X で募集" })).toBeVisible();
+  await screen.rerender({ snapshot });
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+});
+test("待機に戻ったあとの観戦者には棋譜だけを案内する", async () => {
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: {
+      ...snapshot,
+      gameId: "shogi",
+      status: "waiting",
+      lastMatch: { ...lastMatch, yourSeat: null },
+    },
+  });
+  await screen.getByRole("button", { name: "共有", exact: true }).click();
+  const dialog = screen.getByRole("dialog", { name: "共有" });
+  await expect.element(dialog.getByText("棋譜の URL を送ります。")).toBeVisible();
+  await expect
+    .element(dialog.getByText("将棋の対局を観戦しました。棋譜で振り返れます。"))
+    .toBeVisible();
 });

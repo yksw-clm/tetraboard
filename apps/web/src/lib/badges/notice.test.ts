@@ -66,6 +66,7 @@ const snapshot: RoomSnapshot = {
   readySeats: [],
   startsAt: null,
   leftSeats: [],
+  lastMatch: null,
   disconnectedSeats: [],
   yourSeat: 0,
   pendingSeats: [],
