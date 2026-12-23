@@ -7,6 +7,7 @@ function postGuest(): Promise<Response> {
 export async function createGuestSession(): Promise<Response> {
   const locks = globalThis.navigator?.locks;
   const response = await (locks ? locks.request("tetraboard:guest", postGuest) : postGuest());
-  if (response.ok) notifyAccount(null);
+  // 200 は、ほかのタブが先に作ったゲスト（またはログイン）をそのまま使う。知らせはそのタブが送っている。
+  if (response.status === 201) notifyAccount(null);
   return response;
 }

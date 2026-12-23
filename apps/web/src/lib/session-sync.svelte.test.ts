@@ -4,7 +4,13 @@ import { render } from "vitest-browser-svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { createGuestSession } from "./guest-session";
 import { holdSessionRefresh, watchSessionRefresh } from "./session-refresh";
-import { notifyAccount, notifySessionEnded, onSessionEnded } from "./session-signal";
+import {
+  markLoginStarted,
+  notifyAccount,
+  notifyLoginReturned,
+  notifySessionEnded,
+  onSessionEnded,
+} from "./session-signal";
 import MergeForm from "./shell/MergeForm.svelte";
 
 vi.mock("$app/navigation", () => ({
@@ -123,7 +129,11 @@ test("履歴キャッシュから戻ったときに読み直す", () => {
   expect(invalidateAll).toHaveBeenCalledTimes(1);
 });
 
-test("ゲスト作成の二つの要求を順番に送る", async () => {
+test("ゲスト作成の二つの要求を順番に送り、作ったときだけ知らせる", async () => {
+  const peer = new BroadcastChannel("tetraboard:session");
+  const notices: unknown[] = [];
+  peer.addEventListener("message", (event: MessageEvent) => notices.push(event.data));
+  cleanups.push(() => peer.close());
   const first = Promise.withResolvers<Response>();
   const fetch = vi
     .fn<typeof globalThis.fetch>(() => Promise.resolve(new Response(null, { status: 200 })))
@@ -148,6 +158,13 @@ test("ゲスト作成の二つの要求を順番に送る", async () => {
   expect(fetch.mock.calls).toEqual(
     Array.from({ length: 2 }, () => ["/api/session/guest", { method: "POST" }]),
   );
+  // 後の 200 の知らせがあれば、目印より前に届く。
+  notifyAccount("test:marker");
+  await expect.poll(() => notices.length).toBe(2);
+  expect(notices).toEqual([
+    { type: "account", key: null },
+    { type: "account", key: "test:marker" },
+  ]);
 });
 
 test("Web Locks と BroadcastChannel がなくてもゲストを作れる", async () => {
@@ -193,4 +210,25 @@ test("シートが開いている間は読み直さず、閉じたときに読�
   expect(invalidateAll).not.toHaveBeenCalled();
   dialog.close();
   await expect.poll(() => invalidateAll.mock.calls.length).toBe(1);
+});
+
+test("ログインを始めたタブが戻ったときだけ、ほかのタブへ 1 回知らせる", async () => {
+  const peer = new BroadcastChannel("tetraboard:session");
+  const notices: unknown[] = [];
+  peer.addEventListener("message", (event: MessageEvent) => notices.push(event.data));
+  cleanups.push(() => peer.close());
+  sessionStorage.removeItem("tetraboard:login-started");
+
+  // ふつうにルームを開いただけでは知らせない。
+  notifyLoginReturned();
+  markLoginStarted();
+  // ログインから戻ったページ（ルームなど）で 1 回だけ知らせる。
+  notifyLoginReturned();
+  notifyLoginReturned();
+  notifyAccount("test:marker");
+  await expect.poll(() => notices.length).toBe(2);
+  expect(notices).toEqual([
+    { type: "account", key: null },
+    { type: "account", key: "test:marker" },
+  ]);
 });

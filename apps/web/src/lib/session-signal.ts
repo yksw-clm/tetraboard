@@ -60,3 +60,25 @@ export function notifyAccount(key: string | null, reply?: true): void {
 export function onRemoteSessionSignal(listener: (signal: SessionSignal) => void): () => void {
   return subscribe(remoteListeners, listener);
 }
+
+// ログインはプロバイダーの画面を通って別のページで終わる。戻り先は (app) の外（ルーム）のこともあるので、
+// 始めたタブに印を残し、戻ったページでほかのタブへ 1 回だけ知らせる（ADR 0201）。
+const loginMark = "tetraboard:login-started";
+
+export function markLoginStarted(): void {
+  try {
+    sessionStorage.setItem(loginMark, "1");
+  } catch {
+    // 保存できないブラウザでは、(app) の画面の本人の知らせだけになる。
+  }
+}
+
+export function notifyLoginReturned(): void {
+  try {
+    if (sessionStorage.getItem(loginMark) === null) return;
+    sessionStorage.removeItem(loginMark);
+  } catch {
+    return;
+  }
+  notifyAccount(null);
+}

@@ -36,7 +36,7 @@ test("先のゲスト作成が終わってから、次のタブが要求を送�
   const lockName = "tetraboard:guest";
   const first = Promise.withResolvers<void>();
   const cookieReady = Promise.withResolvers<void>();
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 200 }));
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 201 }));
   vi.stubGlobal("fetch", fetch);
   const peer = openChannel();
   const notice = new Promise<MessageEvent>((resolve) =>
@@ -59,7 +59,7 @@ test("先のゲスト作成が終わってから、次のタブが要求を送�
     cookieReady.resolve();
     await outer;
   }
-  expect((await local).status).toBe(200);
+  expect((await local).status).toBe(201);
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/api/session/guest", { method: "POST" });
   expect((await notice).data).toMatchObject({ type: "account", key: null });
 });
