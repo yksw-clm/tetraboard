@@ -1,10 +1,26 @@
 <script lang="ts">
+  import { afterNavigate, invalidateAll } from "$app/navigation";
+  import { onMount } from "svelte";
+  import { notifyAccount } from "#lib/session-signal.ts";
+  import { watchSessionRefresh } from "#lib/session-refresh.ts";
   import { page } from "$app/state";
   import SuspensionNotice from "#lib/suspension/SuspensionNotice.svelte";
   import SuspensionBanner from "#lib/suspension/SuspensionBanner.svelte";
   import AppHeader from "#lib/shell/AppHeader.svelte";
   import type { LayoutProps } from "./$types";
   let { data, children }: LayoutProps = $props();
+  const key = $derived(
+    `${data.account.state}:${data.account.state === "none" ? "" : data.account.id}`,
+  );
+  let refresh: ReturnType<typeof watchSessionRefresh> | undefined;
+
+  onMount(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    refresh = watchSessionRefresh(() => key, invalidateAll);
+    return refresh.stop;
+  });
+  $effect(() => notifyAccount(key));
+  afterNavigate(() => refresh?.afterNavigate());
 </script>
 
 <SuspensionNotice suspension={data.suspension}>

@@ -1,13 +1,14 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
   import { providerLabels, type ProviderId } from "#lib/auth.ts";
+  import { markLoginStarted } from "#lib/session-signal.ts";
   import ProviderLogo from "./ProviderLogo.svelte";
 
   let { providers, returnTo }: { providers: ProviderId[]; returnTo: string } = $props();
 </script>
 
 {#each providers as provider (provider)}
-  <form method="POST" action={`/api/auth/${provider}`}>
+  <form method="POST" action={`/api/auth/${provider}`} onsubmit={markLoginStarted}>
     <input type="hidden" name="returnTo" value={returnTo} />
     <Button type="submit" size="large">
       <ProviderLogo {provider} />
