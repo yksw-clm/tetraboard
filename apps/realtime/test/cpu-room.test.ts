@@ -54,6 +54,8 @@ test.each(gamesWithoutCpu)("%s のルームでは CPU を座らせられない",
 });
 
 test("ホストだけが対局前に CPU の席を変更できる", async () => {
+  // 対局を始めたまま終えるので、Alarm を先の時刻に置き、後のテストの最中に鳴らさない。
+  freezeTime();
   const roomId = "cpu-permissions";
   const room: Room = exports.GameRoom.getByName(roomId);
   const input = { name: "ルーム", roomId, gameId: fourReversi.id, hostId };

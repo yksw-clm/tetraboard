@@ -24,15 +24,20 @@ export async function runAlarmLikeProduction(stub: DurableObjectStub): Promise<b
   return true;
 }
 
-/** Alarm 内の待ちを進める。Date は待つ前の時刻に戻して Workers の時計を再現する。 */
+/**
+ * Alarm 内の待ちを進める。Date は待つ前の時刻に戻して Workers の時計を再現する。
+ * 待ちは setTimeout を数えて確かめる。同じ isolate のほかの Durable Object の Alarm が
+ * 実時間で鳴ると、その待ちも数えてしまうので、前のテストのルームの Alarm は先の時刻に置く。
+ */
 export async function runCpuAlarm(stub: DurableObjectStub, waitMs: number): Promise<void> {
   const setTimer = setTimeout;
-  let waited = 0;
+  const waits: number[] = [];
   const timer = vi
     .spyOn(globalThis, "setTimeout")
     .mockImplementation((callback, delay, ...args) => {
       const result = setTimer(callback, delay, ...args);
-      waited = delay ?? 0;
+      const waited = delay ?? 0;
+      waits.push(waited);
       // タイマーの継続処理は Alarm と同じ Durable Object の文脈で動かす。
       queueMicrotask(() => {
         const now = Date.now();
@@ -43,7 +48,12 @@ export async function runCpuAlarm(stub: DurableObjectStub, waitMs: number): Prom
     });
   try {
     assert(await runAlarmLikeProduction(stub));
-    assert(waited === waitMs, `Alarm 内で ${waitMs} ms 待つはずが ${waited} ms 待った`);
+    // 待たないときは setTimeout を呼ばない。
+    const expected = waitMs === 0 ? [] : [waitMs];
+    assert(
+      JSON.stringify(waits) === JSON.stringify(expected),
+      `Alarm 内で [${expected.join(", ")}] ms 待つはずが [${waits.join(", ")}] ms 待った`,
+    );
   } finally {
     timer.mockRestore();
   }

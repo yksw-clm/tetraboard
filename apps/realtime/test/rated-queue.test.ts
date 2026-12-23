@@ -738,13 +738,15 @@ async function duringCpuCreate(interleave: (roomId: string) => Promise<void>) {
   const createRated = GameRoom.prototype.createRated;
   let id: string | undefined;
   let resumed = false;
+  const isResumed = () => resumed;
   const spy = vi.spyOn(GameRoom.prototype, "createRated").mockImplementationOnce(async function (
     this: GameRoom,
     input,
   ) {
     id = input.roomId;
     // 別の Durable Object で作った Promise を待たず、同じ部屋の文脈で続ける。
-    await vi.waitFor(() => assert(resumed), { interval: 1 });
+    // vi.waitFor は偽の Date を待つたびに進め、並行する interleave の時刻をずらすので使わない。
+    while (!isResumed()) await scheduler.wait(1);
     return createRated.call(this, input);
   });
   vi.setSystemTime(Date.now() + fillMs);
