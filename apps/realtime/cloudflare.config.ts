@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => {
       ],
       env: {
         DB: bindings.d1(config.database),
+        WEEKLY_TOURNAMENTS: bindings.text(config.weeklyTournaments),
         ...(config.usageDataset
           ? { USAGE_EVENTS: bindings.analyticsEngineDataset({ name: config.usageDataset }) }
           : {}),

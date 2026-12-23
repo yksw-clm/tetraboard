@@ -36,6 +36,7 @@ afterEach(async () => {
       "cover_images",
       "accounts",
       "legacy_tournaments",
+      "tournaments",
     ].map((table) => `DELETE FROM ${table}`),
   );
 });

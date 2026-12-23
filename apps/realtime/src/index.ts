@@ -1,7 +1,8 @@
 import { exports } from "cloudflare:workers";
-import { guard, logError } from "@tetraboard/error-log";
+import { type ErrorEvent, guard, logError } from "@tetraboard/error-log";
 import { cleanupGuests } from "./guest-cleanup.ts";
 import { cleanupSessions } from "./session-cleanup.ts";
+import { createWeeklyTournaments } from "./weekly-tournaments.ts";
 import { handleRequest } from "./ws-route.ts";
 
 export { MatchQueue } from "./rated/match-queue.ts";
@@ -24,27 +25,58 @@ export default {
     );
   },
   scheduled(controller, env): Promise<void> {
-    return guard("realtime.scheduled", async () => {
-      const now = controller.scheduledTime;
-      // ゲストの片付けが失敗しても、セッションの片付けは流す（ADR 0157 決定 2）。
-      let guestError: { error: unknown } | null = null;
-      try {
-        const guests = await cleanupGuests(env.DB, now);
-        console.log(guests === null ? "guest cleanup: off" : `guest accounts deleted: ${guests}`);
-      } catch (error) {
-        guestError = { error };
-      }
-      try {
-        const deleted = await cleanupSessions(env.DB, now);
-        console.log(`sessions deleted: ${deleted}`);
-      } catch (error) {
-        // あとの誤りだけが guard に渡るので、先のゲストの片付けの誤りもここで残す。
-        if (guestError !== null) {
-          logError("guest_cleanup_failed", { entry: "cleanupGuests" }, guestError.error);
-        }
-        throw error;
-      }
-      if (guestError !== null) throw guestError.error;
-    });
+    const now = controller.scheduledTime;
+    return guard("realtime.scheduled", () =>
+      runScheduledTasks([
+        {
+          event: "guest_cleanup_failed",
+          entry: "cleanupGuests",
+          async run() {
+            const guests = await cleanupGuests(env.DB, now);
+            console.log(
+              guests === null ? "guest cleanup: off" : `guest accounts deleted: ${guests}`,
+            );
+          },
+        },
+        {
+          event: "session_cleanup_failed",
+          entry: "cleanupSessions",
+          async run() {
+            const deleted = await cleanupSessions(env.DB, now);
+            console.log(`sessions deleted: ${deleted}`);
+          },
+        },
+        {
+          event: "weekly_tournaments_failed",
+          entry: "createWeeklyTournaments",
+          async run() {
+            if (env.WEEKLY_TOURNAMENTS !== "open") {
+              console.log("weekly tournaments: closed");
+              return;
+            }
+            const created = await createWeeklyTournaments(env.DB, now);
+            console.log(`weekly tournaments created: ${created}`);
+          },
+        },
+      ]),
+    );
   },
 } satisfies ExportedHandler<Env>;
+
+async function runScheduledTasks(
+  tasks: readonly { event: ErrorEvent; entry: string; run: () => Promise<void> }[],
+): Promise<void> {
+  const failures: { event: ErrorEvent; entry: string; error: unknown }[] = [];
+  for (const { event, entry, run } of tasks) {
+    try {
+      await run();
+    } catch (error) {
+      failures.push({ event, entry, error });
+    }
+  }
+
+  // 最後の誤りは guard が記録する。先の誤りも処理ごとの名前で残す（ADR 0157 決定 2）。
+  const lastFailure = failures.pop();
+  for (const { event, entry, error } of failures) logError(event, { entry }, error);
+  if (lastFailure) throw lastFailure.error;
+}
