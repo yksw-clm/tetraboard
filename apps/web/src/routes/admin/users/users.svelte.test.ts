@@ -123,3 +123,11 @@ test("相手と対応の記録の区切りに空白が入らない", async () =>
     "12/19 14:32・通報 1 件・管理者 運営",
   );
 });
+
+test("基本情報にひとことと好きなゲームを表示する", async () => {
+  const screen = await render(UserInfo, {
+    user: { ...detailUser, message: "対局募集中", favoriteGames: ["four-shogi", "reversi"] },
+  });
+  await expect.element(screen.getByText("「対局募集中」")).toBeVisible();
+  await expect.element(screen.getByText("好きなゲーム 四人将棋、リバーシ")).toBeVisible();
+});

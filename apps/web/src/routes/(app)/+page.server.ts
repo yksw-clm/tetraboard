@@ -1,7 +1,11 @@
 import { env } from "cloudflare:workers";
 import { gameEntry, gameIds } from "#lib/games/index.ts";
 import { lobbyTopics } from "#lib/server/board/read.ts";
-import { lobbyAnnouncement } from "#lib/server/announcements/reads.ts";
+import {
+  lobbyAnnouncementStatement,
+  type PublishedAnnouncement,
+} from "#lib/server/announcements/reads.ts";
+import { entryTournamentsStatement, readEntryTournaments } from "#lib/server/tournaments/entry.ts";
 import { openRoomsDependency } from "#lib/lobby/open-rooms.ts";
 import { favoritesStatement, readFavorites } from "#lib/server/lobby/favorites.ts";
 import { readOpenRooms } from "#lib/server/lobby/open-rooms.ts";
@@ -15,7 +19,8 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
   depends(openRoomsDependency);
   const accountId = locals.session?.accountId ?? null;
   const now = Date.now();
-  const [rooms, previous, [favorites, ratings], announcement, boardTopics] = await Promise.all([
+  const tournamentsOpen = env.WEEKLY_TOURNAMENTS === "open";
+  const [rooms, previous, [favorites, ratings], top, boardTopics] = await Promise.all([
     readOpenRooms(env.DB, accountId, gameIds()),
     accountId === null
       ? null
@@ -31,9 +36,14 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
             ? [ownRatingsStatement(env.DB, accountId, { membersOnly: true })]
             : []),
         ]),
-    lobbyAnnouncement(env.DB, now).catch((cause: unknown) => {
-      console.error("ロビーのお知らせを読み込めませんでした", cause);
-      return null;
+    // 大会の札はお知らせと同じ batch で読み、D1 の往復を増やさない（ADR 0209）。閉じている間は読まない。
+    (async () =>
+      env.DB.batch([
+        lobbyAnnouncementStatement(env.DB, now),
+        ...(tournamentsOpen ? [entryTournamentsStatement(env.DB, now, null)] : []),
+      ]))().catch((cause: unknown) => {
+      console.error("ロビーのお知らせと大会を読み込めませんでした", cause);
+      return [];
     }),
     // 掲示板が読めなくても、ロビーは開く。
     lobbyTopics(env.DB, now, accountId).catch((cause: unknown) => {
@@ -41,7 +51,11 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
       return null;
     }),
   ]);
+  const [announcementRows, tournamentRows] = top;
+  const announcement = (announcementRows?.results[0] as PublishedAnnouncement | undefined) ?? null;
+  const tournaments = readEntryTournaments(tournamentRows?.results ?? []);
   return {
+    ...(tournaments.length > 0 ? { tournaments } : {}),
     announcement: announcement && {
       id: announcement.id,
       title: announcement.title,

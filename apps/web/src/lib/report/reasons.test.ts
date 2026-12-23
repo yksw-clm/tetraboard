@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseReportNote, reportReasonLabels, reportReasons } from "./reasons";
+import { pageReportReasons, parseReportNote, reportReasonLabels, reportReasons } from "./reasons";
 
 test("対象ごとに選べる理由と表示の順番を決める", () => {
   expect(reportReasons.room_name.map((reason) => reportReasonLabels[reason])).toEqual([
@@ -14,7 +14,18 @@ test("対象ごとに選べる理由と表示の順番を決める", () => {
     "不適切な名前",
     "不適切なアイコン",
     "不適切なカバー画像",
+    "不適切なひとこと",
     "その他",
+  ]);
+});
+
+test("プレイヤーページの通報はプロフィールに関する理由に絞る", () => {
+  expect(pageReportReasons).toEqual([
+    "inappropriate_name",
+    "inappropriate_avatar",
+    "inappropriate_cover",
+    "inappropriate_message",
+    "other",
   ]);
 });
 

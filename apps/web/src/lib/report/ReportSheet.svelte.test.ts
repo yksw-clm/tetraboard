@@ -164,6 +164,35 @@ test("書き込みを直接選び、ログインが必要なときに案内す�
   });
 });
 
+test("ページの通報は表示中のひとことを理由に選び、roomId を付けずに送る", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json({ error: { code: "login_required" } }, { status: 403 }));
+  vi.stubGlobal("fetch", send);
+  const subject = {
+    kind: "account",
+    accountId: "page-player",
+    label: "すずめ",
+    avatar: { kind: "preset", id: autoAvatar("page-player") },
+  } as const;
+  const screen = await render(ReportSheet, { initial: subject, close: () => {} });
+  const messageReason = screen.getByRole("radio", { name: "不適切なひとこと" });
+  await expect.element(messageReason).not.toBeInTheDocument();
+  await screen.rerender({ initial: { ...subject, message: "対局募集中" } });
+  await expect.element(screen.getByText("「対局募集中」")).toBeVisible();
+  await expect
+    .element(screen.getByRole("radio", { name: "暴言・嫌がらせ" }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByText(/^席/)).not.toBeInTheDocument();
+  await messageReason.click();
+  await screen.getByRole("button", { name: "通報する" }).click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("ログインすると通報できます。");
+  expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({
+    target: { kind: "account", accountId: "page-player" },
+    reason: "inappropriate_message",
+  });
+});
+
 test("本人が替わったときは通報のシートと理由と補足を残す", async () => {
   const send = vi
     .fn<typeof fetch>()

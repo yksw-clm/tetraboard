@@ -6,10 +6,9 @@ import {
   type EarnedBadge,
 } from "#lib/badges/notice.ts";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
-import { countedMatch } from "#lib/server/account/own-matches.ts";
+import { countedMatch, drawnMatch } from "#lib/server/account/own-matches.ts";
 
 const ownAccounts = `SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1`;
-const otherRank = `EXISTS (SELECT 1 FROM match_players rival WHERE rival.match_id = m.id AND rival.rank <> p.rank)`;
 
 type OwnMatch = {
   id: string;
@@ -40,7 +39,7 @@ export async function readBadgeNotice(
     .prepare(`
     WITH me AS (${ownAccounts})
     SELECT m.id, m.game_id, m.seat_count, m.ended_at, m.rated, p.seat, p.rank, p.team, p.knockouts,
-      ${countedMatch("m")} AS counted, NOT ${otherRank} AS draw,
+      ${countedMatch("m")} AS counted, ${drawnMatch("p")} AS draw,
       (SELECT COUNT(*) > 1 FROM me) AS merged,
       m.tournament_id,
       (m.tournament_id IS NOT NULL AND EXISTS (
@@ -73,14 +72,14 @@ export async function readBadgeNotice(
   const knockouts = match.knockouts ?? 0;
   const delta: BadgeDelta = {
     games: 1,
-    wins: Number(match.rank === 1 && (four ? match.seat_count === 4 : !match.draw)),
+    wins: Number(match.rank === 1 && !match.draw && (!four || match.seat_count === 4)),
     knockouts,
     perfect: Number(match.rank === 1 && knockouts === 3),
     tournaments: Number(!!match.has_tournament_points && !match.has_earlier_tournament_points),
   };
   const filters: Record<Exclude<BadgeKind, "tournaments">, string> = {
     games: "",
-    wins: `AND p.rank = 1 AND ${four ? "m.seat_count = 4" : otherRank}`,
+    wins: `AND p.rank = 1 AND NOT ${drawnMatch("p")}${four ? " AND m.seat_count = 4" : ""}`,
     knockouts: "AND p.knockouts > 0",
     perfect: "AND p.rank = 1 AND p.knockouts = 3",
   };

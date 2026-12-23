@@ -1,4 +1,5 @@
 import { coverKind } from "#lib/images/kinds.ts";
+import type { AvatarRef } from "#lib/profile/avatars.ts";
 import type { ReportReason } from "#lib/report/reasons.ts";
 import type { ChatMessage, RoomSnapshot } from "@tetraboard/realtime-api";
 
@@ -7,7 +8,10 @@ type RoomTarget =
   | { kind: "account"; roomId: string; accountId: string }
   | { kind: "chat_message"; roomId: string; messageId: string };
 
-export type Target = RoomTarget | { kind: "board_post"; postId: string };
+export type Target =
+  | RoomTarget
+  | { kind: "account"; accountId: string; roomId?: never }
+  | { kind: "board_post"; postId: string };
 
 export type ResolvedTarget = {
   targetId: string;
@@ -20,7 +24,7 @@ export type ResolvedTarget = {
 
 type TargetResolvers = {
   [Kind in RoomTarget["kind"]]: (
-    target: Extract<Target, { kind: Kind }>,
+    target: Extract<RoomTarget, { kind: Kind }>,
     snapshot: RoomSnapshot,
     ...details: Kind extends "chat_message"
       ? [message: ChatMessage, playerName: string]
@@ -30,6 +34,7 @@ type TargetResolvers = {
             avatarImage: string | null,
             coverImage: string | null,
             reason: ReportReason,
+            message: string | null,
           ]
         : []
   ) => ResolvedTarget | null;
@@ -76,36 +81,83 @@ export const resolveTarget: TargetResolvers = {
     avatarImage,
     coverImage,
     reason,
+    message,
   ) {
     const seat = seats.findIndex(
       (occupant) => occupant?.kind === "human" && occupant.playerId === accountId,
     );
-    if (seat === -1 || (reason === coverKind.reportReason && !coverImage)) return null;
+    if (seat === -1 || missingProfileContent(reason, coverImage, message)) return null;
     const accountKey = `account:${roomId}:${accountId}:${playerName}:${avatarImage ?? ""}`;
-    // カバー画像の理由は旧版にないため、その理由にだけ別の鍵を使う（ADR 0140）。
-    const dedupKey =
-      reason === coverKind.reportReason ? `${reason}:${coverImage}:${accountKey}` : accountKey;
+    const dedupKey = profileKey(accountKey, reason, coverImage, message);
     return {
       targetId: accountId,
       targetAccountId: accountId,
       dedupKey,
       coverImage,
       avatarImage,
-      snapshot: { name: playerName, avatarImage, seat, roomName: name, gameId, status },
+      snapshot: { name: playerName, avatarImage, message, seat, roomName: name, gameId, status },
     };
   },
 };
 
+function missingProfileContent(
+  reason: ReportReason,
+  coverImage: string | null,
+  message: string | null,
+) {
+  return (
+    (reason === coverKind.reportReason && !coverImage) ||
+    (reason === "inappropriate_message" && !message)
+  );
+}
+
+// 中身が変わる項目の理由は、その中身を鍵に含める。カバー画像の理由は旧版にないため、
+// その理由にだけ別の形の鍵を使う（ADR 0140）。
+function profileKey(
+  key: string,
+  reason: ReportReason,
+  coverImage: string | null,
+  message: string | null,
+) {
+  if (reason === coverKind.reportReason) return `${reason}:${coverImage}:${key}`;
+  return reason === "inappropriate_message" ? `${key}:${message}` : key;
+}
+
+export function resolvePageReportTarget(
+  player: { id: string; name: string; avatar: AvatarRef; message: string | null },
+  coverImage: string | null,
+  reason: ReportReason,
+): ResolvedTarget | null {
+  const { id, name, avatar, message } = player;
+  if (missingProfileContent(reason, coverImage, message)) return null;
+  const avatarImage = avatar.kind === "image" ? avatar.id : null;
+  return {
+    targetId: id,
+    targetAccountId: id,
+    dedupKey: profileKey(
+      `account:page:${id}:${name}:${avatarImage ?? ""}`,
+      reason,
+      coverImage,
+      message,
+    ),
+    avatarImage,
+    coverImage,
+    snapshot: { name, avatarImage, message, source: "page" },
+  };
+}
+
 export async function readBoardReportTarget(db: D1Database, reporterId: string, postId: string) {
   return db
-    .prepare(`
+    .prepare(
+      `
     SELECT EXISTS (SELECT 1 FROM account_identities WHERE account_id = ?1) AS member,
       p.author_account_id, p.body, p.created_at, p.seq,
       t.id AS topic_id, t.kind AS topic_kind, t.title, t.game_id
     FROM (SELECT 1)
     LEFT JOIN board_posts p ON p.id = ?2 AND p.deleted_at IS NULL
     LEFT JOIN board_topics t ON t.id = p.topic_id
-  `)
+  `,
+    )
     .bind(reporterId, postId)
     .first<{
       member: number;

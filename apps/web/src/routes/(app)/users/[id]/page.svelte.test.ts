@@ -13,6 +13,7 @@ test("公開ページの戦績カードに撃破と完全優勝を表示する",
       suspension: null,
       bell: { unread: false },
       availableProviders: [],
+      viewerMember: false,
       player: {
         kind: "player",
         id,

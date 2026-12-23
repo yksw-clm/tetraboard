@@ -1,4 +1,4 @@
-interface PublishedAnnouncement {
+export interface PublishedAnnouncement {
   id: string;
   title: string;
   body: string;

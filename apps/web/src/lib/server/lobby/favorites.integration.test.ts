@@ -72,7 +72,9 @@ test("総合ロビーは期限内のお知らせを表示用の列だけで返�
 
 test("お知らせの読み取りに失敗しても総合ロビーを返す", async () => {
   const failure = new Error("D1");
-  const read = vi.spyOn(announcements, "lobbyAnnouncement").mockRejectedValueOnce(failure);
+  const read = vi.spyOn(announcements, "lobbyAnnouncementStatement").mockImplementationOnce(() => {
+    throw failure;
+  });
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     expect(await loadLobby(null)).toMatchObject({ announcement: null, rooms: [], favorites: [] });

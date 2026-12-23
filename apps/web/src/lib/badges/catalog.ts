@@ -39,7 +39,7 @@ export function badgeDefs(gameId: BadgeGameId): BadgeDef[] {
           name: "優勝数",
           unit: "回",
           thresholds: [3, 15, 50],
-          condition: counted + " 1 位になる",
+          condition: counted + " 1 位になる（全員が同じ順位の引分は数えない）",
         }
       : {
           kind: "wins",

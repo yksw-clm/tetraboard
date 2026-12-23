@@ -157,6 +157,31 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   await expect.element(lobby).not.toHaveAttribute("aria-current");
 });
 
+test.each([390, 1024])(
+  "%i px で、大会を開いているときだけロビーの次に「大会」を出す",
+  async (width) => {
+    await page.viewport(width, 700);
+    const screen = await render(AppHeader, { account: guest, pathname: "/tournaments/87" });
+    if (width < 1024) await screen.getByRole("button", { name: "ナビゲーションを開く" }).click();
+    const nav = page.getByRole("navigation", { name: "メインナビゲーション" });
+    await expect.element(nav.getByRole("link", { name: "ロビー" })).toBeVisible();
+    await expect.element(nav.getByRole("link", { name: "大会" })).not.toBeInTheDocument();
+    if (width < 1024) await page.getByRole("button", { name: "閉じる" }).click();
+
+    await screen.rerender({ tournaments: true });
+    if (width < 1024) await screen.getByRole("button", { name: "ナビゲーションを開く" }).click();
+    const tournaments = nav.getByRole("link", { name: "大会" });
+    await expect.element(tournaments).toHaveAttribute("href", "/tournaments");
+    await expect.element(tournaments).toHaveAttribute("aria-current", "page");
+    expect(
+      nav
+        .getByRole("link")
+        .elements()
+        .map((link) => link.textContent?.trim()),
+    ).toEqual(["ロビー", "大会", "お知らせ", "掲示板", "フィードバック"]);
+  },
+);
+
 test.each([
   [375, 548],
   [390, 664],

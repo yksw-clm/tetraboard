@@ -22,6 +22,8 @@
   import GameIntro from "#lib/lobby/GameIntro.svelte";
   import RoomList from "#lib/lobby/RoomList.svelte";
   import RankingLink from "#lib/lobby/RankingLink.svelte";
+  import GameTournamentLink from "#lib/tournaments/GameTournamentLink.svelte";
+  import { createEntryClock } from "#lib/tournaments/entry-clock.svelte.ts";
   import type { lobbySettings } from "#lib/lobby/catalog.ts";
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
@@ -32,6 +34,13 @@
   const suspensionNotice = useSuspensionNotice();
   let { data }: Pick<PageProps, "data"> = $props();
   const game = $derived(data.game);
+  const tournamentClock = createEntryClock(
+    () => data.tournament?.events ?? [],
+    () => data.now,
+  );
+  const tournamentLive = $derived(
+    tournamentClock.entry !== null && tournamentClock.entry.phase !== "upcoming",
+  );
   onMount(refreshOpenRooms);
   const filters = [
     { id: "all", label: "すべて" },
@@ -143,11 +152,24 @@
     </div>
   </GreenBand>
   <div class="ranking">
+    {#snippet tournament()}
+      {#if data.tournament}
+        <GameTournamentLink
+          gameId={game.id}
+          weekly={data.tournament.weekly}
+          entry={tournamentClock.entry}
+          now={tournamentClock.now}
+        />
+      {/if}
+    {/snippet}
+    <!-- 開催中と結果待ちの大会は、ランキングより上に出す（ADR 0209）。 -->
+    {#if tournamentLive}{@render tournament()}{/if}
     <RankingLink
       gameId={game.id}
       leader={data.leader}
       winLabel={game.seats === 4 ? "優勝" : "勝利"}
     />
+    {#if !tournamentLive}{@render tournament()}{/if}
   </div>
   <section aria-labelledby="public-rooms">
     <div class="heading">
@@ -224,6 +246,8 @@
     margin-inline: auto;
   }
   .ranking {
+    display: grid;
+    gap: var(--s3);
     padding: var(--s4) var(--s4) 0;
   }
   .hero-body {

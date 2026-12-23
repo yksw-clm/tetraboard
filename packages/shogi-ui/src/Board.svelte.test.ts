@@ -34,6 +34,25 @@ test("木目と駒を SVG で描き、マスの操作を座標で届ける", asy
   expect(square).toHaveBeenCalledWith({ x: 1, y: 2 });
 });
 
+test("脱落した陣営の王は文字のない裏王で濃いまま描き、ほかの駒だけ薄くする", async () => {
+  const { container } = await render(Board, {
+    pieces: [
+      { x: 8, y: 4, kind: "king", angle: 270, eliminated: true },
+      { x: 7, y: 4, kind: "rook", angle: 270, eliminated: true },
+      { x: 4, y: 8, kind: "king", angle: 0 },
+    ],
+  });
+  const drawn = [...container.querySelectorAll("svg svg")].map((piece) => ({
+    viewBox: piece.getAttribute("viewBox"),
+    faded: !!piece.closest(".eliminated"),
+  }));
+  expect(drawn).toEqual([
+    { viewBox: "210 74 70 74", faded: false },
+    { viewBox: "70 0 70 74", faded: true },
+    { viewBox: "0 0 70 74", faded: false },
+  ]);
+});
+
 test("手番が移っても押したマスにフォーカスを残す", async () => {
   const onSquare = vi.fn<(square: { x: number; y: number }) => void>();
   const screen = await render(Board, { label: () => "空き", onSquare });
