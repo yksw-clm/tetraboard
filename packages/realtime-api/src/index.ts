@@ -211,6 +211,12 @@ export type RoomResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: RoomError };
 
+export interface RatedRecord {
+  readonly matches: number;
+  readonly wins: number;
+  readonly knockouts?: number;
+}
+
 /** ルームを作るときの指定。 */
 export interface RatedRoomInfo {
   readonly startDeadline: number | null;
@@ -218,7 +224,11 @@ export interface RatedRoomInfo {
   readonly aborted: boolean;
   /** D1 に対局を保存した。除外でも保存後は真、開始前の取りやめは偽。 */
   readonly saved: boolean;
-  readonly seats: readonly ({ readonly rating: number; readonly games: number | null } | null)[];
+  readonly seats: readonly ({
+    readonly rating: number;
+    readonly games: number | null;
+    readonly record?: RatedRecord;
+  } | null)[];
   readonly result:
     | null
     | { readonly excluded: true }
@@ -235,6 +245,7 @@ export type RatedSeatInput =
       readonly rating: number;
       readonly sigma: number | null;
       readonly games: number;
+      readonly record?: RatedRecord;
     }
   | { readonly kind: "cpu"; readonly tierId: string };
 

@@ -49,6 +49,15 @@
                   </span>{/if}<PremiumNameSuffix {premium} />
               </strong>
               {#if rating}<RatingBadge {rating} />{/if}
+              {#if chair.kind !== "cpu" && rating?.record}
+                <span class="record">
+                  <span>{rating.record.matches}局</span>
+                  <span>{four ? "優勝" : "勝利"} {rating.record.wins}回</span>
+                  {#if rating.record.knockouts !== undefined}<span>
+                      撃破 {rating.record.knockouts}人
+                    </span>{/if}
+                </span>
+              {/if}
             </div>
           </div>
         {/if}
@@ -131,6 +140,16 @@
     font-size: var(--fs-body);
     line-height: 1.25;
     overflow-wrap: anywhere;
+  }
+  .record {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--s2);
+    font-size: var(--fs-small);
+    font-variant-numeric: tabular-nums;
+  }
+  .record span {
+    white-space: nowrap;
   }
   .versus {
     color: var(--c-muted);

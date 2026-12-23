@@ -1,3 +1,4 @@
+import { rebuildTallyStatements } from "@tetraboard/match-tallies";
 import { join } from "node:path";
 import { test, expect, vi } from "vitest";
 import { synth } from "../src/synth.ts";
@@ -35,10 +36,10 @@ test.each([false, true])("作り物の対局をまとめたあとの cf の往�
   const d1 = connectCf({ local: true }, call, { argumentLimit });
   const report = (kind: "load" | "verify" | "cleanup") => {
     const roundTrips = {
-      // 600 KB の上限では、長い棋譜を分けた文が 2 束になる。
-      load: [large ? 2 : 1, 2],
+      // 長い棋譜は 2 束、集計は投入と後片付けの末尾にそれぞれ 1 束。
+      load: [large ? 3 : 2, 2],
       verify: [0, 2],
-      cleanup: [1, 1],
+      cleanup: [2, 1],
     };
     expect(
       ["write", "read"].map((type) => requests.filter((request) => request.kind === type).length),
@@ -68,19 +69,42 @@ test.each([false, true])(
     lost.add((statements) => statements.some((sql) => sql.startsWith("INSERT INTO match_events ")));
     lost.add((statements) => statements.some((sql) => sql.startsWith("UPDATE match_events ")));
     lost.add((statements) => statements.some((sql) => sql.startsWith("INSERT INTO matches ")));
+    lost.add((statements) => statements.some((sql) => sql.startsWith("WITH own_seats")));
     expect(await load(work, false, () => d1, true, "matches")).toBe("ok");
     expect(lost.size).toBe(0);
-    expect(onRetry).toHaveBeenCalledTimes(3);
+    expect(onRetry).toHaveBeenCalledTimes(4);
     expect(verify(work, false, d1, "matches")).toBe(true);
-    expect(requests.some(({ kind, statements }) => kind === "write" && statements.length > 1)).toBe(
-      batch,
+    const tallyWrites = requests.filter(({ statements }) =>
+      statements.some(({ sql }) => sql.startsWith("WITH own_seats")),
     );
+    expect(tallyWrites).toHaveLength(2);
+    for (const { flag, statements } of tallyWrites) {
+      expect(flag).toBe("--body");
+      expect(statements).toHaveLength(1);
+      expect(statements[0]!.sql).toContain("UPDATE matches SET tallied = 1");
+    }
+    expect(
+      requests.some(
+        ({ kind, statements }) =>
+          kind === "write" &&
+          statements.length > 1 &&
+          statements.some(({ sql }) => sql.startsWith("INSERT INTO match_events")),
+      ),
+    ).toBe(batch);
+    const tallies = db
+      .prepare("SELECT * FROM match_tallies ORDER BY account_id, game_id, period")
+      .all();
+    expect(tallies.length).toBeGreaterThan(0);
+    cf.atomic(rebuildTallyStatements());
+    expect(
+      db.prepare("SELECT * FROM match_tallies ORDER BY account_id, game_id, period").all(),
+    ).toEqual(tallies);
 
     lost.add((statements) => statements.some((sql) => sql.startsWith("DELETE FROM ")));
     expect(cleanup(work, false, () => d1, "matches")).toBe(true);
     expect(lost.size).toBe(0);
-    expect(onRetry).toHaveBeenCalledTimes(4);
-    expect(wait.mock.calls).toEqual([[1000], [batch ? 3000 : 1000], [1000], [1000]]);
+    expect(onRetry).toHaveBeenCalledTimes(5);
+    expect(wait.mock.calls).toEqual([[1000], [batch ? 3000 : 1000], [1000], [1000], [1000]]);
   },
 );
 

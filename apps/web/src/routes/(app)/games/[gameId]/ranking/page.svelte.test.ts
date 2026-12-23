@@ -1,117 +1,142 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 本番と同じ色と寸法で確かめる。
 import "@tetraboard/ui/tokens.css";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { playerProfile } from "#lib/profile/players.ts";
-import type { Ranking, RankingEntry } from "#lib/server/rating/ranking.ts";
+import type { PageProps } from "./$types";
+import { goto } from "$app/navigation";
 import Page from "./+page.svelte";
 
+vi.mock("$app/navigation", () => ({ goto: vi.fn<typeof goto>().mockResolvedValue(undefined) }));
+
 const game = lobbyGames[0];
-const first: RankingEntry = {
+const first = {
   accountId: "first",
   rank: 1,
-  rating: 12345,
+  value: 18,
   player: { ...playerProfile("first"), name: "四つ葉", handle: "clover" },
 };
-const second: RankingEntry = {
+const second = {
   accountId: "with space",
   rank: 2,
-  rating: 1999,
-  player: { ...playerProfile("with space"), name: "ふたば" },
+  value: 15,
+  player: { ...playerProfile("with space"), name: "ゆうぐれ盤面研究会・四人将棋支部長" },
 };
-const outside: RankingEntry = {
+const outside = {
   accountId: "outside",
-  rank: 100,
-  rating: 1735,
+  rank: 148,
+  value: 3,
   player: { ...playerProfile("outside"), name: "表の外の人" },
+  next: { rank: 146, gap: 1 },
 };
 
-function rankingPage(
-  viewer: Ranking["viewer"],
-  top = [first, second],
-  openGames = lobbyGames.slice(0, 2),
-) {
+function rankingPage(data: Partial<PageProps["data"]> = {}) {
   return render(Page, {
     data: {
       game,
-      openGames,
-      top,
-      viewer,
+      month: "2026-12",
+      type: "wins",
+      period: "month",
+      top: [first, second],
+      viewer: null,
+      accountId: null,
       account: { state: "none" },
       suspension: null,
       availableProviders: [],
-    },
+      ...data,
+    } as PageProps["data"],
   });
 }
 
-test("上位100人の外の本人を一覧の上で強調し、開いたゲームへリンクする", async () => {
-  const screen = await rankingPage(outside);
-  const games = screen.getByRole("navigation", { name: "ゲーム" });
-  const current = games.getByRole("link", { name: game.name });
-  await expect.element(current).toHaveAttribute("aria-current", "page");
-  await expect
-    .element(games.getByRole("link", { name: "四人リバーシ" }))
-    .toHaveAttribute("href", "/games/four-reversi/ranking");
-  await expect.element(games.getByRole("link")).toHaveLength(2);
-  const list = screen.getByRole("list", { name: "上位100人" });
-  const own = screen.getByRole("link", { name: /表の外の人/ });
-  await expect.element(own).toHaveClass("own");
-  await expect.element(own).toHaveAttribute("aria-current", "true");
-  await expect.element(own).toHaveAttribute("href", "/users/outside");
-  await expect.element(list.getByRole("link", { name: /表の外の人/ })).not.toBeInTheDocument();
+test("圏外の本人を札で示し、ゲームと種類と期間をリンクで選ぶ", async () => {
+  await page.viewport(375, 548);
+  const screen = await rankingPage({
+    type: "matches",
+    period: "all",
+    viewer: outside,
+    accountId: "outside",
+  });
+  const own = screen.getByRole("region", { name: "自分の順位" });
+  await expect.element(own.getByText("表の外の人")).toBeVisible();
+  await expect.element(own.getByText("あと1局で146位")).toBeVisible();
+  const table = screen.getByRole("table", { name: "上位100人" });
+  await expect.element(table.getByText("表の外の人")).not.toBeInTheDocument();
   expect(
-    own.element().compareDocumentPosition(list.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    own.element().compareDocumentPosition(table.element()) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  await expect.element(screen.getByText("認定の5局を終えた人の上位100人です。")).toBeVisible();
-  expect(document.title).toBe("四人将棋のレートランキング | TetraBoard");
+  await expect.element(screen.getByRole("heading", { name: "全期間の対局数" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "撃破数" }))
+    .toHaveAttribute("href", "/games/four-shogi/ranking?type=knockouts&period=all");
+  await expect
+    .element(screen.getByRole("link", { name: "今月" }))
+    .toHaveAttribute("href", "/games/four-shogi/ranking?type=matches&period=month");
+  await screen.getByRole("link", { name: "今月" }).click();
+  expect(goto).toHaveBeenCalledWith(expect.stringContaining("?type=matches&period=month"), {
+    replace: true,
+    reset: false,
+  });
+  await screen.getByRole("button", { name: game.name }).click();
+  const games = screen.getByRole("dialog", { name: "ゲームを選ぶ" }).getByRole("navigation");
+  await expect
+    .element(games.getByRole("link", { name: game.name }))
+    .toHaveAttribute("aria-current", "page");
+  await expect
+    .element(games.getByRole("link", { name: "五目並べ", exact: true }))
+    .toHaveAttribute("href", "/games/gomoku/ranking?type=matches&period=all");
+  await expect.element(games.getByRole("link")).toHaveLength(6);
+  expect(document.title).toBe("四人将棋のランキング | TetraBoard");
   expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
     "noindex",
   );
-  expect(
-    document.head.querySelector('meta[property="og:image"]')?.getAttribute("content"),
-  ).toContain("/ogp/four-shogi.jpg");
 });
 
-test("一覧にいる本人はその行だけを強調し、開いたゲームが一つなら切り替えを出さない", async () => {
-  const screen = await rankingPage(first, [first, second], [game]);
-  const own = screen.getByRole("list").getByRole("link", { name: /四つ葉/ });
-  await expect.element(own).toHaveClass("own");
-  await expect.element(own).toHaveAttribute("aria-current", "true");
-  await expect.element(screen.getByRole("link", { name: /四つ葉/ })).toHaveLength(1);
-  await expect.element(screen.getByRole("link", { name: /ふたば/ })).not.toHaveClass("own");
-  await expect
-    .element(screen.getByRole("link", { name: /ふたば/ }))
-    .not.toHaveAttribute("aria-current");
-  await expect.element(screen.getByRole("navigation", { name: "ゲーム" })).not.toBeInTheDocument();
+test("圏内の本人は札と表の背景で示す。名前を省略せず @ID を表示しない", async () => {
+  await page.viewport(390, 664);
+  const screen = await rankingPage({ viewer: { ...first, next: null }, accountId: "first" });
+  const own = screen.getByRole("region", { name: "自分の順位" });
+  await expect.element(own.getByText("いちばん上です")).toBeVisible();
+  const table = screen.getByRole("table");
+  const firstRow = table.getByRole("row", { name: /四つ葉/ });
+  await expect.element(firstRow).toHaveClass("own");
+  await expect.element(firstRow).toHaveAttribute("aria-current", "true");
+  await expect.element(firstRow.getByText("@clover")).not.toBeInTheDocument();
+  const secondRow = table.getByRole("row", { name: /ゆうぐれ盤面研究会・四人将棋支部長/ });
+  await expect.element(secondRow).not.toHaveClass("own");
+  await expect.element(secondRow.getByRole("link")).toHaveAttribute("href", "/users/with%20space");
+  const heightDifference =
+    secondRow.element().getBoundingClientRect().height -
+    firstRow.element().getBoundingClientRect().height;
+  expect(Math.abs(heightDifference)).toBeLessThanOrEqual(1);
   await expect.element(screen.getByText("あなた")).not.toBeInTheDocument();
 });
 
-test("認定中は局数と認定に必要な局数を出す", async () => {
-  const screen = await rankingPage({ placement: 2 });
-  await expect.element(screen.getByText("認定中 2/5局。5局で載ります。")).toBeVisible();
-  await expect.element(screen.getByRole("list").getByRole("listitem")).toHaveLength(2);
+test("認定中は札に局数を出し、レートには期間を出さない", async () => {
+  const screen = await rankingPage({ type: "rating", viewer: { placement: 2 } });
+  await expect.element(screen.getByText("認定中 2/5局")).toBeVisible();
+  await expect.element(screen.getByRole("navigation", { name: "期間" })).not.toBeInTheDocument();
 });
 
-test("本人の行がなくても上位を表示し、@ID のない行は同じ高さでリンクする", async () => {
-  await page.viewport(390, 664);
-  const screen = await rankingPage(null);
-  const withHandle = screen.getByRole("link", { name: /四つ葉/ });
-  const withoutHandle = screen.getByRole("link", { name: /ふたば/ });
-  await expect.element(withHandle.getByText("@clover")).toBeVisible();
-  await expect.element(withoutHandle.getByText(/@/)).not.toBeInTheDocument();
-  await expect.element(withoutHandle).toHaveAttribute("href", "/users/with%20space");
-  await expect.element(withHandle).not.toHaveClass("own");
-  await expect.element(withoutHandle).not.toHaveClass("own");
-  await expect.element(screen.getByText(/^認定中/)).not.toBeInTheDocument();
-  expect(withoutHandle.element().getBoundingClientRect().height).toBe(
-    withHandle.element().getBoundingClientRect().height,
-  );
+test("レートのないゲームで本人に記録がない場合の案内を出す", async () => {
+  const screen = await rankingPage({
+    game: lobbyGames[2],
+    viewer: { ...outside, rank: null, value: 0, next: null },
+  });
+  const own = screen.getByRole("region", { name: "自分の順位" });
+  await expect.element(own.getByText("今月はまだ勝利していません")).toBeVisible();
+  await expect.element(own.getByText("1回勝利すると載ります")).toBeVisible();
+  await expect
+    .element(screen.getByRole("navigation", { name: "ランキングの種類" }).getByRole("link"))
+    .toHaveLength(2);
 });
 
-test("載る人がいなければ空の案内を出す", async () => {
-  const screen = await rankingPage(null, []);
-  await expect.element(screen.getByText("まだ載っている人はいません。")).toBeVisible();
-  await expect.element(screen.getByRole("list")).not.toBeInTheDocument();
+test("今月に載る人がいなければ全期間へのリンクを出す", async () => {
+  const screen = await rankingPage({ top: [] });
+  await expect.element(screen.getByText("今月はまだ、だれも載っていません。")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "全期間のランキングを見る ›" }))
+    .toHaveAttribute("href", "/games/four-shogi/ranking?type=wins&period=all");
+  await expect.element(screen.getByRole("table")).not.toBeInTheDocument();
 });

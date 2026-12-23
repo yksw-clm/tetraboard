@@ -63,7 +63,7 @@ export function fakeCf(database: DatabaseSync, argumentLimit = defaultArgumentLi
       d1.batch(sql.slice(0, count));
       return { status: 1, stderr: failure === "error" ? "D1_ERROR" : "", stdout: "" };
     }
-    if (flag === "--batch") d1.batch(sql);
+    if (flag === "--batch" || flag === "--body") d1.atomic(sql);
     else d1.execute(sql[0]!);
     for (const predicate of lost) {
       if (predicate(sql)) {

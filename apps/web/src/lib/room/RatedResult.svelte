@@ -78,7 +78,7 @@
         ランキング {rank.before}位 → <strong>{rank.after}位</strong>
       {/if}
       {#if standing?.saved === false}
-        <a href={`/games/${encodeURIComponent(gameId)}/ranking`}>
+        <a href={`/games/${encodeURIComponent(gameId)}/ranking?type=rating`}>
           順位はランキングのページで確かめられます
         </a>
       {/if}

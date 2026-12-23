@@ -221,10 +221,16 @@ export function readRatedRoom(sql: SqlStorage): RatedRoom | null {
     exclusion: row.exclusion,
     result: row.result === null ? null : (JSON.parse(row.result) as RatedRoom["result"]),
     seats: sql
-      .exec<RatedSeat>(
-        "SELECT account_id AS accountId, rating, sigma, games FROM rated_seats ORDER BY seat",
+      .exec<Omit<RatedSeat, "record"> & { record: string | null }>(
+        "SELECT account_id AS accountId, rating, sigma, games, record FROM rated_seats ORDER BY seat",
       )
-      .toArray(),
+      .toArray()
+      .map(({ record, ...seat }) => ({
+        ...seat,
+        ...(record === null
+          ? {}
+          : { record: JSON.parse(record) as NonNullable<RatedSeat["record"]> }),
+      })),
   };
 }
 
@@ -288,14 +294,15 @@ export function writeTournamentReplacements(
 }
 
 function insertRatedSeats(sql: SqlStorage, rated: RatedRoom): void {
-  for (const [seat, { accountId, rating, sigma, games }] of rated.seats.entries()) {
+  for (const [seat, { accountId, rating, sigma, games, record }] of rated.seats.entries()) {
     sql.exec(
-      "INSERT INTO rated_seats VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO rated_seats (seat, account_id, rating, sigma, games, record) VALUES (?, ?, ?, ?, ?, ?)",
       seat,
       accountId,
       rating,
       sigma,
       games,
+      record === undefined ? null : JSON.stringify(record),
     );
   }
 }

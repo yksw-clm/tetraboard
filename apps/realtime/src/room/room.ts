@@ -1,3 +1,4 @@
+import type { RatedRecord } from "@tetraboard/realtime-api";
 import type { RatingChange, RatingExclusion } from "@tetraboard/rating-store";
 import { parseTimeControl, ratedCpuTier } from "@tetraboard/game-core";
 import { publicEloRating, publicSkillRating, skillPolicy } from "@tetraboard/rating/public";
@@ -44,6 +45,7 @@ export type RatedSeat = {
   readonly rating: number;
   readonly sigma: number | null;
   readonly games: number | null;
+  readonly record?: RatedRecord;
 };
 
 export interface FixedRoom {
@@ -242,9 +244,10 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
         ? null
         : {
             ...fixedInfo,
-            seats: rated.seats.map(({ rating, games }) => ({
+            seats: rated.seats.map(({ rating, games, record }) => ({
               rating: publicRating(rating),
               games,
+              ...(record ? { record } : {}),
             })),
             result:
               outcome === null
@@ -470,7 +473,7 @@ export function createRatedRoom(
         games: null,
       });
     } else if (seat?.kind === "human") {
-      const { playerId, rating, sigma, games } = seat;
+      const { playerId, rating, sigma, games, record } = seat;
       if (
         typeof playerId !== "string" ||
         playerId.length === 0 ||
@@ -486,7 +489,7 @@ export function createRatedRoom(
       }
       accounts.add(playerId);
       seats.push({ kind: "human", playerId });
-      ratedSeats.push({ accountId: playerId, rating, sigma, games });
+      ratedSeats.push({ accountId: playerId, rating, sigma, games, ...(record ? { record } : {}) });
     } else {
       return reject("invalid_rated_room");
     }
