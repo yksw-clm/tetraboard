@@ -105,8 +105,6 @@ test.each([
   "/daily",
   "/daily/123",
   "/daily/123/og.png",
-  "/updates",
-  "/updates/old/topic",
 ])("%s は 410 の画面で答え、新版のルートを隠さない", (path) => {
   expect(legacyUrls.find((row) => row.path.test(path))?.action).toBe(410);
   // 終わった機能を新版で作り直したら、この行を表から消す（ADR 0088 の決定 3）。
@@ -127,6 +125,8 @@ test.each([
     "/login",
     "/account",
     "/feedback",
+    "/updates",
+    "/updates/old-id",
     "/users/@clover",
     "/terms",
     "/privacy",

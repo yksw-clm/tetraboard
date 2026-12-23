@@ -1,3 +1,4 @@
+import { isBoardId } from "#lib/board/id.ts";
 import { clientAddress } from "@tetraboard/client-address";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { parseReportNote, reportReasons } from "#lib/report/reasons.ts";
@@ -6,7 +7,7 @@ import { loadOwnProfile } from "#lib/server/profile/players.ts";
 import type { Session } from "../account/session";
 import { readBody } from "../read-body";
 import { isRoomId } from "../room/room-id";
-import { resolveTarget, type Target } from "./targets";
+import { readBoardReportTarget, resolveTarget, type ResolvedTarget, type Target } from "./targets";
 
 import { cleanupReports, REPORT_RETENTION_MS } from "./retention";
 
@@ -35,6 +36,11 @@ function limited(retryAfter: number): Response {
 }
 
 function parseTarget(input: unknown): Target | null {
+  if (input && typeof input === "object" && "kind" in input && input.kind === "board_post") {
+    return "postId" in input && isBoardId(input.postId) && !("roomId" in input)
+      ? { kind: input.kind, postId: input.postId.toLowerCase() }
+      : null;
+  }
   if (
     input === null ||
     typeof input !== "object" ||
@@ -83,7 +89,8 @@ export async function reportResponse(
   if (session === null) return json({ error: { code: "unauthenticated" } }, 401);
 
   const reporterId = session.accountId;
-  const { roomId, kind } = target;
+  const { kind } = target;
+  const roomId = kind === "board_post" ? null : target.roomId;
   if (kind === "account" && target.accountId === reporterId) {
     return json({ error: { code: "cannot_report_self" } }, 400);
   }
@@ -92,43 +99,73 @@ export async function reportResponse(
     key: `report:${clientAddress(request) ?? "unknown"}`,
   });
   if (!success) return limited(60);
-  const rpc = rooms.getByName(roomId);
-  const room = await rpc.snapshot({ playerId: reporterId });
-  if (!room.ok) return json({ error: { code: "target_not_found" } }, 404);
-  const createdAt = now();
-  let resolved;
-  switch (target.kind) {
-    case "room_name":
-      resolved = resolveTarget.room_name(target, room.value);
-      break;
-    case "account": {
-      const [{ name, avatar }, coverImage] = await Promise.all([
-        loadOwnProfile(db, target.accountId),
-        readCover(db, target.accountId, createdAt),
-      ]);
-      resolved = resolveTarget.account(
-        target,
-        room.value,
-        name,
-        avatar.kind === "image" ? avatar.id : null,
-        coverImage,
-        reason,
-      );
-      break;
+  let createdAt: number;
+  let resolved: ResolvedTarget | null;
+  let gameId: string | null;
+  if (target.kind === "board_post") {
+    const { postId } = target;
+    const post = await readBoardReportTarget(db, reporterId, postId);
+    if (!post?.member) return json({ error: { code: "login_required" } }, 403);
+    if (!post.author_account_id) return json({ error: { code: "target_not_found" } }, 404);
+    if (post.author_account_id === reporterId) {
+      return json({ error: { code: "cannot_report_self" } }, 400);
     }
-    case "chat_message": {
-      const message = await rpc.chatMessage({ messageId: target.messageId });
-      if (!message.ok) return json({ error: { code: "target_not_found" } }, 404);
-      if (message.value.playerId === reporterId) {
-        return json({ error: { code: "cannot_report_self" } }, 400);
+    createdAt = now();
+    const { name } = await loadOwnProfile(db, post.author_account_id);
+    gameId = post.game_id;
+    resolved = {
+      targetId: postId,
+      targetAccountId: post.author_account_id,
+      dedupKey: `board_post:${postId}`,
+      snapshot: {
+        name,
+        body: post.body,
+        createdAt: post.created_at,
+        topicId: post.topic_id,
+        topicKind: post.topic_kind,
+        seq: post.seq,
+        title: post.seq === 1 && post.topic_kind !== "tournament" ? post.title : null,
+      },
+    };
+  } else {
+    const rpc = rooms.getByName(target.roomId);
+    const room = await rpc.snapshot({ playerId: reporterId });
+    if (!room.ok) return json({ error: { code: "target_not_found" } }, 404);
+    createdAt = now();
+    gameId = room.value.gameId;
+    switch (target.kind) {
+      case "room_name":
+        resolved = resolveTarget.room_name(target, room.value);
+        break;
+      case "account": {
+        const [{ name, avatar }, coverImage] = await Promise.all([
+          loadOwnProfile(db, target.accountId),
+          readCover(db, target.accountId, createdAt),
+        ]);
+        resolved = resolveTarget.account(
+          target,
+          room.value,
+          name,
+          avatar.kind === "image" ? avatar.id : null,
+          coverImage,
+          reason,
+        );
+        break;
       }
-      resolved = resolveTarget.chat_message(
-        target,
-        room.value,
-        message.value,
-        (await loadOwnProfile(db, message.value.playerId)).name,
-      );
-      break;
+      case "chat_message": {
+        const message = await rpc.chatMessage({ messageId: target.messageId });
+        if (!message.ok) return json({ error: { code: "target_not_found" } }, 404);
+        if (message.value.playerId === reporterId) {
+          return json({ error: { code: "cannot_report_self" } }, 400);
+        }
+        resolved = resolveTarget.chat_message(
+          target,
+          room.value,
+          message.value,
+          (await loadOwnProfile(db, message.value.playerId)).name,
+        );
+        break;
+      }
     }
   }
   if (resolved === null) return json({ error: { code: "target_not_found" } }, 404);
@@ -160,7 +197,7 @@ export async function reportResponse(
         targetId,
         targetAccountId,
         roomId,
-        room.value.gameId,
+        gameId,
         JSON.stringify(snapshot),
         reason,
         note,

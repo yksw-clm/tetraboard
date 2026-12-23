@@ -33,6 +33,11 @@ export function cleanupReports(
           SELECT 1 FROM account_suspensions s WHERE s.account_id = moderation_actions.target_id
             AND (s.ends_at IS NULL OR s.ends_at > ?2)
         )
+      ) AND NOT (
+        action = 'board_ban' AND EXISTS (
+          SELECT 1 FROM board_posting_bans b WHERE b.account_id = moderation_actions.target_id
+            AND (b.ends_at IS NULL OR b.ends_at > ?2)
+        )
       ) LIMIT 100
     )`)
       // 止めている間は、その人の止める記録（理由の運営メモ）を消さない（ADR 0130 決定 3）。
@@ -40,7 +45,7 @@ export function cleanupReports(
     // 記録の行は 1 年残すが、対応前の名前と画像 ID を含む詳細（detail）は自由記述と同じ 180 日で消す。
     db
       .prepare(`UPDATE moderation_actions SET detail = NULL WHERE id IN (
-      SELECT id FROM moderation_actions WHERE detail IS NOT NULL AND action <> 'suspend' AND created_at < ? LIMIT 100
+      SELECT id FROM moderation_actions WHERE detail IS NOT NULL AND action NOT IN ('suspend', 'board_ban', 'delete_board_post', 'board_unban', 'set_board_switch') AND created_at < ? LIMIT 100
     )`)
       .bind(cutoff),
   ];

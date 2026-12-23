@@ -33,6 +33,7 @@ const snapshot: RoomSnapshot = {
   settings: null,
   hostId: "host",
   rated: null,
+  tournament: null,
   seatCount: 2,
   seats: [null, null],
   status: "playing",

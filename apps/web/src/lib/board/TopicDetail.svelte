@@ -16,6 +16,8 @@
   import { boardTopicTitle } from "./topic";
   import type { BoardPost, BoardPosting, BoardTopicResponse } from "./types";
   import { boardRequest, writeBoard, type BoardRequest } from "./write";
+  import ReportSheet from "#lib/report/ReportSheet.svelte";
+  import type { ReportTarget } from "#lib/report/targets.ts";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
 
   let {
@@ -187,8 +189,10 @@
     }
   }
 
-  function report(_post: BoardPost) {
-    // TODO(TB-212)
+  let reporting = $state<ReportTarget>();
+
+  function report(post: BoardPost) {
+    reporting = { kind: "board_post", postId: post.id, label: post.author.name, body: post.body };
   }
 
   function askRemove(post: BoardPost) {
@@ -356,6 +360,10 @@
         </div>
       </div>
     </Dialog>
+  {/if}
+
+  {#if reporting}
+    <ReportSheet initial={reporting} close={() => (reporting = undefined)} />
   {/if}
 </main>
 

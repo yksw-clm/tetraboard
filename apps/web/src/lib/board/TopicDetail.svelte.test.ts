@@ -67,7 +67,11 @@ test("本人とほかの人で操作を分け、ゲストにはログインの�
   await screen.getByRole("button", { name: "書き込み #2 の操作" }).click();
   await expect.element(page.getByRole("button", { name: "消す", exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "書き込み #5 の操作" }).click();
-  await expect.element(page.getByRole("button", { name: "通報する" })).toBeVisible();
+  await page.getByRole("button", { name: "通報する" }).click();
+  const sheet = page.getByRole("dialog", { name: "書き込みを通報" });
+  await expect.element(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "閉じる" }).click();
+  await expect.element(sheet).not.toBeInTheDocument();
   await screen.rerender({ data: detail("login_required") });
   await expect.element(screen.getByRole("button", { name: /の操作/ })).not.toBeInTheDocument();
   await expect
@@ -75,7 +79,7 @@ test("本人とほかの人で操作を分け、ゲストにはログインの�
     .toHaveAttribute("href", "/login?returnTo=%2Fboard%2F1");
 });
 
-test("掲示板の受付停止と利用停止では、それぞれの案内を返信の欄に出す", async () => {
+test("掲示板の受付停止・利用停止・掲示板だけの停止では、それぞれの案内を返信の欄に出す", async () => {
   const screen = await show("board_closed");
   await expect
     .element(screen.getByText("いまは掲示板の書き込みを受け付けていません。読むことはできます。"))
@@ -83,4 +87,13 @@ test("掲示板の受付停止と利用停止では、それぞれの案内を�
   await expect.element(screen.getByRole("textbox", { name: "返信を書く" })).not.toBeInTheDocument();
   await screen.rerender({ data: detail("account_suspended") });
   await expect.element(screen.getByText(/いまは掲示板に書けません。/)).toBeVisible();
+  await screen.rerender({ data: detail("board_banned") });
+  await expect
+    .element(
+      screen.getByText(
+        "いまは掲示板に書けません。読むことと、自分の書き込みを消すことはできます。",
+      ),
+    )
+    .toBeVisible();
+  await expect.element(screen.getByRole("textbox", { name: "返信を書く" })).not.toBeInTheDocument();
 });

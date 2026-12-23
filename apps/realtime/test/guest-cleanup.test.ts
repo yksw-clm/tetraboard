@@ -275,11 +275,14 @@ test("内部 ID を持つ列はゲストの片付けでの扱いを決めた一�
     "profiles.account_id",
     "account_favorite_games.account_id",
     "appearance_choices.account_id",
+    "board_posting_bans.account_id",
   ];
   const unrelated = [
     "account_merges.source_account_id", // 統合元は統合時に削除済み。
     "account_suspensions.admin_id", // 管理者。
     "announcements.updated_by", // 管理者。
+    "board_posting_bans.admin_id", // 管理者。
+    "board_settings.updated_by", // 管理者。
     "board_posts.author_account_id", // ゲストは書けない。
     "board_posts.deleted_by", // 削除の理由。
     "board_topics.author_account_id", // ゲストは話題を作れない。

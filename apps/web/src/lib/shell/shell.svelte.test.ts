@@ -69,6 +69,11 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   const lobby = screen.getByRole("link", { name: "ロビー" });
   await expect.element(lobby).toHaveAttribute("aria-current", "page");
   const nav = screen.getByRole("navigation", { name: "メインナビゲーション" });
+  const updates = nav.getByRole("link", { name: "お知らせ" });
+  await expect.element(updates).not.toHaveAttribute("aria-current");
+  await expect
+    .element(nav.getByRole("link", { name: "フィードバック" }))
+    .not.toHaveAttribute("aria-current");
   await expect
     .element(nav.getByRole("link", { name: "フィードバック" }))
     .toHaveAttribute("href", "/feedback");
@@ -101,6 +106,9 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   await expect
     .element(nav.getByRole("link", { name: "フィードバック" }))
     .toHaveAttribute("aria-current", "page");
+  await expect.element(lobby).not.toHaveAttribute("aria-current");
+  await screen.rerender({ pathname: "/updates/abc" });
+  await expect.element(updates).toHaveAttribute("aria-current", "page");
   await expect.element(lobby).not.toHaveAttribute("aria-current");
 });
 

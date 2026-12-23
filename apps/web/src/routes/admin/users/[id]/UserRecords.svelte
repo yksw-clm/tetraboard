@@ -3,6 +3,7 @@
   import {
     actionLabels,
     adminTime,
+    boardBanActionDetail,
     gameName,
     reportsHref,
     statusLabels,
@@ -87,7 +88,11 @@
           {@const detail =
             action.action === "suspend"
               ? suspensionActionDetail(action.detail)
-              : actionDetail(action.detail)}
+              : action.action === "board_ban"
+                ? boardBanActionDetail(action.detail)
+                : action.action === "delete_board_post"
+                  ? null
+                  : actionDetail(action.detail)}
           <li>
             <div class="meta">
               <strong>{actionLabels[action.action]}</strong>

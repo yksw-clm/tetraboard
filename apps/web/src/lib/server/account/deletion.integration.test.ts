@@ -407,6 +407,13 @@ test("退会で本人と統合元の掲示板の本文と題を消し、最後�
   const publicId = "0000000001";
   await env.DB.batch([
     env.DB.prepare("UPDATE matches SET public_id = ? WHERE id = ?").bind(publicId, match),
+    env.DB.prepare("INSERT INTO board_posting_bans VALUES (?, NULL, 'admin', 0)").bind(id),
+    env.DB.prepare(`
+      INSERT INTO reports (id, reporter_id, target_kind, target_id, target_account_id,
+        snapshot, reason, note, dedup_key, created_at)
+      VALUES ('board-sent', ?1, 'board_post', 'p5', ?2, '{}', 'spam', '送ったメモ', 'board_post:p5', 0),
+        ('board-received', ?2, 'board_post', 'p1', ?1, '{}', 'spam', '受けたメモ', 'board_post:p1', 0)
+    `).bind(id, other),
     env.DB.prepare(`
       INSERT INTO board_topics
         (id, kind, title, author_account_id, request_id, created_at, listed_at, sort_at, live_posts,
@@ -436,6 +443,16 @@ test("退会で本人と統合元の掲示板の本文と題を消し、最後�
   const posts = await env.DB.prepare(
     "SELECT id, body, deleted_at, deleted_by FROM board_posts ORDER BY id",
   ).all();
+  expect(
+    await env.DB.prepare("SELECT 1 FROM board_posting_bans WHERE account_id = ?").bind(id).first(),
+  ).toBeNull();
+  const reports = await env.DB.prepare(
+    "SELECT id, note FROM reports WHERE target_kind = 'board_post' ORDER BY id",
+  ).all();
+  expect(reports.results).toEqual([
+    { id: "board-received", note: "受けたメモ" },
+    { id: "board-sent", note: null },
+  ]);
   const erased = { body: "", deleted_at: deletedAt, deleted_by: "account_deleted" };
   expect(posts.results).toEqual([
     { id: "p1", ...erased },
@@ -505,7 +522,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     FROM sqlite_master AS tables JOIN pragma_table_info(tables.name) AS columns
     WHERE tables.type = 'table' AND (
       columns.name LIKE '%account_id%' OR columns.name IN (
-        'reporter_id', 'admin_id', 'checked_by', 'host_id', 'player_id', 'target_id'
+        'reporter_id', 'admin_id', 'checked_by', 'host_id', 'player_id', 'target_id', 'updated_by'
       )
       OR (tables.name = 'accounts' AND columns.name = 'id')
       OR (tables.name = 'open_rooms' AND columns.name = 'seats')
@@ -521,15 +538,20 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "account_suspensions.account_id", // アカウントの削除で連鎖して消す。
     "account_suspensions.admin_id", // 操作した管理者の ID は期限まで残す。
     "accounts.id",
+    "announcements.updated_by",
     "appearance_choices.account_id", // アカウントの削除で連鎖して消す。
     "avatar_images.account_id",
+    "board_posting_bans.account_id", // アカウントの削除で連鎖して消す。
+    "board_posting_bans.admin_id", // 管理者の記録。
     "board_posts.author_account_id", // 本文を消し、書き込みの行は残す。
+    "board_settings.updated_by", // 管理者の記録。
     "board_topics.author_account_id", // 題を消し、話題の行は残す。
     "cover_images.account_id",
     "deleted_accounts.account_id",
     "feedback.account_id",
     "feedback.checked_by",
     "handle_history.account_id", // 予約を残す。
+    "image_switch.updated_by",
     "legacy_profile_ids.account_id", // 旧 URL でも退会したことを出す。
     "legacy_record_accounts.account_id", // accounts の削除で連鎖する。
     "legacy_tournament_results.account_id", // アカウントの削除で連鎖して消す。

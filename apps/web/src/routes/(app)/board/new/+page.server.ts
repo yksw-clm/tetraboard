@@ -1,12 +1,12 @@
+import { env } from "cloudflare:workers";
 import { boardGame } from "#lib/board/topic.ts";
-import { boardPagePosting } from "#lib/server/board/posting.ts";
+import { boardPostingState } from "#lib/server/board/posting.ts";
 import type { PageServerLoad } from "./$types";
 
-export const load = (async ({ url, locals, parent, setHeaders }) => {
+export const load = (async ({ url, locals, setHeaders }) => {
   setHeaders({ "X-Robots-Tag": "noindex" });
-  const { account } = await parent();
   return {
     game: boardGame(url.searchParams.get("game")),
-    posting: boardPagePosting(account.state, locals.session),
+    posting: await boardPostingState(env.DB, locals.session, Date.now()),
   };
 }) satisfies PageServerLoad;
