@@ -6,7 +6,9 @@
 
 <nav aria-label="メインナビゲーション">
   {#each navItems as item (item.href)}
-    <a href={item.href} aria-current={pathname === item.href ? "page" : undefined} onclick={select}>
+    {@const selected =
+      pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href + "/"))}
+    <a href={item.href} aria-current={selected ? "page" : undefined} onclick={select}>
       <AppIcon icon={item.icon} />{item.label}
     </a>
   {/each}
