@@ -6,6 +6,7 @@
 - 一部を [0122](0122-rating-display.md) で変更: レート戦を開いたゲームの `/games/<ゲーム>?lobbyTab=rankings` を、ランキングのページへ 301 で移す（ほかのクエリは外す）
 - 一部を [0173](0173-tournament-pages.md) で変更: 大会の URL（`/tournaments`、`/tournaments/:番号`）を 410 から、同じ URL のまま新版が答える形にする
 - 一部を [0178](0178-updates-page.md) で変更: お知らせ（`/updates`、`/updates/<ID>`）を 410 から「同じ URL のまま新版が答える」に移す。旧版の記事の ID は新版の 404
+- 一部を [0204](0204-remaining-legacy-urls.md) で変更: 旧版の前のサービスの URL、レート戦と大会のタブのクエリ、旧チャットを表に足し、マッチメイキングの行き先をレート戦にする
 - 日付: 2026-12-22
 
 ## 状況
