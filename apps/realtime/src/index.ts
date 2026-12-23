@@ -43,10 +43,10 @@ export default {
               }
               const counts = await sendTournamentStarts(env.DB, now, {
                 vapid: { subject: "https://tetraboard.net", publicKey, privateKey },
-                fetcher: fetch,
+                fetcher: (input, init) => fetch(input, init),
                 deadline: now + 600_000,
               }).catch(() => {
-                logError("tournament_push_failed", { entry: "sendTournamentStarts" });
+                // 誤りの中身に送り先が入らないよう、名前だけの誤りにして runScheduledTasks に記録させる。
                 throw new Error("Tournament push failed");
               });
               console.log("tournament push", counts);
@@ -99,10 +99,7 @@ export default {
           event: "push_cleanup_failed",
           entry: "cleanupPushSubscriptions",
           async run() {
-            const deleted = await cleanupPushSubscriptions(env.DB, now).catch(() => {
-              logError("push_cleanup_failed", { entry: "cleanupPushSubscriptions" });
-              throw new Error("Push cleanup failed");
-            });
+            const deleted = await cleanupPushSubscriptions(env.DB, now);
             console.log(`push subscriptions deleted: ${deleted}`);
           },
         },

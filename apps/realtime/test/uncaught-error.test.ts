@@ -62,24 +62,14 @@ test("realtime の scheduled は項目を絞って記録し、失敗を投げ直
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const bindings = { DB: { prepare: fail } } as unknown as Env;
   const controller: ScheduledController = { scheduledTime: 0, cron: "", noRetry() {} };
-  await expect(worker.scheduled(controller, bindings)).rejects.toHaveProperty(
-    "message",
-    "Push cleanup failed",
-  );
+  await expect(worker.scheduled(controller, bindings)).rejects.toHaveProperty("message", message);
   // 片付けがすべて失敗しても、先の誤りを処理ごとの名前で残す（ADR 0157）。
   const error = { name: "Error", message, stack: expect.any(String) };
   expect(log.mock.calls).toEqual([
-    [{ event: "push_cleanup_failed", entry: "cleanupPushSubscriptions" }],
     [{ event: "guest_cleanup_failed", entry: "cleanupGuests", error }],
     [{ event: "session_cleanup_failed", entry: "cleanupSessions", error }],
     [{ event: "notification_cleanup_failed", entry: "cleanupNotifications", error }],
-    [
-      {
-        event: "uncaught_error",
-        entry: "realtime.scheduled",
-        error: { ...error, message: "Push cleanup failed" },
-      },
-    ],
+    [{ event: "uncaught_error", entry: "realtime.scheduled", error }],
   ]);
 });
 
