@@ -8,6 +8,7 @@ const waiting: RoomSnapshot = {
   settings: null,
   hostId: "a",
   rated: null,
+  tournament: null,
   seatCount: 2,
   seats: [null, null],
   status: "waiting",

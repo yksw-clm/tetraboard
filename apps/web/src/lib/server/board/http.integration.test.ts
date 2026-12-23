@@ -1,3 +1,4 @@
+import { boardPostingState } from "./posting";
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, test } from "vitest";
 import type {
@@ -429,4 +430,46 @@ test("大会の開始、空の表示期限、返信、一覧と詳細の続き�
       "invalid_request",
     );
   }
+});
+
+test("掲示板の投稿停止と受付停止の順序、期限、再送と本人の削除", async () => {
+  const member = await account();
+  const guest = await account(false);
+  const data = input();
+  const original = await success(await create(member, start, data));
+  const replyData = input();
+  await success(await reply(member, original.number, start + interval, replyData));
+  const now = start + interval * 2;
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO board_posting_bans VALUES (?, ?, 'admin', 0)").bind(
+      member.accountId,
+      now,
+    ),
+    env.DB.prepare("INSERT INTO board_settings VALUES (1, 'closed', 'admin', 0)"),
+  ]);
+  expect(await boardPostingState(env.DB, null, now)).toBe("unauthenticated");
+  expect(await boardPostingState(env.DB, guest, now)).toBe("login_required");
+  expect(await boardPostingState(env.DB, member, now)).toBe("board_closed");
+  await success(await create(member, now, data), 200);
+  await success(await reply(member, original.number, now, replyData), 200);
+  await rejected(await create(member, now), 503, "board_closed");
+  await rejected(await reply(member, 999, now), 503, "board_closed");
+  await rejected(await reply(member, original.number, now - 1), 403, "board_banned");
+  expect(await boardPostingState(env.DB, member, now - 1)).toBe("board_banned");
+  await rejected(await create(member, now - 1, data), 403, "board_banned");
+  await rejected(await reply(member, original.number, now - 1, replyData), 403, "board_banned");
+  const suspended = { ...member, suspension: { reason: "spam", endsAt: null } } as const;
+  expect(await boardPostingState(env.DB, suspended, now - 1)).toBe("account_suspended");
+  await rejected(await create(suspended, now - 1), 403, "account_suspended");
+  await rejected(await reply(suspended, 999, now - 1), 403, "account_suspended");
+  const another = await account();
+  await env.DB.prepare("DELETE FROM board_settings").run();
+  const anotherTopic = await success(await create(another, now + 2));
+  await env.DB.prepare("INSERT INTO board_settings VALUES (1, 'closed', 'admin', 0)").run();
+  await rejected(await reply(another, anotherTopic.number, now + 3), 503, "board_closed");
+  expect((await remove(member, original.post!.id, now - 1)).status).toBe(204);
+  await rejected(await reply(another, original.number, now + interval + 2), 503, "board_closed");
+  await env.DB.prepare("DELETE FROM board_settings").run();
+  expect(await boardPostingState(env.DB, member, now)).toBe("open");
+  await success(await create(member, now));
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { BadgeShow } from "#lib/badges/catalog.ts";
   import Button from "@tetraboard/ui/Button";
   import RecentMatchCard from "./RecentMatchCard.svelte";
   import StatsCard from "./StatsCard.svelte";
@@ -6,12 +7,14 @@
 
   let {
     showStandings = true,
+    badges = "earned",
     matchesUrl,
     mypage,
     statsEntry,
     now,
   }: {
     showStandings?: boolean;
+    badges?: BadgeShow;
     matchesUrl: string;
     mypage: MypageData;
     statsEntry?: boolean | undefined;
@@ -56,6 +59,7 @@
     {:else}
       <StatsCard
         {statsEntry}
+        {badges}
         standings={mypage.standings}
         ratings={mypage.ratings}
         trends={mypage.trends}

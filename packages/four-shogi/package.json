@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./settings": "./src/settings.ts",
+    "./tactics": "./src/tactics.ts",
     "./rated-cpu-names": "./src/rated-cpu/names.ts"
   },
   "scripts": {

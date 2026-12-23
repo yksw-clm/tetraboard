@@ -15,6 +15,7 @@ test("375px では基本情報のラベルが値の上に来て、一覧行が�
       from: "",
       merged: null,
       suspension: null,
+      boardBan: null,
       seats: [],
       openCount: 0,
       newFeedbackCount: 0,

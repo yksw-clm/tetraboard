@@ -27,6 +27,15 @@
       お知らせ
     </a>
     <a
+      href="/admin/tournaments"
+      aria-current={page.url.pathname === "/admin/tournaments" ||
+      page.url.pathname.startsWith("/admin/tournaments/")
+        ? "page"
+        : undefined}
+    >
+      大会
+    </a>
+    <a
       href="/admin/users"
       aria-current={page.url.pathname === "/admin/users" ||
       page.url.pathname.startsWith("/admin/users/")
@@ -34,6 +43,9 @@
         : undefined}
     >
       ユーザー
+    </a>
+    <a href="/admin/board" aria-current={page.route.id === "/admin/board" ? "page" : undefined}>
+      掲示板
     </a>
     <a href="/admin/images" aria-current={page.route.id === "/admin/images" ? "page" : undefined}>
       画像

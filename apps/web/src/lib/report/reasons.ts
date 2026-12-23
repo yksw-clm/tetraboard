@@ -1,6 +1,6 @@
 import { avatarKind, coverKind, type ImageKind } from "#lib/images/kinds.ts";
 
-export type ReportTargetKind = "room_name" | "account" | "chat_message";
+export type ReportTargetKind = "room_name" | "account" | "chat_message" | "board_post";
 
 export type ReportReason =
   | "harassment"
@@ -24,6 +24,7 @@ export const reportReasonLabels: Record<ReportReason, string> = {
 
 /** 対象の種類ごとに選べる理由（画面に出す順）。 */
 export const reportReasons: Record<ReportTargetKind, readonly ReportReason[]> = {
+  board_post: ["harassment", "personal_info", "spam", "other"],
   chat_message: ["harassment", "personal_info", "spam", "other"],
   account: [
     "harassment",

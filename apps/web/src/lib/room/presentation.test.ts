@@ -76,6 +76,7 @@ test("席を空き、自分、ほかの人、CPU に分類する", () => {
     settings: null,
     hostId: "player1234",
     rated: null,
+    tournament: null,
     seatCount: 4,
     status: "waiting",
     yourSeat: 0,
@@ -128,6 +129,7 @@ test.each([true, false])(
       settings: null,
       hostId: playerId,
       rated: null,
+      tournament: null,
       seatCount: 2,
       status: "waiting",
       yourSeat: 0,
@@ -250,13 +252,23 @@ test.each([
   ["秒読み", { snapshotStatus: "waiting", allSeated: true, startsAt: 3001 }, "3 秒後に始まります"],
   [
     "レート戦で対局者を待つ",
-    { snapshotStatus: "waiting", allSeated: true, rated: true },
+    { snapshotStatus: "waiting", allSeated: true, fixedSeats: true },
     "対局者がそろうと始まります",
   ],
   [
     "レート戦の秒読み",
-    { snapshotStatus: "waiting", allSeated: true, rated: true, startsAt: 3001 },
+    { snapshotStatus: "waiting", allSeated: true, fixedSeats: true, startsAt: 3001 },
     "3 秒後に始まります",
+  ],
+  [
+    "大会で CPU に替わった人が観戦する",
+    { spectator: true, snapshotStatus: "playing", replacedByCpu: true, currentName: "太郎" },
+    "始まるまでに席に着かなかったので、CPU が代わりに指しています",
+  ],
+  [
+    "大会で CPU に替わった人の終局",
+    { spectator: true, snapshotStatus: "finished", replacedByCpu: true },
+    "観戦中・対局終了",
   ],
   ["終局", { snapshotStatus: "finished", myTurn: true }, "対局終了"],
   [

@@ -1,6 +1,7 @@
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
+import * as announcements from "#lib/server/announcements/reads.ts";
 import { countD1Trips } from "../../../../test/d1-trips.ts";
 import { load } from "../../../routes/(app)/+page.server";
 import { load as loadGame } from "../../../routes/(app)/games/[gameId]/+page.server";
@@ -51,6 +52,35 @@ function loadGamePage(gameId: string) {
     depends: () => {},
   } as Parameters<typeof loadGame>[0]);
 }
+
+test("総合ロビーは期限内のお知らせを表示用の列だけで返す", async () => {
+  await env.DB.prepare(`INSERT INTO announcements
+    (id, title, body, kind, date, published, lobby_until, first_published_at, version, created_at, updated_at, updated_by)
+    VALUES ('lobby', '記事', '本文', 'feature', '2026-12-23', 1, ?, 1, 1, 1, 1, 'admin')`)
+    .bind(Date.now() + 60_000)
+    .run();
+  expect(await loadLobby(null)).toHaveProperty("announcement", {
+    id: "lobby",
+    title: "記事",
+    kind: "feature",
+    date: "2026-12-23",
+  });
+  await env.DB.prepare("UPDATE announcements SET lobby_until = 1 WHERE id = 'lobby'").run();
+  expect(await loadLobby(null)).toHaveProperty("announcement", null);
+});
+
+test("お知らせの読み取りに失敗しても総合ロビーを返す", async () => {
+  const failure = new Error("D1");
+  const read = vi.spyOn(announcements, "lobbyAnnouncement").mockRejectedValueOnce(failure);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(await loadLobby(null)).toMatchObject({ announcement: null, rooms: [], favorites: [] });
+    expect(read).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(expect.any(String), failure);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
 
 test("同じ★を続けて付けても一行だけ保存し、続けて外しても成功する", async () => {
   const id = "favorite-api";
@@ -147,11 +177,12 @@ test("ロビーは登録者のレートをお気に入りと同じ往復で読�
       favorites: ["shogi"],
       ratings: [{ gameId: "shogi", rating: 1523, games: 6 }],
     });
-    expect(trips()).toBe(4);
+    // お知らせはほかの情報と並べて読むので、直列の往復は増えない。
+    expect(trips()).toBe(5);
     expect(await loadLobby(guest)).toMatchObject({ ratings: [] });
-    expect(trips()).toBe(8);
+    expect(trips()).toBe(10);
     expect(await loadLobby(null)).toMatchObject({ ratings: [] });
-    expect(trips()).toBe(9);
+    expect(trips()).toBe(12);
   } finally {
     vi.restoreAllMocks();
   }

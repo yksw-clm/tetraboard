@@ -47,6 +47,7 @@
     {now}
   />
   <PlayerRecords
+    badges="progress"
     {mypage}
     {statsEntry}
     {now}

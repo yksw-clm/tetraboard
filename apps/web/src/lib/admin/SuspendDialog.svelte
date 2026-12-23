@@ -16,7 +16,8 @@
     id,
     name,
     handle,
-    seats,
+    seats = [],
+    board = false,
     close,
     action,
     mode = "suspend",
@@ -27,7 +28,8 @@
     id: string;
     name: string;
     handle: string | null;
-    seats: { game_id: string }[];
+    board?: boolean;
+    seats?: { game_id: string }[];
     close: () => void;
     action: string;
     mode?: "suspend" | "change" | "unsuspend";
@@ -46,11 +48,17 @@
   let end = $derived(suspensionEnd(period, openedAt));
   let games = $derived(seats.map((room) => gameName(room.game_id)).join("、"));
   let label = $derived(
-    mode === "unsuspend"
-      ? "利用停止を解除する"
-      : mode === "change"
-        ? "期間を変える"
-        : "利用を止める",
+    board
+      ? mode === "unsuspend"
+        ? "掲示板の投稿の停止を解除する"
+        : mode === "change"
+          ? "期間を変える"
+          : "掲示板の投稿を止める"
+      : mode === "unsuspend"
+        ? "利用停止を解除する"
+        : mode === "change"
+          ? "期間を変える"
+          : "利用を止める",
   );
 </script>
 
@@ -83,11 +91,17 @@
     <input type="hidden" name="accountId" value={id} />
     {#if report}<input type="hidden" name="target" value={report} />{/if}
     <h2 tabindex="-1">
-      「{name}」{#if handle}<small>@{handle}</small>{/if}の{mode === "unsuspend"
-        ? "利用停止を解除しますか？"
-        : mode === "change"
-          ? "利用停止の期間を変えますか？"
-          : "利用を止めますか？"}
+      「{name}」{#if handle}<small>@{handle}</small>{/if}の{board
+        ? mode === "unsuspend"
+          ? "掲示板の投稿の停止を解除しますか？"
+          : mode === "change"
+            ? "掲示板の投稿の停止期間を変えますか？"
+            : "掲示板の投稿を止めますか？"
+        : mode === "unsuspend"
+          ? "利用停止を解除しますか？"
+          : mode === "change"
+            ? "利用停止の期間を変えますか？"
+            : "利用を止めますか？"}
     </h2>
     {#if mode !== "unsuspend"}
       <fieldset>
@@ -102,21 +116,31 @@
         </div>
         <p class="muted">{end === null ? "期限なし" : adminTime(end) + " に自動で解けます"}</p>
       </fieldset>
-      <fieldset>
-        <legend>理由（本人に見せます）</legend>
-        <div class="reasons">
-          {#each Object.entries(suspensionReasons) as [value, text] (value)}
-            <label>
-              <input type="radio" name="reason" {value} bind:group={reason} required />
-              {text}
-            </label>
-          {/each}
-        </div>
-      </fieldset>
+      {#if !board}<fieldset>
+          <legend>理由（本人に見せます）</legend>
+          <div class="reasons">
+            {#each Object.entries(suspensionReasons) as [value, text] (value)}
+              <label>
+                <input type="radio" name="reason" {value} bind:group={reason} required />
+                {text}
+              </label>
+            {/each}
+          </div>
+        </fieldset>{/if}
     {/if}
     <label class="memo" for={memoId}>運営メモ（任意・500 文字まで）</label>
     <textarea id={memoId} name="memo" rows="2"></textarea>
-    {#if mode === "suspend"}
+    {#if board && (mode === "suspend" || (mode === "change" && reportCount !== undefined))}
+      <div class="effect">
+        <strong>{mode === "change" ? "保存するとすぐに" : "止めるとすぐに"}</strong>
+        <ul>
+          {#if mode === "suspend"}<li>掲示板で話題を作ることと返信ができなくなります</li>{/if}
+          {#if reportCount !== undefined}<li>
+              この対象の通報 {reportCount} 件を対応済みにします
+            </li>{/if}
+        </ul>
+      </div>
+    {:else if mode === "suspend"}
       <div class="effect">
         <strong>止めるとすぐに</strong>
         <ul>
@@ -152,7 +176,7 @@
       <Button
         type="submit"
         variant={mode === "unsuspend" ? "primary" : "danger"}
-        disabled={busy || (mode !== "unsuspend" && !reason)}
+        disabled={busy || (!board && mode !== "unsuspend" && !reason)}
       >
         {mode === "suspend"
           ? suspensionPeriods[period].submit

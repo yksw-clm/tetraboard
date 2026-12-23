@@ -30,6 +30,7 @@ const snapshot: RoomSnapshot = {
   settings: null,
   hostId: session.accountId,
   rated: null,
+  tournament: null,
   seatCount: 2,
   seats: [{ kind: "human", playerId: session.accountId }, null],
   status: "waiting",

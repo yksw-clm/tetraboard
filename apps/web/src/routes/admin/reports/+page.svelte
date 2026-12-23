@@ -7,6 +7,7 @@
   import {
     actionLabels,
     adminTime,
+    boardBanActionDetail,
     gameName,
     reportStatuses,
     reportsHref,
@@ -36,6 +37,14 @@
     imageKinds.find((kind) => imageAction[kind.name] === confirming),
   );
   let suspensionPrompt = $state<{ target: string; mode: "suspend" | "change" | "unsuspend" }>();
+  let boardBanPrompt = $state<string>();
+  let deletePrompt = $state<string>();
+  const topicKinds = { tournament: "大会", free: "自由", match: "対局" };
+  const postStates = {
+    author: "本人が消した",
+    admin: "運営が消した",
+    account_deleted: "退会で消えた",
+  };
   const roomStatuses = { waiting: "待機中", playing: "対局中", finished: "終局後" };
 
   function actionUrl(action: string, target: string) {
@@ -90,7 +99,13 @@
                 </span>・ゲスト {item.guests} 人
               </span>
               <span class="context admin-muted">
-                {gameName(item.gameId)}・ルーム {item.roomId}・最新 {adminTime(item.createdAt)}
+                {#if item.kind === "board_post"}
+                  {item.snapshot.body?.slice(0, 80)}・最新 {adminTime(item.createdAt)}
+                {:else}
+                  {gameName(item.gameId ?? "")}・ルーム {item.roomId}・最新 {adminTime(
+                    item.createdAt,
+                  )}
+                {/if}
               </span>
             </a>
           </li>
@@ -108,7 +123,17 @@
       )?.coverImage}
       <span class="admin-chip">{targetLabels[item.kind]}</span>
       <h2>{item.currentName ?? item.name}</h2>
-      <p class="admin-muted">{gameName(item.gameId)}・ルーム {item.roomId}</p>
+      {#if item.kind === "board_post"}
+        <p class="admin-muted">
+          話題 {item.snapshot.topicId}・{item.snapshot.topicKind &&
+            topicKinds[item.snapshot.topicKind]}・書き込み {item.snapshot.seq}
+        </p>
+        {#if item.boardAuthorId}
+          <p>書いた人 <a href={usersHref(item.boardAuthorId)}>{item.boardAuthorId}</a></p>
+        {/if}
+      {:else}
+        <p class="admin-muted">{gameName(item.gameId ?? "")}・ルーム {item.roomId}</p>
+      {/if}
       {#if item.kind === "room_name" && item.snapshot.hostId}
         <p>ホスト <a href={usersHref(item.snapshot.hostId)}>{item.snapshot.hostId}</a></p>
       {:else if item.kind === "account"}
@@ -118,7 +143,24 @@
       {/if}
       <div class="snapshot">
         <strong>通報の時点の中身</strong>
-        {#if item.kind === "room_name"}
+        {#if item.kind === "board_post"}
+          {#if item.snapshot.title}<p>題 {item.snapshot.title}</p>
+          {:else if item.snapshot.seq !== 1 || item.boardPost?.topic_deleted_at != null}
+            {#if item.boardPost?.topic_deleted_at != null}<p>話題の題 削除された話題</p>
+            {:else if item.boardPost?.title}<p>話題の題 {item.boardPost.title}</p>{/if}
+          {/if}
+          <p class="message board-body">{item.snapshot.body}</p>
+          {#if item.snapshot.createdAt !== undefined}
+            <p>書いた時刻 {adminTime(item.snapshot.createdAt, true)}</p>
+          {/if}
+          <p>
+            今の状態 {item.boardPost?.deleted_by
+              ? postStates[item.boardPost.deleted_by]
+              : item.boardPost
+                ? "残っている"
+                : "退会で消えた"}
+          </p>
+        {:else if item.kind === "room_name"}
           <div>{item.snapshot.name}・{roomStatuses[item.snapshot.status]}</div>
         {:else}
           {#if item.name}<div>{item.name}</div>{/if}
@@ -211,6 +253,71 @@
         {/each}
       </ul>
 
+      {#if item.kind === "board_post"}
+        {#if item.boardPost && item.boardPost.deleted_by === null}
+          <Button variant="danger" onclick={() => (deletePrompt = target)}>書き込みを消す…</Button>
+        {/if}
+        {#if data.boardBan}
+          {@const active = data.boardBan.state.active}
+          {#if active}
+            <p>
+              掲示板の投稿を停止中・{active.endsAt === null
+                ? "期限なし"
+                : adminTime(active.endsAt, true) + " まで"}
+            </p>
+          {/if}
+          <Button variant="danger" onclick={() => (boardBanPrompt = target)}>
+            {active ? "期間を変える…" : "掲示板の投稿を止める…"}
+          </Button>
+          {#if boardBanPrompt === target}
+            <SuspendDialog
+              board
+              id={data.boardBan.id}
+              name={data.boardBan.name}
+              handle={data.boardBan.handle}
+              mode={active ? "change" : "suspend"}
+              report={target}
+              reportCount={data.status === "open" ? item.reports.length : undefined}
+              action={actionUrl("boardBan", target)}
+              close={() => (boardBanPrompt = undefined)}
+            />
+          {/if}
+        {/if}
+        {#if deletePrompt === target}
+          <Dialog
+            label="書き込みを消す"
+            {busy}
+            close={() => (deletePrompt = undefined)}
+            focusTarget="h2"
+          >
+            <form
+              method="POST"
+              action={actionUrl("deleteBoardPost", target)}
+              use:enhance={() => {
+                busy = true;
+                return async ({ update }) => {
+                  try {
+                    await update();
+                  } finally {
+                    busy = false;
+                    deletePrompt = undefined;
+                  }
+                };
+              }}
+            >
+              <h2 tabindex="-1">書き込みを消しますか？</h2>
+              <input type="hidden" name="target" value={target} />
+              <label for="delete-board-memo">運営メモ（任意・500 文字まで）</label>
+              <textarea id="delete-board-memo" name="memo" rows="3"></textarea>
+              <div class="buttons">
+                <Button onclick={() => (deletePrompt = undefined)} disabled={busy}>戻る</Button>
+                <Button type="submit" variant="danger" disabled={busy}>書き込みを消す</Button>
+              </div>
+            </form>
+          </Dialog>
+        {/if}
+      {/if}
+
       {#if data.suspension && suspensionPrompt?.target === target}
         <SuspendDialog
           id={data.suspension.id}
@@ -298,7 +405,7 @@
               {/if}
             </div>
           </form>
-          {#if confirming && item.kind !== "chat_message"}
+          {#if confirming && (item.kind === "room_name" || item.kind === "account")}
             {@const resetLabel = confirmingImage
               ? actionLabels[confirmingImage.resetAction]
               : confirming === "resetPlayer"
@@ -312,7 +419,7 @@
             >
               <h2>
                 {item.kind === "room_name"
-                  ? `ルーム名を「${resetName(item.gameId)}」に戻しますか？`
+                  ? `ルーム名を「${resetName(item.gameId ?? "")}」に戻しますか？`
                   : confirmingImage === coverKind
                     ? "カバー画像を外しますか？"
                     : confirmingImage === avatarKind
@@ -357,7 +464,9 @@
                 {adminTime(action.created_at, true)}
               </time>
               <div><a href={usersHref(action.admin_id)}>{action.admin_id}</a></div>
-              {#if action.action === "suspend" && action.detail}
+              {#if action.action === "board_ban" && action.detail}
+                <p>{boardBanActionDetail(action.detail)}</p>
+              {:else if action.action === "suspend" && action.detail}
                 <div>{suspensionActionDetail(action.detail)}</div>
               {:else if action.action === "reset_display_name" && action.detail}
                 <div>元の名前 {JSON.parse(action.detail).from ?? "未設定"}</div>
@@ -447,8 +556,11 @@
     margin: var(--s2) 0 0;
     overflow-wrap: anywhere;
   }
+  .board-body,
   .note {
     white-space: pre-wrap;
+  }
+  .note {
     margin: var(--s2) 0 0;
   }
   .error {

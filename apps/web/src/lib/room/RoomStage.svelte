@@ -49,7 +49,11 @@
   const twoSeats = $derived(view.seatCount === 2);
   const desktop = new MediaQuery("min-width: 1024px");
   const ratingGame = $derived(
-    roomId !== undefined && snapshot && !snapshot.rated && ratingSystem(snapshot.gameId)
+    roomId !== undefined &&
+      snapshot &&
+      !snapshot.rated &&
+      !snapshot.tournament &&
+      ratingSystem(snapshot.gameId)
       ? snapshot.gameId
       : undefined,
   );

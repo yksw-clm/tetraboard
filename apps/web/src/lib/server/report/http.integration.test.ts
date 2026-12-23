@@ -383,3 +383,101 @@ test("表示中のカバー画像を通報に写し、画像ごとに重複を�
     { reason: "inappropriate_cover", cover_image: second },
   ]);
 });
+
+test("書き込みの通報は確認の順番を守り、写しと重複を記録する", async () => {
+  const author = "board-writer";
+  const boardReporterId = "board-reporter";
+  const boardSession = { ...session, accountId: boardReporterId };
+  const options = deps("board-report");
+  const postIds = Array.from({ length: 8 }, () => crypto.randomUUID());
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?1, 0), (?2, 0)").bind(boardReporterId, author),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, updated_at) VALUES (?, '書いた人', 0)",
+    ).bind(author),
+    env.DB.prepare(`
+      INSERT INTO board_topics (id, kind, game_id, title, author_account_id, request_id, created_at, listed_at, sort_at, live_posts)
+      VALUES (1, 'free', 'reversi', '題', ?1, 'topic', 10, 10, 20, 8)
+    `).bind(author),
+    ...postIds.map((id, index) =>
+      env.DB.prepare(`
+      INSERT INTO board_posts (id, topic_id, seq, author_account_id, request_id, body, created_at)
+      VALUES (?1, 1, ?2, ?3, ?1, '本文' || char(10) || '次の行', 10 + ?2)
+    `).bind(id, index + 1, index === 6 ? boardReporterId : author),
+    ),
+  ]);
+  const payload = (postId: string = postIds[0]!, reason = "spam") => ({
+    target: { kind: "board_post", postId },
+    reason,
+  });
+  const send = (body = payload()) => reportResponse(post(body), boardSession, options);
+  const suspended = { ...boardSession, suspension: { reason: "spam", endsAt: null } } as const;
+  await expectResponse(
+    await reportResponse(post(payload("invalid")), suspended, options),
+    403,
+    "account_suspended",
+  );
+  await expectResponse(await send(payload("invalid")), 400, "invalid_request");
+  await expectResponse(
+    await send(payload(postIds[0], "inappropriate_name")),
+    400,
+    "invalid_request",
+  );
+  await expectResponse(
+    await reportResponse(post(payload()), null, options),
+    401,
+    "unauthenticated",
+  );
+  expect(options.limiter.keys).toEqual([]);
+  options.limiter.success = false;
+  await expectResponse(await send(payload(crypto.randomUUID())), 429, "report_limit");
+  options.limiter.success = true;
+  await expectResponse(await send(payload(crypto.randomUUID())), 403, "login_required");
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO account_identities VALUES ('google', ?1, ?1, 0)").bind(
+      boardReporterId,
+    ),
+    env.DB.prepare("INSERT INTO board_posting_bans VALUES (?, NULL, 'admin', 0)").bind(
+      boardReporterId,
+    ),
+    env.DB.prepare("INSERT INTO board_settings VALUES (1, 'closed', 'admin', 0)"),
+  ]);
+  await expectResponse(await send(payload(crypto.randomUUID())), 404, "target_not_found");
+  await expectResponse(await send(payload(postIds[6])), 400, "cannot_report_self");
+  await expectResponse(await send(), 201);
+  const first = await env.DB.prepare("SELECT * FROM reports WHERE target_id = ?")
+    .bind(postIds[0])
+    .first<{ snapshot: string }>();
+  expect(first).toMatchObject({
+    game_id: "reversi",
+    room_id: null,
+    target_id: postIds[0],
+    target_account_id: author,
+    dedup_key: `board_post:${postIds[0]}`,
+  });
+  expect(JSON.parse(first!.snapshot)).toEqual({
+    name: "書いた人",
+    body: "本文\n次の行",
+    createdAt: 11,
+    topicId: 1,
+    topicKind: "free",
+    seq: 1,
+    title: "題",
+  });
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE board_posts SET deleted_at = 30, deleted_by = 'author', body = '' WHERE id = ?",
+    ).bind(postIds[0]),
+    env.DB.prepare(
+      "UPDATE board_topics SET deleted_at = 30, title = NULL, live_posts = 7 WHERE id = 1",
+    ),
+  ]);
+  await expectResponse(await send(), 404, "target_not_found");
+  for (const id of postIds.slice(1, 5)) await expectResponse(await send(payload(id)), 201);
+  await expectResponse(await send(payload(postIds[1])), 200);
+  await expectResponse(await send(payload(postIds[5])), 429, "report_limit");
+  const reply = await env.DB.prepare("SELECT snapshot FROM reports WHERE target_id = ?")
+    .bind(postIds[1])
+    .first<string>("snapshot");
+  expect(JSON.parse(reply!)).toMatchObject({ seq: 2, title: null });
+});
