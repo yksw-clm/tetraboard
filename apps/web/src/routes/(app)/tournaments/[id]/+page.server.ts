@@ -16,5 +16,5 @@ export const load: PageServerLoad = async ({ params, locals, setHeaders }) => {
       : null,
   ]);
   if (!tournament) error(404);
-  return { ...tournament, boardTopic: topic?.id ?? null };
+  return { ...tournament, boardTopic: topic?.id ?? null, suspended: !!locals.session?.suspension };
 };

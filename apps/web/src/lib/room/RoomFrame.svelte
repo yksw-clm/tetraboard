@@ -508,6 +508,10 @@
     {ready}
     {ownReady}
     {myTurn}
+    tournamentNext={snapshot?.tournament &&
+    (snapshot.tournament.aborted || snapshot.tournament.youReplaced)
+      ? `/tournaments/next/${encodeURIComponent(snapshot.tournament.tournamentId)}`
+      : undefined}
     actions={statusActions}
     toggleReady={statusReady ? () => send({ type: "ready", ready: !ownReady }) : undefined}
     rematch={finished && hideResult ? practice?.rematch : undefined}
@@ -619,6 +623,7 @@
       {chairs}
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
+      tournament={snapshot.tournament}
       rated={snapshot.rated ? { gameId: snapshot.gameId, info: snapshot.rated } : undefined}
       close={() => {
         hideResult = true;

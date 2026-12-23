@@ -18,8 +18,10 @@
     myTurn,
     actions,
     reopen,
+    tournamentNext,
   }: {
     status: string;
+    tournamentNext?: string;
     notice?: GameNotice | undefined;
     waiting: boolean;
     ready: boolean;
@@ -70,6 +72,7 @@
     void resign;
     void toggleReady;
     void reopen;
+    void tournamentNext;
     fit();
   });
   onMount(() => observeResize(box, fit));
@@ -101,6 +104,8 @@
   </span>
   {#if reopen}
     <Button variant="primary" onclick={reopen.onclick}>{reopen.label}</Button>
+  {:else if tournamentNext}
+    <Button variant="primary" href={tournamentNext}>次の対局へ</Button>
   {:else if toggleReady}
     <Button
       class="ready"
