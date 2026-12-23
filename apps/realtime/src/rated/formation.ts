@@ -113,6 +113,7 @@ export async function formRoom(
         const results = await db.batch(
           ratedEntryStatements(db, { roomId, gameId, accountIds, now: Date.now() }),
         );
+        // 書けなかったのは、退会した人か利用を止めている人。どちらも同じに外す。
         const deleted = accountIds.filter((_, i) => results[i]?.meta.changes === 0);
         if (deleted.length) progress = { step: "release", discard: false, deleted };
       } catch (error) {
