@@ -14,6 +14,8 @@
     window["__tbClientErrors"]?.setRoute(page.route.id ?? "");
   });
   onMount(() => {
+    // hydrate が済んだ。これより後は、読み込みに失敗しても開き直さない（ADR 0213）。
+    window["__tbClientErrors"]?.ready?.();
     loadSettings();
     // ログインから戻ったときだけ、ほかのタブへ知らせる。このタブは読み直さない（ADR 0201）。
     notifyLoginReturned();

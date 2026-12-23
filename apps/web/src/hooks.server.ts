@@ -164,7 +164,7 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   const resolvePage: typeof resolve = (pageEvent) =>
     resolve(pageEvent, {
       transformPageChunk: ({ html }) =>
-        injectClientErrors(html, pageEvent.route.id, clientErrorsScript),
+        injectClientErrors(html, pageEvent.route.id, clientErrorsScript, pageEvent.request.method),
     });
   const response =
     !skipSession && accountChanged(request, session)

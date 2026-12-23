@@ -79,6 +79,29 @@ test("伏せ直したメッセージにもビルド済みのファイル名が�
   );
 });
 
+test("開き直しても起動できなかった記録（boot）を受け、知らない kind は受けない", async () => {
+  const d = deps();
+  const boot = {
+    ...payload,
+    kind: "boot",
+    name: "script",
+    message: "",
+    source: "/_app/immutable/entry/start.X.js",
+    stack: [],
+  };
+  await clientErrorsResponse(post(boot), d);
+  expect(d.warn).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      kind: "boot",
+      name: "script",
+      source: "/_app/immutable/entry/start.X.js",
+    }),
+  );
+  d.warn.mockClear();
+  await clientErrorsResponse(post({ ...boot, kind: "reload" }), d);
+  expect(d.warn).not.toHaveBeenCalled();
+});
+
 test.each([
   ["形が違う本文", { ...payload, stack: "not an array" }, iphone],
   ["上限を超えた本文", { ...payload, pad: "文".repeat(700) }, iphone],

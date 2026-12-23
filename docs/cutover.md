@@ -63,7 +63,7 @@
 
 1. 【オーナー】手元の環境変数 `D1_DATABASE_ID` に本番の D1 の ID を設定する。リポジトリのルートから `apps/web/node_modules/.bin/cf d1 migrations apply "$D1_DATABASE_ID" --dir apps/web/migrations` を流す。
 2. 【オーナー】`apps/realtime` で `bun run cf deploy --mode production --dry-run` を流す。Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --mode production` で realtime を上げ、`GameRoom`、`StartSwitch`、`MatchQueue` を作る。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で `START_SWITCH_KEY` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
-3. 【オーナー】R2 バケット `tetraboard-prod-images` があることを確かめる。`apps/web` で `bun run build --mode production` を流す。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で、ログインの秘密と `ADMIN_ACCOUNT_IDS` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
+3. 【オーナー】R2 バケット `tetraboard-prod-images` があることを確かめる。`apps/web` で `bun run build --mode production` を流し、[前の版の素材](deploy.md#本番の画面のビルドと前の版の素材)のスクリプトを流す（このときは旧版なので警告が出て、そのまま続く）。`bun run cf deploy --prebuilt --mode production --dry-run` で Worker 名、D1 の参照先、route がないことを確かめる。`bun run cf deploy --prebuilt --mode production` で画面を上げる。初めて作るときは、[新しい Worker に秘密を渡す](deploy.md#新しい-worker-に秘密を渡す)の手順で、ログインの秘密と `ADMIN_ACCOUNT_IDS` を初回の `cf deploy` に渡す（dry-run も同じ形で流す）。
 4. 【オーナー】dry run の表示に出ない設定は、[ステージングの初回の準備](deploy.md#初回の準備オーナー)と同じように Build Output を開いて確かめる。ダッシュボードで `tetraboard.net` の DNS と Workers Routes が変わっていないことも確かめる。
 5. 【オーナー】ログの設定と見張り。手順 2・3 の `cf deploy` で `observability` が当たる（CI の `versions create` では当たらない）。Build Output の `worker.config.json` の `observability` で、自動の記録が切れていることを確かめる。【作業者】見張りはここでは付け替えない。ステージングに残してリハーサルも見張り、[当日の手順](#手順)の 1 の前に付け替える。
 
@@ -176,6 +176,15 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】ステージングの `next.tetraboard.net` が動く。
 - [ ] 【作業者・オーナー】切り替えのあとの直しで本番の realtime を上げるときは、[realtime のデプロイ](deploy.md#realtime-のデプロイ)に沿って上げる。急がない直しはまとめる。
 - [ ] 【作業者】ブラウザーの開発者ツールで、新版のページに `beacon.min.js` の読み込みと `/cdn-cgi/rum` への送信がないことを確かめる。あれば、HTML の応答の `Cache-Control` に `no-transform` が付いているかを見る（[ADR 0110](adr/0110-no-transform-html.md)）。ゾーンの Web Analytics の設定は変えない。
+
+## 反映の直後に確かめること
+
+切り替えのあと、本番の画面を上げるたびに確かめる（[ADR 0213](adr/0213-deploy-version-skew.md)）。
+
+- [ ] 【作業者】上げる前に、本番のトップの HTML が指す `/_app/immutable/entry/start.*.js` の名前を控える。`previous-assets.ts` の表示で、前の版の素材を足したこと（「残した版」が 1 つ以上）を確かめる。警告が出たら理由を読む。切り替えのあとの最初の反映だけは、一覧がないので 0 個でよい。
+- [ ] 【作業者】上げてから 2 分たったら、`https://tetraboard.net/_app/releases.json` の先頭の版が `/_app/version.json` と同じで、2 つ以上の版があることを確かめる。控えた前の版の `start.*.js` が 200 で返ることを `curl -sI` で確かめる。
+- [ ] 【作業者】上げてから 1 分以内に、Safari（iPhone）と Chromium で練習の画面を新しく開き、盤が出ることを確かめる。出ないときは、数十秒のうちに自動で開き直して出ることを確かめる。
+- [ ] 【作業者】上げてから 15 分、Workers Logs の `client_error` で `kind` が `boot` の記録が出ていないことを確かめる。
 
 ## 旧版のゲストの Cookie
 

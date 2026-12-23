@@ -3,7 +3,7 @@ import { scrubMessage } from "#lib/client-errors/scrub.ts";
 import { readBody } from "../read-body";
 import { deviceOf, isBrowser } from "../usage/http";
 
-const kinds = new Set(["error", "rejection", "resource", "csp", "kit"]);
+const kinds = new Set(["error", "rejection", "resource", "csp", "kit", "boot"]);
 const routeIds = new Set(
   Object.keys(import.meta.glob("/src/routes/**/+page.svelte")).map(
     (path) => path.slice("/src/routes".length, -"/+page.svelte".length) || "/",

@@ -12,6 +12,14 @@ test("ルートをエスケープし、nonce を持つ印の位置にスクリ�
   expect(injectClientErrors("<head></head>", "/", "start()")).toBe("<head></head>");
 });
 
+test("フォームを送った結果のページでは、起動に失敗しても開き直さない印を付ける", () => {
+  const html = '<script nonce="nonce">/*tb-client-errors*/</script>';
+  expect(injectClientErrors(html, "/", "start()", "HEAD")).not.toContain("__tbNoReload");
+  expect(injectClientErrors(html, "/", "start()", "POST")).toBe(
+    '<script nonce="nonce">window.__tbRoute="/";window.__tbNoReload=1;start()</script>',
+  );
+});
+
 test("インラインのスクリプトは ES2017 で gzip 2 KiB 以内", () => {
   expect(script).toMatch(/^\(function\(/);
   expect(script).not.toMatch(/\?\.|\?\?|\bstatic\s*\{|<\/script/i);
