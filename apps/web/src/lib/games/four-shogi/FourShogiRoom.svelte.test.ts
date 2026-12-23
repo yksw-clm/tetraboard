@@ -370,7 +370,9 @@ test("全員の合意で終局すると引き分けとして表示する", async
   for (const row of dialog.getByRole("listitem").all()) {
     await expect.element(row.getByText("引き分け", { exact: true })).toBeVisible();
   }
-  expect(dialog.getByText("引き分け", { exact: true }).all()).toHaveLength(4);
+  // 見出しと 4 人の行。全員が同じ順位なので、見出しも順位でなく「引き分け」にする。
+  expect(dialog.getByText("引き分け", { exact: true }).all()).toHaveLength(5);
+  expect(dialog.element().querySelector(".rank")?.textContent?.trim()).toBe("引き分け");
   expect(screen.container.querySelector(".chip.note")).toBeNull();
 });
 
