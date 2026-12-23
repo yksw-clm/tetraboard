@@ -9,6 +9,7 @@ import {
 } from "@tetraboard/realtime-api";
 import { newShortId } from "@tetraboard/short-id";
 import { ratedEntryGraceMs } from "@tetraboard/rating-store";
+import { readTicket } from "../ticket-request.ts";
 import { HEARTBEAT_TIMEOUT_MS } from "../room/presence.ts";
 import { blockingEntry, formRoom, matchStartPaused, shuffle } from "./formation.ts";
 import { isQueueOpen } from "./open.ts";
@@ -73,7 +74,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     if (!gameId || !isQueueOpen(gameId)) return new Response(null, { status: 404 });
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response(null, { status: 426 });
-    const ticket = consume(this.#sql, url.searchParams.get("ticket") ?? "");
+    const ticket = consume(this.#sql, readTicket(request)?.token ?? "");
     if (!ticket || ticket.gameId !== gameId) return new Response(null, { status: 401 });
     const { accountId, rating, issuedAt } = ticket;
     const now = Date.now();
