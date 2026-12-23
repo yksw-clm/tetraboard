@@ -1,4 +1,4 @@
-export { removableGuest } from "./guest-cleanup.ts";
+export { removableGuest, restoredGuest } from "./guest-cleanup.ts";
 
 export const accountIds = `
   SELECT ?1 AS account_id UNION ALL

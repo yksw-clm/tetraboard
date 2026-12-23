@@ -235,16 +235,21 @@ test.each(protectedGuests)("%s（%s）に該当する人を残す", async (_fiel
 });
 
 test("内部 ID を持つ列はゲストの片付けでの扱いを決めた一覧に載っている", async () => {
+  // 名前で拾う列に加え、accounts を指す外部キーの列も拾う。名前の決まりから外れた列が増えても落ちる。
   const { results } = await env.DB.prepare(`
     SELECT tables.name || '.' || columns.name AS field
     FROM sqlite_master AS tables JOIN pragma_table_info(tables.name) AS columns
     WHERE tables.type = 'table' AND (
-      columns.name LIKE '%account_id%' OR columns.name IN (
-        'reporter_id', 'admin_id', 'checked_by', 'host_id', 'player_id', 'target_id'
+      columns.name LIKE '%account_id%' OR columns.name LIKE '%\\_by' ESCAPE '\\' OR columns.name IN (
+        'reporter_id', 'admin_id', 'host_id', 'player_id', 'target_id', 'owner_id', 'user_id'
       )
       OR (tables.name = 'accounts' AND columns.name = 'id')
       OR (tables.name = 'open_rooms' AND columns.name = 'seats')
       OR (tables.name = 'reports' AND columns.name = 'snapshot')
+      OR EXISTS (
+        SELECT 1 FROM pragma_foreign_key_list(tables.name) AS keys
+        WHERE keys."table" = 'accounts' AND keys."from" = columns.name
+      )
     )
     ORDER BY field
   `).all<{ field: string }>();
@@ -261,6 +266,7 @@ test("内部 ID を持つ列はゲストの片付けでの扱いを決めた一�
     "deleted_accounts.account_id", // 退会済み。
     "feedback.checked_by", // 管理者。
     "handle_history.account_id", // ゲストは @ID を持てない。
+    "image_switch.updated_by", // 管理者。
     "legacy_profile_ids.account_id", // 旧版の人は開始時刻より前。
     "moderation_actions.admin_id", // 管理者。
     "open_rooms.host_id", // 席は open_room_seats で守る。

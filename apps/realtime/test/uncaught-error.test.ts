@@ -59,11 +59,16 @@ test("realtime の fetch は項目を絞って記録し、失敗を投げ直す"
 });
 
 test("realtime の scheduled は項目を絞って記録し、失敗を投げ直す", async () => {
-  const checkLog = watchError("realtime.scheduled");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const bindings = { DB: { prepare: fail } } as unknown as Env;
   const controller: ScheduledController = { scheduledTime: 0, cron: "", noRetry() {} };
   await expect(worker.scheduled(controller, bindings)).rejects.toHaveProperty("message", message);
-  checkLog();
+  // ゲストの片付けとセッションの片付けがどちらも失敗したので、先の誤りも残す（ADR 0157）。
+  const error = { name: "Error", message, stack: expect.any(String) };
+  expect(log.mock.calls).toEqual([
+    [{ event: "guest_cleanup_failed", entry: "cleanupGuests", error }],
+    [{ event: "uncaught_error", entry: "realtime.scheduled", error }],
+  ]);
 });
 
 test("GameRoom の公開の入口は、どれも項目を絞る guard を通る", () => {

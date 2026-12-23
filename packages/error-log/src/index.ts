@@ -15,6 +15,7 @@ export type ErrorEvent =
   | "room_suspend_failed"
   | "logout_end_session_failed"
   | "logout_playing_check_failed"
+  | "guest_cleanup_failed"
   | "uncaught_error"
   | "background_failed"
   | "usage_event_failed"

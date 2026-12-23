@@ -1,6 +1,11 @@
 import { removableGuest } from "@tetraboard/account-deletion";
 
 // 条件を変えるときは packages/account-deletion と ADR 0157 をそろえる。
+
+// 1 周にかかる日数をログから数えられるよう、先頭に戻るときに残す（ADR 0157 の「まだ決めていないこと」）。
+function completed() {
+  console.log("guest cleanup: pass completed");
+}
 export async function cleanupGuests(
   db: D1Database,
   now: number,
@@ -30,7 +35,7 @@ export async function cleanupGuests(
   `)
     .bind(cursor, since, window.n < windowSize ? "" : window.last, now);
   if (window.n === 0) {
-    await advance.run();
+    if ((await advance.run()).meta.changes > 0) completed();
     return 0;
   }
 
@@ -42,8 +47,9 @@ export async function cleanupGuests(
     RETURNING 1
   `)
     .bind(cursor, since, window.last, now);
-  const [deleted] = await db.batch([remove, advance]);
+  const [deleted, advanced] = await db.batch([remove, advance]);
   if (!deleted) throw new Error("ゲストの削除結果を取得できませんでした");
+  if (window.n < windowSize && advanced?.meta.changes) completed();
   // D1 の meta.changes は連鎖で消えた行も含むので、直接消した行だけを数える。
   return deleted.results.length;
 }

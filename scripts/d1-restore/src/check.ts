@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { removableGuest } from "@tetraboard/account-deletion";
+import { restoredGuest } from "@tetraboard/account-deletion";
 import type { D1 } from "../../legacy-migration/src/d1.ts";
 import { violation } from "../../legacy-migration/src/errors.ts";
 import { repository } from "../../legacy-migration/src/paths.ts";
@@ -54,7 +54,7 @@ export function checkExport(source: DatabaseSync, target: D1, exportedAt: number
     .prepare("SELECT id FROM accounts UNION ALL SELECT account_id AS id FROM deleted_accounts")
     .all() as { id: string }[];
   const exportedAccounts = new Set(accounts.map(({ id }) => id));
-  // 戻した時点より後に片付けたゲストは、書き出しの時刻と開始時刻で判定する（ADR 0157）。
+  // 戻した時点より後に片付けたかもしれないゲストは、期限で消える行を見ない緩い条件で外す（ADR 0157 決定 5）。
   const hasCleanup = source
     .prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'guest_cleanup'")
     .get();
@@ -66,7 +66,7 @@ export function checkExport(source: DatabaseSync, target: D1, exportedAt: number
     sql = `SELECT id FROM accounts
       CROSS JOIN (SELECT CAST(? AS INTEGER) AS exported_at, CAST(? AS INTEGER) AS since) AS cleanup
       WHERE created_at <= cleanup.exported_at
-        AND NOT (${removableGuest("accounts", "cleanup.exported_at", "cleanup.since")})`;
+        AND NOT (${restoredGuest("accounts", "cleanup.exported_at", "cleanup.since")})`;
     params.push(String(cleanup.since));
   }
   if (target.query<{ id: string }>(sql, params).some(({ id }) => !exportedAccounts.has(id))) {
