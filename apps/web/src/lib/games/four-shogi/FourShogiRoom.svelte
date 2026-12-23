@@ -41,12 +41,39 @@
   const notes: readonly (SeatNote | undefined)[] = $derived(
     game?.sides?.map((side) => {
       const entry = game?.eliminations.find((item) => item.side === side);
-      return entry
-        ? { kind: "out", ...eliminationCopy[entry.reason], rank: entry.rank ?? undefined }
-        : undefined;
+      if (entry)
+        return { kind: "out", ...eliminationCopy[entry.reason], rank: entry.rank ?? undefined };
+      if (snapshot.status === "playing" && game.drawProposals.includes(side))
+        return { kind: "info", label: "引分", spoken: "引分を提案中" };
+      return undefined;
     }) ?? [],
   );
-  let allowResign = $derived(ownSide !== undefined && seat !== null && !notes[seat]);
+  let allowResign = $derived(ownSide !== undefined && seat !== null && notes[seat]?.kind !== "out");
+  const drawActions = $derived.by((): NonNullable<GameView["play"]["actions"]> => {
+    if (
+      snapshot.status !== "playing" ||
+      !game ||
+      !allowResign ||
+      snapshot.rated !== null ||
+      snapshot.seats.some(
+        (occupant, index) => occupant?.kind === "cpu" && notes[index]?.kind !== "out",
+      )
+    )
+      return [];
+
+    const proposed = seat !== null && notes[seat]?.kind === "info";
+    return [
+      {
+        label: proposed
+          ? "提案を取り消す"
+          : notes.some((note) => note?.kind === "info")
+            ? "引分に同意"
+            : "引分を提案",
+        disabled: game.turn !== ownSide,
+        onclick: () => sendAct({ type: "draw", proposed: !proposed }),
+      },
+    ];
+  });
   let playable = $derived(
     ready && ownSide !== undefined && ownSide === game?.turn && snapshot.status === "playing",
   );
@@ -210,7 +237,7 @@
   cpuOptions,
   board: { render: board, panel: stand, layoutClass: shape.layoutClass, overlay },
   result,
-  play: { allowResign, detail },
+  play: { allowResign, detail, actions: drawActions },
 } satisfies GameView)}
 
 {#snippet overlay()}
