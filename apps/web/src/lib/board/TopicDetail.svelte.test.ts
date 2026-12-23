@@ -85,6 +85,7 @@ test("掲示板の受付停止・利用停止・掲示板だけの停止では�
     .element(screen.getByText("いまは掲示板の書き込みを受け付けていません。読むことはできます。"))
     .toBeVisible();
   await expect.element(screen.getByRole("textbox", { name: "返信を書く" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "返信する" })).not.toBeInTheDocument();
   await screen.rerender({ data: detail("account_suspended") });
   await expect.element(screen.getByText(/いまは掲示板に書けません。/)).toBeVisible();
   await screen.rerender({ data: detail("board_banned") });
@@ -96,4 +97,27 @@ test("掲示板の受付停止・利用停止・掲示板だけの停止では�
     )
     .toBeVisible();
   await expect.element(screen.getByRole("textbox", { name: "返信を書く" })).not.toBeInTheDocument();
+});
+
+test("書けないときは、空の大会の話題にも書く口を出さずに案内を出す", async () => {
+  const screen = await render(TopicDetail, {
+    data: {
+      topic: makeTopic({ kind: "tournament", title: null }),
+      posts: [],
+      now,
+      position: null,
+      nextAfter: null,
+      posting: "board_closed",
+    },
+    origin,
+    path: "/board/1",
+    refreshAfterOpeningDeletion: vi.fn<() => Promise<void>>(),
+  });
+  await expect.element(screen.getByText("まだだれも書いていません")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "最初に書いてみる" }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByText("いまは掲示板の書き込みを受け付けていません。読むことはできます。"))
+    .toBeVisible();
 });

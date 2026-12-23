@@ -65,6 +65,8 @@
 
   const posting = $derived(login ?? data.posting);
   const member = $derived(!needsBoardLogin(posting));
+  // 利用停止・掲示板だけの停止・受付停止。書く口を出さず、案内だけを出す。
+  const blocked = $derived(member && posting !== "open");
   const tournament = $derived(topic.kind === "tournament");
   const deleted = $derived(topic.deleted || openingRemoved);
   const opening = $derived(
@@ -283,7 +285,7 @@
   <section aria-labelledby="board-replies">
     <div class="section-heading">
       <h2 id="board-replies">{heading}</h2>
-      {#if !deleted && !emptyTournament && !closedTournament && (!tournament || count)}
+      {#if !deleted && !blocked && !emptyTournament && !closedTournament && (!tournament || count)}
         <Button onclick={focusReply} size="small" class="board-small">返信する</Button>
       {/if}
     </div>
@@ -291,7 +293,9 @@
       <div class="board-empty">
         <strong>まだだれも書いていません</strong>
         <p class="board-muted">大会の感想や、気になった一局のことを書いてみませんか。</p>
-        <Button onclick={focusReply} variant="primary">最初に書いてみる</Button>
+        {#if !blocked}
+          <Button onclick={focusReply} variant="primary">最初に書いてみる</Button>
+        {/if}
       </div>
     {/if}
     {#if rows.length}
@@ -318,7 +322,7 @@
     {/if}
   </section>
 
-  {#if !emptyTournament}
+  {#if !emptyTournament || blocked}
     <div id="reply" bind:this={replyTarget} tabindex="-1">
       {#if deleted}
         <p class="board-muted">この話題には返信できません。</p>
