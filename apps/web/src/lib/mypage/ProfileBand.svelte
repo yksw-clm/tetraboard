@@ -14,6 +14,10 @@
   let {
     account,
     cover = null,
+    coverUploads = "closed",
+    premium = false,
+    coverEntry = false,
+    hasSelectedCover = false,
     createdAt,
     total,
     handleChange,
@@ -22,6 +26,10 @@
   }: {
     account: Account;
     cover?: string | null;
+    coverUploads?: "open" | "closed";
+    premium?: boolean;
+    coverEntry?: boolean;
+    hasSelectedCover?: boolean;
     createdAt: number | null;
     total: number;
     handleChange?: HandleChange;
@@ -75,7 +83,18 @@
 <CoverBand {cover} {avatar} {details} actions={account.state === "none" ? undefined : actions} />
 
 {#if editing && account.state !== "none"}
-  <ProfileEditor {account} {handleChange} {avatarUploads} {now} close={() => (editing = false)} />
+  <ProfileEditor
+    {account}
+    {handleChange}
+    {avatarUploads}
+    {now}
+    {cover}
+    {coverUploads}
+    {premium}
+    {coverEntry}
+    {hasSelectedCover}
+    close={() => (editing = false)}
+  />
 {/if}
 
 <style>
