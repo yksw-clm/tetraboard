@@ -10,6 +10,8 @@ import {
   type Session,
 } from "../account/session";
 
+import { endSessionInBackground, type SessionSockets } from "./end-session";
+
 interface LoginInput {
   db: D1Database;
   request: Request;
@@ -20,6 +22,7 @@ interface LoginInput {
   returnTo: string;
   now: number;
   random?: Random;
+  sockets?: SessionSockets;
 }
 
 export async function completeLogin({
@@ -32,6 +35,7 @@ export async function completeLogin({
   returnTo,
   now,
   random = crypto,
+  sockets,
 }: LoginInput): Promise<{ location: string; cookies: string[]; result?: LoginResult }> {
   const identity = db
     .prepare("SELECT account_id FROM account_identities WHERE provider = ? AND subject = ?")
@@ -67,6 +71,13 @@ export async function completeLogin({
             .bind(previousHash, id),
         ]);
         if (!promotion?.meta.changes) return signedIn;
+        if (sockets && previousHash !== null) {
+          endSessionInBackground(db, sockets, {
+            playerId: id,
+            session: previousHash,
+            reason: "session_changed",
+          });
+        }
       } else {
         await db.batch([
           db.prepare("INSERT INTO accounts (id, created_at) VALUES (?, ?)").bind(id, now),

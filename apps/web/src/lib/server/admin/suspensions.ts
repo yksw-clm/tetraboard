@@ -270,7 +270,7 @@ export async function moderateSuspension(
   if (suspension) {
     const seatsRemoved = await suspendSeats(db, rooms, id);
     try {
-      await queues.getByName("rated").endSession({ playerId: id });
+      await queues.getByName("rated").endSession({ playerId: id, reason: "account_suspended" });
     } catch {
       // まだ入れ替わっていない版の待ち行列はこのメソッドを持たないので、席を外せたかの結果には入れない。
       logError("room_suspend_failed", { entry: "MatchQueue.endSession" });

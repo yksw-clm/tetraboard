@@ -196,16 +196,35 @@ test("休止後も指定のセッションと旧版の接続を閉じ、待ち�
   const close = { code: 4009, reason: "session_ended" };
   await queue.endSession({ playerId: prefix + "a", session: "current" });
   expect(await player.closed).toMatchObject(close);
-  await queue.endSession({ playerId: prefix + "c", session: "old" });
-  expect(await legacy.closed).toMatchObject(close);
+  await queue.endSession({ playerId: prefix + "c", session: "old", reason: "session_changed" });
+  expect(await legacy.closed).toMatchObject({ code: 4010, reason: "session_changed" });
   expect(await rows()).toMatchObject([
     { account_id: prefix + "a", state: "waiting", disconnected_at: Date.now() },
     { account_id: prefix + "b", state: "waiting", disconnected_at: null },
     { account_id: prefix + "c", state: "waiting", disconnected_at: Date.now() },
   ]);
   expect(other.ws.readyState).toBe(WebSocket.OPEN);
-  await queue.endSession({ playerId: prefix + "b" });
-  expect(await other.closed).toMatchObject(close);
+  await queue.endSession({ playerId: prefix + "b", reason: "account_suspended" });
+  expect(await other.closed).toMatchObject({ code: 4008, reason: "account_suspended" });
+  expect((await rows()).find((row) => row.account_id === prefix + "b")?.disconnected_at).toBe(
+    Date.now(),
+  );
+});
+
+test("終了したセッションの待ち行列の券を消す", async () => {
+  const ended = await ticket("a", "reversi", 1600, "ending");
+  const other = await ticket("a", "reversi", 1600, "other");
+  const legacy = await ticket("a");
+  const unrelated = await ticket("b", "shogi", 1600, "ending");
+
+  await queue.endSession({ playerId: prefix + "a", session: "ending" });
+  expect((await fetchTicket(ended)).status).toBe(401);
+  await join("a", "reversi", other);
+  await join("b", "shogi", unrelated);
+  const remaining = await ticket("a", "reversi", 1600, "other");
+  await queue.endSession({ playerId: prefix + "a" });
+  expect((await fetchTicket(legacy)).status).toBe(401);
+  expect((await fetchTicket(remaining)).status).toBe(401);
 });
 
 test("ルームの開始で行が消え、組む前の券は断る", async () => {

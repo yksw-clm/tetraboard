@@ -41,6 +41,14 @@ export function issueRoomTicket(
   return token;
 }
 
+export function deleteRoomTickets(kv: SyncKvStorage, playerId: PlayerId, session?: string): void {
+  for (const [key, ticket] of kv.list<Ticket>({ prefix: ticketPrefix })) {
+    if (ticket.playerId === playerId && (session === undefined || ticket.session === session)) {
+      kv.delete(key);
+    }
+  }
+}
+
 export function consumeRoomTicket(kv: SyncKvStorage, token: string): Ticket | null {
   if (token.length !== 56 || !/^\d{13}[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const key = ticketPrefix + token;

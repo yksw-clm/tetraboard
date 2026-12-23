@@ -454,8 +454,8 @@ test("セッション終了は休止後も同じセッションと旧版の接�
   let message = await guest.nextMessage();
   while (message !== "pong") message = await guest.nextMessage();
 
-  await room.endSession({ playerId: hostId });
-  expect(await otherSession.closed).toMatchObject(close);
+  await room.endSession({ playerId: hostId, reason: "session_changed" });
+  expect(await otherSession.closed).toMatchObject({ code: 4010, reason: "session_changed" });
   expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
     status: "playing",
     yourSeat: 0,
@@ -482,6 +482,26 @@ test("セッション終了は休止後も同じセッションと旧版の接�
     reason: "disconnected",
     seat: 0,
   });
+});
+
+test("終了したセッションのルームの券を消す", async () => {
+  const name = "end-session-tickets";
+  const { room } = await createRoom(name);
+  const ended = unwrap(await room.issueTicket({ playerId: hostId, session: "ending" }));
+  const other = unwrap(await room.issueTicket({ playerId: hostId, session: "other" }));
+  const legacy = unwrap(await room.issueTicket({ playerId: hostId }));
+  const unrelated = unwrap(await room.issueTicket({ playerId: guestId, session: "ending" }));
+
+  await room.endSession({ playerId: hostId, session: "ending" });
+  expect((await fetchSocket(name, ended.ticket)).status).toBe(401);
+  const otherSocket = await openSocket(name, other.ticket);
+  expect((await otherSocket.nextSnapshot()).status).toBe("waiting");
+  const unrelatedSocket = await openSocket(name, unrelated.ticket);
+  expect((await unrelatedSocket.nextSnapshot()).status).toBe("waiting");
+  const remaining = unwrap(await room.issueTicket({ playerId: hostId, session: "other" }));
+  await room.endSession({ playerId: hostId });
+  expect((await fetchSocket(name, legacy.ticket)).status).toBe(401);
+  expect((await fetchSocket(name, remaining.ticket)).status).toBe(401);
 });
 
 test("セッション付きの接続は有効なセッションの間だけ着席できる", async () => {

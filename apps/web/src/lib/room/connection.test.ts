@@ -296,7 +296,10 @@ test.each(["open", "retry"] as const)(
   },
 );
 
-test("session_ended で閉じると待たずに観戦用の券を取る", async () => {
+test.each([
+  [4009, "session_ended"],
+  [4010, "session_changed"],
+] as const)("%s %s で閉じると待たずに新しい券を取る", async (code, reason) => {
   const events = setup();
   const request = vi
     .fn<typeof fetch>()
@@ -306,7 +309,7 @@ test("session_ended で閉じると待たずに観戦用の券を取る", async 
   const room = connectRoom("abc", events);
   try {
     await vi.advanceTimersByTimeAsync(0);
-    Socket.instances[0]!.close("session_ended", 4009);
+    Socket.instances[0]!.close(reason, code);
     expect(request).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(0);
     expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");

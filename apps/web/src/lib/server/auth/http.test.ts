@@ -18,6 +18,7 @@ import {
 } from "../account/session";
 import { readCookie } from "../account/cookie";
 import { readLogin, safeReturnTo } from "./flow";
+import type { SessionSockets } from "./end-session";
 import { callback, logout as endLogin, startLogin } from "./http";
 import { completeLogin } from "./login";
 import { canMerge, mergeGuest } from "./merge";
@@ -84,7 +85,12 @@ async function flow(provider = fakeGoogle("test-subject").provider, returnTo = "
   );
 }
 
-async function login(subject: string, previous = "", usage?: UsageDataset) {
+async function login(
+  subject: string,
+  previous = "",
+  usage?: UsageDataset,
+  sockets?: SessionSockets,
+) {
   const { provider } = fakeGoogle(subject);
   const start = await flow(provider);
   const state = new URL(start.headers.get("Location")!).searchParams.get("state");
@@ -93,7 +99,7 @@ async function login(subject: string, previous = "", usage?: UsageDataset) {
     [previous, responseCookie(start, "login")].filter(Boolean).join("; "),
   );
   const { session } = await resolveSession(db, incoming, now);
-  return callback(db, incoming, session, provider.id, provider, allowLogin, now, usage);
+  return callback(db, incoming, session, provider.id, provider, allowLogin, now, usage, sockets);
 }
 
 async function runRoute<Event extends RequestEvent>(
@@ -610,10 +616,19 @@ test("本人なしは 204、ゲストはログアウトできず、ログイン�
   expect((await resolveSession(db, request("/", memberCookie), now)).session).toBeNull();
 });
 
-test.each([false, true])(
-  "ログアウト後に席のあるルームと待ち行列へ知らせる（RPC 失敗=%s）",
-  async (reject) => {
-    const cookie = responseCookie(await login(`logout-sockets-${reject}`), "session");
+test.each([
+  ["logout", false],
+  ["logout", true],
+  ["promotion", false],
+  ["promotion", true],
+] as const)(
+  "ログアウトまたはゲストの昇格で席のあるルームと待ち行列へ知らせる（%s、RPC 失敗=%s）",
+  async (action, reject) => {
+    const subject = `session-sockets-${action}-${reject}`;
+    const cookie =
+      action === "promotion"
+        ? cookiePair((await guest()).setCookie)
+        : responseCookie(await login(subject), "session");
     const incoming = request(logoutPath, cookie, "POST");
     const { session } = await resolveSession(db, incoming, now);
     assert(session);
@@ -652,25 +667,51 @@ test.each([false, true])(
       })),
     };
     const background: Promise<void>[] = [];
-    const response = await endLogin(db, incoming, session, {
+    const sockets: SessionSockets = {
       rooms,
       queues,
       waitUntil: (work) => {
         background.push(work);
       },
-    });
+    };
+    const response =
+      action === "promotion"
+        ? await login(subject, cookie, undefined, sockets)
+        : await endLogin(db, incoming, session, sockets);
     gate.resolve();
     await Promise.all(background);
 
-    expect(response.status).toBe(204);
+    const promoted = action === "promotion";
+    expect(response.status).toBe(promoted ? 303 : 204);
+    expect(response.headers.get("Location")).toBe(promoted ? "/?after=login" : null);
+    const nextCookie = responseCookie(response, "session");
+    const next = (await resolveSession(db, request("/", nextCookie), now)).session;
+    expect(next?.accountId).toBe(promoted ? accountId : undefined);
+    expect(next?.tokenHash).not.toBe(tokenHash);
     expect(rooms.getByName.mock.calls).toEqual([[openRoom], [ratedRoom]].toSorted());
     expect(queues.getByName).toHaveBeenCalledExactlyOnceWith("rated");
-    const input = { playerId: accountId, session: tokenHash };
+    const input: EndSessionInput =
+      action === "promotion"
+        ? { playerId: accountId, session: tokenHash, reason: "session_changed" }
+        : { playerId: accountId, session: tokenHash };
     expect(endRoomSession.mock.calls).toEqual([[input], [input]]);
     expect(endQueueSession).toHaveBeenCalledExactlyOnceWith(input);
     expect(remainingSessions).toEqual([null, null, null]);
   },
 );
+
+test("既存のログインアカウントで入り直すと接続の終了を通知しない", async () => {
+  const subject = "existing-login-sockets";
+  const cookie = responseCookie(await login(subject), "session");
+  const waitUntil = vi.fn<SessionSockets["waitUntil"]>();
+  const response = await login(subject, cookie, undefined, {
+    rooms: env.GAME_ROOM,
+    queues: env.MATCH_QUEUE,
+    waitUntil,
+  });
+  expect(response.headers.get("Location")).toBe("/?after=login");
+  expect(waitUntil).not.toHaveBeenCalled();
+});
 
 test.each([
   [startPath, "POST"],

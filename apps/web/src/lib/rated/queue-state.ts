@@ -1,6 +1,7 @@
 import {
   ratedQueueClose,
   SESSION_ENDED_CLOSE,
+  SESSION_CHANGED_CLOSE,
   type RatedQueueMessage,
 } from "@tetraboard/realtime-api";
 
@@ -55,6 +56,13 @@ export function sessionEnded(): QueueTransition {
 
 export function queueClose(code: number, reason: string): QueueTransition {
   switch (reason) {
+    case SESSION_CHANGED_CLOSE.reason:
+      if (code === SESSION_CHANGED_CLOSE.code) return { type: "retry", after: 0 };
+      break;
+    case "account_suspended":
+      if (code === ratedQueueClose.account_suspended)
+        return { type: "state", state: { type: "suspended" } };
+      break;
     case SESSION_ENDED_CLOSE.reason:
       if (code === SESSION_ENDED_CLOSE.code) return sessionEnded();
       break;

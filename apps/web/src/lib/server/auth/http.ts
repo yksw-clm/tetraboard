@@ -1,11 +1,9 @@
-import { logError } from "@tetraboard/error-log";
-import type { EndSessionInput, GameRoomRpc, MatchQueueRpc } from "@tetraboard/realtime-api";
 import { clientAddress } from "@tetraboard/client-address";
 import { writeUsage, type UsageDataset } from "@tetraboard/usage-events";
 import { getAccount } from "../account/account";
 import { readCookie, setCookie } from "../account/cookie";
 import type { Session } from "../account/session";
-import { readAccountSeats } from "../room/account-seats";
+import { endSessionInBackground, type SessionSockets } from "./end-session";
 import { authRedirect, beginLogin, readLogin } from "./flow";
 import { completeLogin } from "./login";
 import type { LoginProvider } from "./providers";
@@ -26,6 +24,7 @@ export async function callback(
   limiter: { limit(options: { key: string }): Promise<{ success: boolean }> },
   now?: number,
   usage?: UsageDataset,
+  sockets?: SessionSockets,
 ) {
   const url = new URL(request.url);
   const clear = setCookie(request, "login", "", 0);
@@ -54,6 +53,7 @@ export async function callback(
       subject,
       returnTo: flow.returnTo,
       now: now ?? Date.now(),
+      ...(sockets === undefined ? {} : { sockets }),
     });
     if (result.result !== undefined) {
       writeUsage(usage, { name: "login", provider: provider.id, result: result.result });
@@ -64,48 +64,11 @@ export async function callback(
   }
 }
 
-interface LogoutSockets {
-  rooms: { getByName(name: string): Pick<GameRoomRpc, "endSession"> };
-  queues: { getByName(name: string): Pick<MatchQueueRpc, "endSession"> };
-  waitUntil(promise: Promise<void>): void;
-}
-
-async function closeRoomSessions(
-  db: D1Database,
-  rooms: LogoutSockets["rooms"],
-  input: EndSessionInput,
-) {
-  let seats: Awaited<ReturnType<typeof readAccountSeats>>;
-  try {
-    seats = await readAccountSeats(db, input.playerId);
-  } catch {
-    logError("logout_end_session_failed", { entry: "readAccountSeats" });
-    return;
-  }
-  await Promise.all(
-    seats.map(async ({ room_id: roomId }) => {
-      try {
-        await rooms.getByName(roomId).endSession(input);
-      } catch {
-        logError("logout_end_session_failed", { roomId });
-      }
-    }),
-  );
-}
-
-async function closeQueueSession(queues: LogoutSockets["queues"], input: EndSessionInput) {
-  try {
-    await queues.getByName("rated").endSession(input);
-  } catch {
-    logError("logout_end_session_failed", { entry: "MatchQueue.endSession" });
-  }
-}
-
 export async function logout(
   db: D1Database,
   request: Request,
   session: Session | null,
-  { rooms, queues, waitUntil }: LogoutSockets,
+  sockets: SessionSockets,
 ) {
   const headers = new Headers({ "Cache-Control": "no-store" });
   const account = await getAccount(db, session);
@@ -117,9 +80,7 @@ export async function logout(
         .prepare("DELETE FROM sessions WHERE token_hash = ? AND account_id = ?")
         .bind(tokenHash, account.id)
         .run();
-      const input = { playerId: account.id, session: tokenHash };
-      waitUntil(closeRoomSessions(db, rooms, input));
-      waitUntil(closeQueueSession(queues, input));
+      endSessionInBackground(db, sockets, { playerId: account.id, session: tokenHash });
     }
     headers.append("Set-Cookie", setCookie(request, "session", "", 0));
     headers.append("Set-Cookie", setCookie(request, "guest-merge", "", 0));

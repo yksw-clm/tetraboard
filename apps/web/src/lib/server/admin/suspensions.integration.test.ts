@@ -346,7 +346,7 @@ test("止めたときと保存し直したときに本人と統合元の席を�
   const bindings = { rooms: { getByName }, queues: { getByName: queueByName } };
   expect(await moderateSuspension(db, bindings, options)).toBeNull();
   expect(queueByName).toHaveBeenCalledExactlyOnceWith("rated");
-  expect(endSession).toHaveBeenCalledExactlyOnceWith({ playerId: id });
+  expect(endSession).toHaveBeenCalledExactlyOnceWith({ playerId: id, reason: "account_suspended" });
   expect(getByName.mock.calls).toEqual([[roomId], [ratedId]]);
   expect(suspendPlayer.mock.calls).toEqual([[{ playerId: id }], [{ playerId: source }]]);
 

@@ -316,9 +316,18 @@ export const ACCOUNT_SUSPENDED_CLOSE = { code: 4008, reason: "account_suspended"
 
 export const SESSION_ENDED_CLOSE = { code: 4009, reason: "session_ended" } as const;
 
+export const SESSION_CHANGED_CLOSE = { code: 4010, reason: "session_changed" } as const;
+
+export const sessionClose = {
+  session_ended: SESSION_ENDED_CLOSE,
+  session_changed: SESSION_CHANGED_CLOSE,
+  account_suspended: ACCOUNT_SUSPENDED_CLOSE,
+} as const;
+
 export interface EndSessionInput {
   readonly playerId: PlayerId;
   readonly session?: string;
+  readonly reason?: keyof typeof sessionClose;
 }
 
 // ADR 0125 決定 4。心拍の途絶と置き換えはルームと同じ番号にする。
@@ -330,6 +339,7 @@ export const ratedQueueClose = {
   cancelled: 4005,
   rated_in_progress: 4006,
   account_deleted: 4007,
+  account_suspended: ACCOUNT_SUSPENDED_CLOSE.code,
   // ルームが組を断った（ADR 0125 決定 6）。
   create_failed: 1011,
 } as const;

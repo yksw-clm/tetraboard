@@ -3,7 +3,7 @@ import { guard, logError, sanitizedError } from "@tetraboard/error-log";
 import type { DecideContext, Outcome, Seat } from "@tetraboard/game-core";
 import {
   ACCOUNT_SUSPENDED_CLOSE,
-  SESSION_ENDED_CLOSE,
+  sessionClose,
   type EndSessionInput,
   activeSuspensionSql,
   gameVersion,
@@ -91,7 +91,7 @@ import {
   readStartsAt,
 } from "./store.ts";
 import { parseClientMessage, sendRoomMessage, type RoomAttachment } from "./socket.ts";
-import { consumeRoomTicket, issueRoomTicket } from "./ticket.ts";
+import { consumeRoomTicket, deleteRoomTickets, issueRoomTicket } from "./ticket.ts";
 import {
   admitConnection,
   connectionSource,
@@ -1295,9 +1295,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
   }
 
-  endSession({ playerId, session }: EndSessionInput): Promise<void> {
+  endSession({ playerId, session, reason = "session_ended" }: EndSessionInput): Promise<void> {
     return guard("GameRoom.endSession", () => {
       if (this.#room === null) return;
+      deleteRoomTickets(this.ctx.storage.kv, playerId, session);
       for (const ws of this.ctx.getWebSockets()) {
         if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) continue;
         const attachment = ws.deserializeAttachment() as RoomAttachment;
@@ -1308,7 +1309,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           attachment.session !== session
         )
           continue;
-        ws.close(SESSION_ENDED_CLOSE.code, SESSION_ENDED_CLOSE.reason);
+        ws.close(sessionClose[reason].code, reason);
         this.#closeSocket(ws);
       }
     });

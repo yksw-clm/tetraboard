@@ -1,5 +1,6 @@
 import {
   ACCOUNT_SUSPENDED_CLOSE,
+  SESSION_CHANGED_CLOSE,
   SESSION_ENDED_CLOSE,
   TICKET_PROTOCOL,
   TICKET_PROTOCOL_PREFIX,
@@ -255,8 +256,10 @@ export function connectRoom(roomId: string, events: Events) {
           events.suspended?.();
           reconnectNow();
         } else if (
-          event.code === SESSION_ENDED_CLOSE.code &&
-          event.reason === SESSION_ENDED_CLOSE.reason
+          (event.code === SESSION_ENDED_CLOSE.code &&
+            event.reason === SESSION_ENDED_CLOSE.reason) ||
+          (event.code === SESSION_CHANGED_CLOSE.code &&
+            event.reason === SESSION_CHANGED_CLOSE.reason)
         ) {
           sessionEnded();
         } else if (stop !== undefined) {

@@ -3,7 +3,7 @@ import { guard, logError } from "@tetraboard/error-log";
 import { ratedQueueSettings } from "@tetraboard/rating/public";
 import {
   ratedQueueClose,
-  SESSION_ENDED_CLOSE,
+  sessionClose,
   type EndSessionInput,
   type RatedTicketInput,
   type RatedQueueMessage,
@@ -16,7 +16,15 @@ import { HEARTBEAT_TIMEOUT_MS } from "../room/presence.ts";
 import { blockingEntry, formRoom, matchStartPaused, shuffle } from "./formation.ts";
 import { isQueueOpen } from "./open.ts";
 import { pairPlayers } from "./pairing.ts";
-import { consume, issue, migrate, saveProgress, type Player, type Progress } from "./storage.ts";
+import {
+  consume,
+  deleteTickets,
+  issue,
+  migrate,
+  saveProgress,
+  type Player,
+  type Progress,
+} from "./storage.ts";
 
 const graceMs = 45_000;
 const matchedMs = 90_000;
@@ -66,8 +74,9 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     );
   }
 
-  endSession({ playerId, session }: EndSessionInput): Promise<void> {
+  endSession({ playerId, session, reason = "session_ended" }: EndSessionInput): Promise<void> {
     return guard("MatchQueue.endSession", async () => {
+      deleteTickets(this.#sql, playerId, session);
       const ws = this.#sockets.get(playerId);
       if (ws?.readyState !== WebSocket.OPEN) return;
       const attachment = ws.deserializeAttachment() as Attachment;
@@ -77,7 +86,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
         attachment.session !== session
       )
         return;
-      ws.close(SESSION_ENDED_CLOSE.code, SESSION_ENDED_CLOSE.reason);
+      ws.close(sessionClose[reason].code, reason);
       await this.#closed(ws);
     });
   }
