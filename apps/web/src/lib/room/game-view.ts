@@ -5,7 +5,7 @@ import type { CpuOption, DisplayClock } from "./presentation";
 
 export type SeatNote =
   | { kind: "out"; label: string; message: string; rank?: number }
-  | { kind: "info"; label: string };
+  | { kind: "info"; label: string; spoken?: string };
 
 export type GameView = {
   /**

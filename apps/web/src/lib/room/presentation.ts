@@ -1,11 +1,12 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { ratedCpuName } from "#lib/games/rated-cpu-names.ts";
 import type { AvatarRef } from "#lib/profile/avatars.ts";
 import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
 import type { StopReason } from "./connection";
 import type { SeatNote } from "./game-view";
 export type Chair =
   | { kind: "empty" }
-  | { kind: "cpu"; level: unknown }
+  | { kind: "cpu"; level: unknown; name?: string }
   | {
       kind: "self" | "other";
       accountId?: string;
@@ -56,15 +57,43 @@ function countdownSeconds(startsAt: number, serverTime: number) {
   return Math.max(0, Math.ceil((startsAt - serverTime) / 1000));
 }
 
+export function ratedTierId(level: unknown): string | undefined {
+  if (
+    typeof level === "object" &&
+    level !== null &&
+    "rated" in level &&
+    typeof level.rated === "string"
+  ) {
+    return level.rated;
+  }
+}
+
+export function ratedCpuNames(
+  gameId: string,
+  occupants: readonly ({ kind: string; level?: unknown } | null | undefined)[],
+): (string | undefined)[] {
+  const names = occupants.map((occupant) => {
+    const tierId = occupant?.kind === "cpu" ? ratedTierId(occupant.level) : undefined;
+    return tierId === undefined ? undefined : (ratedCpuName(gameId, tierId) ?? "CPU");
+  });
+  if (names.filter((name) => name !== undefined).length < 2) return names;
+  let number = 0;
+  return names.map((name) => (name === undefined ? undefined : `${name} ${++number}`));
+}
+
 export function readSeats(
   snapshot: RoomSnapshot,
   ready: boolean,
   players?: ReadonlyMap<string, PlayerProfile>,
   ownPlayer?: PracticePlayer,
 ): Chair[] {
+  const names = ratedCpuNames(snapshot.gameId, snapshot.seats);
   return snapshot.seats.map((occupant, seat) => {
     if (!occupant) return { kind: "empty" };
-    if (occupant.kind === "cpu") return occupant;
+    if (occupant.kind === "cpu") {
+      const name = names[seat];
+      return name === undefined ? occupant : { ...occupant, name };
+    }
     const profile = playerProfile(occupant.playerId, players);
     const own = seat === snapshot.yourSeat ? ownPlayer : undefined;
     return {
@@ -128,21 +157,14 @@ export function cpuLabel(options: readonly CpuOption[], level: unknown) {
 }
 export function chairName(chair: Chair) {
   if (chair.kind === "empty") return "空き席";
-  if (chair.kind === "cpu") return "CPU";
+  if (chair.kind === "cpu") return chair.name ?? "CPU";
   return chair.name;
 }
 
 export function matchName(chair: Chair, options: readonly CpuOption[]) {
   if (chair.kind !== "cpu") return chairName(chair);
   const { level } = chair;
-  if (
-    typeof level === "object" &&
-    level !== null &&
-    "rated" in level &&
-    typeof level.rated === "string"
-  ) {
-    return "CPU（レート戦）";
-  }
+  if (ratedTierId(level) !== undefined) return chairName(chair);
   const label = cpuLabel(options, level);
   return label ? `CPU（${label}）` : "CPU";
 }

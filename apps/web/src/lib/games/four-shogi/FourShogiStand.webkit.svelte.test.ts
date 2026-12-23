@@ -53,6 +53,7 @@ const playing: RoomSnapshot = {
     turn: "south",
     board: [],
     eliminations: [],
+    drawProposals: [],
     // 北は金を持っていない（詰めて並べる）
     hands: { south: hand, west: hand, north: { ...hand, gold: 0 }, east: hand },
     legalActions: [],
@@ -64,6 +65,49 @@ const playing: RoomSnapshot = {
     },
   },
 };
+
+test.each([
+  [390, 664],
+  [375, 548],
+  [1024, 768],
+  [1280, 800],
+  [1440, 900],
+])("%ix%i で引分の印と 10 分以上の時計を、手番の札でも札に収める", async (width, height) => {
+  await page.viewport(width, height);
+  const screen = await render(RoomView, { roomId: "abc" });
+  transport.snapshot?.(
+    {
+      ...playing,
+      seats: [0, 1, 2, 3].map((seat) => ({ kind: "human", playerId: `player000${seat}` })),
+      // 手番の南と、手番でない西が提案中。時計は 10 分以上の幅にする。
+      game: {
+        ...(playing.game as object),
+        drawProposals: ["south", "west"],
+        clock: {
+          timeControl: { mainMs: 3600000, byoyomiMs: 30000 },
+          remainingMs: [3599000, 3599000, 3599000, 3599000],
+          running: null,
+        },
+      },
+    },
+    0,
+  );
+  await expect.element(screen.getByRole("button", { name: "提案を取り消す" })).toBeVisible();
+  const notes = screen.container.querySelectorAll(".chip.note");
+  expect(notes).toHaveLength(2);
+  for (const note of notes) {
+    const card = note.closest(".card")!;
+    const range = document.createRange();
+    range.selectNodeContents(card.querySelector(".clock .label")!);
+    const style = getComputedStyle(card);
+    const innerRight =
+      card.getBoundingClientRect().right -
+      parseFloat(style.paddingRight) -
+      parseFloat(style.borderRightWidth);
+    expect(range.getBoundingClientRect().right).toBeLessThanOrEqual(innerRight + 0.5);
+  }
+  expect(document.documentElement.scrollWidth).toBe(innerWidth);
+});
 
 test.each([
   [1440, 900, 627],

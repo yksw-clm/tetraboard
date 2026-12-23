@@ -174,9 +174,14 @@ test.each([
   },
 );
 
-test("レート戦の CPU は棋譜の席と結果にレート戦と出す", async () => {
+test("レート戦の CPU の名前を棋譜の席と結果に出す", async () => {
   await page.viewport(390, 664);
-  const { view, snapshot } = replayLayout(2);
+  const { view, snapshot } = replayLayout(4);
+  view.result = {
+    summary: { kind: "loss", cause: "resigned", loser: 0, winner: { seat: 1 }, fallback: "" },
+    notes: new Map(),
+    draw: false,
+  };
   const screen = await render(ReplayFrame, {
     publicId: "0123456789",
     endedAt: 0,
@@ -185,7 +190,12 @@ test("レート戦の CPU は棋譜の席と結果にレート戦と出す", asy
       serverTime: 0,
       snapshot: {
         ...snapshot,
-        seats: [snapshot.seats[0]!, { kind: "cpu", level: { rated: "r1" } }],
+        seats: [
+          snapshot.seats[0]!,
+          { kind: "cpu", level: { rated: "four-shogi-rated-3-v1" } },
+          snapshot.seats[2]!,
+          { kind: "cpu", level: { rated: "unknown" } },
+        ],
         status: "finished",
         outcome: {
           detail: null,
@@ -200,7 +210,10 @@ test("レート戦の CPU は棋譜の席と結果にレート戦と出す", asy
     last: 1,
     go: () => {},
   });
-  await expect.element(screen.getByText("CPU", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("ヨツメ 1", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("CPU 2", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "結果" }).click();
-  await expect.element(screen.getByRole("dialog").getByText("CPU")).toBeVisible();
+  const result = screen.getByRole("dialog");
+  await expect.element(result.getByText("ヨツメ 1", { exact: true })).toBeVisible();
+  await expect.element(result.getByText(/ヨツメ 1さんの勝ちです/)).toBeVisible();
 });

@@ -97,6 +97,19 @@ test("南の着手に自動の脱落を添え、西の引き分け提案を表�
 });
 
 test.each([
+  { drawProposals: ["west"] as const, proposed: true, text: "引き分けの提案" },
+  { drawProposals: ["south"] as const, proposed: true, text: "引き分けに同意" },
+  { drawProposals: ["west", "south"] as const, proposed: false, text: "引き分けの提案の取り消し" },
+])("西の引分操作を「$text」と表示する", ({ drawProposals, proposed, text }) => {
+  const initial = fourShogi.initialState(fourShogi.defaultSettings, 4);
+  const state = fourShogi.apply(initial, { type: "started", at: 0, sides });
+  const before = { ...fourShogi.view(state, { kind: "spectator" }), drawProposals };
+  expect(
+    describeStep({ before, events: [{ type: "drawProposal", seat: 1, at: 2, proposed }] }),
+  ).toEqual({ mark: "西", text, move: false });
+});
+
+test.each([
   ["no_survivors", "全員が脱落しました。", false],
   ["repetition", "千日手で引き分けです。", true],
   ["agreement", "合意により引き分けです。", true],

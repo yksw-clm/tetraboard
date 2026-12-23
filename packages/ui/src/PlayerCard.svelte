@@ -13,6 +13,7 @@
     cpu,
     badge,
     note,
+    noteSpoken,
     clock,
     low,
     turn,
@@ -31,6 +32,7 @@
     cpu?: string | true;
     badge?: Snippet;
     note?: string;
+    noteSpoken?: string;
     clock?: string;
     low?: boolean;
     turn?: boolean;
@@ -67,6 +69,7 @@
     <div class="info">
       <div class="name" class:wrapped>
         <FitText text={name} wrap maxLines={2} bind:wrapped />
+        {#if cpu && !name.includes("CPU")}<span class="visually-hidden">（CPU）</span>{/if}
         <PremiumNameSuffix premium={premium && !cpu && !empty} />
         {#if typeof cpu === "string" && cpu}<span class="chip level">{cpu}</span>{/if}
       </div>
@@ -75,7 +78,12 @@
           {#if elimination}<span class="chip reason">{elimination}</span>{:else if note}<span
               class="chip note"
             >
-              {note}
+              {#if noteSpoken}
+                <span aria-hidden="true">{note}</span>
+                <span class="note-spoken">{noteSpoken}</span>
+              {:else}
+                {note}
+              {/if}
             </span>{:else if turn}<span class="chip"> 手番 </span>{/if}
           {#if clock}<span class="clock" class:low><FitText text={clock} /></span>{/if}
         </div>
@@ -98,6 +106,14 @@
 </div>
 
 <style>
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .card {
     --card-bg: var(--c-surface);
     --avatar-ring-w: 1.75px;
@@ -169,6 +185,14 @@
   .note {
     background: var(--c-note-bg);
     color: var(--c-note-text);
+  }
+  .note-spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .eliminated {
     opacity: var(--eliminated-opacity);

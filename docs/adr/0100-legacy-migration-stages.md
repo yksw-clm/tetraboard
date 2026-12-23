@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0103](0103-legacy-migration-cutover-fixes.md) で変更: 控えの名前、precheck のルームと大会の条件、棋譜の長さと書き出しの行数
+- 一部を [0172](0172-tournaments.md) で変更: 書き出す大会の列に旧版の番号（`public_id`）を足し、`legacy_tournaments.number` に入れる
 - 日付: 2026-12-22
 
 ## 状況

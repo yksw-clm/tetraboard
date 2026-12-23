@@ -150,6 +150,7 @@
     cpu={chair?.kind === "cpu" ? (cpuLabel(cpuOptions, chair.level) ?? true) : undefined}
     elimination={note?.kind === "out" ? note.label : undefined}
     note={note?.kind === "info" ? note.label : undefined}
+    noteSpoken={note?.kind === "info" ? note.spoken : undefined}
     badge={snapshot && !waiting && seats.badge ? badge : undefined}
     clock={chair?.kind === "empty" || ms === undefined ? undefined : formatTime(ms)}
     low={seats.clock ? lowTime(seats.clock, seat, serverTime) : waiting && view.waiting.startingLow}
@@ -168,7 +169,7 @@
   />
   {#if playerLinks && roomId !== undefined && snapshot?.rated && chair?.kind === "cpu"}
     <PlayerMenu
-      name="CPU"
+      name={chairName(chair)}
       cpu="レート戦の CPU"
       {rating}
       disabled={inert}
