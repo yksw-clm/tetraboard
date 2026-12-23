@@ -113,6 +113,7 @@
             {#snippet children(close)}
               <div class="menu-items">
                 <span>CPU の強さ</span>
+                <p class="cpu-note">CPU が入った対局は戦績に数えません</p>
                 {#each options as option, index (index)}
                   <Button
                     variant="menu"
@@ -206,7 +207,7 @@
     --row-avatar: 30px;
     --seat-label: 30px;
     --wait-row-min: 36px;
-    --menu-width: 176px;
+    --menu-width: min(100%, 248px);
     height: 100%;
     background: var(--c-wait);
     border-radius: var(--r-panel);
@@ -434,10 +435,14 @@
   .menu-items {
     display: grid;
   }
-  .menu-items > span {
+  .menu-items > span,
+  .cpu-note {
     padding: var(--s1) var(--s2);
     font-size: var(--fs-small);
     color: var(--c-muted);
+  }
+  .cpu-note {
+    margin: 0;
   }
   .menu-items small {
     color: var(--c-muted);

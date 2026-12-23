@@ -5,6 +5,7 @@
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
   import FitText from "@tetraboard/ui/FitText";
+  import RatedMark from "@tetraboard/ui/RatedMark";
   import type { Account } from "#lib/auth.ts";
   import { modeLabels } from "#lib/games/shared/mode.ts";
   import { timeOptionLabel } from "#lib/games/shared/time-control.ts";
@@ -67,6 +68,7 @@
   {#if showGame && game}<div class="art"><GameArt game={game.id} /></div>{/if}
   <div class="heading">
     <h3><FitText text={room.name} minimum={0} /></h3>
+    {#if room.rated}<RatedMark />{/if}
     <span class="status" class:open class:playing>{status}</span>
   </div>
   <p class="settings">{settings}</p>

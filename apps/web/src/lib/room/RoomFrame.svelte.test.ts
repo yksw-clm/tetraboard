@@ -1389,6 +1389,76 @@ function noticeBrowser(permission: NotificationPermission = "granted") {
   };
 }
 
+test("非表示中に来た参加者の数をタブに出し、戻ると元の名前に戻す", async ({ onTestFinished }) => {
+  const original = document.title;
+  onTestFinished(() => {
+    document.title = original;
+  });
+  const base = "対局のルーム | TetraBoard";
+  document.title = base;
+  const browser = noticeBrowser("default");
+  const fourSeatView = { ...view, seatCount: 4, seats: { ...view.seats, order: [1, 2, 3, 0] } };
+  const before = { ...waiting, seatCount: 4, seats: [...waiting.seats, null, null] };
+  const one = { ...before, seats: [...snapshot.seats, null, null] };
+  const two: RoomSnapshot = {
+    ...one,
+    seats: [...snapshot.seats, { kind: "human", playerId: "player0002" }, null],
+  };
+  const screen = await render(RoomFrame, { ...props, view: fourSeatView, snapshot: before });
+  browser.visibility("hidden");
+  await screen.rerender({ snapshot: one });
+  expect(document.title).toBe("(1) 参加者が来ました");
+  await screen.rerender({ snapshot: two });
+  expect(document.title).toBe("(2) 参加者が来ました");
+  await screen.rerender({ snapshot: before });
+  expect(document.title).toBe(base);
+  await screen.rerender({ snapshot: two });
+  expect(document.title).toBe("(2) 参加者が来ました");
+  await screen.rerender({ snapshot: { ...two, status: "playing" } });
+  await screen.rerender({ snapshot: { ...one, status: "playing" } });
+  expect(document.title).toBe("(2) 参加者が来ました");
+  browser.visibility("visible");
+  expect(document.title).toBe(base);
+});
+
+test("ホストでない着席者にも非表示中の参加者をタブに出す", async () => {
+  const base = document.title;
+  const browser = noticeBrowser("default");
+  const before = { ...waiting, yourSeat: 1, seats: [null, snapshot.seats[1]!] };
+  const screen = await render(RoomFrame, { ...props, view, snapshot: before });
+  browser.visibility("hidden");
+  await screen.rerender({ snapshot: { ...guestArrived, yourSeat: 1 } });
+  expect(document.title).toBe("(1) 参加者が来ました");
+  browser.visibility("visible");
+  expect(document.title).toBe(base);
+});
+
+test.each([
+  { reason: "表示中", hidden: false },
+  { reason: "CPU の参加", seats: [waiting.seats[0]!, { kind: "cpu" as const, level: 1 }] },
+  { reason: "観戦者", fields: { yourSeat: null } },
+  { reason: "レート戦", fields: { rated: ratedWaiting.rated } },
+])("$reason ではタブに参加者を出さない", async ({ hidden = true, seats, fields }) => {
+  const base = document.title;
+  const browser = noticeBrowser("default");
+  const screen = await render(RoomFrame, { ...props, view, snapshot: { ...waiting, ...fields } });
+  if (hidden) browser.visibility("hidden");
+  await screen.rerender({
+    snapshot: { ...guestArrived, seats: seats ?? guestArrived.seats, ...fields },
+  });
+  expect(document.title).toBe(base);
+});
+
+test("CPU を入れるメニューに戦績についての文を出す", async () => {
+  const screen = await render(RoomFrame, {
+    ...props,
+    view: { ...view, cpuOptions: [{ level: 1, label: "よわい" }] },
+    snapshot: waiting,
+  });
+  await screen.getByRole("button", { name: "CPU を入れる" }).click();
+  await expect.element(screen.getByText("CPU が入った対局は戦績に数えません")).toBeVisible();
+});
+
 test("非表示中に満席と開始を知らせ、戻ると同じタグの通知を閉じる", async () => {
   const browser = noticeBrowser();
   settings.setRoomNotice(true);
