@@ -70,11 +70,9 @@
   {/if}
 </div>
 
-{#if data.vapidPublicKey}
-  {#key data.vapidPublicKey}
-    <PushSettings publicKey={data.vapidPublicKey} canSave={data.canSave} />
-  {/key}
-{/if}
+{#key data.vapidPublicKey}
+  <PushSettings publicKey={data.vapidPublicKey} hasSession={data.canSave} />
+{/key}
 
 <style>
   h2 {

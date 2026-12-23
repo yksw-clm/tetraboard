@@ -37,15 +37,23 @@ export async function readGames(publicKey: string): Promise<PushGames | null> {
   return subscription ? put(subscription) : null;
 }
 
-export async function setGames(publicKey: string, games: PushGames): Promise<PushGames | null> {
-  let registration = await navigator.serviceWorker.getRegistration("/");
-  const enabled = games["four-shogi"] || games["four-reversi"];
-  if (enabled && !registration) {
-    await navigator.serviceWorker.register("/service-worker.js", {
+export async function ensureRegistration() {
+  const workers = navigator.serviceWorker;
+  const registration = await workers.getRegistration("/");
+  if (registration?.active) return registration;
+  if (!registration) {
+    await workers.register("/service-worker.js", {
       type: import.meta.env.DEV ? "module" : "classic",
     });
   }
-  if (enabled && !registration?.active) registration = await navigator.serviceWorker.ready;
+  return workers.ready;
+}
+
+export async function setGames(publicKey: string, games: PushGames): Promise<PushGames | null> {
+  const enabled = games["four-shogi"] || games["four-reversi"];
+  const registration = enabled
+    ? await ensureRegistration()
+    : await navigator.serviceWorker.getRegistration("/");
   if (!registration) return null;
   const key = keyBytes(publicKey);
   let subscription = await matchingSubscription(registration, key);

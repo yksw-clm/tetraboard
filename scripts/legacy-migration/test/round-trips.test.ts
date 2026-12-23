@@ -29,6 +29,32 @@ async function fixture(large: boolean) {
   return { work, db };
 }
 
+test("プロフィールの追加列を投入・検算し、変わった行は後片付けで残す", async () => {
+  const work = workspace();
+  await synth(work, false, 42, 3);
+  await convertAccounts(work, join(work, "bots.txt"), false);
+  const db = database();
+  const d1 = connectSqlite(db);
+  const connect = () => d1;
+  expect(await load(work, false, connect)).toBe("ok");
+  expect(verify(work, false, d1, "accounts")).toBe(true);
+  const profile = db.prepare(
+    "SELECT message, favorite_games FROM profiles WHERE message IS NOT NULL",
+  );
+  expect(profile.get()).toEqual({
+    message: "対局募集中",
+    favorite_games: '["four-shogi","reversi"]',
+  });
+  db.exec("UPDATE profiles SET message = '変更後' WHERE message IS NOT NULL");
+  db.exec("UPDATE profiles SET favorite_games = NULL WHERE favorite_games = '[\"shogi\"]'");
+  expect(verify(work, true, d1, "accounts")).toBe(false);
+  expect(cleanup(work, false, connect)).toBe(false);
+  expect(profile.get()).toEqual({ message: "変更後", favorite_games: '["four-shogi","reversi"]' });
+  expect(
+    db.prepare("SELECT COUNT(*) AS n FROM profiles WHERE favorite_games IS NULL").get(),
+  ).toEqual({ n: 1 });
+});
+
 test.each([false, true])("作り物の対局をまとめたあとの cf の往復数 (%s)", async (large) => {
   const { work, db } = await fixture(large);
   const argumentLimit = cfArgumentLimit("darwin", {});

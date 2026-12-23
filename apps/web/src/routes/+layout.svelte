@@ -2,6 +2,7 @@
   // oxlint-disable-next-line import/no-unassigned-import -- 全画面で共有する CSS。
   import "@tetraboard/ui/tokens.css";
   import { onMount } from "svelte";
+  import { page } from "$app/state";
   import { notifyLoginReturned } from "#lib/session-signal.ts";
   import { loadSettings } from "#lib/settings/settings.svelte.ts";
   import { soundPlayer } from "#lib/sound/player.ts";
@@ -9,6 +10,9 @@
   import type { LayoutProps } from "./$types";
 
   let { children }: LayoutProps = $props();
+  $effect(() => {
+    window["__tbClientErrors"]?.setRoute(page.route.id ?? "");
+  });
   onMount(() => {
     loadSettings();
     // ログインから戻ったときだけ、ほかのタブへ知らせる。このタブは読み直さない（ADR 0201）。

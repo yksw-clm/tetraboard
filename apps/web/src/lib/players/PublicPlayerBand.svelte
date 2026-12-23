@@ -3,12 +3,14 @@
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
   import CoverBand from "#lib/players/CoverBand.svelte";
+  import ProfileMessage from "./ProfileMessage.svelte";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { avatarImage, type AvatarRef } from "#lib/profile/avatars.ts";
   import { joinedMonth } from "#lib/mypage/records.ts";
 
   let {
     player,
+    message,
     cover = null,
     createdAt,
     total,
@@ -22,6 +24,7 @@
       guest: boolean;
       premium?: true;
     };
+    message?: string | null;
     cover?: string | null;
     createdAt: number | null;
     total: number;
@@ -41,6 +44,7 @@
   <h1><FitText text={player.name} wrap /><PremiumNameSuffix premium={player.premium} /></h1>
   {#if player.handle}<p>@{player.handle}</p>{/if}
   {#if player.guest}<p><span class="guest">ゲスト</span></p>{/if}
+  {#if message && !player.guest}<ProfileMessage {message} />{/if}
   <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
 {/snippet}
 

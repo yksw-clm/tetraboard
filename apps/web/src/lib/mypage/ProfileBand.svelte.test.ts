@@ -50,3 +50,26 @@ test("ゲストには ID 欄がなく、保存に失敗しても編集を続け�
     fetchMock.mockRestore();
   }
 });
+
+test("メンバーの両方が空なら書くボタンから編集でき、片方でもあれば表示を切り替える", async () => {
+  const screen = await render(ProfileBand, {
+    account: {
+      state: "member",
+      id: "member",
+      providers: ["google"],
+      profile: testProfile("member", true),
+    },
+    createdAt: null,
+    total: 0,
+  });
+  const write = screen.getByRole("button", { name: "ひとことと好きなゲームを書く" });
+  await write.click();
+  const dialog = screen.getByRole("dialog", { name: "プロフィールの編集" });
+  await expect.element(dialog.getByRole("textbox", { name: "ひとこと" })).toBeVisible();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await screen.rerender({ details: { message: null, favoriteGames: ["shogi"] } });
+  await expect.element(write).not.toBeInTheDocument();
+  await screen.rerender({ details: { message: "対局募集中", favoriteGames: [] } });
+  await expect.element(screen.getByText("対局募集中")).toBeVisible();
+  await expect.element(write).not.toBeInTheDocument();
+});

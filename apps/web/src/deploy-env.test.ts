@@ -81,8 +81,9 @@ test.each([
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
-  const { tournamentTicket, ...reserved } = config.rateLimit;
+  const { tournamentTicket, clientError, ...reserved } = config.rateLimit;
   expect(tournamentTicket).toBe(staging ? "2021" : "1021");
+  expect(clientError).toBe(staging ? "2023" : "1023");
   expect(Object.values(reserved)).toEqual(
     Array.from({ length: 20 }, (_, i) => String((staging ? 2001 : 1001) + i)),
   );
@@ -148,6 +149,7 @@ test("画面の Worker の接続元の上限", async () => {
     IMAGE_UPLOAD_RATE_LIMITER: perMinute(10),
     USAGE_RATE_LIMITER: perMinute(60),
     USAGE_VISIT_RATE_LIMITER: perMinute(30),
+    CLIENT_ERROR_RATE_LIMITER: perMinute(10),
   });
 });
 

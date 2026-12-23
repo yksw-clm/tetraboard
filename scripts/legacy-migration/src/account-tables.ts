@@ -67,7 +67,7 @@ export const accountTables = [
     key: "account_id",
     unique: [["handle"]],
     strings: ["account_id"],
-    nullableStrings: ["display_name", "handle", "avatar_preset"],
+    nullableStrings: ["display_name", "handle", "avatar_preset", "message", "favorite_games"],
     integers: ["updated_at"],
     // 画像の段が画像を付けたプロフィールは、画像の段の後片付けまで残す。
     cleanupGuard: "avatar_image IS NULL",
