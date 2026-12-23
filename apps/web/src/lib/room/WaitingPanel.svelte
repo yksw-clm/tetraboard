@@ -55,12 +55,14 @@
   </h2>
   {#if modeLabel || timeLabel || editSettings}
     <div class="settings">
-      {#if modeLabel}<span class="chip" class:changed={settingsNotice?.modeChanged}>
-          {modeLabel}
-        </span>{/if}
-      {#if timeLabel}<span class="chip" class:changed={settingsNotice?.timeChanged}>
-          {timeLabel}
-        </span>{/if}
+      <div class="chips">
+        {#if modeLabel}<span class="chip" class:changed={settingsNotice?.modeChanged}>
+            {modeLabel}
+          </span>{/if}
+        {#if timeLabel}<span class="chip" class:changed={settingsNotice?.timeChanged}>
+            {timeLabel}
+          </span>{/if}
+      </div>
       {#if editSettings}
         <div class="edit">
           <Button size="small" disabled={!ready} onclick={editSettings}>設定を変える</Button>
@@ -210,14 +212,35 @@
     color: var(--c-muted);
     font-size: var(--fs-label);
   }
+  /*
+   * 設定の行は見出しと説明の間に入る。四人用の板は高さが決まっているので、行を「設定を変える」の
+   * 高さ（28px）に抑え、そのぶん板の上の余白を詰める（ADR 0196 の決定 5）。
+   */
   .settings {
+    --control-sm: 28px;
     display: flex;
     align-items: center;
     gap: var(--s1);
-    margin-block: var(--s1);
+    margin-top: var(--s1);
+  }
+  .panel:has(.settings) {
+    padding-top: var(--s3);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+    min-width: 0;
+  }
+  .edit {
+    margin-inline-start: auto;
+    flex: none;
+  }
+  .settings + p {
+    margin-block: 2px var(--s1);
   }
   .chip {
-    padding: var(--s1) var(--s2);
+    padding: 2px var(--s2);
     border-radius: var(--r-pill);
     background: var(--c-chip);
     color: var(--c-chip-text);
@@ -227,12 +250,8 @@
   .chip.changed {
     box-shadow: inset 0 0 0 var(--bw) var(--c-note-text);
   }
-  .edit {
-    margin-inline-start: auto;
-    white-space: nowrap;
-  }
   .settings-notice {
-    margin-bottom: var(--s1);
+    margin-block: 2px var(--s1);
     padding: var(--s1) var(--s2);
     border-radius: var(--r-chip);
     background: var(--c-note-bg);
@@ -313,7 +332,8 @@
    * ボタンを詰め、説明を 1 行にする。さらに低いときは説明を出さない（色や方角は始めるときに決まる）。
    */
   @container (max-height: 329px) {
-    .panel {
+    .panel,
+    .panel:has(.settings) {
       padding: var(--s2) var(--s3);
       --wait-row-min: var(--control-sm);
     }

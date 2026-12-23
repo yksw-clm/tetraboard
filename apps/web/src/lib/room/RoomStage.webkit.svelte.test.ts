@@ -293,6 +293,13 @@ test.each([
           other.left >= lobby.right,
       ).toBe(true);
     }
+    // ホストの「設定を変える」は設定の行の右に置き、板からはみ出さず、最初の席の行にかけない（ADR 0196）。
+    const edit = panel
+      .getByRole("button", { name: "設定を変える" })
+      .element()
+      .getBoundingClientRect();
+    expect(edit.right).toBeLessThanOrEqual(lobby.right);
+    expect(edit.bottom).toBeLessThanOrEqual(rect(".lobby .row").top);
     // 最後の席の行と「友達を呼ぶ」の間は、低い板（330px 未満）では --s2、ほかでは --s3 を必ず空ける。
     // 板の余りは文字の行の高さで変わるので、余りに頼らない。
     const style = getComputedStyle(panel.element());
