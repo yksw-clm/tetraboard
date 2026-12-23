@@ -15,8 +15,8 @@ interface Options {
   send?: (body: string) => Promise<unknown> | void;
 }
 
-const importFailed =
-  /Failed to fetch dynamically imported module|Importing a module script failed\.|error loading dynamically imported module/;
+// 部品の import の失敗（Chromium・Firefox・Safari の文）。
+const importFailed = /dynamically imported module|Importing a module script failed\./;
 
 // 送信の開始や、イベントの値の読み出しに失敗しても画面には伝えない。
 function listen<T>(handler: (value: T) => void) {
@@ -109,15 +109,16 @@ export function installClientErrors(
       "error",
       listen((event: ErrorEvent) => {
         const target = event.target;
-        if (target instanceof win.HTMLScriptElement) {
-          if (built(target.src)) bootFailed(true, target.src, "script");
-          return capture("resource", null, target.src, 0, 0, "script");
-        } else if (
-          target instanceof win.HTMLLinkElement &&
-          /(?:^|\s)(stylesheet|modulepreload)(?:\s|$)/i.test(target.rel)
+        const script = target instanceof win.HTMLScriptElement;
+        if (
+          script ||
+          (target instanceof win.HTMLLinkElement &&
+            /(?:^|\s)(stylesheet|modulepreload)(?:\s|$)/i.test(target.rel))
         ) {
-          if (built(target.href)) bootFailed(!/stylesheet/i.test(target.rel), target.href, "link");
-          return capture("resource", null, target.href, 0, 0, "link");
+          const url = script ? target.src : (target as HTMLLinkElement).href;
+          const name = script ? "script" : "link";
+          if (built(url)) bootFailed(false, url, name);
+          return capture("resource", null, url, 0, 0, name);
         } else if (!(target instanceof win.Element)) {
           return capture(
             "error",
@@ -139,6 +140,11 @@ export function installClientErrors(
         importError(reason);
         if (reason instanceof win.Error) return capture("rejection", reason);
       }),
+    );
+    // Vite が後から読む部品（とその CSS）を読めなかった。画面が捕まえて代わりを出すときも来る。
+    win.addEventListener(
+      "vite:preloadError",
+      listen(() => bootFailed(true, "", "preload")),
     );
     win.addEventListener(
       "securitypolicyviolation",

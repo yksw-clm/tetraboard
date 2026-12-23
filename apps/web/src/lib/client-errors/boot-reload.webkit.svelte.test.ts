@@ -5,7 +5,7 @@ import { installClientErrors } from "./capture";
 // 待ち時間は、iframe の setTimeout をすぐ動くものに替えて縮める。
 let frame: HTMLIFrameElement;
 let url: string;
-const key = "tb:boot-reload";
+const key = "tb:reload";
 const chunk = location.origin + "/_app/immutable/chunks/missing.js";
 const style = location.origin + "/_app/immutable/assets/missing.css";
 
@@ -112,40 +112,113 @@ test("3 回まで開き直し、それでも直らなければ boot を 1 件だ
   expect(again.send.mock.calls.some(([body]) => JSON.parse(body).kind === "boot")).toBe(false);
 });
 
-test("hydrate のあとは、JS が読めなくても開き直さない", async () => {
-  const { win, errors } = install();
-  errors.ready();
-  const waiting = reloaded();
-  fail(win, "script");
+function importRejected(win: Window & typeof globalThis) {
   win.dispatchEvent(
     new win.PromiseRejectionEvent("unhandledrejection", {
       reason: new win.TypeError("Importing a module script failed."),
       promise: Promise.resolve(),
     }),
   );
-  errors.report("kit", new win.TypeError("Failed to fetch dynamically imported module: x"));
-  expect(await waiting).toBe(false);
-  expect(sessionStorage.getItem(key)).toBe(null);
-});
+}
 
-test("CSS だけが読めず hydrate したら開き直さない。hydrate しなければ開き直す", async () => {
-  const first = install();
-  const win = first.win;
-  // 待ちを止めておき、hydrate してから動かす。
-  let pending: (() => void) | undefined;
+/** 待ちを止めておき、あとで動かせるようにする。 */
+function holdTimer(win: Window & typeof globalThis) {
+  const timer: { run?: () => void } = {};
   win.setTimeout = ((handler: () => void) => {
-    pending = handler;
+    timer.run = handler;
     return 1;
   }) as typeof setTimeout;
   win.clearTimeout = (() => {
-    pending = undefined;
+    timer.run = undefined;
   }) as typeof clearTimeout;
-  fail(win, "stylesheet");
+  return timer;
+}
+
+test("hydrate のあと 15 秒の間に、操作する前に部品の import が失敗したら開き直す", async () => {
+  const { win, errors } = install();
+  errors.ready();
+  const waiting = reloaded(2000);
+  win.dispatchEvent(new win.Event("vite:preloadError", { cancelable: true }));
+  expect(await waiting).toBe(true);
+
+  const next = install();
+  next.errors.ready();
+  const again = reloaded(2000);
+  importRejected(next.win);
+  expect(await again).toBe(true);
+});
+
+test("hydrate のあと、操作したあと・15 秒たったあと・<link> だけの失敗では開き直さない", async () => {
+  const first = install();
   first.errors.ready();
+  first.win.dispatchEvent(new first.win.Event("pointerdown"));
   const waiting = reloaded();
-  pending?.();
+  importRejected(first.win);
+  first.win.dispatchEvent(new first.win.Event("vite:preloadError"));
+  first.errors.report(
+    "kit",
+    new first.win.TypeError("Failed to fetch dynamically imported module: x"),
+  );
+  expect(await waiting).toBe(false);
+  expect(sessionStorage.getItem(key)).toBe(null);
+
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const second = install();
+  second.errors.ready();
+  clock.mockReturnValue(now + 15001);
+  const later = reloaded();
+  importRejected(second.win);
+  expect(await later).toBe(false);
+  clock.mockRestore();
+
+  const third = install();
+  third.errors.ready();
+  const linkOnly = reloaded();
+  fail(third.win, "modulepreload");
+  fail(third.win, "stylesheet");
+  expect(await linkOnly).toBe(false);
+  expect(sessionStorage.getItem(key)).toBe(null);
+});
+
+test("開き直しを待つ間に操作したら開き直さない。hydrate の前は文字の入力だけを見る", async () => {
+  const first = install();
+  first.errors.ready();
+  const timer = holdTimer(first.win);
+  importRejected(first.win);
+  first.win.document.body.dispatchEvent(new first.win.Event("keydown", { bubbles: true }));
+  const waiting = reloaded();
+  timer.run?.();
   expect(await waiting).toBe(false);
 
+  // hydrate の前に押しても（動かないボタン）開き直すが、文字を入れたら開き直さない。
+  const second = install();
+  second.win.dispatchEvent(new second.win.Event("pointerdown"));
+  const pressed = reloaded(2000);
+  fail(second.win, "script");
+  expect(await pressed).toBe(true);
+
+  const third = install();
+  third.win.dispatchEvent(new third.win.Event("input"));
+  const typed = reloaded();
+  fail(third.win, "script");
+  expect(await typed).toBe(false);
+});
+
+test("<script>・<link> だけが失敗して hydrate したら開き直さない。hydrate しなければ開き直す", async () => {
+  for (const tag of ["stylesheet", "modulepreload", "script"] as const) {
+    // 取りやめた開き直しも回数に数えるので、確かめごとに数え直す。
+    sessionStorage.removeItem(key);
+    const first = install();
+    const timer = holdTimer(first.win);
+    fail(first.win, tag);
+    first.errors.ready();
+    const waiting = reloaded();
+    timer.run?.();
+    expect(await waiting).toBe(false);
+  }
+
+  sessionStorage.removeItem(key);
   const second = install();
   const again = reloaded(2000);
   fail(second.win, "stylesheet");

@@ -1,14 +1,20 @@
-// 起動の読み込み（SvelteKit の最初の JS と CSS）に失敗したら、間をあけて開き直す（ADR 0213）。
-// 反映が広がる間は、新しい HTML が指す素材がまだ古い版の拠点に当たり、数秒から数十秒 404 になる。
+// 開いた直後の読み込み（SvelteKit の最初の JS と CSS、最初の表示に要る部品）に失敗したら、
+// 間をあけて開き直す（ADR 0213）。反映が広がる間は、新しい HTML が指す素材がまだ古い版の拠点に当たり、
+// 数秒から数十秒 404 になる。
 
-const key = "tb:boot-reload";
+const key = "tb:reload";
 /** n 回目の開き直しまで待つ時間。最後の待ちが終わっても 2 分の窓に収まる。 */
 const delays = [3000, 10000, 30000];
 const span = 120000;
+/** hydrate のあと、最初の表示に要る部品の失敗を拾う間。 */
+const firstView = 15000;
 
 export interface BootReload {
-  /** 起動の読み込みの失敗。fatal は JS の失敗（画面が動かない）、そうでなければ CSS の失敗。 */
-  failed(fatal: boolean, giveUp: () => void): void;
+  /**
+   * 読み込みの失敗。import は部品の import そのものの失敗（画面が動かない）。
+   * そうでなければ `<script>`・`<link>` の失敗で、あとで読み直せて hydrate すれば開き直さない。
+   */
+  failed(isImport: boolean, giveUp: () => void): void;
   /** ルートのレイアウトが hydrate した。 */
   ready(): void;
 }
@@ -16,30 +22,43 @@ export interface BootReload {
 type State = { t: number; n: number; r?: 1 };
 
 export function bootReload(win: Window, allowed: boolean): BootReload {
-  let hydrated = false;
+  let hydratedAt = 0;
   let decided = false;
   let fatal = false;
   let timer = 0;
+  let typed = false;
+  let touched = false;
+  const on = (type: string, mark: () => void) => win.addEventListener(type, mark, true);
+  // 入力中・操作中の人の画面は開き直さない。hydrate の前は、動かないボタンを押すことがあるので、文字の入力だけを見る。
+  on("input", () => (typed = touched = true));
+  on("keydown", () => (touched = true));
+  on("pointerdown", () => (touched = true));
 
   function ready() {
-    if (hydrated) return;
-    hydrated = true;
-    // 起動の JS が読めずに出たエラーの画面は、hydrate しても動かないので、決めた開き直しを続ける。
+    if (hydratedAt) return;
+    hydratedAt = Date.now();
+    // 部品の import が失敗していなければ、読み直せて動いているので、決めた開き直しをやめる。
+    // そのあとの最初の表示の間に部品の import が失敗したら、もう一度決める（回数は数えたまま）。
     if (timer && !fatal) {
       win.clearTimeout(timer);
       timer = 0;
-    }
-    if (!decided) {
+      decided = false;
+    } else if (!decided) {
       try {
         win.sessionStorage.removeItem(key);
       } catch {}
     }
   }
 
-  function failed(isFatal: boolean, giveUp: () => void) {
-    // hydrate のあとは、どんな失敗でも開き直さない。1 回の読み込みで決めるのは 1 回だけ。
-    if (hydrated || !allowed) return;
-    fatal = fatal || isFatal;
+  function blocked() {
+    return typed || (hydratedAt > 0 && touched);
+  }
+
+  function failed(isImport: boolean, giveUp: () => void) {
+    // hydrate のあとは、最初の表示の間に、操作する前に部品の import が失敗したときだけ開き直す。
+    if (!allowed || blocked() || (hydratedAt && (!isImport || Date.now() - hydratedAt > firstView)))
+      return;
+    fatal = fatal || isImport;
     if (decided) return;
     decided = true;
     let attempt: number;
@@ -58,16 +77,14 @@ export function bootReload(win: Window, allowed: boolean): BootReload {
         return;
       }
       attempt = state.n++;
-      const value = JSON.stringify(state);
-      storage.setItem(key, value);
-      // 書けたことを確かめられないときは開き直さない（くり返しを止められないため）。
-      if (storage.getItem(key) !== value) return;
+      storage.setItem(key, JSON.stringify(state));
     } catch {
+      // sessionStorage を使えない・書けないとき（setItem が投げる）は開き直さない（くり返しを止められないため）。
       return;
     }
     timer = win.setTimeout(() => {
       timer = 0;
-      if (!hydrated || fatal) win.location.reload();
+      if ((!hydratedAt || fatal) && !blocked()) win.location.reload();
     }, delays[attempt]);
   }
 
