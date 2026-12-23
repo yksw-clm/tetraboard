@@ -175,7 +175,7 @@ const protectedGuests = [
   [
     "legacy_tournament_results.account_id",
     "旧版の大会結果",
-    "INSERT INTO legacy_tournaments VALUES ('t','大会','four-shogi',NULL,NULL,11)",
+    "INSERT INTO legacy_tournaments (id, name, game_id, starts_at, ends_at, finalized_at) VALUES ('t','大会','four-shogi',NULL,NULL,11)",
     "INSERT INTO legacy_tournament_results VALUES ('t','guest',1,12,1)",
   ],
   [

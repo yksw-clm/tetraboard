@@ -136,8 +136,8 @@ test("対局と大会を 2 回書き出すと、全表が同じ順と値にな�
     CREATE TABLE deleted_accounts (id, completed_at_ms);
     INSERT INTO matches VALUES ('match', 'four-shogi', 'rated', 1, 2, ' { "score": 2 } ');
     INSERT INTO tournaments VALUES
-      ('past', '確定', 'four-shogi', NULL, 1, 2),
-      ('now', '未確定', 'four-shogi', NULL, NULL, NULL);
+      ('past', 7, '確定', 'four-shogi', NULL, 1, 2),
+      ('now', 8, '未確定', 'four-shogi', NULL, NULL, NULL);
     INSERT INTO tournament_entries VALUES ('a', 'past', 'player', 0), ('b', 'now', 'player', 0);
     INSERT INTO tournament_scores VALUES ('a', 'past', 12, 1, 1), ('b', 'now', 24, 2, NULL);
   `);
@@ -188,7 +188,7 @@ test("対局と大会を 2 回書き出すと、全表が同じ順と値にな�
     }) + "\n",
   );
   expect(files["tournaments.jsonl"]).toBe(
-    '{"key":"past","name":"確定","game":"four-shogi","starts_at_ms":null,"ends_at_ms":1,"finalized_at_ms":2}\n',
+    '{"key":"past","public_id":7,"name":"確定","game":"four-shogi","starts_at_ms":null,"ends_at_ms":1,"finalized_at_ms":2}\n',
   );
   expect(files["tournament_entries.jsonl"]).toBe(
     '{"id":"a","tournament_key":"past","account_id":"player","deleted":0}\n',

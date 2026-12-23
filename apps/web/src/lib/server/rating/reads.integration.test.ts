@@ -311,7 +311,7 @@ test("大会優勝は、レート戦を閉じているゲームでもゲーム�
   await db.batch([
     db.prepare("INSERT INTO accounts VALUES ('viewer', 0), ('other', 0)"),
     db.prepare(`
-      INSERT INTO legacy_tournaments VALUES
+      INSERT INTO legacy_tournaments (id, name, game_id, starts_at, ends_at, finalized_at) VALUES
         ('one', '大会', 'four-shogi', NULL, NULL, 0),
         ('two', '大会', 'four-shogi', NULL, NULL, 0),
         ('three', '大会', 'four-gomoku', NULL, NULL, 0),

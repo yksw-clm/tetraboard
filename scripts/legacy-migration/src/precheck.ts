@@ -123,7 +123,7 @@ async function run(
     ...pendingChecks.map(([table, , columns]) => ({ table, columns })),
     { table: "user", columns: ["id", "username", "createdAt", "updatedAt", "publicProfileId"] },
     { table: "account", columns: ["userId"] },
-    { table: "tournaments", columns: ["key", "game", "finalized_at_ms"] },
+    { table: "tournaments", columns: ["key", "game", "finalized_at_ms", "public_id", "published"] },
     { table: "tournament_entries", columns: ["id", "tournament_key", "account_id", "deleted"] },
     { table: "tournament_scores", columns: ["entry_id", "tournament_key", "games", "final_rank"] },
     { table: "guest_account_merges", columns: ["guest_id", "account_id"] },
@@ -212,6 +212,19 @@ async function run(
       "tournament_unknown_game",
       `SELECT COUNT(*) AS n FROM tournaments WHERE finalized_at_ms IS NOT NULL
       AND (game IS NULL OR game NOT IN ('four-shogi', 'four-reversi', 'four-gomoku'))`,
+    ),
+    tournament_invalid_number: await count(
+      "tournament_invalid_number",
+      `SELECT COUNT(*) AS n FROM tournaments WHERE finalized_at_ms IS NOT NULL
+      AND (public_id IS NULL OR typeof(public_id) <> 'integer' OR public_id < 1
+        OR public_id IN (
+          SELECT public_id FROM tournaments WHERE finalized_at_ms IS NOT NULL
+          GROUP BY public_id HAVING COUNT(*) > 1
+        ))`,
+    ),
+    tournament_unfinalized_published: await count(
+      "tournament_unfinalized_published",
+      "SELECT COUNT(*) AS n FROM tournaments WHERE published = 1 AND finalized_at_ms IS NULL",
     ),
   };
   const size = {
