@@ -3,21 +3,24 @@
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
-  import AppearancePicker from "./AppearancePicker.svelte";
-  import type { AppearanceFamily } from "./catalog";
+  import LazyBody from "#lib/sheet/LazyBody.svelte";
+  import { appearancePicker } from "./lazy.ts";
+  import { appearanceFamilyInfo, type AppearanceFamily } from "./catalog";
   import type { CurrentAppearance } from "./current.svelte";
 
   let {
     current,
     family,
     close,
+    load = appearancePicker.load,
   }: {
     current: CurrentAppearance;
     family: AppearanceFamily;
     close: () => void;
+    load?: typeof appearancePicker.load;
   } = $props();
   const desktop = new MediaQuery("min-width: 1024px");
-  const label = "盤と駒の見た目";
+  const label = $derived(appearanceFamilyInfo[family].title);
 </script>
 
 {#snippet contents()}
@@ -26,7 +29,11 @@
       <h2>{label}</h2>
       <Button variant="ghost" size="icon" aria-label="閉じる" onclick={close}>×</Button>
     </header>
-    <AppearancePicker {current} families={[family]} compact />
+    <LazyBody {load} failure="見た目の一覧を読み込めませんでした。">
+      {#snippet children(AppearancePicker)}
+        <AppearancePicker {current} families={[family]} compact />
+      {/snippet}
+    </LazyBody>
   </div>
 {/snippet}
 
@@ -68,6 +75,7 @@
       padding: 0;
     }
     .content {
+      --lazy-body-min-block-size: calc(var(--s8) * 5 + var(--s4));
       max-width: 480px;
       margin-inline: auto;
       padding-block: var(--s2) max(var(--s3), env(safe-area-inset-bottom));

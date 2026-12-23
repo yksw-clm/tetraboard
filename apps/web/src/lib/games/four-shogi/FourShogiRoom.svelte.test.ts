@@ -284,7 +284,7 @@ test("ルームのメタデータはサーバーで読んだゲームを使い�
       suspension: null,
       shape: shogiShape,
       players: new Map(),
-      appearance: { shogi: "standard" },
+      appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
       premium: false,
       canSave: false,
     },
@@ -311,7 +311,7 @@ test("利用停止中のルームでも帯を出さず、ヘッダーの高さ�
     suspension: null,
     shape: shogiShape,
     players: new Map(),
-    appearance: { shogi: "standard" },
+    appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
     premium: false,
     canSave: false,
   };
@@ -331,7 +331,7 @@ test("接続の利用停止の通知で、読み直した停止をシートに�
     suspension: null,
     shape: shogiShape,
     players: new Map(),
-    appearance: { shogi: "standard" },
+    appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
     premium: false,
     canSave: false,
   };
@@ -351,7 +351,8 @@ test("接続の利用停止の通知で、読み直した停止をシートに�
 
 test.each([
   ["four-shogi", 4, false, false],
-  ["reversi", 2, true, false],
+  ["reversi", 2, false, false],
+  ["reversi", 2, true, true],
   ["four-shogi", 4, true, true],
 ] as const)(
   "%s の見た目メニューを判定する（%i 席、保存 %s）",
@@ -362,7 +363,7 @@ test.each([
         suspension: null,
         shape: { gameId, seatCount },
         players: new Map(),
-        appearance: { shogi: "standard" },
+        appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
         premium: false,
         canSave,
       },
@@ -374,7 +375,11 @@ test.each([
       0,
     );
     await screen.getByRole("button", { name: "メニュー", exact: true }).click();
-    const entry = screen.getByRole("button", { name: "盤と駒の見た目" });
+    const name = gameId === "four-shogi" ? "盤と駒の見た目" : "盤と石の見た目";
+    const entry = screen.getByRole("button", { name });
     await expect.poll(() => entry.query()?.checkVisibility() ?? false).toBe(visible);
+    if (visible) await entry.click();
+    const dialog = screen.getByRole("dialog", { name });
+    await expect.poll(() => dialog.query()?.checkVisibility() ?? false).toBe(visible);
   },
 );

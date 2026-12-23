@@ -8,7 +8,7 @@
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
   import { lobbyGame } from "#lib/lobby/catalog.ts";
   import RulesSheet from "#lib/how-to-play/RulesSheet.svelte";
-  import { preloadHowToPlay } from "#lib/how-to-play/lazy.ts";
+  import { howToPlay } from "#lib/how-to-play/lazy.ts";
   import ChatSheet from "#lib/chat/ChatSheet.svelte";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
@@ -17,8 +17,10 @@
   import LeaveDialog from "./LeaveDialog.svelte";
   import ResignDialog from "./ResignDialog.svelte";
   import RoomAside from "./RoomAside.svelte";
+  import { appearanceFamilyInfo } from "#lib/appearance/catalog.ts";
+  import { appearancePicker } from "#lib/appearance/lazy.ts";
   import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
-  import { appearanceFamily } from "#lib/appearance/catalog.ts";
+  import { appearanceFamily } from "#lib/appearance/families.ts";
   import { useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
   import RoomHeader from "./RoomHeader.svelte";
   import RoomStage from "./RoomStage.svelte";
@@ -251,7 +253,8 @@
         soundPlayer.play(sounds);
         // 盤が出てから残りの音を読み、盤の規則や部品の読み込みと回線を取り合わない。
         soundPlayer.prepareRest();
-        preloadHowToPlay();
+        howToPlay.preload();
+        if (family && appearance?.canSave) appearancePicker.preload();
       });
       firstSoundSnapshot = false;
     }
@@ -461,9 +464,11 @@
   />
 {/snippet}
 
-<div class="room" class:result-open={resultOpen}>
+<div class="room" style={view.look} class:result-open={resultOpen}>
   <RoomHeader
-    appearance={family && appearance?.canSave ? () => (appearanceOpen = true) : undefined}
+    appearance={family && appearance?.canSave
+      ? { label: appearanceFamilyInfo[family].title, open: () => (appearanceOpen = true) }
+      : undefined}
     header={view.header}
     roomName={practice ? "CPU と練習" : snapshot?.name}
     share={canInvite ? invite : undefined}

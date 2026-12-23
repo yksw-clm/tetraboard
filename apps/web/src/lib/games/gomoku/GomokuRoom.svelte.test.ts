@@ -1,11 +1,17 @@
 import { SIZE, gomoku, type GomokuState } from "@tetraboard/gomoku";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { createRawSnippet } from "svelte";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
+import { createCurrentAppearance, useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
 import RoomView from "#lib/room/RoomView.svelte";
+import type { GameView } from "#lib/room/game-view.ts";
+import GomokuRoom from "./GomokuRoom.svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のルームと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
+
+vi.mock("#lib/appearance/current.svelte.ts", { spy: true });
 
 const transport = vi.hoisted(() => ({
   snapshot: undefined as ((value: RoomSnapshot, offset: number) => void) | undefined,
@@ -202,4 +208,33 @@ test("結果の五連の石に輪を描き、勝者の行に五連を表示す�
   await expect.element(dialog.getByText("五連", { exact: true })).toBeVisible();
   await expect.element(dialog.getByText(/石$/)).not.toBeInTheDocument();
   expect(screen.container.querySelectorAll(".board .highlight")).toHaveLength(5);
+});
+
+test("夜藍ではゲームの色の後に組の最後の手の輪の色を渡す", async () => {
+  const current = createCurrentAppearance({
+    appearance: { shogi: "standard", reversi: "standard", gomoku: "indigo" },
+    premium: true,
+    canSave: true,
+  });
+  const useAppearance = vi.mocked(useCurrentAppearance);
+  useAppearance.mockReturnValue(() => current);
+  try {
+    let look: string | undefined;
+    await render(GomokuRoom, {
+      snapshot: playing(doubleThree()),
+      ready: true,
+      serverTime: Date.now(),
+      selectionEpoch: 0,
+      act: () => {},
+      children: createRawSnippet<[GameView]>((view) => ({
+        render: () => "<div></div>",
+        setup: () => {
+          look = view().look;
+        },
+      })),
+    });
+    expect(look).toMatch(/^--last-move-mark:var\(--c-gomoku-last\);.*--last-move-mark:#c4b5fd;/);
+  } finally {
+    useAppearance.mockRestore();
+  }
 });

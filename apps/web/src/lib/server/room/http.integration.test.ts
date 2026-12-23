@@ -1,5 +1,9 @@
 import { env } from "cloudflare:workers";
-import type { ServerMessage } from "@tetraboard/realtime-api";
+import {
+  TICKET_PROTOCOL,
+  TICKET_PROTOCOL_PREFIX,
+  type ServerMessage,
+} from "@tetraboard/realtime-api";
 import { assert, expect, onTestFinished, test } from "vitest";
 import type { CreateRoomResponse, JoinRoomResponse, TicketResponse } from "../../room-api";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
@@ -45,10 +49,12 @@ async function openSocket(roomId: string, session: Session | null, ip: string) {
   });
   expect(response.status).toBe(201);
   const { ticket } = await response.json<TicketResponse>();
-  const url = new URL(`https://example.com/ws/rooms/${roomId}`);
-  url.searchParams.set("ticket", ticket);
-  const upgrade = await realtime.fetch(url.toString(), {
-    headers: { Upgrade: "websocket", "CF-Connecting-IP": ip },
+  const upgrade = await realtime.fetch(`https://example.com/ws/rooms/${roomId}`, {
+    headers: {
+      Upgrade: "websocket",
+      "CF-Connecting-IP": ip,
+      "Sec-WebSocket-Protocol": `${TICKET_PROTOCOL}, ${TICKET_PROTOCOL_PREFIX}${ticket}`,
+    },
   });
   expect(upgrade.status).toBe(101);
   const socket = upgrade.webSocket;

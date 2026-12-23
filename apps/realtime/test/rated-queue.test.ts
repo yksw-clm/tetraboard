@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import { ratedQueueSettings } from "@tetraboard/rating/public";
 import {
   ratedQueueClose,
+  TICKET_PROTOCOL,
   type MatchQueueRpc,
   type RatedQueueMessage,
   type GameRoomRpc,
@@ -17,6 +18,7 @@ import { START_SWITCH_NAME } from "../src/start-switch.ts";
 import { handleRequest } from "../src/ws-route.ts";
 import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
 import { snapshot, connect, pendingPlayer } from "./rated-room-fixture.ts";
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 
 const openGames = vi.hoisted(() => {
   vi.resetModules();
@@ -77,7 +79,7 @@ function fetchTicket(token: string, gameId = "reversi") {
   return queue.fetch("https://example.com/ws/rated/" + gameId, {
     headers: {
       Upgrade: "websocket",
-      "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${token}`,
+      ...ticketProtocolHeaders(token),
     },
   });
 }
@@ -147,28 +149,24 @@ test("券はゲームを確かめて 60 秒、1 回だけ受け付ける", async
   expect((await fetchTicket(expired)).status).toBe(401);
 });
 
-test.each(["protocol", "query"])("Worker から待ち行列につながる（%s）", async (via) => {
-  const fetchSocket = (token: string) => {
-    const url = new URL("https://example.com/ws/rated/reversi");
-    const headers = new Headers({ Upgrade: "websocket" });
-    if (via === "protocol") {
-      headers.set("Sec-WebSocket-Protocol", `tetraboard.v1, tetraboard.ticket.${token}`);
-    } else {
-      url.searchParams.set("ticket", token);
-    }
-    return handleRequest(new Request(url, { headers }), {
-      limiter: { limit: async () => ({ success: true }) },
-      rooms: exports.GameRoom,
-      queues: { getByName: () => queue },
-    });
+function fetchWorkerSocket(path: string, token?: string) {
+  const headers = {
+    Upgrade: "websocket",
+    ...(token === undefined ? {} : ticketProtocolHeaders(token)),
   };
+  return handleRequest(new Request(`https://example.com${path}`, { headers }), {
+    limiter: { limit: async () => ({ success: true }) },
+    rooms: exports.GameRoom,
+    queues: { getByName: () => queue },
+  });
+}
 
+test("Worker から待ち行列につながる", async () => {
+  const path = "/ws/rated/reversi";
   const token = await ticket("a");
-  const response = await fetchSocket(token);
+  const response = await fetchWorkerSocket(path, token);
   expect(response.status).toBe(101);
-  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(
-    via === "protocol" ? "tetraboard.v1" : null,
-  );
+  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(TICKET_PROTOCOL);
   const ws = response.webSocket;
   assert(ws);
   const message = new Promise<MessageEvent>((resolve) =>
@@ -182,10 +180,22 @@ test.each(["protocol", "query"])("Worker から待ち行列につながる（%s�
     paused: false,
     cpuFill: false,
   });
-  expect((await fetchSocket(token)).status).toBe(401);
+  expect((await fetchWorkerSocket(path, token)).status).toBe(401);
   const expired = await ticket("b");
   vi.setSystemTime(Date.now() + 60_000);
-  expect((await fetchSocket(expired)).status).toBe(401);
+  expect((await fetchWorkerSocket(path, expired)).status).toBe(401);
+});
+
+test("クエリだけの待ち行列の券は 401 になり、サブプロトコルでまだ使える", async () => {
+  const token = await ticket("a");
+  const rejected = await fetchWorkerSocket(`/ws/rated/reversi?ticket=${token}`);
+  expect(rejected.status).toBe(401);
+  const accepted = await fetchWorkerSocket("/ws/rated/reversi", token);
+  expect(accepted.status).toBe(101);
+  const ws = accepted.webSocket;
+  assert(ws);
+  ws.accept();
+  onTestFinished(() => ws.close());
 });
 
 test("休止後も指定のセッションと旧版の接続を閉じ、待ち行列では切断として扱う", async () => {

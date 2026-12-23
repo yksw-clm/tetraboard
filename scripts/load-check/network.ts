@@ -1,3 +1,4 @@
+import { TICKET_PROTOCOL, TICKET_PROTOCOL_PREFIX } from "@tetraboard/realtime-api";
 import { endpoint } from "./config.ts";
 import type { HttpKind, Metrics } from "./metrics.ts";
 
@@ -163,7 +164,8 @@ export class Network {
 
   async connect(roomId: string, ticket: string, signal: AbortSignal) {
     if (!(await this.buckets.ws.take(signal)) || signal.aborted) return null;
-    return new WebSocket(endpoint(this.origin, `/ws/rooms/${encodeURIComponent(roomId)}`, ticket), {
+    return new WebSocket(endpoint(this.origin, `/ws/rooms/${encodeURIComponent(roomId)}`, true), {
+      protocols: [TICKET_PROTOCOL, TICKET_PROTOCOL_PREFIX + ticket],
       headers: { Origin: this.origin, "User-Agent": "tetraboard-load-check" },
       proxy: "",
     });
