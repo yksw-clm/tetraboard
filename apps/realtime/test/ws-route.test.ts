@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { expect, onTestFinished, test, vi } from "vitest";
 import worker from "../src/index.ts";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
+import { readTicket } from "../src/ticket-request.ts";
 import { handleRequest } from "../src/ws-route.ts";
 
 vi.hoisted(() => vi.resetModules());
@@ -200,17 +201,17 @@ test("レート戦は上限を確かめてから 1 つの待ち行列に渡す",
 });
 
 test.each(["/ws/rooms/x", "/ws/rated/reversi"])(
-  "%s の内部要求にはクエリにも券を付ける",
+  "%s の内部要求は、クエリに券を足さずにそのまま渡す",
   async (path) => {
     const deps = fakeDeps(true);
     const protocol = `tetraboard.v1,  tetraboard.ticket.${validTicket}`;
-    const request = new Request(`https://example.com${path}?ticket=old&other=1`, {
+    const request = new Request(`https://example.com${path}?other=1`, {
       headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": protocol },
     });
     expect(await handleRequest(request, { ...deps, queues: deps.rooms })).toBe(deps.response);
     expect(deps.fetch).toHaveBeenCalledOnce();
     const forwarded = deps.fetch.mock.calls[0]![0];
-    expect(new URL(forwarded.url).searchParams.getAll("ticket")).toEqual([validTicket]);
+    expect(new URL(forwarded.url).searchParams.has("ticket")).toBe(false);
     expect(new URL(forwarded.url).searchParams.get("other")).toBe("1");
     expect(forwarded.headers.get("Sec-WebSocket-Protocol")).toBe(protocol);
     expect(forwarded.headers.get("Upgrade")).toBe("websocket");
@@ -239,12 +240,12 @@ test.each([
   expect(queues.rooms.getByName).not.toHaveBeenCalled();
 });
 
-/** クエリだけから券を読み、応答にサブプロトコルを付けない、前の版の Durable Object。 */
-function previousVersionObject() {
-  const received: (string | null)[] = [];
+/** 券を読んで 101 を返すが、応答にサブプロトコルを付けない Durable Object。 */
+function objectWithoutProtocol() {
+  const received: ReturnType<typeof readTicket>[] = [];
   const object = {
     async fetch(request: Request) {
-      received.push(new URL(request.url).searchParams.get("ticket"));
+      received.push(readTicket(request));
       const { 0: client, 1: server } = new WebSocketPair();
       server.accept();
       return new Response(null, { status: 101, webSocket: client });
@@ -254,9 +255,9 @@ function previousVersionObject() {
 }
 
 test.each(["/ws/rooms/x", "/ws/rated/reversi"])(
-  "サブプロトコルの券は、前の版の Durable Object にも届き、応答に tetraboard.v1 が付く（%s）",
+  "サブプロトコルの券は、そのまま Durable Object に届き、応答に tetraboard.v1 が付く（%s）",
   async (path) => {
-    const previous = previousVersionObject();
+    const room = objectWithoutProtocol();
     const { limiter } = fakeDeps(true);
     const request = new Request(`https://example.com${path}`, {
       headers: {
@@ -264,11 +265,11 @@ test.each(["/ws/rooms/x", "/ws/rated/reversi"])(
         "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${validTicket}`,
       },
     });
-    const response = await handleRequest(request, { limiter, rooms: previous, queues: previous });
+    const response = await handleRequest(request, { limiter, rooms: room, queues: room });
     expect(response.status).toBe(101);
     expect(response.webSocket).not.toBeNull();
     expect(response.headers.get("Sec-WebSocket-Protocol")).toBe("tetraboard.v1");
-    expect(previous.received).toEqual([validTicket]);
+    expect(room.received).toEqual([{ token: validTicket, via: "protocol" }]);
   },
 );
 
