@@ -8,6 +8,7 @@
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
   import { lobbyGame } from "#lib/lobby/catalog.ts";
   import RulesSheet from "#lib/how-to-play/RulesSheet.svelte";
+  import { preloadHowToPlay } from "#lib/how-to-play/lazy.ts";
   import ChatSheet from "#lib/chat/ChatSheet.svelte";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
@@ -250,6 +251,7 @@
         soundPlayer.play(sounds);
         // 盤が出てから残りの音を読み、盤の規則や部品の読み込みと回線を取り合わない。
         soundPlayer.prepareRest();
+        preloadHowToPlay();
       });
       firstSoundSnapshot = false;
     }
