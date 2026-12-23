@@ -14,6 +14,7 @@ import { parseReportNote } from "#lib/report/reasons.ts";
 import { isRoomId } from "#lib/server/room/room-id.ts";
 import {
   type Action,
+  hideChatMessage,
   listReports,
   moderateReports,
   parseReportTarget,
@@ -36,7 +37,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
   const now = Date.now();
   const [list, selected] = await Promise.all([
     listReports(env.DB, status, now),
-    target ? reportDetails(env.DB, status, target, now) : null,
+    target ? reportDetails(env.DB, env.GAME_ROOM, status, target, now) : null,
   ]);
   const id =
     selected && target && status !== "dismissed"
@@ -158,7 +159,52 @@ function handleSuspension(action: "suspend" | "unsuspend") {
   };
 }
 
+function handleChatMessage(hidden: boolean) {
+  return async ({ request, locals, url }: RequestEvent) => {
+    if (!locals.admin) error(404, "Not Found");
+    const form = await request.formData();
+    const value = form.get("target");
+    const target = parseReportTarget(typeof value === "string" ? value : null);
+    if (target?.kind !== "chat_message")
+      return fail(400, { message: "通報の対象を選んでください。" });
+    const memo = parseReportNote(form.get("memo") ?? undefined, 500);
+    if (memo === undefined)
+      return fail(400, {
+        message: "運営メモは改行以外の制御文字を使わず、500 文字以内で入力してください。",
+      });
+
+    const result = await hideChatMessage(env.DB, env.GAME_ROOM, {
+      target,
+      adminId: locals.admin,
+      hidden,
+      memo,
+      now: Date.now(),
+    });
+    switch (result) {
+      case "handled": {
+        const status =
+          reportStatuses.find((option) => option === url.searchParams.get("status")) ?? "open";
+        redirect(303, reportsHref(hidden ? "resolved" : status, target.kind, target.id));
+      }
+      case "room_gone":
+        return fail(404, { message: "ルームはもうありません。対応済みか却下にしてください。" });
+      case "message_gone":
+        return fail(404, {
+          message: "発言はもうルームにありません。対応済みか却下にしてください。",
+        });
+      case "not_found":
+        return fail(400, { message: "通報の対象を選んでください。" });
+      case "failed":
+        return fail(500, {
+          message: hidden ? "発言を伏せられませんでした。" : "伏せるのをやめられませんでした。",
+        });
+    }
+  };
+}
+
 export const actions = {
+  hideChatMessage: handleChatMessage(true),
+  unhideChatMessage: handleChatMessage(false),
   deleteBoardPost: async ({ request, locals }) => {
     if (!locals.admin) error(404, "Not Found");
     const form = await request.formData();

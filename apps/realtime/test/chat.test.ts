@@ -5,6 +5,7 @@ import {
   CHAT_INTERVAL_MS,
   parseChatText,
   type RoomResult,
+  type RoomSnapshot,
   type ServerMessage,
 } from "@tetraboard/realtime-api";
 import { assert, expect, onTestFinished, test, vi } from "vitest";
@@ -85,25 +86,63 @@ test("着席者の発言を全員に配り、接続直後に履歴を送る", as
   expect(await host.next()).toMatchObject({ result: { ok: true } });
   const [message] = update.messages;
   assert(message);
-  expect(unwrap(await room.chatMessage({ messageId: message.id }))).toEqual(message);
+  expect(unwrap(await room.chatMessage({ messageId: message.id }))).toEqual({
+    ...message,
+    hiddenAt: null,
+  });
   expect(await room.chatMessage({ messageId: "missing" })).toMatchObject({
     ok: false,
     error: { code: "chat_message_not_found" },
   });
+
+  const hide = (hidden: boolean) => room.hideChatMessage({ messageId: message.id, hidden });
+  const currentVersion = async () =>
+    unwrap<RoomSnapshot>(await room.snapshot({ playerId: null })).version;
+  const version = await currentVersion();
+  const { hiddenAt } = unwrap(await hide(true));
+  expect(hiddenAt).toBe(Date.now());
+  expect(await host.next()).toEqual(empty);
+  expect(await viewer.next()).toEqual(empty);
+  const newcomer = await connect(room, null);
+  expect(await newcomer.next()).toEqual(empty);
+  expect(unwrap(await room.chatMessage({ messageId: message.id }))).toEqual({
+    ...message,
+    hiddenAt,
+  });
+  expect(await room.hideChatMessage({ messageId: "missing", hidden: true })).toEqual({
+    ok: false,
+    error: { code: "chat_message_not_found" },
+  });
+  expect(
+    await exports.GameRoom.getByName("missing-chat-room").hideChatMessage({
+      messageId: message.id,
+      hidden: true,
+    }),
+  ).toEqual({ ok: false, error: { code: "room_not_found" } });
 
   const sendStamp = () => host.send({ type: "stamp", requestId: "stamp", stamp: "hello" });
   sendStamp();
   expect(await host.next()).toMatchObject({
     result: { ok: false, error: { code: "chat_rate_limited" } },
   });
+  vi.setSystemTime(message.sentAt + 1);
+  expect(unwrap(await hide(true))).toEqual({ hiddenAt });
+  for (const connection of [host, viewer, newcomer]) {
+    expect(await connection.next()).toEqual(empty);
+  }
+  expect(unwrap(await hide(false))).toEqual({ hiddenAt: null });
+  for (const connection of [host, viewer, newcomer]) {
+    expect(await connection.next()).toEqual({ ...empty, messages: [message] });
+  }
+  expect(await currentVersion()).toBe(version);
   vi.setSystemTime(message.sentAt + CHAT_INTERVAL_MS);
   sendStamp();
   const stampUpdate = await host.next();
   assert(stampUpdate?.type === "chat");
   expect(stampUpdate.messages).toMatchObject([{ kind: "stamp", stamp: "hello" }]);
   expect(await host.next()).toMatchObject({ result: { ok: true } });
-  const newcomer = await connect(room, null);
-  expect(await newcomer.next()).toEqual({
+  const reconnected = await connect(room, null);
+  expect(await reconnected.next()).toEqual({
     type: "chat",
     replace: true,
     messages: [message, ...stampUpdate.messages],

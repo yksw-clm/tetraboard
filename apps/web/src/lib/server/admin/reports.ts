@@ -1,3 +1,4 @@
+import { logError } from "@tetraboard/error-log";
 import { isBoardId } from "#lib/board/id.ts";
 import type { ChatStampId, GameRoomRpc } from "@tetraboard/realtime-api";
 import { coverKind, imageKinds, type ImageKind } from "#lib/images/kinds.ts";
@@ -128,6 +129,8 @@ export type Action =
   | "dismiss"
   | "reset_room_name"
   | "reset_display_name"
+  | "hide_chat_message"
+  | "unhide_chat_message"
   | ImageKind["resetAction"];
 
 interface ActionRow {
@@ -139,8 +142,36 @@ interface ActionRow {
   created_at: number;
 }
 
+type ChatMessageState =
+  | { kind: "shown" }
+  | { kind: "hidden"; hiddenAt: number }
+  | { kind: "room_gone" }
+  | { kind: "message_gone" }
+  | { kind: "unknown" };
+
+async function readChatMessageState(
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "chatMessage"> },
+  roomId: string | null,
+  messageId: string,
+): Promise<ChatMessageState> {
+  if (!roomId) return { kind: "unknown" };
+  try {
+    const result = await rooms.getByName(roomId).chatMessage({ messageId });
+    if (result.ok) {
+      const { hiddenAt } = result.value;
+      return hiddenAt === null ? { kind: "shown" } : { kind: "hidden", hiddenAt };
+    }
+    if (result.error.code === "room_not_found") return { kind: "room_gone" };
+    if (result.error.code === "chat_message_not_found") return { kind: "message_gone" };
+  } catch {
+    return { kind: "unknown" };
+  }
+  return { kind: "unknown" };
+}
+
 export async function reportDetails(
   db: D1Database,
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "chatMessage"> },
   status: ReportStatus,
   target: ReportTarget,
   now: number,
@@ -188,14 +219,17 @@ export async function reportDetails(
           AND status = ?4 AND created_at >= ?5 AND action_id IS NOT NULL
       ))
     ) AND actions.created_at >= ?3
-      AND (actions.action = 'dismiss') = (?4 = 'dismissed')
+      AND (
+        actions.action IN ('hide_chat_message', 'unhide_chat_message')
+        OR (actions.action = 'dismiss') = (?4 = 'dismissed')
+      )
     ORDER BY actions.created_at DESC, actions.id DESC
   `)
           // 対応の記録は 1 年見せる。対応前の名前と画像 ID は 180 日を過ぎたら見せない。
           .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status, cutoff)
           .all<ActionRow>();
   const item = present(latest);
-  const [players, currentCover, boardPost] = await Promise.all([
+  const [players, currentCover, boardPost, chatMessageState] = await Promise.all([
     loadPlayers(db, item.playerId ? [item.playerId] : []),
     // 公開の可否によらず、運営の操作で外れる画像を見せる。
     target.kind === "account"
@@ -217,6 +251,7 @@ export async function reportDetails(
             topic_deleted_at: number | null;
           }>()
       : null,
+    target.kind === "chat_message" ? readChatMessageState(rooms, latest.room_id, target.id) : null,
   ]);
   const player = item.playerId ? players.get(item.playerId) : undefined;
   return {
@@ -225,6 +260,7 @@ export async function reportDetails(
     currentAvatar: player?.avatar,
     currentCover,
     boardPost,
+    chatMessageState,
     boardAuthorId: target.kind === "board_post" ? latest.target_account_id : null,
     reports: results.map((row) => ({
       id: row.id,
@@ -331,4 +367,72 @@ export async function moderateReports(
   ]);
   // 片付けの文の数によらず、最後の文が状態の変更になる。
   return written.at(-1)!.meta.changes > 0 ? "handled" : "already_handled";
+}
+
+export async function hideChatMessage(
+  db: D1Database,
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "hideChatMessage"> },
+  {
+    target,
+    adminId,
+    hidden,
+    memo,
+    now,
+  }: {
+    target: ReportTarget;
+    adminId: string;
+    hidden: boolean;
+    memo: string | null;
+    now: number;
+  },
+): Promise<"handled" | "not_found" | "room_gone" | "message_gone" | "failed"> {
+  if (target.kind !== "chat_message") return "not_found";
+  const cutoff = now - REPORT_RETENTION_MS;
+  try {
+    const roomId = await db
+      .prepare(`
+        SELECT room_id FROM reports
+        WHERE target_kind = 'chat_message' AND target_id = ? AND created_at >= ?
+        ORDER BY created_at DESC, id DESC LIMIT 1
+      `)
+      .bind(target.id, cutoff)
+      .first<string>("room_id");
+    if (!roomId) return "not_found";
+
+    const result = await rooms.getByName(roomId).hideChatMessage({ messageId: target.id, hidden });
+    if (!result.ok) {
+      if (result.error.code === "room_not_found") return "room_gone";
+      if (result.error.code === "chat_message_not_found") return "message_gone";
+      return "failed";
+    }
+
+    const id = crypto.randomUUID();
+    const action = hidden ? "hide_chat_message" : "unhide_chat_message";
+    const open =
+      "target_kind = 'chat_message' AND target_id = ?1 AND status = 'open' AND created_at >= ?2";
+    await db.batch([
+      ...cleanupReports(db, now),
+      db
+        .prepare(`
+          INSERT INTO moderation_actions
+            (id, admin_id, action, target_kind, target_id, room_id, report_count, memo, detail, created_at)
+          VALUES (?3, ?4, ?5, 'chat_message', ?1, ?6,
+            (SELECT COUNT(*) FROM reports WHERE ${open} AND ?7), ?8, NULL, ?9)
+        `)
+        .bind(target.id, cutoff, id, adminId, action, roomId, hidden ? 1 : 0, memo, now),
+      ...(hidden
+        ? [
+            db
+              .prepare(`
+            UPDATE reports SET status = 'resolved', action_id = ?3, handled_at = ?4 WHERE ${open}
+          `)
+              .bind(target.id, cutoff, id, now),
+          ]
+        : []),
+    ]);
+    return "handled";
+  } catch {
+    logError("unexpected_error", { entry: "hideChatMessage" });
+    return "failed";
+  }
 }

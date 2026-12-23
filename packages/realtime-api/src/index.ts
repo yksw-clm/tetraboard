@@ -55,6 +55,8 @@ export type ChatMessage = {
   | { readonly kind: "stamp"; readonly stamp: ChatStampId }
 );
 
+export type StoredChatMessage = ChatMessage & { readonly hiddenAt: number | null };
+
 /** 参加者の ID。画面の Worker が決める。資格ではなく、ほかの参加者に見せてよい値。 */
 export type PlayerId = string;
 
@@ -374,7 +376,11 @@ export interface GameRoomRpc {
   rename(input: { readonly name: string }): Promise<RoomResult<RoomSnapshot>>;
   snapshot(input: { readonly playerId: PlayerId | null }): Promise<RoomResult<RoomSnapshot>>;
   /** 通報の写しに使う発言を読む。 */
-  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<ChatMessage>>;
+  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<StoredChatMessage>>;
+  hideChatMessage(input: {
+    readonly messageId: string;
+    readonly hidden: boolean;
+  }): Promise<RoomResult<{ readonly hiddenAt: number | null }>>;
   /** 始まった対局の棋譜を読む。 */
   record(): Promise<RoomResult<RoomRecord>>;
   /** 参加者または観戦者の使い捨ての入室券を発行する。 */

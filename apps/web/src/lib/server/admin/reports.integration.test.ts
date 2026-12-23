@@ -1,10 +1,21 @@
 import { avatarKind, coverKind } from "#lib/images/kinds.ts";
 import { env } from "cloudflare:workers";
-import { expect, test } from "vitest";
+import {
+  TICKET_PROTOCOL,
+  TICKET_PROTOCOL_PREFIX,
+  type ServerMessage,
+} from "@tetraboard/realtime-api";
+import { assert, expect, onTestFinished, test } from "vitest";
 import { actions } from "../../../routes/admin/reports/+page.server";
 import { reportResponse } from "../report/http";
 import { ACTION_RETENTION_MS, REPORT_RETENTION_MS } from "../report/retention";
-import { listReports, moderateReports, openTargetCount, reportDetails } from "./reports";
+import {
+  hideChatMessage,
+  listReports,
+  moderateReports,
+  openTargetCount,
+  reportDetails,
+} from "./reports";
 import { findAdminUser } from "./user-detail";
 
 const roomId = "0000000451";
@@ -75,7 +86,9 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
     { id: roomId, name: before, members: 1, guests: 1 },
   ]);
   expect(
-    (await reportDetails(env.DB, "open", target, now))?.reports.map((row) => row.accountId),
+    (await reportDetails(env.DB, env.GAME_ROOM, "open", target, now))?.reports.map(
+      (row) => row.accountId,
+    ),
   ).toEqual([member, member, guest]);
 
   const user = await findAdminUser(env.DB, member, "sent", "", now);
@@ -140,7 +153,9 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
     memo: "改名\n確認",
     detail: JSON.stringify({ from: before, to: "四人リバーシの部屋" }),
   });
-  expect((await reportDetails(env.DB, "resolved", target, now))?.actions).toHaveLength(2);
+  expect(
+    (await reportDetails(env.DB, env.GAME_ROOM, "resolved", target, now))?.actions,
+  ).toHaveLength(2);
   // 片付けが動く前でも、180 日を過ぎた detail は見せない。
   await oldAction(
     "unswept-action",
@@ -148,7 +163,7 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
     JSON.stringify({ from: before }),
   ).run();
   expect(
-    (await reportDetails(env.DB, "resolved", target, now))?.actions.map((row) => [
+    (await reportDetails(env.DB, env.GAME_ROOM, "resolved", target, now))?.actions.map((row) => [
       row.id,
       row.detail,
     ]),
@@ -172,7 +187,9 @@ test("集計は統合後の通報者を数え、ルーム名を戻して対応�
   expect(
     await moderateReports(env.DB, env.GAME_ROOM, { ...input, action: "reset_room_name" }),
   ).toBe("room_not_found");
-  expect((await reportDetails(env.DB, "open", missing, now))?.reports).toHaveLength(1);
+  expect((await reportDetails(env.DB, env.GAME_ROOM, "open", missing, now))?.reports).toHaveLength(
+    1,
+  );
   const outcomes = await Promise.all([
     moderateReports(env.DB, env.GAME_ROOM, { ...input, action: "resolve" }),
     moderateReports(env.DB, env.GAME_ROOM, { ...input, action: "dismiss" }),
@@ -249,10 +266,10 @@ test("名前を戻すと統合先の表示名だけを消し、不適切な名�
     avatar_preset: avatar,
   });
   // 暴言の通報は、名前を戻しても残る。
-  expect((await reportDetails(env.DB, "open", accountTarget, now))?.reports).toMatchObject([
-    { reason: "harassment" },
-  ]);
-  const resolved = await reportDetails(env.DB, "resolved", accountTarget, now);
+  expect(
+    (await reportDetails(env.DB, env.GAME_ROOM, "open", accountTarget, now))?.reports,
+  ).toMatchObject([{ reason: "harassment" }]);
+  const resolved = await reportDetails(env.DB, env.GAME_ROOM, "resolved", accountTarget, now);
   expect(resolved?.reports).toHaveLength(2);
   expect(resolved?.actions).toMatchObject([
     { action: "reset_display_name", detail: JSON.stringify({ from: "元の名前" }) },
@@ -301,9 +318,9 @@ test.each([avatarKind, coverKind])(
       merged,
       kind.reportReason,
     ).run();
-    expect((await reportDetails(env.DB, "open", accountTarget, now))?.currentCover).toBe(
-      kind === coverKind ? active : null,
-    );
+    expect(
+      (await reportDetails(env.DB, env.GAME_ROOM, "open", accountTarget, now))?.currentCover,
+    ).toBe(kind === coverKind ? active : null);
     expect(await reset()).toBe("handled");
     expect(await reset()).toBe("already_handled");
     expect(
@@ -346,3 +363,123 @@ test.each([avatarKind, coverKind])(
     ]);
   },
 );
+
+async function chatReport(id: string, messageId: string, room: string, status = "open") {
+  await env.DB.prepare(`
+    INSERT INTO reports
+      (id, reporter_id, target_kind, target_id, room_id, snapshot, reason, status, dedup_key, created_at)
+    VALUES (?1, ?1, 'chat_message', ?2, ?3, '{}', 'spam', ?4, ?2, ?5)
+  `)
+    .bind(id, messageId, room, status, now)
+    .run();
+}
+
+test("発言を伏せて通報を対応済みにし、戻す操作も記録する", async () => {
+  const chatRoomId = "0000000452";
+  const room = env.GAME_ROOM.getByName(chatRoomId);
+  const playerId = "chat-writer";
+  assert((await room.create({ roomId: chatRoomId, name: before, gameId, hostId: playerId })).ok);
+  assert((await room.join({ playerId })).ok);
+  const ticket = await room.issueTicket({ playerId });
+  assert(ticket.ok);
+  const realtime = (env as typeof env & { REALTIME: Fetcher }).REALTIME;
+  const response = await realtime.fetch(`https://example.com/ws/rooms/${chatRoomId}`, {
+    headers: {
+      Upgrade: "websocket",
+      "CF-Connecting-IP": "192.0.2.45",
+      "Sec-WebSocket-Protocol": `${TICKET_PROTOCOL}, ${TICKET_PROTOCOL_PREFIX}${ticket.value.ticket}`,
+    },
+  });
+  const socket = response.webSocket;
+  assert(socket);
+  const posted = new Promise<ServerMessage>((resolve) => {
+    socket.addEventListener("message", ({ data }) => {
+      const message = JSON.parse(data) as ServerMessage;
+      if (message.type === "chat" && !message.replace) resolve(message);
+    });
+  });
+  socket.accept();
+  onTestFinished(() => socket.close());
+  socket.send(JSON.stringify({ type: "chat", requestId: "reported", text: "通報する発言" }));
+  const event = await posted;
+  assert(event.type === "chat");
+  const [message] = event.messages;
+  assert(message);
+  const chatTarget = { kind: "chat_message", id: message.id } as const;
+  await chatReport("chat-open", chatTarget.id, chatRoomId);
+  await chatReport("chat-dismissed", chatTarget.id, chatRoomId, "dismissed");
+  const details = (status: "open" | "resolved" | "dismissed") =>
+    reportDetails(env.DB, env.GAME_ROOM, status, chatTarget, now + 2);
+  const moderate = (hidden: boolean) =>
+    hideChatMessage(env.DB, env.GAME_ROOM, {
+      adminId,
+      target: chatTarget,
+      hidden,
+      memo: "運営メモ",
+      now: now + Number(!hidden),
+    });
+  expect((await details("open"))?.chatMessageState).toEqual({ kind: "shown" });
+  expect(await moderate(true)).toBe("handled");
+  expect(await details("open")).toBeNull();
+  const hidden = await room.chatMessage({ messageId: chatTarget.id });
+  assert(hidden.ok);
+  expect(hidden.value.hiddenAt).toEqual(expect.any(Number));
+  expect((await details("resolved"))?.chatMessageState).toEqual({
+    kind: "hidden",
+    hiddenAt: hidden.value.hiddenAt,
+  });
+  const logged = () =>
+    env.DB.prepare(`
+      SELECT action, room_id, report_count, memo, detail FROM moderation_actions
+      WHERE target_id = ? ORDER BY created_at
+    `)
+      .bind(chatTarget.id)
+      .all();
+  const hiddenAction = {
+    action: "hide_chat_message",
+    room_id: chatRoomId,
+    report_count: 1,
+    memo: "運営メモ",
+    detail: null,
+  };
+  expect((await logged()).results).toEqual([hiddenAction]);
+  expect(
+    await env.DB.prepare(`
+    SELECT r.status, a.action FROM reports r JOIN moderation_actions a ON a.id = r.action_id
+    WHERE r.id = 'chat-open'
+  `).first(),
+  ).toEqual({ status: "resolved", action: "hide_chat_message" });
+  expect(await moderate(false)).toBe("handled");
+  expect(await room.chatMessage({ messageId: chatTarget.id })).toEqual({
+    ok: true,
+    value: { ...message, hiddenAt: null },
+  });
+  expect((await logged()).results).toEqual([
+    hiddenAction,
+    { ...hiddenAction, action: "unhide_chat_message", report_count: 0 },
+  ]);
+  for (const status of ["resolved", "dismissed"] as const) {
+    expect((await details(status))?.actions.map(({ action }) => action)).toEqual([
+      "unhide_chat_message",
+      "hide_chat_message",
+    ]);
+  }
+});
+
+test("発言のルームがなければ通報を未対応のまま残す", async () => {
+  const chatTarget = { kind: "chat_message", id: "gone-message" } as const;
+  await chatReport("chat-gone", chatTarget.id, "0000000453");
+  expect(
+    await hideChatMessage(env.DB, env.GAME_ROOM, {
+      adminId,
+      target: chatTarget,
+      hidden: true,
+      memo: null,
+      now,
+    }),
+  ).toBe("room_gone");
+  expect(await reportDetails(env.DB, env.GAME_ROOM, "open", chatTarget, now)).toMatchObject({
+    chatMessageState: { kind: "room_gone" },
+    reports: [{ id: "chat-gone" }],
+  });
+});
