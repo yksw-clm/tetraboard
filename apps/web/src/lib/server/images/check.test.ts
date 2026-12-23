@@ -1,7 +1,8 @@
+import { coverKind } from "#lib/images/kinds.ts";
 import { expect, test } from "vitest";
 import { avatarSize } from "./avatars";
 import { checkImage } from "#lib/images/check.ts";
-import { png, vp8, vp8l, vp8x, webp, webpChunk } from "./test-image";
+import { coverJpeg, png, vp8, vp8l, vp8x, webp, webpChunk } from "./test-image";
 
 test.each([webp(vp8()), webp(vp8l()), webp(vp8x(), webpChunk("ALPH", Uint8Array.of(0)), vp8())])(
   "WebP の静止画のヘッダーを通す (%#)",
@@ -53,5 +54,26 @@ test("末尾や長さが壊れた画像と、別の形式を断る", () => {
     new TextEncoder().encode("GIF89a000000"),
   ]) {
     expect(checkImage(image, avatarSize)).toBeNull();
+  }
+});
+
+test("JPEG のベースラインとプログレッシブをカバーで通す", () => {
+  for (const image of [coverJpeg(), coverJpeg({ progressive: true })]) {
+    expect(checkImage(image, coverKind.size, coverKind.formats)).toEqual({ format: "jpeg" });
+    expect(checkImage(image, coverKind.size)).toBeNull();
+  }
+});
+
+test("JPEG の Exif、寸法違い、切断、重複した SOF、本文を超える長さを断る", () => {
+  const badLength = coverJpeg();
+  badLength[4] = 0xff;
+  for (const image of [
+    coverJpeg({ exif: true }),
+    coverJpeg({ width: 256 }),
+    coverJpeg().subarray(0, -1),
+    coverJpeg({ duplicateFrame: true }),
+    badLength,
+  ]) {
+    expect(checkImage(image, coverKind.size, coverKind.formats)).toBeNull();
   }
 });

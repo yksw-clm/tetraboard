@@ -1,6 +1,7 @@
+import { imageKinds } from "#lib/images/kinds.ts";
 import { waitUntil } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
-import { deleteRetiredAccountImages, sweepAvatarImages } from "#lib/server/images/sweep.ts";
+import { deleteRetiredAccountImages, sweepImages } from "#lib/server/images/sweep.ts";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { resolveRatedEntries, type RoomEntryStatus } from "@tetraboard/rating-store";
 import { accountIds, deletionSql, hasSeat, hasSession } from "@tetraboard/account-deletion";
@@ -82,9 +83,13 @@ export async function deleteAccount(
         db,
         bucket,
         accounts.map(({ account_id }) => account_id),
-      ).catch(() => logError("background_failed", { entry: "avatar_account_deletion" }));
-      await sweepAvatarImages(db, bucket, now).catch(() =>
-        logError("background_failed", { entry: "avatar_sweep" }),
+      ).catch(() => logError("background_failed", { entry: "account_image_deletion" }));
+      await Promise.all(
+        imageKinds.map((kind) =>
+          sweepImages(kind, db, bucket, now).catch(() =>
+            logError("background_failed", { entry: `${kind.name}_sweep` }),
+          ),
+        ),
       );
     };
     waitUntil(clean());

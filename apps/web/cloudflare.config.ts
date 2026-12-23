@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => {
       ...(config.webDomains ? { domains: config.webDomains } : {}),
       env: {
         DB: bindings.d1(config.database),
+        COVER_UPLOADS: bindings.text(config.coverUploads),
         AVATAR_UPLOADS: bindings.text(config.avatarUploads),
         PREMIUM_CHECKOUT: bindings.text(config.premiumCheckout),
         ...(config.usageDataset
