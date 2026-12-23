@@ -160,8 +160,9 @@ test("新しい対局中の印と所在確認に失敗した印はレート戦�
     status: "playing",
   });
   expect(isPlaying).not.toHaveBeenCalled();
-  await env.DB.prepare("UPDATE playing_seats SET created_at = 0 WHERE account_id = ?")
-    .bind(accountId)
+  // 猶予の 60 秒を過ぎ、所在確認の失敗でも消す 12 時間より新しい印。
+  await env.DB.prepare("UPDATE playing_seats SET created_at = ? WHERE account_id = ?")
+    .bind(Date.now() - 60 * 60 * 1000, accountId)
     .run();
   isPlaying.mockRejectedValueOnce(new Error("RPC"));
   response = await post();
