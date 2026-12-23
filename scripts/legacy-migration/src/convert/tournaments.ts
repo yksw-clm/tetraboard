@@ -42,8 +42,16 @@ export function convertTournaments(
   bots: Set<string>,
   choicesPath?: string,
 ) {
+  const numbers = new Set<number>();
   const tournaments = readRows(source, "tournaments.jsonl")
-    .map((input) => ({ id: stringField(input, "key"), input }))
+    .map((input) => {
+      const number = input.row.public_id;
+      if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1)
+        invalid(input, "大会の番号（public_id）は 1 以上の整数");
+      if (numbers.has(number)) invalid(input, "大会の番号は大会ごとに別");
+      numbers.add(number);
+      return { id: stringField(input, "key"), number, input };
+    })
     .toSorted((a, b) => compare(a.id, b.id));
   const choices = readChoices(choicesPath, new Set(tournaments.map(({ id }) => id)));
   const excluded = {
@@ -60,6 +68,7 @@ export function convertTournaments(
   const legacy_tournament_results = [];
   const overlaps = new Map<string, number>();
   let skippedTournaments = 0;
+  let maxMovedNumber = 0;
   const entries = new Map<string, { id: string; input: InputRow }[]>();
   for (const input of readRows(source, "tournament_entries.jsonl")) {
     const key = stringField(input, "tournament_key");
@@ -74,7 +83,7 @@ export function convertTournaments(
     ]),
   );
   const users = new Set(readRows(source, "user.jsonl").map((input) => stringField(input, "id")));
-  for (const { id, input } of tournaments) {
+  for (const { id, number, input } of tournaments) {
     const list = entries.get(id) ?? [];
     entries.delete(id);
     const game_id = input.row.game;
@@ -138,8 +147,10 @@ export function convertTournaments(
       continue;
     }
     excluded.merged_duplicate += overlaps.get(id) ?? 0;
+    maxMovedNumber = Math.max(maxMovedNumber, number);
     legacy_tournaments.push({
       id,
+      number,
       name: stringField(input, "name"),
       game_id,
       starts_at: timestamp(input, "starts_at_ms"),
@@ -159,6 +170,9 @@ export function convertTournaments(
       results: legacy_tournament_results.length,
       excluded,
       skippedTournaments,
+      numbersAboveMoved: [...numbers]
+        .filter((number) => number > maxMovedNumber)
+        .toSorted((a, b) => a - b),
       choicesWithoutOverlap: [...choices.keys()].filter((key) => !overlaps.has(key)).length,
       overlaps: Object.fromEntries(overlaps),
     },

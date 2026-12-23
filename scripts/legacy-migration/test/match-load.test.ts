@@ -29,6 +29,7 @@ async function fixture() {
   writeRows(source, "tournaments.jsonl", [
     {
       key,
+      public_id: 7,
       name: "作り物の大会",
       game: "four-shogi",
       starts_at_ms: null,
@@ -105,6 +106,7 @@ test("分割した棋譜の途中で止まっても、流し直して検算し�
   for (const sql of Object.values(snapshot(join(work, "load-matches"))))
     expect(new TextEncoder().encode(sql).length).toBeLessThanOrEqual(90_000);
   expect(verify(work, true, d1, stage)).toBe(true);
+  expect(db.prepare("SELECT number FROM legacy_tournaments").all()).toEqual([{ number: 7 }]);
   expect(db.prepare("SELECT rank FROM legacy_tournament_results").all()).toEqual([{ rank: 1 }]);
   db.exec("UPDATE match_events SET events = '[]'");
   expect(verify(work, true, d1, stage)).toBe(false);
@@ -120,6 +122,21 @@ test("分割した棋譜の途中で止まっても、流し直して検算し�
     db.prepare("SELECT account_id FROM deleted_accounts WHERE account_id = '別の退会'").get(),
   ).toBeDefined();
   expect(cleanup(work, false, () => d1)).toBe(true);
+});
+
+test("投入先の別の大会と番号が重なれば、書き込む前に止める", async () => {
+  const { work, db, d1 } = await fixture();
+  db.exec(
+    "INSERT INTO legacy_tournaments (id, name, game_id, finalized_at, number) VALUES ('other', '別の大会', 'four-shogi', 1, 7)",
+  );
+  const batch = vi.spyOn(d1, "batch");
+  const execute = vi.spyOn(d1, "execute");
+  expect(await load(work, false, () => d1, false, stage)).toBe("collision");
+  expect(batch).not.toHaveBeenCalled();
+  expect(execute).not.toHaveBeenCalled();
+  expect(readObject(join(work, "reports"), "preflight-matches.json")).toMatchObject({
+    legacy_tournaments: { id: 0, number: 1 },
+  });
 });
 
 function reportMismatches(work: string, ids: string[], unsupported = false, missingDetail = false) {

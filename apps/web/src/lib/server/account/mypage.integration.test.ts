@@ -482,7 +482,7 @@ test("公開レートと直近30局、大会優勝を戦績と同じ batch で�
       )
       .bind(own),
     db.prepare(`
-      INSERT INTO legacy_tournaments VALUES
+      INSERT INTO legacy_tournaments (id, name, game_id, starts_at, ends_at, finalized_at) VALUES
         ('mypage-tournament-1', '大会', 'four-shogi', NULL, NULL, 0),
         ('mypage-tournament-2', '大会', 'four-reversi', NULL, NULL, 0),
         ('mypage-tournament-3', '大会', 'four-reversi', NULL, NULL, 0)

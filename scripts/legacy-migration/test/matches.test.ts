@@ -164,6 +164,7 @@ test.each([undefined, "keep-target", "skip"] as const)(
     const other = "00000000-0000-4000-8000-000000000002";
     const tournament = {
       key,
+      public_id: 10,
       name: "作り物の大会",
       game: "four-shogi",
       starts_at_ms: null,
@@ -172,9 +173,10 @@ test.each([undefined, "keep-target", "skip"] as const)(
     };
     writeRows(source, "tournaments.jsonl", [
       tournament,
-      { ...tournament, key: other, game: "four-gomoku" },
-      { ...tournament, key: "draft", finalized_at_ms: null },
-      { ...tournament, key: "unsupported", game: "shogi" },
+      { ...tournament, key: other, public_id: 7, game: "four-gomoku" },
+      { ...tournament, key: "draft", public_id: 12, finalized_at_ms: null },
+      { ...tournament, key: "unsupported", public_id: 11, game: "shogi" },
+      { ...tournament, key: "earlier-draft", public_id: 5, finalized_at_ms: null },
     ]);
     const entries = [
       [key, guest, 0],
@@ -220,6 +222,7 @@ test.each([undefined, "keep-target", "skip"] as const)(
     expect(tournaments.map(({ id }) => id)).toEqual(skip ? [other] : [key, other]);
     expect(tournaments.at(-1)).toEqual({
       id: other,
+      number: 7,
       name: tournament.name,
       game_id: "four-gomoku",
       starts_at: null,
@@ -234,6 +237,7 @@ test.each([undefined, "keep-target", "skip"] as const)(
         tournaments: tournaments.length,
         results: results.length,
         skippedTournaments: Number(skip),
+        numbersAboveMoved: skip ? [10, 11, 12] : [11, 12],
         choicesWithoutOverlap: Number(choice !== undefined),
         overlaps: { [key]: 1 },
         excluded: {
@@ -257,6 +261,40 @@ test.each([undefined, "keep-target", "skip"] as const)(
     }
   },
 );
+
+test.each([
+  [null, "four-shogi", 1, false, "大会の番号（public_id）は 1 以上の整数"],
+  [0, "four-shogi", null, false, "大会の番号（public_id）は 1 以上の整数"],
+  [1.5, "shogi", 1, false, "大会の番号（public_id）は 1 以上の整数"],
+  ["2", "four-shogi", 1, true, "大会の番号（public_id）は 1 以上の整数"],
+  [1, "four-shogi", null, false, "大会の番号は大会ごとに別"],
+] as const)(
+  "大会の番号 %s が不正なら書き出しの 2 行目で止まる",
+  async (number, game, finalized_at_ms, skip, error) => {
+    const { work, bots, source } = await prepare();
+    writeRows(source, "tournaments.jsonl", [
+      { key: "z", public_id: 1, game: "four-shogi", finalized_at_ms: 1 },
+      { key: "a", public_id: number, game, finalized_at_ms },
+    ]);
+    const path = join(work, "choices.txt");
+    if (skip) writeFileSync(path, "a skip\n");
+    await expect(convertMatches(work, bots, false, skip ? path : undefined)).rejects.toThrow(
+      `tournaments.jsonl:2: ${error}`,
+    );
+  },
+);
+
+test("移した大会がなければ移さなかった番号をすべて報告する", async () => {
+  const { work, bots, source } = await prepare();
+  writeRows(source, "tournaments.jsonl", [
+    { key: "draft", public_id: 7, game: "four-shogi", finalized_at_ms: null },
+    { key: "unsupported", public_id: 3, game: "shogi", finalized_at_ms: 1 },
+  ]);
+  await convertMatches(work, bots, false);
+  expect(readObject(join(work, "reports"), "convert-matches.json")).toMatchObject({
+    tournaments: { tournaments: 0, numbersAboveMoved: [3, 7] },
+  });
+});
 
 test("分類、棋譜、席とアカウントを変換し、同じファイルを作り直す", async () => {
   const { work, bots, source, output } = await prepare();

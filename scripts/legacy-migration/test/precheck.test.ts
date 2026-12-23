@@ -18,7 +18,7 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
     CREATE TABLE deleted_accounts (completed_at_ms);
     CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId);
     CREATE TABLE account (userId);
-    CREATE TABLE tournaments (key, game, finalized_at_ms);
+    CREATE TABLE tournaments (key, game, finalized_at_ms, public_id, published);
     CREATE TABLE tournament_entries (id, tournament_key, account_id, deleted);
     CREATE TABLE tournament_scores (entry_id, tournament_key, games, final_rank);
     CREATE TABLE matches (record_json);
@@ -48,6 +48,8 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
         tournament_merged_collision: 0,
         tournament_unknown_account: 0,
         tournament_unknown_game: 0,
+        tournament_invalid_number: 0,
+        tournament_unfinalized_published: 0,
       },
       profiles: {
         duplicate_handle: 0,
@@ -68,8 +70,11 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
     INSERT INTO account VALUES ('member');
     INSERT INTO room_index VALUES ('waiting', 0, 1), ('waiting', 0, 0), ('waiting', 1, 1);
     INSERT INTO tournaments VALUES
-      ('final', 'four-shogi', 1), ('other', 'four-reversi', 1), ('third', 'four-gomoku', 1),
-      ('bad', 'unsupported-game', 1), ('unfinished', 'unsupported-game', NULL);
+      ('final', 'four-shogi', 1, 1, 1), ('other', 'four-reversi', 1, 2, 1),
+      ('third', 'four-gomoku', 1, 2, 1), ('bad', 'unsupported-game', 1, 3, 1),
+      ('missing-number', 'four-shogi', 1, NULL, 1), ('zero-number', 'four-shogi', 1, 0, 1),
+      ('fractional-number', 'four-shogi', 1, 1.5, 1), ('text-number', 'four-shogi', 1, '4', 1),
+      ('unfinished', 'unsupported-game', NULL, 1, 1), ('draft', 'four-shogi', NULL, NULL, 0);
     INSERT INTO tournament_entries VALUES
       ('final-guest', 'final', 'guest', 0), ('final-member', 'final', 'member', 0),
       ('final-missing', 'final', 'missing', 0), ('final-deleted', 'final', 'deleted', 1), ('final-null', 'final', NULL, 0),
@@ -89,7 +94,7 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
   print.mockClear();
   expect(await run()).toBe(0);
   const reviewWarning =
-    "リハーサルで確かめる（変換で止まるか除かれる見込み）: room_index、duplicate_handle、invalid_created_at、invalid_updated_at、invalid_public_profile_id、guest_handle、tournament_merged_collision、tournament_unknown_account、tournament_unknown_game";
+    "リハーサルで確かめる（変換で止まるか除かれる見込み）: room_index、duplicate_handle、invalid_created_at、invalid_updated_at、invalid_public_profile_id、guest_handle、tournament_merged_collision、tournament_unknown_account、tournament_unknown_game、tournament_invalid_number、tournament_unfinalized_published";
   expect(print.mock.calls).toEqual([["待たずに進める"], [reviewWarning]]);
   expect(report()).toMatchObject({
     wait: { room_index: 0, ...pending },
@@ -100,6 +105,8 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
         tournament_merged_collision: 1,
         tournament_unknown_account: 1,
         tournament_unknown_game: 1,
+        tournament_invalid_number: 6,
+        tournament_unfinalized_published: 1,
       },
       profiles: {
         duplicate_handle: 1,
@@ -166,7 +173,7 @@ function precheckTables() {
     CREATE TABLE deleted_accounts (completed_at_ms);
     CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId);
     CREATE TABLE account (userId);
-    CREATE TABLE tournaments (key, game, finalized_at_ms);
+    CREATE TABLE tournaments (key, game, finalized_at_ms, public_id, published);
     CREATE TABLE tournament_entries (id, tournament_key, account_id, deleted);
     CREATE TABLE tournament_scores (entry_id, tournament_key, games, final_rank);
     CREATE TABLE matches (record_json);

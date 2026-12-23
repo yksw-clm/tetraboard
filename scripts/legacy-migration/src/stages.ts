@@ -127,8 +127,9 @@ const tableStages = {
         table: "legacy_tournaments",
         key: "id",
         strings: ["id", "name", "game_id"],
-        integers: ["finalized_at"],
+        integers: ["number", "finalized_at"],
         nullableIntegers: ["starts_at", "ends_at"],
+        unique: [["number"]],
         cleanupGuard:
           "NOT EXISTS (SELECT 1 FROM legacy_tournament_results WHERE tournament_id = legacy_tournaments.id)",
       },
