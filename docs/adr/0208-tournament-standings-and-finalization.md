@@ -2,7 +2,7 @@
 
 - 状態: 提案
 - 日付: 2026-12-23
-- 変える ADR: [0172](0172-tournaments.md)（決定 9 の、確定する所と知らせの突き合わせの手順、決定 4 の `tournament_results` の列）、[0199](0199-tournament-queue.md)（決定 9 の組の記録を、確定のあとに片付ける）、[0190](0190-notification-bell.md)（大会の結果のお知らせを、確定と同じ batch で書く）、[0080](0080-account-deletion.md)（旧版の大会の結果を退会で消さずに残す）
+- 変える ADR: [0172](0172-tournaments.md)（決定 9 の、確定する所と知らせの突き合わせの手順、決定 4 の `tournament_results` の列）、[0199](0199-tournament-queue.md)（決定 9 の組の記録を、確定のあとに片付ける）、[0190](0190-notification-bell.md)（大会の結果のお知らせを、確定と同じ batch で書く）
 
 ## 状況
 
@@ -56,7 +56,7 @@
 - `tournament_results` は次の列を持つ。主キーは `(tournament_id, account_id)`。`account_id` は確定したときの統合先の内部 ID で、`accounts` への外部キーにしない（0172 の決定 4・10）。
   - `rank`、`units`（12 単位で 1 点）、`games`、`rank_sum`、`knockouts`（四人将棋だけ。ほかは NULL）、`firsts`、`seconds`、`thirds`、`fourths`
 - 優勝の回数（6b）のために、`(account_id, rank)` の索引を付ける。
-- `legacy_tournament_results` を、`accounts` への外部キーのない表に作り直す（0172 の決定 10）。中身と索引はそのまま移す。退会しても旧版の結果の行は残り、名前は「退会したプレイヤー」と出る。
+- `legacy_tournament_results` を、`accounts` への外部キーのない表に作り直す（0172 の決定 10、[0080](0080-account-deletion.md) の変更）。中身と索引はそのまま移す。退会しても旧版の結果の行は残り、名前は「退会したプレイヤー」と出る。
 - ゲストの片付け（0157）の「記録のあるゲスト」に、`tournament_results` の行がある人を足す。
 
 ### 5. 順位の計算は確定と暫定で同じ文と同じ関数を使う
