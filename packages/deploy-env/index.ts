@@ -71,6 +71,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       favorite: staging ? "2014" : "1014",
       usage: staging ? "2015" : "1015",
       usageVisit: staging ? "2016" : "1016",
+      clientError: staging ? "2023" : "1023",
       ratedTicket: staging ? "2017" : "1017",
       premium: staging ? "2018" : "1018",
       loginMethod: staging ? "2019" : "1019",

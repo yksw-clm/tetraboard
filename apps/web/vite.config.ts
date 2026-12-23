@@ -6,6 +6,7 @@ import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { browserContextOptions, browserInstances } from "../../vitest.browser.ts";
 import { serverCpuGuard } from "./src/vite/server-cpu-guard.ts";
+import { clientErrorsScript } from "./src/vite/client-errors-script.ts";
 
 // 起動方法にかかわらず、両 Worker が同じ dev registry を使う（ADR 0005）。
 process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
@@ -15,8 +16,11 @@ process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
 export default defineConfig({
   plugins: [
     serverCpuGuard(),
+    clientErrorsScript(),
     sveltekit({
       compilerOptions: {
+        // 別の worktree でも、共有パッケージの CSS と JS のハッシュを揃える（ADR 0205）。
+        rootDir: fileURLToPath(new URL("../../", import.meta.url)),
         // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
         runes: ({ filename }) =>
           filename.split(/[/\\]/).includes("node_modules") ? undefined : true,
@@ -46,6 +50,7 @@ export default defineConfig({
   // ブラウザと同じ origin から realtime の WebSocket につなぐ（ADR 0007）。
   server: { proxy: { "/ws": { target: "http://localhost:5174", ws: true } } },
   worker: { format: "es" },
+  build: { sourcemap: process.env.TB_SOURCEMAP === "1" ? "hidden" : false },
   test: {
     expect: { requireAssertions: true },
     projects: [
@@ -89,6 +94,9 @@ export default defineConfig({
                     return {
                       status: response?.status(),
                       policy: await response?.headerValue("content-security-policy"),
+                      clientErrorsInstalled: await page.evaluate(
+                        () => !!window["__tbClientErrors"],
+                      ),
                       errors,
                     };
                   } finally {
@@ -116,7 +124,7 @@ export default defineConfig({
           name: "server",
           environment: "node",
           include: ["src/**/*.{test,spec}.{js,ts}"],
-          exclude: ["src/**/*.svelte.{test,spec}.{js,ts}", "src/lib/server/**"],
+          exclude: ["src/**/*.svelte.{test,spec}.{js,ts}", "src/lib/server/!(client-errors)/**"],
         },
       },
     ],

@@ -100,6 +100,10 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.usageVisit,
           simple: { limit: 30, period: 60 },
         }),
+        CLIENT_ERROR_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.clientError,
+          simple: { limit: 10, period: 60 },
+        }),
         RATED_TICKET_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.ratedTicket,
           simple: { limit: 30, period: 60 },
