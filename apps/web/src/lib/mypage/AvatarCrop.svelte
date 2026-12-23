@@ -338,14 +338,14 @@
   .window {
     position: absolute;
     inset: 0 calc(100% / 6);
-    border-inline: 2px dashed white;
-    box-shadow: 0 0 0 999px rgb(0 0 0 / 50%);
+    border-inline: 3px dashed white;
+    box-shadow: 0 0 0 999px rgb(0 0 0 / 62%);
     pointer-events: none;
   }
   .pc .window {
     inset: 14.84375% 0;
     border: 0;
-    border-block: 2px dashed white;
+    border-block: 3px dashed white;
   }
   .name-zone {
     position: absolute;

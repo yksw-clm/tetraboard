@@ -271,7 +271,7 @@ test("カバーの位置を合わせて保存し、編集の操作を44pxで押�
       .toHaveAttribute("aria-pressed", "true");
     await crop.getByRole("button", { name: "大きくする" }).click();
     await crop.getByRole("button", { name: "決める" }).click();
-    await expect.element(screen.getByRole("button", { name: "カバーを変える" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "カバーを変える" })).toHaveFocus();
     expect(send).not.toHaveBeenCalled();
     await screen.getByRole("button", { name: "保存", exact: true }).click();
     await expect.poll(() => send.mock.calls.length).toBe(2);

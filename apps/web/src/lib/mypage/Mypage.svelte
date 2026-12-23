@@ -10,6 +10,7 @@
     cover = null,
     coverUploads = "closed",
     premium = false,
+    coverEntry = false,
     hasSelectedCover = false,
     mypage,
     statsEntry,
@@ -21,6 +22,7 @@
     cover?: string | null;
     coverUploads?: "open" | "closed";
     premium?: boolean;
+    coverEntry?: boolean;
     hasSelectedCover?: boolean;
     mypage: MypageData;
     statsEntry?: boolean | undefined;
@@ -36,6 +38,7 @@
     {cover}
     {coverUploads}
     {premium}
+    {coverEntry}
     {hasSelectedCover}
     createdAt={mypage.createdAt}
     total={mypage.total}

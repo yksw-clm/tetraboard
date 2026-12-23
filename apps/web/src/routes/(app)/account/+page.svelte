@@ -13,6 +13,7 @@
     cover={data.cover}
     coverUploads={data.coverUploads}
     premium={data.premium}
+    coverEntry={data.coverEntry}
     hasSelectedCover={data.hasSelectedCover}
     account={data.account}
     mypage={data.mypage}

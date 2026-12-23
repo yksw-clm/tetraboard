@@ -129,3 +129,41 @@ test("カバーの WebP が上限を超えると品質を下げて出し直す",
   expect(qualities).toEqual([0.9, 0.8]);
   expect(typeof result === "string" ? result : result.blob.size).toBe(coverWebp().length);
 });
+
+test("WebP を作れないカバーは白で不透明にしてから JPEG にする", async () => {
+  const operations: Array<string | number[]> = [];
+  const context = {
+    globalCompositeOperation: "source-over",
+    fillStyle: "",
+    save() {},
+    fillRect(...box: number[]) {
+      operations.push(this.globalCompositeOperation, this.fillStyle, box);
+    },
+    restore() {},
+  };
+  const canvas = {
+    ...coverKind.size,
+    getContext: () => context,
+    toBlob(callback: BlobCallback, type: string) {
+      operations.push(type);
+      callback(
+        type === "image/webp"
+          ? new Blob([], { type: "image/png" })
+          : new Blob([coverJpeg({ exif: true })], { type }),
+      );
+    },
+  } as unknown as HTMLCanvasElement;
+  const result = await encodeCover(canvas);
+  expect(operations).toEqual([
+    "destination-over",
+    "#fff",
+    [0, 0, 1500, 500],
+    "image/webp",
+    "image/jpeg",
+  ]);
+  if (typeof result === "string") throw new Error(result);
+  expect(result.blob.type).toBe("image/jpeg");
+  const bytes = new Uint8Array(await result.blob.arrayBuffer());
+  expect(bytes).toEqual(coverJpeg());
+  expect(checkImage(bytes, coverKind)).toEqual({ format: "jpeg" });
+});

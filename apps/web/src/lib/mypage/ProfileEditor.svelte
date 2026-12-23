@@ -34,6 +34,7 @@
     cover = null,
     coverUploads = "closed",
     premium = false,
+    coverEntry = false,
     hasSelectedCover = false,
     now = Date.now(),
   }: {
@@ -44,6 +45,7 @@
     cover?: string | null;
     coverUploads?: "open" | "closed";
     premium?: boolean;
+    coverEntry?: boolean;
     hasSelectedCover?: boolean;
     now?: number;
   } = $props();
@@ -133,11 +135,18 @@
     premium_required: "カバー画像を設定するには Premium が必要です。",
   };
 
-  async function errorMessage(response: Response, fallback: string): Promise<string> {
+  async function errorMessage(
+    response: Response,
+    fallback: string,
+    upload?: "avatars" | "covers",
+  ): Promise<string> {
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string; limit?: string; nextAt?: number };
     } | null;
     const detail = body?.error;
+    if (upload === "covers" || (upload === undefined && detail?.code === "premium_required")) {
+      coverChange = undefined;
+    }
     if (detail?.code === "account_suspended" && suspensionNotice) {
       close();
       suspensionNotice.rejected("いまはプロフィールを変えられません");
@@ -151,7 +160,8 @@
     }
     if (detail?.code === "image_limit") {
       const retryAfter = Number(response.headers.get("Retry-After"));
-      const rule = "画像を上げられるのは 24 時間に 5 回までです。";
+      const subject = upload === "covers" ? "カバー画像" : "アイコン";
+      const rule = `${subject}は 24 時間に 5 回まで上げられます。`;
       return retryAfter > 0 && Number.isFinite(retryAfter)
         ? rule + `${clock.format(Date.now() + retryAfter * 1000)}からまた上げられます。`
         : rule;
@@ -232,7 +242,18 @@
   async function back() {
     finishCrop();
     await tick();
-    (cropKind === "cover" ? coverButton : avatarButton)?.focus();
+    if (cropKind === "cover") focusCoverAction();
+    else avatarButton?.focus();
+  }
+
+  function focusCoverAction() {
+    (coverButton ?? editor?.querySelector("h2"))?.focus();
+  }
+
+  async function resetCover(change: null | undefined) {
+    coverChange = change;
+    await tick();
+    focusCoverAction();
   }
 
   function useCrop(result: DraftImage, source: ImageBitmap) {
@@ -310,6 +331,7 @@
           error = await errorMessage(
             uploaded,
             uploaded.status === 404 ? messages.uploads_paused! : failure,
+            kind,
           );
           return;
         }
@@ -433,12 +455,12 @@
                 type="button"
                 class="cover-action"
                 disabled={saving || reading}
-                onclick={() => (coverChange = null)}
+                onclick={() => resetCover(coverChange ? undefined : null)}
               >
-                外す
+                {coverChange ? "取り消す" : "外す"}
               </button>
             {/if}
-          {:else}
+          {:else if coverEntry}
             <a class="cover-action" href="/premium">
               {@render camera()}カバー画像<PremiumBadge --premium-badge-font-size="11px" />
             </a>
@@ -451,10 +473,10 @@
             topActions
             {avatar}
             {details}
-            actions={premium && !canUploadCover && !hasCover ? undefined : coverActions}
+            actions={(premium ? canUploadCover || hasCover : coverEntry) ? coverActions : undefined}
           />
         </div>
-        {#if !premium}
+        {#if !premium && (hasCover || coverEntry)}
           <p class="cover-note">
             {#if hasCover}
               <span>Premium が切れたので、カバー画像は隠れています。</span>
@@ -462,7 +484,7 @@
                 type="button"
                 class="note-action"
                 disabled={saving || reading}
-                onclick={() => (coverChange = null)}
+                onclick={() => resetCover(null)}
               >
                 外す
               </button>
@@ -732,6 +754,7 @@
     color: var(--c-accent-text);
     font: inherit;
     font-weight: var(--fw-strong);
+    text-decoration: underline;
     cursor: pointer;
   }
   .chip {

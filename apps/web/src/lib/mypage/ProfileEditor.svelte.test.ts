@@ -342,6 +342,7 @@ test.each([
   },
   {
     premium: false,
+    coverEntry: true,
     cover: null,
     hasSelectedCover: false,
     coverUploads: "open",
@@ -351,6 +352,7 @@ test.each([
   },
   {
     premium: false,
+    coverEntry: true,
     cover: null,
     hasSelectedCover: true,
     coverUploads: "open",
@@ -376,6 +378,26 @@ test.each([
     note: null,
     remove: false,
   },
+  {
+    premium: false,
+    coverEntry: false,
+    cover: null,
+    hasSelectedCover: false,
+    coverUploads: "closed",
+    choose: null,
+    note: null,
+    remove: false,
+  },
+  {
+    premium: false,
+    coverEntry: false,
+    cover: null,
+    hasSelectedCover: true,
+    coverUploads: "closed",
+    choose: null,
+    note: "Premium が切れたので、カバー画像は隠れています。",
+    remove: true,
+  },
 ] as const)(
   "カバーの操作を資格と受付に合わせる ($premium, $hasSelectedCover, $coverUploads)",
   async ({ choose, note, remove, ...props }) => {
@@ -386,9 +408,12 @@ test.each([
       choose ? [choose] : [],
     );
     expect(screen.container.querySelector(".cover-action[href='/premium']") !== null).toBe(
-      !props.premium,
+      "coverEntry" in props && props.coverEntry,
     );
     expect(screen.container.querySelector(".cover-note span")?.textContent).toBe(note ?? undefined);
+    expect(screen.container.querySelector(".cover-note a")?.getAttribute("href")).toBe(
+      "coverEntry" in props && props.coverEntry && !props.hasSelectedCover ? "/premium" : undefined,
+    );
     expect(screen.getByRole("button", { name: "外す", exact: true }).elements()).toHaveLength(
       Number(remove),
     );
@@ -404,6 +429,7 @@ test("期限が切れて隠れたカバーの削除は保存時にだけ送る",
       hasSelectedCover: true,
     });
     await screen.getByRole("button", { name: "外す", exact: true }).click();
+    await expect.element(screen.getByRole("heading", { name: "プロフィールの編集" })).toHaveFocus();
     expect(send).not.toHaveBeenCalled();
     await screen.getByRole("button", { name: "保存", exact: true }).click();
     expect(send).toHaveBeenCalledWith(
@@ -415,3 +441,78 @@ test("期限が切れて隠れたカバーの削除は保存時にだけ送る",
     send.mockRestore();
   }
 });
+
+test("カバーを取り消すと保存済みの画像に戻り、外すと追加にフォーカスする", async () => {
+  const screen = await render(ProfileEditor, {
+    account,
+    close: () => {},
+    premium: true,
+    cover: "saved-cover",
+    coverUploads: "open",
+  });
+  const changeCover = screen.getByRole("button", { name: "カバーを変える" });
+  await expect.element(changeCover).toBeVisible();
+  const input = screen.container.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!;
+  await selectTestImage(input);
+  await screen.getByRole("button", { name: "戻る" }).click();
+  await expect.element(changeCover).toHaveFocus();
+
+  await selectTestImage(
+    screen.container.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!,
+  );
+  await screen.getByRole("button", { name: "決める" }).click();
+  await expect.element(changeCover).toHaveFocus();
+  await screen.getByRole("button", { name: "取り消す" }).click();
+  await expect.element(changeCover).toHaveFocus();
+  expect(screen.container.querySelector(".cover img")?.getAttribute("src")).toBe(
+    "/api/images/covers/saved-cover",
+  );
+
+  await screen.getByRole("button", { name: "外す", exact: true }).click();
+  await expect.element(screen.getByRole("button", { name: "カバーを追加" })).toHaveFocus();
+});
+
+test.each([
+  ["premium_required", 403, "カバー画像を設定するには Premium が必要です。"],
+  ["uploads_paused", 503, "今は画像を上げられません。"],
+  ["image_limit", 429, "カバー画像は 24 時間に 5 回まで上げられます。"],
+] as const)(
+  "カバーの受付エラー %s のあとも名前の変更を保存できる",
+  async (code, status, message) => {
+    const send = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ error: { code } }, { status }))
+      .mockResolvedValueOnce(Response.json({}));
+    try {
+      const screen = await render(ProfileEditor, {
+        account,
+        close: () => {},
+        premium: true,
+        cover: "saved-cover",
+        coverUploads: "open",
+      });
+      await screen.getByRole("textbox", { name: "名前" }).fill("ねこ棋士");
+      await selectTestImage(
+        screen.container.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!,
+      );
+      await screen.getByRole("button", { name: "決める" }).click();
+      const save = screen.getByRole("button", { name: "保存", exact: true });
+      await save.click();
+      await expect.element(screen.getByRole("alert")).toHaveTextContent(message);
+      await expect
+        .element(screen.getByRole("button", { name: "取り消す" }))
+        .not.toBeInTheDocument();
+      expect(screen.container.querySelector(".cover img")?.getAttribute("src")).toBe(
+        "/api/images/covers/saved-cover",
+      );
+      expect(send).toHaveBeenCalledTimes(1);
+      await save.click();
+      expect(send.mock.calls[1]?.[0]).toBe("/api/account/profile");
+      const body = JSON.parse(send.mock.calls[1]![1]!.body as string);
+      expect(body).toHaveProperty("name", "ねこ棋士");
+      expect(body).not.toHaveProperty("cover");
+    } finally {
+      send.mockRestore();
+    }
+  },
+);

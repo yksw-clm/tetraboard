@@ -23,6 +23,7 @@ test.each([
           cover: null,
           coverUploads: "closed",
           premium: false,
+          coverEntry: false,
           hasSelectedCover: false,
           avatarUploads: "closed",
           mypage: {

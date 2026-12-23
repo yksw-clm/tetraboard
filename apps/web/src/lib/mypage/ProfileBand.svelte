@@ -16,6 +16,7 @@
     cover = null,
     coverUploads = "closed",
     premium = false,
+    coverEntry = false,
     hasSelectedCover = false,
     createdAt,
     total,
@@ -27,6 +28,7 @@
     cover?: string | null;
     coverUploads?: "open" | "closed";
     premium?: boolean;
+    coverEntry?: boolean;
     hasSelectedCover?: boolean;
     createdAt: number | null;
     total: number;
@@ -89,6 +91,7 @@
     {cover}
     {coverUploads}
     {premium}
+    {coverEntry}
     {hasSelectedCover}
     close={() => (editing = false)}
   />

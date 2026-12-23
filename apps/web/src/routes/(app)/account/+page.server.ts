@@ -4,6 +4,7 @@ import { emptyMypage, readMypage } from "#lib/server/account/mypage.ts";
 import { readHandleClaims } from "#lib/server/profile/handle-quota.ts";
 import { imageSwitch } from "#lib/server/images/switch.ts";
 import type { MypageData } from "#lib/mypage/records.ts";
+import { premiumEntry } from "#lib/premium/entry.ts";
 import { statsAccess } from "#lib/mypage/stats-access.ts";
 import { isPremium } from "#lib/server/premium/entitlement.ts";
 import { premiumOffered } from "#lib/server/premium/offer.ts";
@@ -16,6 +17,7 @@ type AccountPage = {
   cover: string | null;
   coverUploads: "open" | "closed";
   premium: boolean;
+  coverEntry: boolean;
   hasSelectedCover: boolean;
   avatarUploads: "open" | "closed";
   handleChange?: HandleChange;
@@ -32,6 +34,7 @@ export const load = (async ({ locals, parent }): Promise<AccountPage> => {
       avatarUploads: "closed",
       coverUploads: "closed",
       premium: false,
+      coverEntry: false,
       hasSelectedCover: false,
     };
   const [mypage, handleChange, uploadsOpen, cover, selectedCover] = await Promise.all([
@@ -50,7 +53,9 @@ export const load = (async ({ locals, parent }): Promise<AccountPage> => {
   const coverUploads = uploadsOpen && env.COVER_UPLOADS === "open" ? "open" : "closed";
   const { premiumUntil, ...records } = mypage;
   const premium = isPremium(premiumUntil ?? null, now);
-  const statsEntry = statsAccess(premium, premiumOffered(env)) !== "hidden";
+  const offered = premiumOffered(env);
+  const statsEntry = statsAccess(premium, offered) !== "hidden";
+  const coverEntry = premiumEntry(premium, offered && coverUploads === "open") === "entry";
   const result: AccountPage = {
     mypage: records,
     now,
@@ -58,6 +63,7 @@ export const load = (async ({ locals, parent }): Promise<AccountPage> => {
     avatarUploads,
     coverUploads,
     premium,
+    coverEntry,
     hasSelectedCover: selectedCover,
     statsEntry,
   };
