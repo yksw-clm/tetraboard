@@ -111,6 +111,8 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     events,
     viewerSeat: 0,
     viewerPremium: false,
+    premium: false,
+    canSave: true,
     appearance: { shogi: "standard" },
     advantageAccess: "hidden",
     placements: outcome.placements,
@@ -120,10 +122,16 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
   expect(await loadPage(publicId, "spectator-premium").data).toMatchObject({
     viewerSeat: null,
     viewerPremium: true,
+    premium: true,
+    canSave: true,
     appearance: { shogi: "dark" },
     advantageAccess: "graph",
   });
-  expect(await loadPage(publicId).data).toMatchObject({ viewerSeat: null, viewerPremium: false });
+  expect(await loadPage(publicId).data).toMatchObject({
+    viewerSeat: null,
+    viewerPremium: false,
+    canSave: false,
+  });
 
   const steps = replaySteps(reversi, isAutomaticEvent, record);
   const positions = steps?.map((step, index) => replayPosition(reversi, record, step, index));

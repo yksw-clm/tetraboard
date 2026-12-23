@@ -15,6 +15,7 @@
     waitingSubtitle,
     layoutClass,
     home,
+    appearance,
     report,
     rules,
     soundMenu = false,
@@ -40,6 +41,7 @@
     shareLabel?: string;
     shareIconPath?: string;
     shareAriaLabel?: string;
+    appearance?: () => void;
     report?: () => void;
     rules?: () => void;
     soundMenu?: boolean;
@@ -103,6 +105,18 @@
           {settings.sound === "off" ? "効果音をオンにする" : "効果音をオフにする"}
         </Button>
       {/if}
+      {#if appearance}
+        <Button
+          variant="menu"
+          aria-haspopup="dialog"
+          onclick={() => {
+            close(true);
+            appearance?.();
+          }}
+        >
+          盤と駒の見た目
+        </Button>
+      {/if}
       {#if report}
         <Button
           variant="menu"
@@ -118,7 +132,7 @@
   </Menu>
 {/snippet}
 
-<header class={layoutClass} class:with-menu={soundMenu || report || rules}>
+<header class={layoutClass} class:with-menu={soundMenu || appearance || report || rules}>
   <div class="desktop exit">
     <Button onclick={home}>{@render (homeIcon ?? exitIcon)()}{homeLabel}</Button>
   </div>
@@ -172,7 +186,7 @@
       {#if unread}<span class="unread" aria-hidden="true"></span>{/if}
     </div>
   {/if}
-  {#if soundMenu || report || rules}
+  {#if soundMenu || appearance || report || rules}
     <div class="desktop menu-anchor" class:menu-at-end={!share && !rightLabel}>
       {@render menu(false)}
     </div>

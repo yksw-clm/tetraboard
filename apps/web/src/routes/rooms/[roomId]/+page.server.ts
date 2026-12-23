@@ -14,8 +14,7 @@ export const load: PageServerLoad = async ({ params, request, locals, setHeaders
   });
   if (room === "not_found") error(404, { message: "ルームが見つかりません", roomNotFound: true });
   const ownAppearance = readAppearance(env.DB, locals.session?.accountId ?? null);
-  if (!room)
-    return { suspension, shape: null, players: new Map(), appearance: await ownAppearance };
+  if (!room) return { suspension, shape: null, players: new Map(), ...(await ownAppearance) };
   const { seats, ...shape } = room;
   const [players, appearance] = await Promise.all([
     loadPlayers(
@@ -24,5 +23,5 @@ export const load: PageServerLoad = async ({ params, request, locals, setHeaders
     ),
     ownAppearance,
   ]);
-  return { suspension, shape, players, appearance };
+  return { suspension, shape, players, ...appearance };
 };

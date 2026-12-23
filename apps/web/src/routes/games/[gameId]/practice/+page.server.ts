@@ -19,5 +19,5 @@ export const load: PageServerLoad = async ({ params, locals, setHeaders }) => {
     account.state === "none"
       ? { name: "ゲスト" }
       : { name: account.profile.name, avatar: account.profile.avatar };
-  return { game, player, appearance };
+  return { game, player, ...appearance };
 };
