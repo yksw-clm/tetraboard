@@ -14,19 +14,13 @@ import { newShortId } from "@tetraboard/short-id";
 import { ratedEntryGraceMs } from "@tetraboard/rating-store";
 import { findGame } from "../games.ts";
 import { readTicket } from "../ticket-request.ts";
-import { HEARTBEAT_TIMEOUT_MS } from "../room/presence.ts";
-import { blockingEntry, formRoom, matchStartPaused, shuffle } from "./formation.ts";
+import { expireHeartbeats } from "../queue/heartbeat.ts";
+import { matchStartPaused, shuffle } from "../queue/formation.ts";
+import { consume, deleteTickets, issue } from "../queue/tickets.ts";
+import { blockingEntry, formRoom } from "./formation.ts";
 import { isQueueOpen } from "./open.ts";
 import { pairPlayers, type Group } from "./pairing.ts";
-import {
-  consume,
-  deleteTickets,
-  issue,
-  migrate,
-  saveProgress,
-  type Player,
-  type Progress,
-} from "./storage.ts";
+import { migrate, saveProgress, type Player, type Progress } from "./storage.ts";
 
 const graceMs = 45_000;
 const matchedMs = 90_000;
@@ -73,7 +67,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
   issueTicket(input: RatedTicketInput): ReturnType<MatchQueueRpc["issueTicket"]> {
     return guard("MatchQueue.issueTicket", () =>
       isQueueOpen(input.gameId)
-        ? { ok: true, value: { ticket: issue(this.#sql, input) } }
+        ? { ok: true, value: { ticket: issue(this.#sql, { ...input, kind: "rated" }) } }
         : { ok: false, error: { code: "rated_closed" } },
     );
   }
@@ -111,7 +105,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     if (!gameId || !isQueueOpen(gameId)) return new Response(null, { status: 404 });
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response(null, { status: 426 });
-    const ticket = consume(this.#sql, readTicket(request) ?? "");
+    const ticket = consume(this.#sql, readTicket(request) ?? "", "rated");
     if (!ticket || ticket.gameId !== gameId) return new Response(null, { status: 401 });
     const { accountId, rating, issuedAt, session } = ticket;
     const now = Date.now();
@@ -308,17 +302,10 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
   }
 
   #heartbeats(now: number) {
-    let next = Infinity;
-    for (const [id, ws] of this.#sockets) {
-      const { acceptedAt } = ws.deserializeAttachment() as Attachment;
-      const last = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
-      const at = Math.max(acceptedAt, last) + HEARTBEAT_TIMEOUT_MS;
-      if (at <= now || ws.readyState !== WebSocket.OPEN) {
-        this.#disconnect(id, now);
-        close(ws, "heartbeat_timeout");
-      } else next = Math.min(next, at);
-    }
-    return next;
+    return expireHeartbeats(this.ctx, this.#sockets, now, (id, ws) => {
+      this.#disconnect(id, now);
+      close(ws, "heartbeat_timeout");
+    });
   }
 
   #pending() {
@@ -486,7 +473,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
         await this.#finish(room_id, JSON.parse(progress) as Progress, true);
       }
       if (retry <= Date.now() && this.#plan(Date.now()).groups.length) {
-        if (await matchStartPaused()) {
+        if (await matchStartPaused("MatchQueue.alarm")) {
           retry = Date.now() + 30_000;
           this.#pausedGames = new Set(this.#plan(Date.now()).groups.map(({ gameId }) => gameId));
         } else {

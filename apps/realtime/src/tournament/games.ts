@@ -1,3 +1,6 @@
+import { tournamentCpuMedian } from "@tetraboard/tournament";
+import { findGame } from "../games.ts";
+import { closestTier } from "../rated/pairing.ts";
 import { fourShogi } from "@tetraboard/four-shogi";
 import { fourReversi } from "@tetraboard/four-reversi";
 import type { ForfeitReason, TimeControl } from "@tetraboard/game-core";
@@ -30,6 +33,7 @@ function readForfeits(detail: unknown, shogi: boolean): ReadonlyMap<number, Forf
 }
 
 interface TournamentGame {
+  cpuLevel: (mus: number[]) => unknown;
   settings: (timeControl: TimeControl) => unknown;
   forfeits: (detail: unknown) => ReadonlyMap<number, ForfeitReason>;
 }
@@ -45,6 +49,9 @@ export const tournamentGames = new Map<string, TournamentGame>([
         timeControl,
       }),
       forfeits: (detail) => readForfeits(detail, true),
+      cpuLevel: (mus) => ({
+        rated: closestTier(findGame(fourShogi.id)!.ratedCpu!.tiers, tournamentCpuMedian(mus)).id,
+      }),
     },
   ],
   [
@@ -52,6 +59,7 @@ export const tournamentGames = new Map<string, TournamentGame>([
     {
       settings: (timeControl) => ({ ...fourReversi.defaultSettings, mode: "singles", timeControl }),
       forfeits: (detail) => readForfeits(detail, false),
+      cpuLevel: () => 2,
     },
   ],
 ]);

@@ -104,6 +104,12 @@ export type TournamentAbortReason = "nobody" | "left" | "ended" | "paused";
 
 /** 大会の待ち合わせ（TournamentQueue）が受ける、ルームからの知らせ（ADR 0179 決定 5）。 */
 export interface TournamentQueueRpc {
+  issueTicket(
+    input: TournamentTicketInput,
+  ): Promise<
+    { ok: true; value: { ticket: string } } | { ok: false; error: { code: "tournament_closed" } }
+  >;
+  endSession(input: EndSessionInput): Promise<void>;
   tournamentRoomStarted(input: { roomId: string; replaced: readonly PlayerId[] }): Promise<void>;
   tournamentRoomAborted(input: {
     roomId: string;
@@ -111,6 +117,22 @@ export interface TournamentQueueRpc {
     returnees: readonly PlayerId[];
   }): Promise<void>;
   tournamentRoomSaved(input: { roomId: string; matchId: string }): Promise<void>;
+}
+
+export interface TournamentQueueInfo {
+  id: string;
+  gameId: string;
+  startsAt: number;
+  endsAt: number;
+  settings: CreateTournamentRoomInput["settings"];
+}
+
+export interface TournamentTicketInput {
+  tournament: TournamentQueueInfo;
+  accountId: PlayerId;
+  session: string;
+  mu: number;
+  addressKey: string | null;
 }
 
 /** 見る人ごとのルームの状態。 */
@@ -414,6 +436,29 @@ export type RatedQueueMessage =
   | { type: "waiting"; others: number; paused: boolean; cpuFill?: boolean }
   | { type: "matched"; roomId: string }
   | { type: "rated_in_progress"; roomId: string; status: "playing" | "finished" };
+
+export const tournamentQueueClose = {
+  heartbeat_timeout: ratedQueueClose.heartbeat_timeout,
+  replaced: ratedQueueClose.replaced,
+  matching: ratedQueueClose.matching,
+  cancelled: ratedQueueClose.cancelled,
+  account_deleted: ratedQueueClose.account_deleted,
+  account_suspended: ratedQueueClose.account_suspended,
+  create_failed: ratedQueueClose.create_failed,
+  playing_elsewhere: 4011,
+  closed: 4012,
+} as const;
+
+export type TournamentQueueMessage =
+  | {
+      type: "waiting";
+      people: number;
+      nextDepartureAt: number | null;
+      lastDepartureAt: number | null;
+      paused: boolean;
+      serverNow: number;
+    }
+  | { type: "matched"; roomId: string };
 
 export interface RatedTicketInput {
   gameId: string;
