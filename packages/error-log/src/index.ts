@@ -4,6 +4,7 @@ export type ErrorEvent =
   | "match_archive_failed"
   | "rated_release_failed"
   | "rated_queue_notice_failed"
+  | "tournament_queue_notice_failed"
   | "rating_error"
   | "rating_conflict"
   | "open_room_index_failed"

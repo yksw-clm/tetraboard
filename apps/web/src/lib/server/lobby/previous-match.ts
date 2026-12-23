@@ -25,6 +25,7 @@ export async function readPreviousMatch(
   accountId: string,
   parseSettings: (gameId: string, settings: unknown) => unknown,
 ): Promise<PreviousMatch | null> {
+  // 大会の対局は、ふつうのルームとして作り直せないので除く（ADR 0179 決定 6）。
   // 本人と統合元（0029 の統合は 1 段）ごとに、(account_id, ended_at) の索引で最新の 1 行だけを引く。
   // IN でまとめると、全部の対局を並べ替えてから 1 件を取ることになる（ADR 0030 の決定 5）。
   const { results: sources } = await db
@@ -34,7 +35,9 @@ export async function readPreviousMatch(
   const latest = db.prepare(
     `SELECT match_id, seat, ended_at FROM match_players
      WHERE account_id = ? AND ended_at IS NOT NULL
-     AND EXISTS (SELECT 1 FROM matches WHERE id = match_id AND origin = 'room')
+     AND EXISTS (
+       SELECT 1 FROM matches WHERE id = match_id AND origin = 'room' AND tournament_id IS NULL
+     )
      ORDER BY ended_at DESC LIMIT 1`,
   );
   const rows = (

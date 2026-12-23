@@ -87,6 +87,7 @@ test.each([
       seats,
       hostId: "p0",
       rated: null,
+      tournament: null,
       yourSeat: 0,
       leftSeats: [],
       readySeats: cpuSeats,

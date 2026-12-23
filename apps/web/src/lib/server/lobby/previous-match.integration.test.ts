@@ -123,3 +123,17 @@ test("前回がレート戦なら設定や CPU の席を引き継がない", asy
     endedAt: 10,
   });
 });
+
+test("大会の対局は前回の続きから除き、その前のふつうの対局を読む", async () => {
+  const account = "lobby-tournament";
+  const cpu = { level: 1 };
+  await saveMatch("lobby-before-tournament", 10, [{ account }, cpu, cpu, cpu]);
+  await saveMatch("lobby-tournament-match", 11, [{ account }, cpu, cpu, cpu]);
+  await env.DB.prepare("UPDATE matches SET tournament_id = 'winter' WHERE id = ?")
+    .bind("lobby-tournament-match")
+    .run();
+  expect(await readPreviousMatch(env.DB, account, parseSettings)).toMatchObject({
+    kind: "cpu",
+    endedAt: 10,
+  });
+});

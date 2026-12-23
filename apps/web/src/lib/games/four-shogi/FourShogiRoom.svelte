@@ -55,6 +55,7 @@
       !game ||
       !allowResign ||
       snapshot.rated !== null ||
+      snapshot.tournament !== null ||
       snapshot.seats.some(
         (occupant, index) => occupant?.kind === "cpu" && notes[index]?.kind !== "out",
       )
