@@ -288,7 +288,7 @@
 - アカウントの段は「アカウントの検算」の項目を確かめる。リハーサルでは、変換した `legacy_profile_ids` の行数を、書き出した `user` のうち BOT でなく `publicProfileId` を持つ行の数と比べる。
 - 対局の段は、全表の行数が投入前の控えに変換した行数を足した数と同じかを確かめる。移した行を主キーで読み、全列を変換の出力と比べる。棋譜は D1 から少数ずつ読み、文字列全体を比べる。レートは変換で選んだ旧版の最新の値と一致することを確かめる。
 - 変換で新版の `replay` を通し、順位を照合する。投入後は棋譜、対局の設定と結果、席の順位が変換の出力と同じであることを確かめる。
-- 移した対局はすべて `origin = 'legacy'` で `room_id` が NULL。人間の席の `account_id` は `accounts`、`deleted_accounts`、`account_merges` の統合元のいずれかにある。`ratings` と `legacy_tournament_results` のアカウントは `accounts` にある。
+- 移した対局はすべて `origin = 'legacy'` で `room_id` が NULL。人間の席の `account_id` は `accounts`、`deleted_accounts`、`account_merges` の統合元のいずれかにある。`ratings` と `legacy_tournament_results` のアカウントは、投入した直後は `accounts` にある。`legacy_tournament_results` は `accounts` への外部キーを持たないので、そのあとに退会しても結果の行は残る。
 - `legacy_record_accounts` のアカウントはログイン手段もセッションも持たず、統合元にも統合先にも現れない。
 - 旧版の全対局が、移した局か理由を付けて除いた局の数に入っている。`unsupported_game` がなく、レートの食い違いがすべて一覧にあることを確かめる。
 - リハーサルでは同じ入力から 2 回変換し、出力をファイルごとに比べる。

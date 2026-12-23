@@ -121,6 +121,12 @@ test("大会の結果は設定とアカウントを確かめ、同じ大会を�
       games: 6,
     })),
   });
+  await notify.run();
+  expect(await db.prepare("SELECT account_id FROM notifications").raw()).toEqual([]);
+  await db
+    .prepare("UPDATE tournaments SET finalized_at = ? WHERE id = 'bell-tournament'")
+    .bind(now)
+    .run();
   await db.batch([notify, notify]);
   expect(await db.prepare("SELECT account_id FROM notifications").raw()).toEqual([
     ["bell-account"],

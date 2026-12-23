@@ -69,6 +69,7 @@ test("realtime の scheduled は項目を絞って記録し、失敗を投げ直
     [{ event: "guest_cleanup_failed", entry: "cleanupGuests", error }],
     [{ event: "session_cleanup_failed", entry: "cleanupSessions", error }],
     [{ event: "notification_cleanup_failed", entry: "cleanupNotifications", error }],
+    [{ event: "tournament_finalize_check_failed", entry: "checkEndedTournaments", error }],
     [{ event: "uncaught_error", entry: "realtime.scheduled", error }],
   ]);
 });

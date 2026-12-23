@@ -537,7 +537,7 @@ test("組まれたあとに抜けた人は、90 秒より前でも並び直せ�
   expect(await players()).toMatchObject([{ account_id: player("a"), state: "waiting" }]);
 });
 
-test("続きが例外を投げる組はほかの組を止めず、終わりの時刻を過ぎたらあきらめて Alarm を止める", async () => {
+test("続きが例外を投げる組はほかの組を止めず、終わりの時刻を過ぎたらあきらめる", async () => {
   info.endsAt = info.startsAt + 30_000;
   const sockets = await joinFour();
   const batch = vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("壊れた"));
@@ -556,13 +556,8 @@ test("続きが例外を投げる組はほかの組を止めず、終わりの�
       storage.sql.exec("SELECT room_id FROM groups_pending").toArray(),
     ),
   ).toEqual([]);
-  // 組めた人の行と券の見切りが済めば、Alarm は鳴りやむ。
-  for (let i = 0; i < 5; i++) {
-    const at = await readAlarm(queue);
-    if (at === null) break;
-    await tick(Math.max(at, Date.now() + 1));
-  }
-  expect(await readAlarm(queue)).toBeNull();
+  // 成立した組のルームは、結果の確定まで調べ続ける。
+  expect(await readAlarm(queue)).not.toBeNull();
 });
 
 test("接続元は大会ごとの鍵で HMAC にし、元の値を持たない", async () => {

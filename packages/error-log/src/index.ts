@@ -27,6 +27,7 @@ export type ErrorEvent =
   | "tournament_push_failed"
   | "push_cleanup_failed"
   | "weekly_tournaments_failed"
+  | "tournament_finalize_check_failed"
   | "rollback_window_invalid"
   | "uncaught_error"
   | "background_failed"

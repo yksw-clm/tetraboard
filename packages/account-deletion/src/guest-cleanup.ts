@@ -6,6 +6,7 @@ function lastingGuest(
   now: string,
   since: string,
   hasTournamentPoints = true,
+  hasTournamentResults = true,
 ): string {
   return `
     ${alias}.created_at > ${since} AND ${alias}.created_at <= ${now} - 86400000
@@ -15,6 +16,7 @@ function lastingGuest(
     AND NOT EXISTS (SELECT 1 FROM rating_changes WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM ratings WHERE account_id = ${alias}.id)
     ${hasTournamentPoints ? `AND NOT EXISTS (SELECT 1 FROM tournament_points WHERE account_id = ${alias}.id)` : ""}
+    ${hasTournamentResults ? `AND NOT EXISTS (SELECT 1 FROM tournament_results WHERE account_id = ${alias}.id)` : ""}
     AND NOT EXISTS (SELECT 1 FROM legacy_tournament_results WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM avatar_images WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM cover_images WHERE account_id = ${alias}.id)
@@ -49,9 +51,10 @@ export function restoredGuest(
   exportedAt: string,
   since: string,
   hasTournamentPoints = true,
+  hasTournamentResults = true,
 ): string {
   return `
-    ${lastingGuest(alias, exportedAt, since, hasTournamentPoints)}
+    ${lastingGuest(alias, exportedAt, since, hasTournamentPoints, hasTournamentResults)}
     AND NOT EXISTS (
       SELECT 1 FROM sessions WHERE account_id = ${alias}.id AND expires_at > ${exportedAt}
     )

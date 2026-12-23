@@ -37,7 +37,10 @@ afterEach(async () => {
       "avatar_images",
       "cover_images",
       "accounts",
+      "legacy_tournament_results",
       "legacy_tournaments",
+      "tournament_results",
+      "tournament_points",
       "tournaments",
     ].map((table) => `DELETE FROM ${table}`),
   );
@@ -184,6 +187,12 @@ const protectedGuests = [
     "tournament_points.account_id",
     "大会の点だけがある",
     "INSERT INTO tournament_points VALUES ('m', 'guest', 't', 4, 0, NULL)",
+  ],
+  [
+    "tournament_results.account_id",
+    "大会の結果だけがある",
+    "INSERT INTO tournaments VALUES ('t', 1, 'four-shogi', 'special', 1, 2, '{}', NULL, 3, 0)",
+    "INSERT INTO tournament_results VALUES ('t', 'guest', 1, 12, 1, 1, NULL, 1, 0, 0, 0)",
   ],
   [
     "legacy_tournament_results.account_id",

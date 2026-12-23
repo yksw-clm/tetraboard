@@ -121,6 +121,7 @@ export interface TournamentQueueRpc {
     { ok: true; value: { ticket: string } } | { ok: false; error: { code: "tournament_closed" } }
   >;
   endSession(input: EndSessionInput): Promise<void>;
+  checkFinalization(info: TournamentQueueInfo): Promise<void>;
   tournamentRoomStarted(input: { roomId: string; replaced: readonly PlayerId[] }): Promise<void>;
   tournamentRoomAborted(input: {
     roomId: string;
@@ -319,12 +320,21 @@ export interface CreateRoomInput {
   readonly cpuMoveDelayMs?: number;
 }
 
+export type TournamentRoomStatus =
+  | "none"
+  | "pending"
+  | "aborted"
+  | "playing"
+  | "finishing"
+  | "saved";
+
 /** 対局ルームが RPC で受け付けるメソッド。状態は呼び出した人から見た形で返す。 */
 export interface GameRoomRpc {
   /** ルームを作る。ホストは席に着かない。 */
   create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>>;
   createRated(input: CreateRatedRoomInput): Promise<RoomResult<RoomSnapshot>>;
   createTournament(input: CreateTournamentRoomInput): Promise<RoomResult<RoomSnapshot>>;
+  tournamentRoomStatus(input: { readonly tournamentId: string }): Promise<TournamentRoomStatus>;
   ratedEntryStatus(input: { readonly accountId: PlayerId }): Promise<RoomEntryStatus>;
   /** 指定の席か、番号が最小の空き席に着く。 */
   join(input: {
