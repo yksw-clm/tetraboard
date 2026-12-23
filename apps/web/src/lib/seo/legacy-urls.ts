@@ -42,7 +42,7 @@ export const legacyUrls: readonly LegacyUrl[] = [
     action: 301,
     destination: `/ogp/$1.${ogpImageExtension}?v=${ogpImageVersion}`,
   },
-  { path: /^\/tournaments(?:\/\d+)?$/, action: 410 },
+  { path: /^\/tournaments(?:\/\d+)?$/, action: "keep" },
   { path: /^\/posts(?:\/.*)?$/, action: 410 },
   { path: new RegExp(`^${gamePath}/posts$`), action: 410 },
   { path: /^\/sitemap-posts\.xml$/, action: 410 },

@@ -164,7 +164,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】CPU の補充を含むレート戦を 1 局指し、レートが変わる。
 - [ ] 【作業者】旧版の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` が新版の棋譜へ 301 で転送される。`/players/<公開参照 UUID>` と `/users/@<ID>` が開く。`www.tetraboard.net` が `https://tetraboard.net` へ転送される。`http://tetraboard.net` は同じパスとクエリのまま 308 で転送され、転送先に `Strict-Transport-Security: max-age=86400` が 1 つだけ付く（ゾーンの HSTS が切れている）。
 - [ ] 【作業者】`profiles`、`handle_history`、`legacy_profile_ids` の検算が通っている（[アカウントの検算](legacy-migration.md#アカウントの検算)）。旧版で @ID を持っていた人、持っていなかった人、統合したゲストの `/players/<公開参照 UUID>` を 1 件ずつ開き、今のプレイヤーページへ 1 回で転送される。@ID を持っていた人（統合したゲストは統合先）は旧版と同じ @ID の `/users/@<@ID>` へ 302、持っていなかった人は `/users/<内部 ID>` へ 301 になる（[ADR 0088](adr/0088-search-and-legacy-urls.md)）。
-- [ ] 【作業者】旧版の `/how-to-play` が `/` へ 301、`/tournaments` が 410 の画面になる。
+- [ ] 【作業者】旧版の `/how-to-play` が `/` へ 301、`/tournaments` が新版の大会の一覧になる。
 - [ ] 【作業者】トップに `X-Robots-Tag` がなく、`robots.txt` に `Sitemap: https://tetraboard.net/sitemap.xml` の行が出る。`/sitemap.xml` が開く。
 - [ ] 【オーナー】Search Console で `https://tetraboard.net` のプロパティを確かめ、`https://tetraboard.net/sitemap.xml` を送る。数日後に、ページの登録状況と、転送と 404 のエラーを確かめる。
 - [ ] 【作業者】本番の見張り A・B・4・6・7 が有効で、しきい値を緩めた SQL で本番の件数を数えていることを確かめた（[本番への付け替え](monitoring.md#本番への付け替え)の 4）。切り替えのあとに鳴り続けていない。
