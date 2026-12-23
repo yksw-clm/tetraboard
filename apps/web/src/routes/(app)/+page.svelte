@@ -18,6 +18,7 @@
   import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
   import LobbyBoard from "#lib/board/LobbyBoard.svelte";
   import LobbyAnnouncement from "#lib/announcements/LobbyAnnouncement.svelte";
+  import LobbyTournament from "#lib/tournaments/LobbyTournament.svelte";
   import RoomList from "#lib/lobby/RoomList.svelte";
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
@@ -168,6 +169,7 @@
     {/if}
   </GreenBand>
 
+  {#if data.tournaments}<LobbyTournament events={data.tournaments} now={data.now} />{/if}
   {#if data.announcement}<LobbyAnnouncement announcement={data.announcement} />{/if}
 
   {#if rooms.length}

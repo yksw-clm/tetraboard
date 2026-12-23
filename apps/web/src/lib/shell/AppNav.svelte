@@ -1,11 +1,16 @@
 <script lang="ts">
   import AppIcon from "./AppIcon.svelte";
   import { navItems } from "./nav";
-  let { pathname, select }: { pathname: string; select?: () => void } = $props();
+  let {
+    pathname,
+    tournaments = false,
+    select,
+  }: { pathname: string; tournaments?: boolean; select?: () => void } = $props();
+  const items = $derived(navItems.filter((item) => tournaments || !("tournaments" in item)));
 </script>
 
 <nav aria-label="メインナビゲーション">
-  {#each navItems as item (item.href)}
+  {#each items as item (item.href)}
     {@const selected =
       pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href + "/"))}
     <a href={item.href} aria-current={selected ? "page" : undefined} onclick={select}>
