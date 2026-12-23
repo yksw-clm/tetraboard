@@ -274,7 +274,7 @@
   {/if}
 </div>
 
-<p class="foot">人どうしの対局とレート戦の記録です。</p>
+<p class="foot">人どうしの対局、レート戦、大会の記録です。</p>
 
 <style>
   .stats,

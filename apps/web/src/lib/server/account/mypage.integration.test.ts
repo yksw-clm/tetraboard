@@ -542,25 +542,58 @@ test("集計と 1 局 1 行の戦績の条件は、同じ局を数える", async
     ...saveMatch("humans", 1, players, "shogi"),
     ...saveMatch("room-cpu", 2, cpuPlayers, "shogi"),
     ...saveMatch("rated-cpu", 3, cpuPlayers, "shogi", 1),
+    ...saveMatch("tournament-cpu", 4, [players[0]!, cpu(2), cpu(3), cpu(4)]),
+    env.DB.prepare("UPDATE matches SET tournament_id = 'tournament' WHERE id = 'tournament-cpu'"),
   ]);
   const aggregate = await env.DB.prepare(`
     SELECT m.id FROM matches m JOIN match_players p ON p.match_id = m.id
-    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu')
+    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu', 'tournament-cpu')
     GROUP BY m.id HAVING ${countedMatchAggregate("m", "p")} ORDER BY m.id
   `).all<{ id: string }>();
   const single = await env.DB.prepare(`
     SELECT m.id FROM matches m
-    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu') AND ${countedMatch("m")} ORDER BY m.id
+    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu', 'tournament-cpu') AND ${countedMatch("m")} ORDER BY m.id
   `).all<{ id: string }>();
-  expect(aggregate.results).toEqual([{ id: "humans" }, { id: "rated-cpu" }]);
+  expect(aggregate.results).toEqual([
+    { id: "humans" },
+    { id: "rated-cpu" },
+    { id: "tournament-cpu" },
+  ]);
   expect(single.results).toEqual(aggregate.results);
   const { results: seats } = await env.DB.prepare(`
-    SELECT m.id, m.rated, p.kind FROM matches m JOIN match_players p ON p.match_id = m.id
-    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu') ORDER BY m.id, p.seat
-  `).all<{ id: string; rated: number; kind: "human" | "cpu" }>();
+    SELECT m.id, m.rated, m.tournament_id AS tournamentId, p.kind FROM matches m JOIN match_players p ON p.match_id = m.id
+    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu', 'tournament-cpu') ORDER BY m.id, p.seat
+  `).all<{ id: string; rated: number; tournamentId: string | null; kind: "human" | "cpu" }>();
   const counted = [...new Set(seats.map(({ id }) => id))].filter((id) => {
     const rows = seats.filter((row) => row.id === id);
-    return countedMatchSeats(rows[0]!.rated, rows);
+    return countedMatchSeats(rows[0]!.rated, rows[0]!.tournamentId, rows);
   });
   expect(counted.map((id) => ({ id }))).toEqual(aggregate.results);
+});
+
+test("統合元と本人が参加した大会をゲームごとに重複なく数える", async () => {
+  const accountId = "tournament-owner";
+  const source = "tournament-source";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(accountId),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, accountId),
+    env.DB.prepare(`
+      INSERT INTO tournaments (id, number, game_id, kind, starts_at, ends_at, settings, finalized_at, created_at)
+      VALUES ('ts1', 801, 'four-shogi', 'special', 1, 2, '{}', NULL, 0),
+             ('ts2', 802, 'four-shogi', 'special', 2, 3, '{}', 4, 0),
+             ('tr1', 803, 'four-reversi', 'special', 1, 2, '{}', NULL, 0)
+    `),
+    env.DB.prepare(`
+      INSERT INTO tournament_points VALUES
+        ('match-a', ?1, 'ts1', 1, 60, 3),
+        ('match-b', ?1, 'ts1', 4, 0, 0),
+        ('match-b', ?2, 'ts1', 3, 24, 1),
+        ('match-c', ?2, 'ts2', 1, 60, 3),
+        ('match-d', ?1, 'tr1', 4, 0, NULL)
+    `).bind(accountId, source),
+  ]);
+  expect((await readMypage(env.DB, accountId)).tournaments).toEqual([
+    { gameId: "four-reversi", count: 1 },
+    { gameId: "four-shogi", count: 2 },
+  ]);
 });

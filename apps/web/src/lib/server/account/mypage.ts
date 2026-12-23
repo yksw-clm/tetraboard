@@ -51,7 +51,7 @@ export function parseMatchCursor(value: string): Cursor | null {
     : null;
 }
 
-// 戦績は人どうしの対局とレート戦を数える（ADR 0176 の決定 1）。
+// 戦績は人どうしの対局、レート戦、大会の局を数える（ADR 0176 の決定 1）。
 function statsQuery(db: D1Database, accountId: string) {
   return db
     .prepare(
@@ -94,6 +94,19 @@ function knockoutsQuery(db: D1Database, accountId: string) {
     GROUP BY m.game_id
   `,
     )
+    .bind(accountId);
+}
+
+function tournamentsQuery(db: D1Database, accountId: string) {
+  return db
+    .prepare(`
+    SELECT t.game_id AS gameId, COUNT(DISTINCT p.tournament_id) AS count
+    FROM tournament_points p JOIN tournaments t ON t.id = p.tournament_id
+    WHERE p.account_id IN (
+      SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
+    )
+    GROUP BY t.game_id
+  `)
     .bind(accountId);
 }
 
@@ -291,6 +304,7 @@ export const emptyMypage: MypageData = {
   trends: [],
   tournamentWins: [],
   knockouts: [],
+  tournaments: [],
 };
 
 export async function readMypage(
@@ -298,21 +312,24 @@ export async function readMypage(
   accountId: string,
   { premium = false }: { premium?: boolean } = {},
 ): Promise<MypageData> {
-  const [[account, stats, ratings, trends, tournamentWins, knockouts, entitlement], recent] =
-    await Promise.all([
-      db.batch([
-        db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(accountId),
-        statsQuery(db, accountId),
-        ownRatingsStatement(db, accountId),
-        ratingTrendStatement(db, accountId),
-        tournamentWinsStatement(db, accountId),
-        knockoutsQuery(db, accountId),
-        ...(premium
-          ? [db.prepare(`SELECT ${premiumUntilSql("?1")} AS premium_until`).bind(accountId)]
-          : []),
-      ]),
-      readRecentMatches(db, accountId),
-    ]);
+  const [
+    [account, stats, ratings, trends, tournamentWins, knockouts, tournaments, entitlement],
+    recent,
+  ] = await Promise.all([
+    db.batch([
+      db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(accountId),
+      statsQuery(db, accountId),
+      ownRatingsStatement(db, accountId),
+      ratingTrendStatement(db, accountId),
+      tournamentWinsStatement(db, accountId),
+      knockoutsQuery(db, accountId),
+      tournamentsQuery(db, accountId),
+      ...(premium
+        ? [db.prepare(`SELECT ${premiumUntilSql("?1")} AS premium_until`).bind(accountId)]
+        : []),
+    ]),
+    readRecentMatches(db, accountId),
+  ]);
   const standings = stats!.results as (Standing & { total: number })[];
   const profile = account!.results[0] as { created_at: number } | undefined;
   return {
@@ -327,5 +344,6 @@ export async function readMypage(
     trends: readRatingTrend(trends!.results),
     tournamentWins: readTournamentWins(tournamentWins!.results),
     knockouts: knockouts!.results as MypageData["knockouts"],
+    tournaments: tournaments!.results as MypageData["tournaments"],
   };
 }

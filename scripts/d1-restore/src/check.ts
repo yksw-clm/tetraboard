@@ -63,10 +63,15 @@ export function checkExport(source: DatabaseSync, target: D1, exportedAt: number
   let sql = "SELECT id FROM accounts WHERE created_at <= CAST(? AS INTEGER)";
   const params = [String(exportedAt)];
   if (cleanup) {
+    // 点の表を足す前の書き出しは、同じ版の D1 に戻す。
+    const hasTournamentPoints =
+      source
+        .prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'tournament_points'")
+        .get() !== undefined;
     sql = `SELECT id FROM accounts
       CROSS JOIN (SELECT CAST(? AS INTEGER) AS exported_at, CAST(? AS INTEGER) AS since) AS cleanup
       WHERE created_at <= cleanup.exported_at
-        AND NOT (${restoredGuest("accounts", "cleanup.exported_at", "cleanup.since")})`;
+        AND NOT (${restoredGuest("accounts", "cleanup.exported_at", "cleanup.since", hasTournamentPoints)})`;
     params.push(String(cleanup.since));
   }
   if (target.query<{ id: string }>(sql, params).some(({ id }) => !exportedAccounts.has(id))) {

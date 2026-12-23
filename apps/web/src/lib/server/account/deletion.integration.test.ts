@@ -572,6 +572,27 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "reports.target_account_id",
     "reports.target_id",
     "sessions.account_id",
+    "tournament_points.account_id", // 退会しても残す（ADR 0172 決定 10）。
+  ]);
+});
+
+test("退会しても本人と統合元の大会の点を残す", async () => {
+  const { id, source, cookie } = await fixture("deletion-tournament");
+  await env.DB.prepare(`
+    INSERT INTO tournament_points (match_id, account_id, tournament_id, rank, units, knockouts)
+    VALUES ('tournament-match', ?, 'tournament', 1, 60, 3),
+           ('tournament-match', ?, 'tournament', 4, 0, 0)
+  `)
+    .bind(id, source)
+    .run();
+  expect((await remove(cookie)).status).toBe(204);
+  const { results } = await env.DB.prepare(`
+    SELECT account_id, rank, units, knockouts FROM tournament_points
+    WHERE match_id = 'tournament-match' ORDER BY rank
+  `).all();
+  expect(results).toEqual([
+    { account_id: id, rank: 1, units: 60, knockouts: 3 },
+    { account_id: source, rank: 4, units: 0, knockouts: 0 },
   ]);
 });
 
