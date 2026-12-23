@@ -1,6 +1,6 @@
 import type { Seat } from "@tetraboard/game-core";
 import { fromEngine, toEngine, type PlayAction } from "../action.ts";
-import { sides, teamForSide } from "../engine/types.ts";
+import { handPieceKinds, sides, teamForSide } from "../engine/types.ts";
 import type { FourShogiView } from "../rules.ts";
 import { squares } from "./fast/board.ts";
 import { createDeepEvaluator, type DeepWeights } from "./fast/evaluate.ts";
@@ -18,7 +18,6 @@ export type DeepSearchConfig = {
   readonly evalOrdering?: number;
   readonly quiescence?: number;
   readonly history?: boolean;
-  readonly brsFocus?: boolean;
   readonly width: number;
   readonly work: number;
   readonly extensions: number;
@@ -36,7 +35,7 @@ type Node = {
 
 const quiescenceWidth = 4;
 type BrsLayer = "max" | "min";
-type FocusedMove = {
+type BrsReply = {
   position: FastPosition;
   entry: OrderedMove;
   mandatory: boolean;
@@ -47,8 +46,11 @@ function quiet({ move, check }: OrderedMove): boolean {
   return !check && !move.captured && !move.promote;
 }
 
-function historyKey(side: number, { piece, to }: FastMove): string {
-  return `${side}:${piece.kind}:${to}`;
+const historyKinds = handPieceKinds.length + 1;
+
+function historyIndex(side: number, { piece, to }: FastMove): number {
+  const kind = piece.kind === "king" ? handPieceKinds.length : handPieceKinds.indexOf(piece.kind);
+  return (side * historyKinds + kind) * squares.length + to;
 }
 
 type Candidate = {
@@ -104,11 +106,14 @@ function search(input: FastPosition, config: DeepSearchConfig) {
   // 反復深化の上位数手分だけ、局面と直前の最善手を使い回す。
   const nodes = new WeakMap<FastPosition, Node>();
   const turns = new WeakMap<FastPosition, Map<number, FastPosition>>();
-  const focusedOrdering = new WeakMap<FastPosition, FocusedMove[]>();
-  const focusedBest = new WeakMap<FastPosition, FastMove>();
+  const replyOrdering = new WeakMap<FastPosition, BrsReply[]>();
+  const bestReply = new WeakMap<FastPosition, FastMove>();
   const brs = config.strategy === "brs";
   const paranoid = config.strategy !== "maxn";
-  const history = config.history && paranoid ? new Map<string, number>() : undefined;
+  const history =
+    config.history && paranoid
+      ? new Float64Array(sides.length * historyKinds * squares.length)
+      : undefined;
   const maximizingSide = (position: FastPosition, side: number) =>
     side === root ||
     (position.state.mode === "doubles" && teamForSide(sides[side]!) === teamForSide(sides[root]!));
@@ -176,33 +181,8 @@ function search(input: FastPosition, config: DeepSearchConfig) {
       extensions--;
     }
 
-    if (layer === "min") {
-      if (config.brsFocus)
-        return readFocused(position, side, depth, extensions, alpha, beta, reuse, evalOrdering);
-      let best: readonly number[] | undefined;
-      // 実手番から順に敵を試す。王手された敵の応手には幅を掛けない。
-      for (let offset = 0; offset < sides.length; offset++) {
-        const enemy = (side + offset) % sides.length;
-        if (!(opponents & (1 << enemy))) continue;
-        const values = readTurn(
-          turnFor(position, side, enemy, reuse),
-          enemy,
-          depth,
-          extensions,
-          alpha,
-          beta,
-          reuse,
-          evalOrdering,
-          undefined,
-          layer,
-        );
-        if (!values) continue;
-        if (!best || values[root]! < best[root]!) best = values;
-        beta = Math.min(beta, values[root]!);
-        if (alpha >= beta) break;
-      }
-      return best ?? evaluateDeep(position);
-    }
+    if (layer === "min")
+      return readBrsReplies(position, side, depth, extensions, alpha, beta, reuse, evalOrdering);
     const mover = layer === "max" ? root : side;
     const current = layer === "max" ? turnFor(position, side, root, reuse) : position;
     return (
@@ -236,16 +216,16 @@ function search(input: FastPosition, config: DeepSearchConfig) {
     return current;
   }
 
-  function focusedMoves(
+  function brsReplies(
     position: FastPosition,
     side: number,
     reuse: number,
     byEval: boolean,
-  ): FocusedMove[] {
-    const cached = byEval && focusedOrdering.get(position);
+  ): BrsReply[] {
+    const cached = byEval && replyOrdering.get(position);
     if (cached) return cached;
-    const mandatory: FocusedMove[] = [];
-    const optional: { move: FocusedMove; priority: number }[] = [];
+    const mandatory: BrsReply[] = [];
+    const optional: { move: BrsReply; priority: number }[] = [];
     const opponents = position.enemies[root]!;
     for (let offset = 0; offset < sides.length; offset++) {
       const enemy = (side + offset) % sides.length;
@@ -272,18 +252,18 @@ function search(input: FastPosition, config: DeepSearchConfig) {
           const child = node?.children.get(move) ?? current.advance(move);
           optional.push({ move: { ...candidate, child }, priority: -evaluateDeep(child)[root]! });
         } else {
-          const bonus = history?.get(historyKey(enemy, move)) ?? 0;
+          const bonus = history?.[historyIndex(enemy, move)] ?? 0;
           optional.push({ move: candidate, priority: entry.priority + bonus });
         }
       }
     }
     const selected = optional.toSorted((a, b) => b.priority - a.priority).slice(0, config.width);
     const picks = [...mandatory, ...selected.map(({ move }) => move)];
-    if (byEval && reuse > 0) focusedOrdering.set(position, picks);
+    if (byEval && reuse > 0) replyOrdering.set(position, picks);
     return picks;
   }
 
-  function readFocused(
+  function readBrsReplies(
     position: FastPosition,
     side: number,
     depth: number,
@@ -293,8 +273,8 @@ function search(input: FastPosition, config: DeepSearchConfig) {
     reuse: number,
     byEval: boolean,
   ): readonly number[] {
-    const moves = focusedMoves(position, side, reuse, byEval);
-    const previous = focusedBest.get(position);
+    const moves = brsReplies(position, side, reuse, byEval);
+    const previous = bestReply.get(position);
     const first = previous && moves.find(({ entry }) => entry.move === previous);
     let best: readonly number[] | undefined;
     let bestMove: FastMove | undefined;
@@ -315,13 +295,13 @@ function search(input: FastPosition, config: DeepSearchConfig) {
       if (alpha >= beta) {
         if (history && !mandatory) {
           current.work.spend();
-          const key = historyKey(move.piece.owner, move);
-          history.set(key, (history.get(key) ?? 0) + depth ** 2);
+          const index = historyIndex(move.piece.owner, move);
+          history[index]! += depth ** 2;
         }
         break;
       }
     }
-    if (bestMove && reuse > 0) focusedBest.set(position, bestMove);
+    if (bestMove && reuse > 0) bestReply.set(position, bestMove);
     return best ?? evaluateDeep(position);
   }
 
@@ -388,8 +368,7 @@ function search(input: FastPosition, config: DeepSearchConfig) {
           .map((entry) => ({
             ...entry,
             priority:
-              entry.priority +
-              (quiet(entry) ? (history.get(historyKey(side, entry.move)) ?? 0) : 0),
+              entry.priority + (quiet(entry) ? (history[historyIndex(side, entry.move)] ?? 0) : 0),
           }))
           .toSorted((a, b) => Number(b.check) - Number(a.check) || b.priority - a.priority);
       }
@@ -417,7 +396,7 @@ function search(input: FastPosition, config: DeepSearchConfig) {
         node?.children.set(move, child);
       }
       if (rootMove && !maximizing && !(child.active & (1 << root))) rootMove.refuted = true;
-      const nextLayer = layer === "min" ? "max" : layer && "min";
+      const nextLayer = layer && "min";
       const values = read(
         child,
         depth - 1,
@@ -444,8 +423,8 @@ function search(input: FastPosition, config: DeepSearchConfig) {
       if (alpha >= beta) {
         if (history && !rootMove && quiet(entry)) {
           position.work.spend();
-          const key = historyKey(side, move);
-          history.set(key, (history.get(key) ?? 0) + depth ** 2);
+          const index = historyIndex(side, move);
+          history[index]! += depth ** 2;
         }
         break;
       }

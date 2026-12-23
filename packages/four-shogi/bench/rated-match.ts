@@ -144,10 +144,7 @@ if (worker !== undefined) {
           child.on("message", (data) => {
             const result = data as Result;
             results.push(result);
-            if (journal) {
-              const { placements: _placements, ...game } = result;
-              appendFileSync(journal, JSON.stringify(game) + "\n");
-            }
+            if (journal) appendFileSync(journal, JSON.stringify(result) + "\n");
           });
           child.on("error", reject);
           child.on("exit", (code, signal) => {
@@ -171,6 +168,13 @@ if (worker !== undefined) {
     const mean = results.reduce((sum, { score }) => sum + score, 0) / count;
     const variance = results.reduce((sum, { score }) => sum + (score - mean) ** 2, 0) / (count - 1);
     const halfWidth = 1.96 * Math.sqrt(variance / count);
+    const rankCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    let rankSum = 0;
+    for (const { placements, seat } of results) {
+      const { rank } = placements[seat]!;
+      rankCounts[rank]!++;
+      rankSum += rank;
+    }
     console.log(
       JSON.stringify(
         {
@@ -179,6 +183,8 @@ if (worker !== undefined) {
           lower: names[1],
           meanScore: mean,
           confidence95: [Math.max(0, mean - halfWidth), Math.min(1, mean + halfWidth)],
+          rankCounts,
+          meanRank: rankSum / count,
         },
         null,
         2,

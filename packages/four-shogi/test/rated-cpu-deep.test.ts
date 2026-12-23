@@ -2,8 +2,10 @@ import { seededRandom } from "@tetraboard/game-core";
 import { expect, test } from "vitest";
 import { chooseDeepWithWork } from "../src/cpu/deep.ts";
 import { createDeepScratch } from "../src/cpu/fast/evaluate.ts";
+import { sides } from "../src/engine/types.ts";
 import { fourShogi } from "../src/index.ts";
 import { chooseRatedCandidate, ratedCandidates } from "../src/rated-cpu/index.ts";
+import { ratedCpuNames } from "../src/rated-cpu/names.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
 import { fixture } from "./fixture.ts";
 
@@ -16,7 +18,6 @@ const tiers = [
   { tier: "F", extensionWork: 1_354 },
 ] as const;
 
-// 仕事の上限まで読む重いテストは、公開の段（F）だけに置く。E は公開しないので bench で測る（ADR 0054）。
 const published = [
   {
     tier: "F",
@@ -25,7 +26,14 @@ const published = [
       work: 200_000,
       completedDepth: 5,
     },
-    heavy: { work: 2_150_000, completedDepth: 6 },
+  },
+  {
+    tier: "G",
+    initial: {
+      action: { type: "move", from: { x: 5, y: 7 }, to: { x: 5, y: 6 }, promote: false },
+      work: 200_000,
+      completedDepth: 5,
+    },
   },
 ] as const;
 
@@ -54,22 +62,20 @@ test.each(published)(
   },
 );
 
-test.each(published)(
-  "段 $tier は合法手 304 件の局面でも上限以内で指す",
-  { timeout: 15_000 },
-  ({ tier, heavy }) => {
-    const config = ratedCandidates[tier];
-    const view = fourShogi.view(heavyCpuPosition(), viewer);
-    expect(view.legalActions).toHaveLength(304);
-    const result = chooseDeepWithWork(view, 2, config, seededRandom(0));
-    expect(result).toEqual({
-      action: { type: "drop", piece: "rook", to: { x: 1, y: 8 } },
-      ...heavy,
-    });
-    expect(view.legalActions).toContainEqual(result.action);
-    expect(result.work).toBeLessThanOrEqual(config.work);
-  },
-);
+// 上限まで読む重い局面は F で確かめる（ADR 0054）。
+test("段 F は合法手 304 件の局面でも上限以内で指す", { timeout: 15_000 }, () => {
+  const config = ratedCandidates.F;
+  const view = fourShogi.view(heavyCpuPosition(), viewer);
+  expect(view.legalActions).toHaveLength(304);
+  const result = chooseDeepWithWork(view, 2, config, seededRandom(0));
+  expect(result).toEqual({
+    action: { type: "drop", piece: "rook", to: { x: 1, y: 8 } },
+    work: 2_150_000,
+    completedDepth: 6,
+  });
+  expect(view.legalActions).toContainEqual(result.action);
+  expect(result.work).toBeLessThanOrEqual(config.work);
+});
 
 test.each(tiers)("段 $tier は王手の応手まで延長して読む", ({ tier, extensionWork }) => {
   const config = { ...ratedCandidates[tier], depth: 3 };
@@ -125,15 +131,24 @@ test.each(tiers)("段 $tier は単独 1 位が確定する手を選ぶ", ({ tier
   expect(result.standings.filter(({ rank }) => rank === 1)).toEqual([{ side: "south", rank: 1 }]);
 });
 
-test("公開の段 5 は F の読みで指す", () => {
-  const tier = fourShogi.ratedCpu!.tiers.find(({ id }) => id === "four-shogi-rated-5-v1");
-  expect(tier).toEqual({ id: "four-shogi-rated-5-v1", rating: 25.24 });
-  const state = winningPosition();
-  const view = fourShogi.view(state, viewer);
-  const action = fourShogi.ratedCpu!.choose(view, 2, tier!.id, seededRandom(0));
-  expect(action).toEqual(chooseRatedCandidate(view, 2, "F", seededRandom(0)));
-  expect(action).toEqual(chooseDeepWithWork(view, 2, ratedCandidates.F, seededRandom(0)).action);
-});
+test.each([
+  { number: 5, candidate: "F", rating: 25.24, name: "カコイ" },
+  { number: 6, candidate: "G", rating: 27.27, name: "テンゲン" },
+] as const)(
+  "公開の段 $number は $candidate の読みで指す",
+  ({ number, candidate, rating, name }) => {
+    const id = `four-shogi-rated-${number}-v1`;
+    expect(fourShogi.ratedCpu!.tiers).toContainEqual({ id, rating });
+    expect(ratedCpuNames[id]).toBe(name);
+    const state = winningPosition();
+    const view = fourShogi.view(state, viewer);
+    const action = fourShogi.ratedCpu!.choose(view, 2, id, seededRandom(0));
+    expect(action).toEqual(chooseRatedCandidate(view, 2, candidate, seededRandom(0)));
+    expect(action).toEqual(
+      chooseDeepWithWork(view, 2, ratedCandidates[candidate], seededRandom(0)).action,
+    );
+  },
+);
 
 test("速い進め方が選んだ手が view の合法手になければ、合法な候補に戻る", () => {
   const config = { ...ratedCandidates.F, depth: 3, work: 200_000 };
@@ -216,9 +231,9 @@ test.each([
   ["singles", false],
   ["doubles", false],
   ["doubles", true],
-] as const)("段 E と F が深く読む (%s / 三人攻撃禁止 %s)", (mode, restricted) => {
+] as const)("段 E・F・G が深く読む (%s / 三人攻撃禁止 %s)", (mode, restricted) => {
   const view = fourShogi.view(initial(mode, restricted), viewer);
-  for (const { tier } of tiers) {
+  for (const tier of ["E", "F", "G"] as const) {
     const config = { ...ratedCandidates[tier], depth: 3 };
     const { action, work, completedDepth } = chooseDeepWithWork(view, 2, config, seededRandom(0));
     expect(view.legalActions).toContainEqual(action);
@@ -227,37 +242,41 @@ test.each([
   }
 });
 
-test("実験の選択肢を使っても、同じ種で同じ合法手を選ぶ", () => {
+test("段 G は王手された局面で合法手を返す", () => {
+  const state = {
+    ...initial("singles", true),
+    ...fixture({
+      threePlayerAttackProhibited: true,
+      kings: { south: "E9" },
+      pieces: [{ side: "west", kind: "rook", at: "E1" }],
+      hands: { south: { gold: 1 } },
+    }),
+  };
+  const view = fourShogi.view(state, viewer);
+  const choice = chooseDeepWithWork(view, 2, { ...ratedCandidates.G, depth: 3 }, seededRandom(0));
+  expect(view.legalActions).toContainEqual(choice.action);
+});
+
+test("段 G は三人攻撃禁止で手が絞られる局面で合法手を返す", () => {
   const state = {
     ...initial("singles", true),
     ...fixture({
       threePlayerAttackProhibited: true,
       pieces: [
-        { side: "south", kind: "silver", at: "E6" },
-        { side: "west", kind: "rook", at: "C5" },
-        { side: "north", kind: "pawn", at: "D5" },
+        { side: "south", kind: "pawn", at: "D5" },
+        { side: "west", kind: "gold", at: "D3" },
       ],
+      attackRelations: (["east", "north"] as const).map((attacker) => ({
+        attacker,
+        target: "west",
+        reasons: ["check"],
+        targetPieceIds: [],
+        pendingSides: sides.filter((side) => side !== attacker),
+      })),
     }),
   };
   const view = fourShogi.view(state, viewer);
-  const config = {
-    ...ratedCandidates.F,
-    depth: 4,
-    work: 80_000,
-    evalOrdering: 3,
-    quiescence: 4,
-    history: true,
-  };
-  const choose = (work: number) =>
-    chooseDeepWithWork(view, 2, { ...config, work }, seededRandom(0));
-  const result = choose(config.work);
-  expect(result.completedDepth).toBe(4);
-  expect(view.legalActions).toContainEqual(result.action);
-  expect(result).toEqual(choose(config.work));
-  expect(result.work).toBeLessThanOrEqual(config.work);
-
-  const capped = choose(2_000);
-  expect(view.legalActions).toContainEqual(capped.action);
-  expect(capped.completedDepth).toBeLessThan(config.depth);
-  expect(capped.work).toBeLessThanOrEqual(2_000);
+  expect(view.forbiddenActions.length).toBeGreaterThan(0);
+  const choice = chooseDeepWithWork(view, 2, { ...ratedCandidates.G, depth: 3 }, seededRandom(0));
+  expect(view.legalActions).toContainEqual(choice.action);
 });

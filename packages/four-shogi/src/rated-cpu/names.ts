@@ -5,4 +5,5 @@ export const ratedCpuNames: Readonly<Record<string, string>> = {
   "four-shogi-rated-3-v1": "ヨツメ",
   "four-shogi-rated-4-v1": "シテン",
   "four-shogi-rated-5-v1": "カコイ",
+  "four-shogi-rated-6-v1": "テンゲン",
 };
