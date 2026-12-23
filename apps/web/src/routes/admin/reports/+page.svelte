@@ -39,6 +39,13 @@
   let suspensionPrompt = $state<{ target: string; mode: "suspend" | "change" | "unsuspend" }>();
   let boardBanPrompt = $state<string>();
   let deletePrompt = $state<string>();
+  let chatPrompt = $state<{ target: string; hidden: boolean }>();
+  const chatStates = {
+    shown: "ルームに出ている",
+    room_gone: "ルームが閉じて、発言はもうない",
+    message_gone: "発言はもうルームにない",
+    unknown: "ルームから読めなかった",
+  };
   const topicKinds = { tournament: "大会", free: "自由", match: "対局" };
   const postStates = {
     author: "本人が消した",
@@ -173,6 +180,11 @@
           {#if item.kind === "chat_message"}
             <p class="message">
               {item.snapshot.stamp ? stampText(item.snapshot.stamp) : item.snapshot.text}
+            </p>
+            <p>
+              今の状態 {item.chatMessageState?.kind === "hidden"
+                ? `運営が伏せた（${adminTime(item.chatMessageState.hiddenAt, true)}）`
+                : chatStates[item.chatMessageState?.kind ?? "unknown"]}
             </p>
           {/if}
         {/if}
@@ -318,6 +330,56 @@
         {/if}
       {/if}
 
+      {#if item.kind === "chat_message" && chatPrompt?.target === target}
+        {@const hidden = chatPrompt.hidden}
+        {@const label = hidden ? actionLabels.hide_chat_message : actionLabels.unhide_chat_message}
+        <Dialog {label} {busy} close={() => (chatPrompt = undefined)} focusTarget="h2">
+          <form
+            method="POST"
+            action={actionUrl(hidden ? "hideChatMessage" : "unhideChatMessage", target)}
+            use:enhance={({ cancel }) => {
+              if (busy) {
+                cancel();
+                return;
+              }
+              busy = true;
+              return async ({ update }) => {
+                try {
+                  await update();
+                } finally {
+                  busy = false;
+                  chatPrompt = undefined;
+                }
+              };
+            }}
+          >
+            <h2 tabindex="-1">{hidden ? "この発言を伏せますか？" : "伏せるのをやめますか？"}</h2>
+            <input type="hidden" name="target" value={target} />
+            <p class="message">
+              {item.snapshot.stamp ? stampText(item.snapshot.stamp) : item.snapshot.text}
+            </p>
+            {#if hidden}
+              <p>
+                ルームの全員の画面から、この発言が消えます。あとから入った人とつなぎ直した人にも出ません。
+              </p>
+              {#if data.status === "open"}
+                <p>この発言への通報 {item.reports.length} 件を対応済みにします。</p>
+              {/if}
+            {:else}
+              <p>ルームの全員の画面に、この発言がまた出ます。</p>
+            {/if}
+            <label for="chat-memo">運営メモ（任意）</label>
+            <textarea id="chat-memo" name="memo" rows="3"></textarea>
+            <div class="buttons">
+              <Button onclick={() => (chatPrompt = undefined)} disabled={busy}>戻る</Button>
+              <Button type="submit" variant={hidden ? "danger" : "default"} disabled={busy}>
+                {label}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      {/if}
+
       {#if data.suspension && suspensionPrompt?.target === target}
         <SuspendDialog
           id={data.suspension.id}
@@ -365,6 +427,11 @@
             <div class="buttons">
               <Button type="submit" variant="primary">対応済みにする</Button>
               <Button type="submit" formaction={actionUrl("dismiss", target)}>却下</Button>
+              {#if item.chatMessageState?.kind === "shown"}
+                <Button variant="danger" onclick={() => (chatPrompt = { target, hidden: true })}>
+                  発言を伏せる…
+                </Button>
+              {/if}
               {#if data.suspension}
                 {#if data.suspension.state.active}
                   <Button onclick={() => (suspensionPrompt = { target, mode: "unsuspend" })}>
@@ -452,6 +519,15 @@
         {#if data.suspension?.state.active}
           <Button onclick={() => (suspensionPrompt = { target, mode: "unsuspend" })}>
             解除する…
+          </Button>
+        {/if}
+        {#if item.chatMessageState?.kind === "shown"}
+          <Button variant="danger" onclick={() => (chatPrompt = { target, hidden: true })}>
+            発言を伏せる…
+          </Button>
+        {:else if item.chatMessageState?.kind === "hidden"}
+          <Button onclick={() => (chatPrompt = { target, hidden: false })}>
+            伏せるのをやめる…
           </Button>
         {/if}
         <h3 class="admin-subheading">対応の記録</h3>

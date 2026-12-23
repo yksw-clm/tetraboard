@@ -8,10 +8,11 @@
   import Sheet from "@tetraboard/ui/Sheet";
   import { MediaQuery } from "svelte/reactivity";
   import { modeHints, modeLabels as modes } from "../games/shared/mode";
+  import { timeOptionLabel } from "../games/shared/time-control.ts";
   import GameArt from "../lobby/GameArt.svelte";
   import type { LobbyGame, LobbyMode } from "../lobby/catalog";
 
-  import { practiceLevels, readOptions, writeOptions } from "./options";
+  import { practiceLevels, practiceTimeControl, readOptions, writeOptions } from "./options";
   import { requestStart } from "./storage";
 
   let {
@@ -103,7 +104,12 @@
         />
       </fieldset>
     {/if}
-    <p class="clock">持ち時間 10分・秒読み 30秒</p>
+    <p class="clock">
+      持ち時間 {timeOptionLabel("main", practiceTimeControl.mainMs)}・秒読み {timeOptionLabel(
+        "byoyomi",
+        practiceTimeControl.byoyomiMs,
+      )}
+    </p>
     {#if failed}<p role="alert" class="hint">練習対局を開けませんでした。</p>{/if}
     <SheetActions>
       <Button type="submit" variant="primary" size="large" disabled={busy}>対局を始める</Button>
