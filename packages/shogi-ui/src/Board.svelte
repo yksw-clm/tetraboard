@@ -9,6 +9,7 @@
     kind: string;
     angle: number;
     promoted?: boolean;
+    /** 脱落した陣営の駒。王は文字のない裏王で、取れないので薄くしない。ほかの駒は取れるので薄くする。 */
     eliminated?: boolean;
     variant?: "jewel";
   };
@@ -69,7 +70,16 @@
         <rect x={check.x + 0.04} y={check.y + 0.04} width=".92" height=".92" class="check" />
       {/if}
       {#each pieces as { x, y, eliminated, ...piece } (y * 9 + x)}
-        <g class:eliminated><Piece {...piece} x={x + 0.06} y={y + 0.06} size={0.88} /></g>
+        {@const dead = eliminated && piece.kind === "king"}
+        <g class:eliminated={eliminated && !dead}>
+          <Piece
+            {...piece}
+            variant={dead ? "blank" : piece.variant}
+            x={x + 0.06}
+            y={y + 0.06}
+            size={0.88}
+          />
+        </g>
       {/each}
       {#each hints as hint (hint.y * 9 + hint.x)}
         <rect x={hint.x + 0.05} y={hint.y + 0.05} width=".9" height=".9" rx=".1" class="hint" />

@@ -250,7 +250,12 @@
     const piece = game?.board[y]?.[x];
     const base = squareName({ x, y });
     const blocked = marks.find((mark) => sameSquare(mark, display))?.forbidden;
-    return `${base}${piece ? ` ${directions[piece.side]}${pieceNames[piece.kind]}` : ""}${blocked ? " 禁止手" : ""}`;
+    // 脱落した陣営の王は文字のない裏王として残る。棋譜の表記は変えず、読み上げだけ分ける。
+    const name =
+      piece?.kind === "king" && game?.eliminations.some(({ side }) => side === piece.side)
+        ? "裏王"
+        : piece && pieceNames[piece.kind];
+    return `${base}${piece ? ` ${directions[piece.side]}${name}` : ""}${blocked ? " 禁止手" : ""}`;
   }
   $effect.pre(() => {
     // A new version, stale response, or disconnect invalidates local input.
