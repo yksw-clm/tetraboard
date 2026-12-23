@@ -139,3 +139,59 @@ test("セッションが終わったら取り消し、券を取り直さない",
   await vi.advanceTimersByTimeAsync(60_000);
   expect(fetch).toHaveBeenCalledOnce();
 });
+
+function waitingMessage(socket: Socket) {
+  socket.open();
+  socket.message({
+    type: "waiting",
+    people: 2,
+    nextDepartureAt: 1000,
+    lastDepartureAt: 2000,
+    paused: false,
+    serverNow: Date.now(),
+  });
+}
+
+test("並べたあとは、券が取れなくても45秒の間はやり直し、取れたらつなぎ直す", async () => {
+  const { fetch, state, start } = setup();
+  start();
+  await vi.advanceTimersByTimeAsync(0);
+  waitingMessage(Socket.instances[0]!);
+  fetch
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  Socket.instances[0]!.close(1006);
+  await vi.advanceTimersByTimeAsync(1000 + 2000);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(state).toHaveBeenLastCalledWith(
+    expect.objectContaining({ type: "reconnecting", waiting: expect.anything() }),
+  );
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(fetch).toHaveBeenCalledTimes(4);
+  waitingMessage(Socket.instances[1]!);
+  expect(state).toHaveBeenLastCalledWith(expect.objectContaining({ type: "waiting" }));
+});
+
+test("並べたあとでも、45秒やり直して取れなければつながらなかったことにする", async () => {
+  const { fetch, state, start } = setup();
+  start();
+  await vi.advanceTimersByTimeAsync(0);
+  waitingMessage(Socket.instances[0]!);
+  fetch.mockImplementation(async () => new Response(null, { status: 502 }));
+  Socket.instances[0]!.close(1006);
+  await vi.advanceTimersByTimeAsync(45_000);
+  expect(state).toHaveBeenLastCalledWith({ type: "failed" });
+  const calls = fetch.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(fetch).toHaveBeenCalledTimes(calls);
+});
+
+test("初めて並ぶときに券が取れなければ、すぐにつながらなかったことにする", async () => {
+  const { fetch, state, start } = setup();
+  fetch.mockRejectedValueOnce(new TypeError("offline"));
+  start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state).toHaveBeenLastCalledWith({ type: "failed" });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(fetch).toHaveBeenCalledOnce();
+});

@@ -336,27 +336,36 @@ function cpuCounts(create: { mock: { calls: [{ seats: readonly { kind: string }[
 }
 
 test.each([
-  ["指している人", "playing_elsewhere"],
-  ["退会した人", "account_deleted"],
-] as const)("出発の組の%sを外し、残りの人で同じ出発をやり直す", async (_label, reason) => {
-  const create = vi.spyOn(GameRoom.prototype, "createTournament");
-  vi.setSystemTime(firstDeparture() - 1000);
-  const [a, b, c] = [await join("a"), await join("b"), await join("c")];
-  await env.DB.prepare(
-    reason === "playing_elsewhere"
-      ? "INSERT INTO playing_seats VALUES (?1, 'other-room', 'match', ?2)"
-      : "INSERT INTO deleted_accounts VALUES (?1, ?2)",
-  )
-    .bind(player("a"), Date.now())
-    .run();
-  await tick(firstDeparture());
-  expect(await a!.closed).toMatchObject({ reason });
-  await tick();
-  await Promise.all([b!.closed, c!.closed]);
-  expect(b!.messages.at(-1)).toMatchObject({ type: "matched" });
-  expect(cpuCounts(create)).toEqual([2]);
-  expect((await players()).map(({ account_id }) => account_id)).not.toContain(player("a"));
-});
+  [
+    "指している人",
+    "playing_elsewhere",
+    ["INSERT INTO playing_seats VALUES (?1, 'other-room', 'match', ?2)"],
+  ],
+  ["退会した人", "account_deleted", ["INSERT INTO deleted_accounts VALUES (?1, ?2)"]],
+  [
+    "利用停止の人",
+    "account_suspended",
+    [
+      "INSERT INTO accounts (id, created_at) VALUES (?1, ?2)",
+      "INSERT INTO account_suspensions VALUES (?1, 'other', ?2, NULL, 'admin')",
+    ],
+  ],
+] as const)(
+  "出発の組の%sを外し、残りの人で同じ出発をやり直す",
+  async (_label, reason, statements) => {
+    const create = vi.spyOn(GameRoom.prototype, "createTournament");
+    vi.setSystemTime(firstDeparture() - 1000);
+    const [a, b, c] = [await join("a"), await join("b"), await join("c")];
+    await env.DB.batch(statements.map((sql) => env.DB.prepare(sql).bind(player("a"), Date.now())));
+    await tick(firstDeparture());
+    expect(await a!.closed).toMatchObject({ reason });
+    await tick();
+    await Promise.all([b!.closed, c!.closed]);
+    expect(b!.messages.at(-1)).toMatchObject({ type: "matched" });
+    expect(cpuCounts(create)).toEqual([2]);
+    expect((await players()).map(({ account_id }) => account_id)).not.toContain(player("a"));
+  },
+);
 
 test("ルームが開始を止めていたら、少し待って同じ出発をやり直す", async () => {
   const create = vi
@@ -369,6 +378,28 @@ test("ルームが開始を止めていたら、少し待って同じ出発を�
   await tick(firstDeparture() + 2000);
   expect((await a.closed).code).toBe(1000);
   expect(cpuCounts(create)).toEqual([3, 3]);
+});
+
+test("ルームが開始を止め続けたら、やり直しの間隔を延ばす", async () => {
+  const create = vi
+    .spyOn(GameRoom.prototype, "createTournament")
+    .mockResolvedValueOnce({ ok: false, error: { code: "match_start_paused" } })
+    .mockResolvedValueOnce({ ok: false, error: { code: "match_start_paused" } })
+    .mockResolvedValueOnce({ ok: false, error: { code: "match_start_paused" } });
+  vi.setSystemTime(firstDeparture() - 1000);
+  const a = await join("a");
+  await tick(firstDeparture());
+  await tick(firstDeparture() + 2000);
+  expect(create).toHaveBeenCalledTimes(2);
+  await tick(firstDeparture() + 2000 + 3999);
+  expect(create).toHaveBeenCalledTimes(2);
+  await tick(firstDeparture() + 6000);
+  expect(create).toHaveBeenCalledTimes(3);
+  await tick(firstDeparture() + 6000 + 7999);
+  expect(create).toHaveBeenCalledTimes(3);
+  await tick(firstDeparture() + 14_000);
+  expect((await a.closed).code).toBe(1000);
+  expect(create).toHaveBeenCalledTimes(4);
 });
 
 test("最後の出発でも、やり直しが済んでから受け付けを閉じる", async () => {
@@ -550,4 +581,63 @@ test("接続元は大会ごとの鍵で HMAC にし、元の値を持たない",
     JSON.stringify(storage.sql.exec("SELECT * FROM players").toArray()),
   );
   expect(stored).not.toContain("192.0.2.1");
+});
+
+test("切れてつなぎ直しても、並んだ時刻は変えない", async () => {
+  vi.setSystemTime(firstDeparture() - 10_000);
+  const joinedAt = Date.now();
+  const a = await join("a");
+  a.ws.close();
+  vi.setSystemTime(joinedAt + 5000);
+  const again = await join("a");
+  expect(await again.first).toMatchObject({ type: "waiting", people: 1 });
+  expect(
+    await runInDurableObject(queue, (_, { storage }) =>
+      storage.sql.exec("SELECT joined_at FROM players").toArray(),
+    ),
+  ).toEqual([{ joined_at: joinedAt }]);
+});
+
+async function formWithWaitingSeat(aborted: boolean) {
+  const original = GameRoom.prototype.createTournament;
+  vi.spyOn(GameRoom.prototype, "createTournament").mockImplementation(async function (
+    this: GameRoom,
+    input,
+  ) {
+    const result = await original.call(this, input);
+    if (aborted)
+      await exports.TournamentQueue.getByName(info.id).tournamentRoomAborted({
+        roomId: input.roomId,
+        reason: "nobody",
+        returnees: [],
+      });
+    return result;
+  });
+  const leave = vi.spyOn(GameRoom.prototype, "leaveWaiting").mockResolvedValue(undefined as never);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO open_rooms (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
+       VALUES (?3, 'four-shogi', 'r', '{}', 'waiting', '[]', ?1, 3, 1, ?2)`,
+    ).bind(player("a"), Date.now(), player("waiting-room")),
+    env.DB.prepare("INSERT INTO open_room_seats VALUES (?, ?)").bind(
+      player("waiting-room"),
+      player("a"),
+    ),
+  ]);
+  const sockets = await joinFour();
+  await tick();
+  return { leave, sockets };
+}
+
+test("組めたら、ほかの待っているルームの席を外す", async () => {
+  const { leave, sockets } = await formWithWaitingSeat(false);
+  await Promise.all(sockets.map(({ closed }) => closed));
+  await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
+});
+
+test("作る間に取りやめになったルームでは、待っているルームの席を外さず待ち順に戻す", async () => {
+  const { leave } = await formWithWaitingSeat(true);
+  expect((await players()).map(({ state }) => state)).toEqual(Array(4).fill("waiting"));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(leave).not.toHaveBeenCalled();
 });

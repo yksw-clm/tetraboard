@@ -53,6 +53,8 @@ function current(row: CurrentRow, now: number) {
     date: dateLabel(row.starts_at, now),
     start: timeLabel(row.starts_at),
     end: timeLabel(row.ends_at),
+    // 最後に対局を始める時刻（ADR 0199）。
+    lastStart: timeLabel(entryClosesAt(row.starts_at, row.ends_at)),
     clock: settings ? clockLabel(settings.timeControl) : null,
     countdown: status === "upcoming" ? countdown(row.starts_at, now) : null,
   };

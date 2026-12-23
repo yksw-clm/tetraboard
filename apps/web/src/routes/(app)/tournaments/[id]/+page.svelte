@@ -151,7 +151,7 @@
             CPU が入ります。
           </p>
           <p>
-            {current.end} までに始まった対局は、最後まで指して点になります。大会の対局ではレートは動きません。
+            {current.lastStart} までに始まった対局は、最後まで指して点になります。大会の対局ではレートは動きません。
           </p>
         </section>
         {#if current.status === "finished"}

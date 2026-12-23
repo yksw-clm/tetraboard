@@ -205,7 +205,7 @@
       </ol>
     {/if}
     {#if nextTournament && entryClosed}
-      <p>大会は終わりました。指している対局が終わると、結果が決まります。</p>
+      <p>このあとは対局を始めません。指している対局が終わると、結果が決まります。</p>
     {/if}
     <SheetActions>
       <div class="actions" class:pair={!!(rematch || nextTournament)}>

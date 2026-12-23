@@ -142,11 +142,15 @@ export function connectTournamentQueue(
       const body = (await response.json().catch(() => null)) as Parameters<typeof ticketAction>[1];
       if (attempt.signal.aborted) return;
       const action = ticketAction(response.status, body, suspended);
-      if (action.type === "connect")
+      // 一度並べたあとの短い途切れでは外さず、45 秒の期限の中でやり直す。
+      if (waiting && response.status >= 500) apply({ type: "retry" });
+      else if (action.type === "connect")
         connect(action.ticket, action.tournamentId, action.waitingRoom);
       else apply(action);
     } catch {
-      if (!attempt.signal.aborted) finish({ type: "failed" });
+      if (attempt.signal.aborted) return;
+      if (waiting) apply({ type: "retry" });
+      else finish({ type: "failed" });
     }
   }
 
