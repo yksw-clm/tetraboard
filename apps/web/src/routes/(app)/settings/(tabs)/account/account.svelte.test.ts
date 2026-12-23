@@ -44,6 +44,9 @@ function show(account: Account, overrides: Partial<PageProps["data"]> = {}) {
       offered: false,
       portalAvailable: true,
       suspended: false,
+      devices: [],
+      deviceTotal: 0,
+      deviceNow: Date.UTC(2026, 11, 23),
       ...overrides,
     },
   });
@@ -54,6 +57,9 @@ test.each([{ state: "none" }, guest] satisfies Account[])(
   async (account) => {
     const isGuest = account.state === "guest";
     const screen = await show(account, { offered: isGuest });
+    await expect
+      .element(screen.getByRole("heading", { name: "ログインしている端末" }))
+      .not.toBeInTheDocument();
     await expect.element(screen.getByRole("heading", { name: "ログイン方法" })).toBeVisible();
     await expect
       .element(screen.getByText(isGuest ? "ゲストで遊んでいます" : "ログインしていません"))
@@ -140,6 +146,9 @@ test("Google だけと 2 つのログイン方法を表示し、2 つのとき�
       offered: false,
       portalAvailable: true,
       suspended: false,
+      devices: [],
+      deviceTotal: 0,
+      deviceNow: Date.UTC(2026, 11, 23),
     },
   });
   await expect.element(rows.nth(2).getByText("X", { exact: true })).toBeVisible();
@@ -209,7 +218,14 @@ test("外す前に残るログイン方法を伝え、結果を行の下に表�
     expect(fetchDelete).not.toHaveBeenCalled();
     await row.getByRole("button", { name: "外す" }).click();
     await sheet.getByRole("button", { name: "外す" }).click();
-    await expect.element(row.getByRole("status")).toHaveTextContent("Discord を外しました。");
+    await expect
+      .element(row.getByRole("status"))
+      .toHaveTextContent(
+        "Discord を外しました。ほかの端末のログインはそのままです。 ログインしている端末",
+      );
+    await expect
+      .element(row.getByRole("link", { name: "ログインしている端末" }))
+      .toHaveAttribute("href", "#devices");
     expect(fetchDelete).toHaveBeenCalledExactlyOnceWith("/api/account/login-methods/discord", {
       method: "DELETE",
     });
@@ -255,5 +271,12 @@ test("「つなぎました」は、その方法が今のアカウントにつ�
   const screen = await show({ ...member, providers: ["google", "discord"] });
   await expect
     .element(screen.getByRole("listitem").nth(1).getByRole("status"))
-    .toHaveTextContent("Discord をつなぎました。");
+    .toHaveTextContent(
+      "Discord をつなぎました。ほかの端末のログインはそのままです。 ログインしている端末",
+    );
+  await expect
+    .element(
+      screen.getByRole("listitem").nth(1).getByRole("link", { name: "ログインしている端末" }),
+    )
+    .toHaveAttribute("href", "#devices");
 });

@@ -351,15 +351,15 @@ test("書き出しの時刻で判定し、セッションの除外理由を数�
   });
   await convertAccounts(work, bots, false);
   const content = readFileSync(join(work, "convert", "sessions.jsonl"), "utf8");
-  expect(content).toBe(
-    JSON.stringify({
-      token_hash: token,
-      account_id: guest,
-      created_at: timestamp + 1 - 15_552_000_000,
-      expires_at: timestamp + 1,
-      max_age_ms: 15_552_000_000,
-    }) + "\n",
-  );
+  expect(JSON.parse(content)).toEqual({
+    token_hash: token,
+    account_id: guest,
+    created_at: timestamp + 1 - 15_552_000_000,
+    expires_at: timestamp + 1,
+    max_age_ms: 15_552_000_000,
+    id: expect.stringMatching(/^[0-9a-f]{32}$/),
+    device: null,
+  });
   const report: unknown = JSON.parse(readFileSync(join(work, "reports", "convert.json"), "utf8"));
   expect(report).toMatchObject({
     excluded: {

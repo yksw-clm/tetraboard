@@ -17,7 +17,10 @@ const db = env.DB;
 
 function request(value = token) {
   return new Request("https://example.com/api/session", {
-    headers: { Cookie: `other=1; ${LEGACY_GUEST_COOKIE}=${value}` },
+    headers: {
+      Cookie: `other=1; ${LEGACY_GUEST_COOKIE}=${value}`,
+      "User-Agent": "iPhone Safari/605.1.15",
+    },
   });
 }
 
@@ -27,7 +30,9 @@ async function seedLegacySession(expiresAt: number) {
   await db.batch([
     db.prepare("INSERT INTO accounts (id, created_at) VALUES (?, ?)").bind(accountId, createdAt),
     db
-      .prepare("INSERT INTO sessions VALUES (?, ?, ?, ?, ?)")
+      .prepare(
+        "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) VALUES (?, ?, ?, ?, ?, lower(hex(randomblob(16))), NULL)",
+      )
       .bind(hash, accountId, createdAt, expiresAt, maxAge),
   ]);
   onTestFinished(async () => {
@@ -59,6 +64,8 @@ test("移したゲストを同じアカウントの新しいセッションに�
     created_at: now,
     expires_at: now + maxAge,
     max_age_ms: maxAge,
+    id: expect.stringMatching(/^[0-9a-f]{32}$/),
+    device: "iphone/safari",
   });
   expect(await resolveSession(db, adopted!.request, now)).toEqual({
     session: { accountId, tokenHash: newHash, suspension: null },

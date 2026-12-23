@@ -1586,14 +1586,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
   }
 
-  endSession({ playerId, session, reason = "session_ended" }: EndSessionInput): Promise<void> {
+  endSession({
+    playerId,
+    session,
+    exceptSession,
+    reason = "session_ended",
+  }: EndSessionInput): Promise<void> {
     return guard("GameRoom.endSession", () => {
       if (this.#room === null) return;
-      deleteRoomTickets(this.ctx.storage.kv, playerId, session);
+      deleteRoomTickets(this.ctx.storage.kv, playerId, session, exceptSession);
       for (const ws of this.ctx.getWebSockets()) {
         if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) continue;
         const attachment = ws.deserializeAttachment() as RoomAttachment;
         if (attachment.playerId !== playerId) continue;
+        if (exceptSession !== undefined && attachment.session === exceptSession) continue;
         if (
           session !== undefined &&
           attachment.session !== undefined &&

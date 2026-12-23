@@ -200,8 +200,8 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 
      ```sql
      INSERT INTO accounts (id, created_at) VALUES ('<UUID>', <今のミリ秒>);
-     INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms)
-     VALUES ('<ハッシュ>', '<UUID>', <期限> - 15552000000, <期限>, 15552000000);
+     INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device)
+     VALUES ('<ハッシュ>', '<UUID>', <期限> - 15552000000, <期限>, 15552000000, lower(hex(randomblob(16))), NULL);
      ```
 
      `apps/web` で `node_modules/.bin/cf d1 raw 00000000-0000-4000-8000-000000000008 --local --persist-to .cloudflare/state --sql '<上の文>'` で流す。`bun run dev` で開き、開発者ツールで `localhost` に `tetraboard-2026.guest=<t>`（パス `/`）の Cookie を置いて `/account` を読み込み直す。そのゲストの名前と記録が出て、`/api/session` の `account.id` が `<UUID>` になり、`session` の Cookie ができ、`tetraboard-2026.guest` は残る。`sessions` に `<UUID>` の新しい行ができ、古い行は変わらない。手元の `bun run dev` は宣言していない秘密を Worker に渡さないので、消すほうは手元では確かめられない。

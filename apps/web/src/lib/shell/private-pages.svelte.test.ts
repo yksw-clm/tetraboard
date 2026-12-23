@@ -101,6 +101,9 @@ test.each([
         data: {
           ...data,
           premiumSummary: null,
+          devices: [],
+          deviceTotal: 0,
+          deviceNow: 0,
           portalAvailable: false,
           offered: false,
           suspended: false,

@@ -504,6 +504,41 @@ test("終了したセッションのルームの券を消す", async () => {
   expect((await fetchSocket(name, remaining.ticket)).status).toBe(401);
 });
 
+test("今のセッションを除いて対局中の接続と未使用の券を閉じる", async () => {
+  const name = "end-other-sessions";
+  const { room } = await createRoom(name);
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  const issue = async (session?: string) =>
+    unwrap(
+      await room.issueTicket({ playerId: hostId, ...(session === undefined ? {} : { session }) }),
+    ).ticket;
+  const current = await openSocket(name, await issue("current"));
+  const other = await openSocket(name, await issue("other"));
+  const legacy = await openSocket(name, await issue());
+  await connect(name, room, guestId);
+  await startReadyMatch(room, hostId);
+  const keep = await issue("current");
+  const remove = await issue("other");
+  const removeLegacy = await issue();
+
+  await room.endSession({ playerId: hostId, exceptSession: "current" });
+  const close = { code: 4009, reason: "session_ended" };
+  expect(await other.closed).toMatchObject(close);
+  expect(await legacy.closed).toMatchObject(close);
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
+    status: "playing",
+    disconnectedSeats: [],
+  });
+  current.sendRaw("ping");
+  let message = await current.nextMessage();
+  while (message !== "pong") message = await current.nextMessage();
+  expect((await fetchSocket(name, remove)).status).toBe(401);
+  expect((await fetchSocket(name, removeLegacy)).status).toBe(401);
+  const kept = await openSocket(name, keep);
+  expect((await kept.nextSnapshot()).status).toBe("playing");
+});
+
 test("セッション付きの接続は有効なセッションの間だけ着席できる", async () => {
   const name = "session-join";
   const { room } = await createRoom(name);
@@ -519,7 +554,7 @@ test("セッション付きの接続は有効なセッションの間だけ着�
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, ?)").bind(playerId, now),
     env.DB.prepare(
-      "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+      "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, id, device) VALUES (?, ?, ?, ?, lower(hex(randomblob(16))), NULL)",
     ).bind(session, playerId, now, now),
   ]);
   socket.send({ type: "join", requestId: "expired" });
