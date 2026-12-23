@@ -334,6 +334,24 @@ test("/administrator は管理画面として扱わない", async () => {
   expect(response.headers.get("X-Robots-Tag")).toBeNull();
 });
 
+test.each([
+  ["POST", "/api/board/topics"],
+  ["POST", "/api/board/topics/1/posts"],
+  ["DELETE", "/api/board/posts/1"],
+])("hooks が掲示板の %s %s の Origin を確かめる", async (method, path) => {
+  const resolve = vi.fn<() => Promise<Response>>(async () => new Response(null, { status: 204 }));
+  for (const origin of [undefined, "https://other.example", "https://next.tetraboard.net"]) {
+    const event = requestEvent(path, {
+      method,
+      headers: origin ? { Origin: origin } : undefined,
+    });
+    const response = await runHandle({ event, resolve }, "local");
+    expect(response.status).toBe(origin === event.url.origin ? 204 : 403);
+    expect(response.headers.get("Cache-Control")).toBeNull();
+  }
+  expect(resolve).toHaveBeenCalledTimes(1);
+});
+
 test("staging では Origin の確認で拒んだ応答も検索から除外する", async () => {
   const resolve = vi.fn<() => Promise<Response>>();
   const response = await runHandle({

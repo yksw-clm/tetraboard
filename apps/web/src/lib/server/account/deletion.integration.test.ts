@@ -401,6 +401,56 @@ test("退会したアカウントの旧版の大会結果を消し、大会を�
   ).toBe("legacy-cup");
 });
 
+test("退会で本人と統合元の掲示板の本文と題を消し、最後の返信の時刻に戻す", async () => {
+  const { id, source, other, cookie } = await fixture("board-deletion");
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO board_topics
+        (id, kind, title, author_account_id, request_id, created_at, listed_at, sort_at, live_posts)
+      VALUES (1, 'free', '本人の題', ?1, 't1', 10, 10, 40, 3),
+        (2, 'free', '統合元の題', ?2, 't2', 11, 11, 11, 1),
+        (3, 'free', '他の人の題', ?3, 't3', 12, 12, 50, 2)
+    `).bind(id, source, other),
+    env.DB.prepare(`
+      INSERT INTO board_posts (id, topic_id, seq, author_account_id, request_id, body, created_at)
+      VALUES ('p1', 1, 1, ?1, 't1', '本人の本文', 10),
+        ('p2', 1, 2, ?3, 'r2', '残る返信', 30),
+        ('p3', 1, 3, ?2, 'r3', '統合元の返信', 40),
+        ('p4', 2, 1, ?2, 't2', '統合元の本文', 11),
+        ('p5', 3, 1, ?3, 't3', '残る本文', 12),
+        ('p6', 3, 2, ?1, 'r6', '本人の返信', 50)
+    `).bind(id, source, other),
+  ]);
+  expect((await remove(cookie)).status).toBe(204);
+  const deletedAt = await env.DB.prepare(
+    "SELECT deleted_at FROM deleted_accounts WHERE account_id = ?",
+  )
+    .bind(id)
+    .first<number>("deleted_at");
+  expect(deletedAt).toBeGreaterThan(0);
+
+  const posts = await env.DB.prepare(
+    "SELECT id, body, deleted_at, deleted_by FROM board_posts ORDER BY id",
+  ).all();
+  const erased = { body: "", deleted_at: deletedAt, deleted_by: "account_deleted" };
+  expect(posts.results).toEqual([
+    { id: "p1", ...erased },
+    { id: "p2", body: "残る返信", deleted_at: null, deleted_by: null },
+    { id: "p3", ...erased },
+    { id: "p4", ...erased },
+    { id: "p5", body: "残る本文", deleted_at: null, deleted_by: null },
+    { id: "p6", ...erased },
+  ]);
+  const topics = await env.DB.prepare(
+    "SELECT id, title, deleted_at, live_posts, sort_at FROM board_topics ORDER BY id",
+  ).all();
+  expect(topics.results).toEqual([
+    { id: 1, title: null, deleted_at: deletedAt, live_posts: 1, sort_at: 30 },
+    { id: 2, title: null, deleted_at: deletedAt, live_posts: 0, sort_at: 11 },
+    { id: 3, title: "他の人の題", deleted_at: null, live_posts: 1, sort_at: 12 },
+  ]);
+});
+
 test("内部 ID を持つ列は退会時の扱いを決めた一覧に載っている", async () => {
   const { results } = await env.DB.prepare(`
     SELECT tables.name || '.' || columns.name AS field
@@ -425,6 +475,8 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "accounts.id",
     "appearance_choices.account_id", // アカウントの削除で連鎖して消す。
     "avatar_images.account_id",
+    "board_posts.author_account_id", // 本文を消し、書き込みの行は残す。
+    "board_topics.author_account_id", // 題を消し、話題の行は残す。
     "cover_images.account_id",
     "deleted_accounts.account_id",
     "feedback.account_id",

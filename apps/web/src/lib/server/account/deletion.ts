@@ -32,7 +32,7 @@ async function settleRatedEntries(db: D1Database, rooms: Rooms, id: string, now:
 async function runDeletion(db: D1Database, id: string, tokenHash: string, now: number) {
   const statements = () => [
     db.prepare(accountIds).bind(id),
-    ...deletionSql().map((sql) => db.prepare(sql).bind(id, now, tokenHash)),
+    ...deletionSql({ boardPosts: true }).map((sql) => db.prepare(sql).bind(id, now, tokenHash)),
   ];
   for (let attempt = 0; ; attempt++) {
     try {
