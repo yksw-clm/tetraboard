@@ -24,5 +24,7 @@ export const load = (async ({ locals, cookies, setHeaders }) => {
     bell: { unread },
     ...(premiumMenu === null ? {} : { premiumMenu }),
     availableProviders: loginProviders(env).map(({ id }) => id),
+    // 毎週の大会を閉じている間は、ナビに「大会」を出さない（ADR 0209）。
+    ...(env.WEEKLY_TOURNAMENTS === "open" ? { tournamentsOpen: true as const } : {}),
   };
 }) satisfies LayoutServerLoad;

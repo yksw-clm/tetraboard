@@ -28,6 +28,7 @@
     account={data.account}
     bell={data.bell}
     premiumMenu={data.premiumMenu}
+    tournaments={data.tournamentsOpen ?? false}
     pathname={page.url.pathname}
   />
   <SuspensionBanner />

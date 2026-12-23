@@ -38,12 +38,25 @@ const mobileQuestion: IntroQuestion = {
 type Tournament = (typeof WEEKLY_TOURNAMENTS)[number];
 const weekdays = ["土曜", "日曜", "月曜", "火曜", "水曜", "木曜", "金曜"] as const;
 
-function tournamentTime({ day, startHour, endHour }: Tournament) {
+function tournamentSlot({ day, startHour, endHour }: Tournament) {
   const start = startHour + 9;
   const weekday = weekdays[(day + Math.floor(start / 24)) % weekdays.length];
   const startTime = String(start % 24).padStart(2, "0");
   const endTime = String((endHour + 9) % 24).padStart(2, "0");
-  return `${weekday}の ${startTime}:00〜${endTime}:00`;
+  return { weekday, time: `${startTime}:00〜${endTime}:00` };
+}
+
+function tournamentTime(tournament: Tournament) {
+  const { weekday, time } = tournamentSlot(tournament);
+  return `${weekday}の ${time}`;
+}
+
+/** ゲームのページの大会の札に出す「毎週土曜 20:00〜22:00」。毎週の大会がないゲームは null（ADR 0209）。 */
+export function weeklyTournamentLabel(gameId: string): string | null {
+  const tournament = WEEKLY_TOURNAMENTS.find((entry) => entry.gameId === gameId);
+  if (!tournament) return null;
+  const { weekday, time } = tournamentSlot(tournament);
+  return `毎週${weekday} ${time}`;
 }
 
 function competitionQuestion(
