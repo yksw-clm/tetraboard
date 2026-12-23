@@ -1,4 +1,4 @@
-export { fourShogi } from "./game.ts";
+export { countKnockouts, fourShogi } from "./game.ts";
 export type {
   FourShogiAction,
   FourShogiEvent,

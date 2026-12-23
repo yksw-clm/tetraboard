@@ -7,6 +7,7 @@ import { GET } from "../../../routes/api/account/matches/+server";
 import { GET as getPublicMatches } from "../../../routes/api/users/[id]/matches/+server";
 import type { Session } from "./session";
 import { readMypage, readRecentMatches } from "./mypage";
+import { countedMatch, countedMatchAggregate, countedMatchSeats } from "./own-matches.ts";
 
 vi.mock("@tetraboard/rating/public", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
@@ -54,7 +55,7 @@ const ratedCpu = (tier: number, rank: number): Player => ({
   rank,
 });
 
-test("本人と統合元の戦績を対人戦だけからモード別に集計し、CPU の入ったレート戦は数えない", async () => {
+test("本人と統合元の対人戦とレート戦をモード別に集計し、撃破のある局だけで撃破率を集計する", async () => {
   const own = "stats-self";
   const source = "stats-merged";
   const rivals = [person("rival1", 1), person("rival2", 2), person("rival3", 4)];
@@ -74,14 +75,26 @@ test("本人と統合元の戦績を対人戦だけからモード別に集計�
     ...saveMatch("stats-draw", 5, [person(own, 1), person("rival1", 1)], "reversi"),
     ...saveMatch("stats-loss", 6, [person(own, 2), person("rival1", 1)], "reversi"),
     ...saveMatch("stats-spectating", 7, [person("rival2", 2), person("rival1", 1)], "reversi"),
+    env.DB.prepare(
+      "UPDATE matches SET rating_exclusion = 'cpu_error' WHERE id = 'stats-rated-cpu'",
+    ),
+    env.DB.prepare(`
+      UPDATE match_players SET knockouts = CASE match_id
+        WHEN 'stats-tie' THEN 1
+        WHEN 'stats-rated-cpu' THEN 3
+        WHEN 'stats-unrated-cpu' THEN 2
+      END WHERE seat = 0
+    `),
   ]);
 
   const page = await readMypage(env.DB, own);
   expect(page.createdAt).toBe(100);
   expect(page.total).toBe(7);
-  expect(page.standings).toHaveLength(5);
+  expect(page.standings).toHaveLength(6);
+  expect(page.knockouts).toEqual([{ gameId: "four-shogi", games: 2, knockouts: 4, perfect: 1 }]);
   expect(page.standings).toEqual(
     expect.arrayContaining([
+      { gameId: "four-shogi", mode: "singles", result: 1, count: 1 },
       { gameId: "four-shogi", mode: "singles", result: 2, count: 1 },
       { gameId: "four-shogi", mode: "singles", result: 3, count: 1 },
       { gameId: "four-shogi", mode: "doubles", result: "win", count: 1 },
@@ -520,4 +533,34 @@ test("公開レートと直近30局、大会優勝を戦績と同じ batch で�
   } finally {
     vi.restoreAllMocks();
   }
+});
+
+test("集計と 1 局 1 行の戦績の条件は、同じ局を数える", async () => {
+  const players = [person("owner", 1), person("other", 2)];
+  const cpuPlayers = [players[0]!, cpu(2)];
+  await env.DB.batch([
+    ...saveMatch("humans", 1, players, "shogi"),
+    ...saveMatch("room-cpu", 2, cpuPlayers, "shogi"),
+    ...saveMatch("rated-cpu", 3, cpuPlayers, "shogi", 1),
+  ]);
+  const aggregate = await env.DB.prepare(`
+    SELECT m.id FROM matches m JOIN match_players p ON p.match_id = m.id
+    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu')
+    GROUP BY m.id HAVING ${countedMatchAggregate("m", "p")} ORDER BY m.id
+  `).all<{ id: string }>();
+  const single = await env.DB.prepare(`
+    SELECT m.id FROM matches m
+    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu') AND ${countedMatch("m")} ORDER BY m.id
+  `).all<{ id: string }>();
+  expect(aggregate.results).toEqual([{ id: "humans" }, { id: "rated-cpu" }]);
+  expect(single.results).toEqual(aggregate.results);
+  const { results: seats } = await env.DB.prepare(`
+    SELECT m.id, m.rated, p.kind FROM matches m JOIN match_players p ON p.match_id = m.id
+    WHERE m.id IN ('humans', 'room-cpu', 'rated-cpu') ORDER BY m.id, p.seat
+  `).all<{ id: string; rated: number; kind: "human" | "cpu" }>();
+  const counted = [...new Set(seats.map(({ id }) => id))].filter((id) => {
+    const rows = seats.filter((row) => row.id === id);
+    return countedMatchSeats(rows[0]!.rated, rows);
+  });
+  expect(counted.map((id) => ({ id }))).toEqual(aggregate.results);
 });
