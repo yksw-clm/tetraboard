@@ -36,7 +36,7 @@ export function isPlacement(games: number): boolean {
  * レート戦を開いたゲーム（ADR 0122 の決定 1）。レートの表示、ランキング、その入口、
  * レート戦の入口と待ち行列が、この一覧を見る。
  */
-export const ratedOpenGames: readonly string[] = [];
+export const ratedOpenGames: readonly string[] = ["four-shogi"];
 
 export function isRatedOpen(gameId: string): boolean {
   return ratedOpenGames.includes(gameId);
