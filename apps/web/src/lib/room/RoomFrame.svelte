@@ -12,8 +12,7 @@
   import ChatSheet from "#lib/chat/ChatSheet.svelte";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
-  import Button from "@tetraboard/ui/Button";
-  import Sheet from "@tetraboard/ui/Sheet";
+  import ReportSheet from "#lib/report/ReportSheet.svelte";
   import { reportTargets, type ReportTarget } from "#lib/report/targets.ts";
   import LeaveDialog from "./LeaveDialog.svelte";
   import ResignDialog from "./ResignDialog.svelte";
@@ -406,11 +405,6 @@
     reporting = true;
   }
 
-  function closeReport() {
-    reporting = false;
-    reportInitial = undefined;
-  }
-
   function leaveFromHeader() {
     if (leaving) return;
     if (confirmLeave) leave = true;
@@ -646,19 +640,15 @@
 {/if}
 
 {#if reporting && snapshot}
-  {#await import("#lib/report/ReportSheet.svelte") then { default: ReportSheet }}
-    <ReportSheet
-      {roomId}
-      targets={reportTargets(snapshot, players)}
-      initial={reportInitial}
-      close={closeReport}
-    />
-  {:catch}
-    <Sheet label="通報する" close={closeReport}>
-      <p>通報画面を読み込めませんでした。</p>
-      <Button onclick={closeReport}>閉じる</Button>
-    </Sheet>
-  {/await}
+  <ReportSheet
+    {roomId}
+    targets={reportTargets(snapshot, players)}
+    initial={reportInitial}
+    close={() => {
+      reporting = false;
+      reportInitial = undefined;
+    }}
+  />
 {/if}
 {#if leave && confirmLeave}
   <LeaveDialog
