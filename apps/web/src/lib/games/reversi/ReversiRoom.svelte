@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { startingTime } from "#lib/room/presentation.ts";
+  import { startingLowTime, startingTime } from "#lib/room/presentation.ts";
   import { useStoneLookStyle } from "#lib/games/shared/stone-look.ts";
   import { squareName } from "../shared/square";
   import type { ReversiView } from "@tetraboard/reversi";
@@ -87,6 +87,7 @@
     note: "石の色（黒・白）は始めるときに抽選で決まります。",
     ready: "全員が準備完了になると、石の色を決めて対局が始まります",
     startingTime: startingTime(timeControl),
+    startingLow: startingLowTime(timeControl),
   },
   seats: { order, notes, badge, resultBadge, clock: game?.clock },
   seatCount: snapshot.seatCount,

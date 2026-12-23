@@ -25,7 +25,13 @@ export type GameView = {
     chips: readonly string[];
     icon?: readonly [string, string, string];
   };
-  waiting: { subtitle: string; note: string; ready: string; startingTime: number };
+  waiting: {
+    subtitle: string;
+    note: string;
+    ready: string;
+    startingTime: number;
+    startingLow?: boolean;
+  };
   seats: {
     /** 場所ごとの席。4 席は手前・左・対面・右、2 席は手前・対面の順に並べる。 */
     order: readonly number[];

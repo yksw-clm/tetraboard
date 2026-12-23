@@ -18,6 +18,7 @@
     ready,
     join,
     invite,
+    inviteLabel,
     send,
   }: {
     roomName: string;
@@ -29,6 +30,7 @@
     readySeats: readonly number[];
     ready: boolean;
     invite?: () => void;
+    inviteLabel: string;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
   } = $props();
@@ -128,7 +130,7 @@
   {/each}
   {#if invite}
     <div class="actions">
-      <Button onclick={invite}>友達を呼ぶ</Button>
+      <Button onclick={invite}>{inviteLabel}</Button>
     </div>
   {/if}
 </section>
