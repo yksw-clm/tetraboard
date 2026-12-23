@@ -182,7 +182,6 @@
   }
   .row {
     --avatar-ring-w: 1.75px;
-    --avatar-ring-gap: 1px;
     position: relative;
     display: flex;
     align-items: center;
