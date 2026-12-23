@@ -6,7 +6,7 @@
   import { createAdvantage } from "#lib/advantage/calculation.ts";
   import type { AdvantageAccess } from "#lib/advantage/access.ts";
   import { MediaQuery } from "svelte/reactivity";
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { GameView } from "#lib/room/game-view.ts";
@@ -14,6 +14,8 @@
   import ResultSheet from "#lib/room/ResultSheet.svelte";
   import { resultText } from "#lib/games/shared/result-text.ts";
   import RoomAside from "#lib/room/RoomAside.svelte";
+  import { appearanceFamilyInfo } from "#lib/appearance/catalog.ts";
+  import { appearancePicker } from "#lib/appearance/lazy.ts";
   import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
   import { appearanceFamily } from "#lib/appearance/families.ts";
   import { useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
@@ -174,6 +176,9 @@
   const family = $derived(appearanceFamily(gameId));
   const appearance = $derived(currentAppearance?.());
   let appearanceOpen = $state(false);
+  onMount(() => {
+    if (family && appearance?.canSave) appearancePicker.preload();
+  });
 </script>
 
 {#snippet backIcon()}
@@ -225,10 +230,11 @@
   {#if asideTab === graphTab}{@render graphPanel(false)}{/if}
 {/snippet}
 
-<div class="room" class:graph-open={graphOpen}>
+<div class="room" style={view.look} class:graph-open={graphOpen}>
   <RoomHeader
-    appearanceLabel={family === "shogi" ? "盤と駒の見た目" : "盤と石の見た目"}
-    appearance={family && appearance?.canSave ? () => (appearanceOpen = true) : undefined}
+    appearance={family && appearance?.canSave
+      ? { label: appearanceFamilyInfo[family].title, open: () => (appearanceOpen = true) }
+      : undefined}
     header={view.header}
     roomName={`${dateFormat.format(endedAt)} の対局`}
     roomId={publicId}

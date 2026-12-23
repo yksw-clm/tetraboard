@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { provideStoneLookFor } from "#lib/games/shared/stone-look.ts";
-  import { lastMoveMark } from "../shared/last-move-mark";
+  import { useStoneLookStyle } from "#lib/games/shared/stone-look.ts";
   import { squareName } from "../shared/square";
   import type { ReversiView } from "@tetraboard/reversi";
   import { SIZE as size, initialBoard, type Square } from "@tetraboard/reversi/board";
@@ -58,12 +57,11 @@
     return canPlace({ x, y }) ? `${base} 置ける` : base;
   }
 
-  provideStoneLookFor("reversi");
+  const look = useStoneLookStyle("reversi");
 </script>
 
 {#snippet boardView()}
   <CellBoard
-    --last-move-mark={lastMoveMark.reversi}
     {size}
     {stones}
     {marks}
@@ -81,6 +79,7 @@
 {/snippet}
 
 {@render children({
+  look: look(),
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
     subtitle: labels.waitingSubtitle,

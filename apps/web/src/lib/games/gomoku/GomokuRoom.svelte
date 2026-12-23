@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { provideStoneLookFor } from "#lib/games/shared/stone-look.ts";
-  import { lastMoveMark } from "../shared/last-move-mark";
+  import { useStoneLookStyle } from "#lib/games/shared/stone-look.ts";
   import { squareName } from "../shared/square";
   import type { GomokuView, Square } from "@tetraboard/gomoku";
   import { SIZE as size } from "@tetraboard/gomoku/board";
@@ -85,12 +84,11 @@
     return reasons ? `${base} 禁手（${forbiddenLabel(reasons)}）` : base;
   }
 
-  provideStoneLookFor("gomoku");
+  const look = useStoneLookStyle("gomoku");
 </script>
 
 {#snippet boardView()}
   <GoBoard
-    --last-move-mark={lastMoveMark.gomoku}
     {size}
     {stones}
     forbidden={forbiddenSquares}
@@ -105,6 +103,7 @@
 {/snippet}
 
 {@render children({
+  look: look(),
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
     subtitle: labels.waitingSubtitle,

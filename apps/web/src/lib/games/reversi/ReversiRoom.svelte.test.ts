@@ -127,6 +127,11 @@ test("待合せは初期配置と選んだ時間、CPU の案内を見せる", a
   await expect.element(screen.getByText("シングルス", { exact: true })).not.toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: "CPU を入れる" })).toBeVisible();
   expect(screen.container.querySelectorAll(".board.waiting .stone-disc")).toHaveLength(4);
+  expect(
+    screen.container
+      .querySelector<HTMLElement>(".room")
+      ?.style.getPropertyValue("--last-move-mark"),
+  ).toBe("var(--c-reversi-last)");
 
   receive(waiting);
   await expect.element(screen.getByText("ルーム abc・5分＋30秒")).toBeVisible();

@@ -1,10 +1,7 @@
 <script lang="ts">
   // oxlint-disable-next-line import/no-unassigned-import -- 石の表示で使う色。
   import "./stone.css";
-  import { stoneBadgeStyle, useStoneLook } from "./look-context";
   import { colorNames, type StoneColor } from "./types";
-
-  const look = useStoneLook();
 
   let { color, count }: { color: StoneColor; count?: number } = $props();
 </script>
@@ -14,7 +11,6 @@
   class:light={color === "white"}
   role="img"
   aria-label={count === undefined ? colorNames[color] : `${colorNames[color]} ${count} 石`}
-  style={stoneBadgeStyle(look())}
   style:background={`var(--c-stone-${color})`}
 >
   {#if count !== undefined}<span>{count}</span>{/if}
@@ -36,6 +32,6 @@
   }
   .light {
     color: var(--c-text);
-    box-shadow: inset 0 0 0 1px var(--c-stone-white-edge);
+    box-shadow: inset 0 0 0 1px var(--c-stone-badge-edge);
   }
 </style>

@@ -5,11 +5,10 @@
   import { setStoneShade } from "@tetraboard/stone-ui/shade";
   import { stoneLookStyle, stoneLook, type StoneFamily } from "@tetraboard/stone-ui/look";
 
-  let { family, id }: { family: StoneFamily; id: string } = $props();
+  let { family, id, cell }: { family: StoneFamily; id: string; cell: boolean } = $props();
   const shade = $props.id();
   setStoneShade(shade);
   const look = $derived(stoneLook(family, id));
-  const cell = $derived(family === "reversi");
   const size = $derived(cell ? 0.88 : 0.92);
   const offset = $derived((1 - size) / 2);
 </script>
@@ -30,9 +29,7 @@
       <circle cx="1.5" cy="0.5" r="0.1" class="last" />
       <circle cx="0.5" cy="1.5" r="0.12" class="dot" />
     {:else}
-      {#if look.vars["--stone-last-move-gap"]}
-        <circle cx="1.5" cy="0.5" r="0.435" class="last-gap" />
-      {/if}
+      <circle cx="1.5" cy="0.5" r="0.435" class="last-gap" />
       <circle cx="1.5" cy="0.5" r="0.49" class="last-ring" />
     {/if}
   </svg>
@@ -44,11 +41,11 @@
     border-radius: var(--r-chip);
   }
   .cell {
-    background: var(--c-felt, #2e8a57);
+    background: var(--c-felt);
     background-image: var(--stone-board-texture, none);
   }
   .grid {
-    background: var(--c-grid-board, #e7c48c);
+    background: var(--c-grid-board);
     background-image: var(--stone-board-texture, none);
   }
   svg {
@@ -57,16 +54,16 @@
   }
   .cell .line {
     fill: none;
-    stroke: var(--c-felt-line, #1a5737);
+    stroke: var(--c-felt-line);
     stroke-width: var(--stone-line-width, 0.025);
   }
   .grid .line {
     fill: none;
-    stroke: var(--c-grid-board-line, #72502e);
+    stroke: var(--c-grid-board-line);
     stroke-width: var(--stone-line-width, 0.04);
   }
   .last {
-    fill: var(--c-reversi-last);
+    fill: var(--last-move-mark, var(--c-reversi-last));
     stroke: rgb(0 0 0 / 35%);
     stroke-width: 0.02;
   }
@@ -75,12 +72,12 @@
   }
   .last-gap {
     fill: none;
-    stroke: var(--stone-last-move-gap);
+    stroke: var(--stone-last-move-gap, none);
     stroke-width: 0.05;
   }
   .last-ring {
     fill: none;
-    stroke: var(--stone-last-move, var(--c-gomoku-last));
+    stroke: var(--last-move-mark, var(--c-gomoku-last));
     stroke-width: 0.08;
   }
 </style>

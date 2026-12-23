@@ -16,7 +16,6 @@
     layoutClass,
     home,
     appearance,
-    appearanceLabel = "盤と駒の見た目",
     report,
     rules,
     soundMenu = false,
@@ -42,8 +41,7 @@
     shareLabel?: string;
     shareIconPath?: string;
     shareAriaLabel?: string;
-    appearance?: () => void;
-    appearanceLabel?: string;
+    appearance?: { label: string; open: () => void };
     report?: () => void;
     rules?: () => void;
     soundMenu?: boolean;
@@ -113,10 +111,10 @@
           aria-haspopup="dialog"
           onclick={() => {
             close(true);
-            appearance?.();
+            appearance?.open();
           }}
         >
-          {appearanceLabel}
+          {appearance.label}
         </Button>
       {/if}
       {#if report}

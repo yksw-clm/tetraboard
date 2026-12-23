@@ -1,13 +1,12 @@
-import { standardStoneLook, type StoneLook } from "./look-context";
+export type StoneLook = { id: string; vars: Readonly<Record<string, string>> };
+export const standardStoneLook: StoneLook = { id: "standard", vars: {} };
 
-export {
-  provideStoneLook,
-  standardStoneLook,
-  stoneBadgeStyle,
-  stoneLookStyle,
-  useStoneLook,
-  type StoneLook,
-} from "./look-context";
+/** 組の CSS 変数を style の文字にする。 */
+export function stoneLookStyle(look: StoneLook): string {
+  return Object.entries(look.vars)
+    .map(([name, value]) => `${name}:${value};`)
+    .join("");
+}
 
 export type StoneFamily = "reversi" | "gomoku";
 const colors = ["black", "white", "red", "blue"] as const;
@@ -24,7 +23,7 @@ function flat(base: Record<(typeof colors)[number], string>): StoneLook["vars"] 
 
 const standardBase = { black: "#222624", white: "#fbfbf7", red: "#e25248", blue: "#2f6fd6" };
 
-const looks: Record<StoneFamily, Record<string, StoneLook["vars"]>> = {
+export const stoneLooks: Record<StoneFamily, Readonly<Record<string, StoneLook["vars"]>>> = {
   reversi: {
     clear: {
       ...flat(standardBase),
@@ -123,8 +122,8 @@ const looks: Record<StoneFamily, Record<string, StoneLook["vars"]>> = {
       "--c-stone-blue-edge": "#bcdcff",
       "--stone-edge-width": "0.05",
       "--stone-shadow": "rgb(0 0 0 / 35%)",
-      "--stone-last-move": "#c4b5fd",
-      "--stone-last-move-gap": "#1e334c",
+      "--last-move-mark": "#c4b5fd",
+      "--stone-last-move-gap": "var(--c-grid-board)",
       "--stone-forbidden": "#ff8a80",
       "--stone-dot": "rgb(255 255 255 / 80%)",
     },
@@ -132,7 +131,7 @@ const looks: Record<StoneFamily, Record<string, StoneLook["vars"]>> = {
 };
 
 export function stoneLook(family: StoneFamily, id: string | undefined): StoneLook {
-  if (!Object.hasOwn(looks, family) || id === undefined) return standardStoneLook;
-  const familyLooks = looks[family];
+  if (!Object.hasOwn(stoneLooks, family) || id === undefined) return standardStoneLook;
+  const familyLooks = stoneLooks[family];
   return Object.hasOwn(familyLooks, id) ? { id, vars: familyLooks[id]! } : standardStoneLook;
 }

@@ -1,13 +1,7 @@
 import { expect, test } from "vitest";
 import tokens from "../../ui/src/tokens.css?raw";
 import defaults from "./stone.css?raw";
-import {
-  standardStoneLook,
-  stoneBadgeStyle,
-  stoneLook,
-  stoneLookStyle,
-  type StoneFamily,
-} from "./look";
+import { standardStoneLook, stoneLooks, stoneLook, stoneLookStyle, type StoneFamily } from "./look";
 
 test("標準と知らない組には差し替える変数がない", () => {
   expect(standardStoneLook.vars).toEqual({});
@@ -17,19 +11,6 @@ test("標準と知らない組には差し替える変数がない", () => {
   expect(stoneLook("gomoku", "unknown")).toBe(standardStoneLook);
   expect(stoneLook("gomoku", "constructor")).toBe(standardStoneLook);
   expect(stoneLook("card" as StoneFamily, "clear")).toBe(standardStoneLook);
-});
-
-test("席の印には石の地の色だけを渡す", () => {
-  const vars = Object.fromEntries(
-    ["black", "white", "red", "blue"].flatMap((color) => [
-      [`--c-stone-${color}`, "#123456"],
-      [`--c-stone-${color}-edge`, "#ffffff"],
-      [`--c-stone-${color}-hi`, "#eeeeee"],
-    ]),
-  );
-  expect(stoneBadgeStyle({ id: "test", vars: { ...vars, "--c-felt": "#444444" } })).toBe(
-    "--c-stone-black:#123456;--c-stone-white:#123456;--c-stone-red:#123456;--c-stone-blue:#123456;",
-  );
 });
 
 function hexToken(css: string, name: string): string {
@@ -51,31 +32,51 @@ function contrast(a: number[], b: number[]): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-test.each(["standard", "clear", "celadon", "indigo"])(
-  "五目並べの %s の最後の手の輪は標準と同じ以上の明るさの比を持つ",
+const gridBoard = hexToken(defaults, "--c-grid-board");
+const felt = hexToken(defaults, "--c-felt");
+
+test.each(["standard", ...Object.keys(stoneLooks.gomoku)])(
+  "五目並べの %s の最後の手の輪と禁手の印は標準以上の明るさの比を持つ",
   (id) => {
-    const board = hexToken(defaults, "--c-grid-board");
-    const last = hexToken(tokens, "--c-gomoku-last");
     const { vars } = stoneLook("gomoku", id);
-    expect(
-      contrast(rgb(vars["--c-grid-board"] ?? board), rgb(vars["--stone-last-move"] ?? last)),
-    ).toBeGreaterThanOrEqual(contrast(rgb(board), rgb(last)));
+    const board = rgb(vars["--c-grid-board"] ?? gridBoard);
+    const last = hexToken(tokens, "--c-gomoku-last");
+    const forbidden = hexToken(tokens, "--c-danger");
+    expect(contrast(board, rgb(vars["--last-move-mark"] ?? last))).toBeGreaterThanOrEqual(
+      contrast(rgb(gridBoard), rgb(last)),
+    );
+    expect(contrast(board, rgb(vars["--stone-forbidden"] ?? forbidden))).toBeGreaterThanOrEqual(
+      contrast(rgb(gridBoard), rgb(forbidden)),
+    );
   },
 );
 
-function dotContrast(hex: string): number {
-  const base = rgb(hex);
-  return contrast(
-    base,
-    base.map((channel) => 0.7 + 0.3 * channel),
+function dotContrast(board: string, dot = "rgb(255 255 255 / 70%)"): number {
+  const [, r, g, b, opacity] = dot.match(/^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)%\)$/)!;
+  const alpha = Number(opacity) / 100;
+  const base = rgb(board);
+  const blended = [r, g, b].map(
+    (channel, index) => (Number(channel) / 255) * alpha + base[index]! * (1 - alpha),
   );
+  return contrast(base, blended);
 }
 
-test.each(["standard", "clear", "walnut", "slate"])(
-  "リバーシの %s の置ける所の点は標準と同じ以上の明るさの比を持つ",
+test.each(["standard", ...Object.keys(stoneLooks.reversi)])(
+  "リバーシの %s の置ける所の点は標準以上の明るさの比を持つ",
   (id) => {
-    const board = hexToken(defaults, "--c-felt");
     const { vars } = stoneLook("reversi", id);
-    expect(dotContrast(vars["--c-felt"] ?? board)).toBeGreaterThanOrEqual(dotContrast(board));
+    expect(dotContrast(vars["--c-felt"] ?? felt, vars["--stone-dot"])).toBeGreaterThanOrEqual(
+      dotContrast(felt),
+    );
+  },
+);
+
+test.each(Object.entries(stoneLooks))(
+  "%s の組は席の印の縁を変えず、すき間は盤の色を使う",
+  (_, looks) => {
+    for (const vars of Object.values(looks)) {
+      expect(vars).not.toHaveProperty("--c-stone-badge-edge");
+      expect([undefined, "var(--c-grid-board)"]).toContain(vars["--stone-last-move-gap"]);
+    }
   },
 );

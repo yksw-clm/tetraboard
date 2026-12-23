@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { provideStoneLookFor } from "#lib/games/shared/stone-look.ts";
-  import { lastMoveMark } from "../shared/last-move-mark";
+  import { useStoneLookStyle } from "#lib/games/shared/stone-look.ts";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-gomoku/settings";
   import type { FourGomokuView, Square } from "@tetraboard/four-gomoku";
@@ -61,12 +60,11 @@
     return color ? `${base} ${colorNames[color]}` : base;
   }
 
-  provideStoneLookFor("gomoku");
+  const look = useStoneLookStyle("four-gomoku");
 </script>
 
 {#snippet board()}
   <GoBoard
-    --last-move-mark={lastMoveMark["four-gomoku"]}
     {size}
     {stones}
     highlights={game?.lines.flat() ?? []}
@@ -81,6 +79,7 @@
 {/snippet}
 
 {@render children({
+  look: look(),
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
     subtitle: labels.waitingSubtitle,

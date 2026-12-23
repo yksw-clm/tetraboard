@@ -1,8 +1,14 @@
 <script lang="ts">
   import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
-  import { appearanceCatalog, appearanceFamilies, type AppearanceFamily } from "./catalog";
+  import {
+    appearanceCatalog,
+    appearanceFamilies,
+    appearanceFamilyInfo,
+    type AppearanceFamily,
+  } from "./catalog";
   import type { CurrentAppearance } from "./current.svelte";
   import FitText from "@tetraboard/ui/FitText";
+  import type { StoneFamily } from "@tetraboard/stone-ui/look";
   import StoneSwatch from "./StoneSwatch.svelte";
   import ShogiSwatch from "./ShogiSwatch.svelte";
   import { onDestroy } from "svelte";
@@ -17,11 +23,6 @@
     compact?: boolean;
   } = $props();
   const uid = $props.id();
-  const names: Record<AppearanceFamily, string> = {
-    shogi: "将棋・四人将棋",
-    reversi: "リバーシ・四人リバーシ",
-    gomoku: "五目並べ・四人五目並べ",
-  };
   let message = $state<{ family: AppearanceFamily; premiumName?: string }>();
   let selection = 0;
   // 閉じたら、待っている保存をすぐ送る。
@@ -63,7 +64,8 @@
 
 {#if current.canSave}
   {#each families as family, index (family)}
-    <h3 class:following={index > 0} id={`${uid}-${family}`}>{names[family]}</h3>
+    {@const info = appearanceFamilyInfo[family]}
+    <h3 class:following={index > 0} id={`${uid}-${family}`}>{info.games}</h3>
     <div class="choices" class:compact role="radiogroup" aria-labelledby={`${uid}-${family}`}>
       {#each appearanceCatalog[family] as { id, name, tier }, index (id)}
         {@const checked = current.appearance[family] === id}
@@ -76,10 +78,10 @@
           onclick={() => select(family, index)}
           onkeydown={(event) => move(event, family, index)}
         >
-          {#if family === "shogi"}
+          {#if info.swatch === "shogi"}
             <ShogiSwatch {id} />
           {:else}
-            <StoneSwatch {family} {id} />
+            <StoneSwatch family={family as StoneFamily} {id} cell={info.swatch === "cell"} />
           {/if}
           <span class="caption">
             <span class="name"><FitText text={name} wrap /></span>

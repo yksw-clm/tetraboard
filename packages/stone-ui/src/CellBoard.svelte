@@ -2,7 +2,6 @@
   // oxlint-disable-next-line import/no-unassigned-import -- 石の盤で使う色。
   import "./stone.css";
   import BoardSquares from "@tetraboard/ui/BoardSquares";
-  import { stoneLookStyle, useStoneLook } from "./look-context";
   import { setStoneShade } from "./shade";
   import Stone from "./Stone.svelte";
   import StoneDefs from "./StoneDefs.svelte";
@@ -24,7 +23,6 @@
     onSquare?: (square: Square) => void;
   } = $props();
 
-  const look = useStoneLook();
   const shade = $props.id();
   setStoneShade(shade);
 
@@ -34,12 +32,7 @@
   const stars = $derived(size > 4 ? [2, size - 2] : []);
 </script>
 
-<div
-  class="stone-board"
-  style={stoneLookStyle(look())}
-  data-room-board
-  style:--grid-inset={`${(padding / extent) * 100}%`}
->
+<div class="stone-board" data-room-board style:--grid-inset={`${(padding / extent) * 100}%`}>
   <svg viewBox={`0 0 ${extent} ${extent}`} aria-hidden="true">
     <StoneDefs id={shade} />
     <g transform={`translate(${padding} ${padding})`}>

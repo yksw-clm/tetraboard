@@ -1,3 +1,4 @@
+import { stoneLooks } from "@tetraboard/stone-ui/look";
 import { expect, test } from "vitest";
 import {
   appearanceCatalog,
@@ -37,4 +38,10 @@ test.each(appearanceFamilies)("%s の一覧と資格から使える組を決め�
 
 test("知らない仲間の組は標準にする", () => {
   expect(usableChoice("unknown" as AppearanceFamily, "clear", true)).toBe("standard");
+});
+
+test.each(["reversi", "gomoku"] as const)("%s の一覧と描画に使う組の ID が一致する", (family) => {
+  expect(new Set(appearanceCatalog[family].map(({ id }) => id))).toEqual(
+    new Set(["standard", ...Object.keys(stoneLooks[family])]),
+  );
 });

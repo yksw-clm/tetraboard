@@ -3,6 +3,15 @@ import { isAppearanceFamily, type AppearanceFamily } from "./families";
 export * from "./families";
 export type AppearanceTier = "free" | "premium";
 
+export const appearanceFamilyInfo: Record<
+  AppearanceFamily,
+  { title: string; games: string; swatch: "shogi" | "cell" | "grid" }
+> = {
+  shogi: { title: "盤と駒の見た目", games: "将棋・四人将棋", swatch: "shogi" },
+  reversi: { title: "盤と石の見た目", games: "リバーシ・四人リバーシ", swatch: "cell" },
+  gomoku: { title: "盤と石の見た目", games: "五目並べ・四人五目並べ", swatch: "grid" },
+};
+
 export const appearanceCatalog: Record<
   AppearanceFamily,
   readonly { id: string; name: string; tier: AppearanceTier }[]
