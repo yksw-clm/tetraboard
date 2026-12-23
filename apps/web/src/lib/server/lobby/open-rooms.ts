@@ -1,6 +1,6 @@
 import { activeHumanSeatSql, type IndexedSeat, type PlayerId } from "@tetraboard/realtime-api";
 import type { OpenRoom } from "#lib/lobby/open-rooms.ts";
-import { loadPlayers } from "#lib/server/profile/players.ts";
+import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
 import { parseSavedSettings } from "./rules";
 
 type Row = {
@@ -16,54 +16,67 @@ type Row = {
   mine: number;
 };
 
+function openRoomsSql(lobby: boolean): string {
+  const gameFilter = lobby ? "game_id IN (SELECT value FROM json_each(?2))" : "game_id = ?2";
+  // + を付けた条件は索引の選択に使わせず、ロビーでは (listed, status, updated_at) の順で読む。
+  const armGame = lobby ? "+game_id IN (SELECT value FROM json_each(?2))" : "game_id = ?2";
+  const hasHuman = activeHumanSeatSql("open_rooms.seats");
+  const arm = (
+    rank: number,
+    where: string,
+  ) => `SELECT * FROM (SELECT open_rooms.*, ${rank} AS rank FROM open_rooms
+    WHERE listed = 1 AND ${armGame} AND ${where} AND room_id NOT IN (SELECT room_id FROM own_rooms)
+    ORDER BY updated_at DESC, room_id LIMIT ?3)`;
+  // 1 は募集中、2 は待機中の満席（ゲームのページだけ）、3 は退室していない人間がいる対局。
+  return `WITH own_rooms AS (SELECT room_id FROM open_room_seats WHERE account_id = ?1)
+  SELECT room_id, game_id, name, status, open_seats, seats, host_id, settings, rank = 0 AS mine, rated FROM (
+    SELECT open_rooms.*, 0 AS rank FROM own_rooms JOIN open_rooms USING (room_id) WHERE ${gameFilter}
+    UNION ALL ${arm(1, "status = 'waiting' AND +open_seats > 0")}
+    ${lobby ? "" : `UNION ALL ${arm(2, "status = 'waiting' AND +open_seats = 0")}`}
+    UNION ALL ${arm(3, `status = 'playing' AND ${hasHuman}`)}
+  ) ORDER BY rank, updated_at DESC, room_id LIMIT ?3`;
+}
+
+function bindOpenRooms(
+  statement: D1PreparedStatement,
+  accountId: PlayerId | null,
+  game: string | readonly string[],
+): D1PreparedStatement {
+  const lobby = typeof game !== "string";
+  return statement.bind(accountId, lobby ? JSON.stringify(game) : game, lobby ? 4 : 50);
+}
+
 export function openRoomsStatement(
   db: D1Database,
   accountId: PlayerId | null,
   game: string | readonly string[],
 ): D1PreparedStatement {
-  const lobby = typeof game !== "string";
-  const gameFilter = lobby ? "game_id IN (SELECT value FROM json_each(?2))" : "game_id = ?2";
-  const hasHuman = activeHumanSeatSql("open_rooms.seats");
-  const publicStatus = lobby
-    ? `(status = 'waiting' AND open_seats > 0) OR (status = 'playing' AND ${hasHuman})`
-    : `status = 'waiting' OR ${hasHuman}`;
-  const query = db.prepare(`
-    WITH own_rooms AS (
-      SELECT room_id FROM open_room_seats WHERE account_id = ?1
-    ), rooms AS (
-      SELECT open_rooms.*, 1 AS mine
-      FROM own_rooms JOIN open_rooms USING (room_id)
-      WHERE ${gameFilter}
-      UNION ALL
-      SELECT open_rooms.*, 0 AS mine
-      FROM open_rooms
-      WHERE listed = 1 AND ${gameFilter}
-        AND (${publicStatus})
-        AND room_id NOT IN (SELECT room_id FROM own_rooms)
-    )
-    SELECT room_id, game_id, name, status, open_seats, seats, host_id, settings, mine, rated
-    FROM rooms
-    ORDER BY CASE WHEN mine THEN 0 WHEN status = 'playing' THEN 3 WHEN open_seats = 0 THEN 2 ELSE 1 END,
-      updated_at DESC, room_id
-    LIMIT ?3
-  `);
-  return query.bind(accountId, lobby ? JSON.stringify(game) : game, lobby ? 4 : 50);
+  return bindOpenRooms(db.prepare(openRoomsSql(typeof game !== "string")), accountId, game);
 }
 
-export async function readOpenRoomRows(
+export function openRoomPlayersStatement(
   db: D1Database,
-  rows: readonly unknown[],
-): Promise<OpenRoom[]> {
-  const rooms = (rows as readonly Row[]).map((row) => ({
+  accountId: PlayerId | null,
+  game: string | readonly string[],
+): D1PreparedStatement {
+  const query = profileRows(
+    db,
+    `SELECT DISTINCT json_extract(seat.value, '$.playerId') AS source_id
+    FROM (${openRoomsSql(typeof game !== "string")}) AS listed_rooms, json_each(listed_rooms.seats) AS seat
+    WHERE json_extract(seat.value, '$.kind') = 'human'`,
+  );
+  return bindOpenRooms(query, accountId, game);
+}
+
+export function readOpenRoomRows(
+  roomRows: readonly unknown[],
+  playerRows: readonly unknown[],
+): OpenRoom[] {
+  const rooms = (roomRows as readonly Row[]).map((row) => ({
     ...row,
     seats: JSON.parse(row.seats) as IndexedSeat[],
   }));
-  const players = await loadPlayers(
-    db,
-    rooms.flatMap(({ seats }) =>
-      seats.flatMap((seat) => (seat?.kind === "human" ? [seat.playerId] : [])),
-    ),
-  );
+  const players = readPlayers(playerRows);
   return rooms.flatMap((row) => {
     const settings = parseSavedSettings(row.game_id, JSON.parse(row.settings));
     if (settings === null) return [];
@@ -93,6 +106,9 @@ export async function readOpenRooms(
   accountId: PlayerId | null,
   game: string | readonly string[],
 ): Promise<OpenRoom[]> {
-  const { results } = await openRoomsStatement(db, accountId, game).all();
-  return readOpenRoomRows(db, results);
+  const [rooms, players] = await db.batch([
+    openRoomsStatement(db, accountId, game),
+    openRoomPlayersStatement(db, accountId, game),
+  ]);
+  return readOpenRoomRows(rooms!.results, players!.results);
 }
