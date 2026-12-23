@@ -12,7 +12,7 @@
   import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
-  import { ROOM_CLOSED_TEXT } from "#lib/room/presentation.ts";
+  import { LEAVING_TEXT, ROOM_CLOSED_TEXT } from "#lib/room/presentation.ts";
   import { chatStampOrder, chatStamps } from "./stamps.ts";
 
   let {
@@ -21,6 +21,7 @@
     playerId,
     ready,
     closed = false,
+    leaving = false,
     seated,
     chatError = "",
     cooldown = false,
@@ -34,6 +35,8 @@
     ready: boolean;
     /** ルームが閉じたか。閉じたら、つなぎ直しを待つ文の代わりに閉じたことを出す。 */
     closed?: boolean;
+    /** 退室の途中か。書く欄の代わりに「退室しています…」を出す（ADR 0162）。 */
+    leaving?: boolean;
     seated: boolean;
     chatError?: string;
     cooldown?: boolean;
@@ -178,11 +181,13 @@
   {:else}
     {#if chatError}<p class="error" role="status">{chatError}</p>{/if}
     <p class="notice">
-      {closed
-        ? ROOM_CLOSED_TEXT
-        : ready
-          ? "席に着いている人だけが書けます。"
-          : "接続を待っています。"}
+      {leaving
+        ? LEAVING_TEXT
+        : closed
+          ? ROOM_CLOSED_TEXT
+          : ready
+            ? "席に着いている人だけが書けます。"
+            : "接続を待っています。"}
     </p>
   {/if}
 </div>

@@ -211,9 +211,14 @@ test.each([
     "見ている人が多いため、いまは入れません。",
   ],
   [
-    "閉じたことを最優先",
+    "閉じたことをエラーより優先",
     { closed: true, error: "退室できませんでした。", ready: false },
     "このルームは閉じました。",
+  ],
+  [
+    "退室の途中を最優先",
+    { leaving: true, closed: true, error: "接続できません", ready: false },
+    "退室しています…",
   ],
 ] as const)("状態の文 %s", (_case, input, expected) => {
   expect(statusText({ ...statusDefaults, ...input })).toBe(expected);
