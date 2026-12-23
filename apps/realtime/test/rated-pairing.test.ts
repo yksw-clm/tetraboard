@@ -138,7 +138,7 @@ test.each([
   [[22, 28], [10, 10], "25"],
   [[21, 23], [4, 5], "22"],
   [[19, 21, 25], [10, 10, 10], "20"],
-  [[15, 17, 35], [5, 6, 10], "15"],
+  [[15, 17, 22], [5, 6, 10], "15"],
   [[15, 16, 17], [3, 4, 0], "25"],
 ] as const)("4 人用の待ち時間と段を決める（レート %j、局数 %j）", (ratings, games, tierId) => {
   const rows = players(...ratings);
@@ -166,12 +166,20 @@ test("全員が安定していれば先に入れた人も含めて 2β の幅を
 });
 
 test.each([{ games: 9 }, { sigma: skillPolicy.beta + 0.1 }])(
-  "4 人用の補充は不安定な人がいれば幅に関わらず待ち順で組む %o",
+  "4 人用の補充は不安定な人がいても 2β の幅の人だけを入れ、幅の外の人は自分の時刻に始まる %o",
   (change) => {
-    const rows = players(15, 35, 25);
-    Object.assign(rows[2]!, change);
+    const rows = players(25, 15, 26);
+    for (const row of rows.slice(1)) row.joined_at = 1;
+    Object.assign(rows[1]!, change);
+    Object.assign(rows[2]!, { games: 0 });
+    expect(pairPlayers(rows, 4, 20_000, skillTiers, 20_000)).toEqual({
+      groups: [{ accountIds: ["0", "2"], cpuCount: 2, tierId: "25" }],
+      widenAt: null,
+      fillAt: 20_001,
+    });
     expect(pairPlayers(rows, 4, 20_001, skillTiers, 20_000).groups).toEqual([
-      { accountIds: ["0", "1", "2"], cpuCount: 1, tierId: "25" },
+      { accountIds: ["0", "2"], cpuCount: 2, tierId: "25" },
+      { accountIds: ["1"], cpuCount: 3, tierId: "15" },
     ]);
   },
 );
