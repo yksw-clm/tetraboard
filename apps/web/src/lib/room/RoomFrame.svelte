@@ -46,6 +46,7 @@
   import { pushSupport } from "#lib/push/support.ts";
   import { enableRoomNotice } from "#lib/push/enable-room-notice.ts";
   import { watchRoomNotice } from "./room-notice.ts";
+  import { watchArrivalTitle } from "./arrival-title.ts";
   import WaitingPanel from "./WaitingPanel.svelte";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
@@ -455,6 +456,7 @@
   });
 
   const roomNotices = watchRoomNotice();
+  const arrivalTitles = watchArrivalTitle();
   const noticeEligible = $derived(host && !practice && !fixedSeats && !closed);
   let canNotify = $state(false);
   let savingNotice = $state(false);
@@ -470,7 +472,14 @@
     );
   }
 
-  $effect(updateRoomNotice);
+  function updateArrivalTitle() {
+    arrivalTitles.update(ownSeat !== null && !practice && !fixedSeats && !closed, roomId, snapshot);
+  }
+
+  $effect(() => {
+    updateRoomNotice();
+    updateArrivalTitle();
+  });
 
   async function toggleRoomNotice() {
     if (settings.roomNotice) {
@@ -497,6 +506,7 @@
 
   function visibility() {
     updateRoomNotice();
+    updateArrivalTitle();
     if (document.visibilityState !== "visible") {
       firstClockSnapshot = false;
       clockBaseline = true;
@@ -522,6 +532,7 @@
       clearTimeout(toastTimer);
       clearTimeout(noticeToastTimer);
       roomNotices.reset();
+      arrivalTitles.reset();
     };
   });
 
