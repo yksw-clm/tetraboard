@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { gameEntry, gameIds } from "#lib/games/index.ts";
+import { lobbyAnnouncement } from "#lib/server/announcements/reads.ts";
 import { openRoomsDependency } from "#lib/lobby/open-rooms.ts";
 import { favoritesStatement, readFavorites } from "#lib/server/lobby/favorites.ts";
 import { readOpenRooms } from "#lib/server/lobby/open-rooms.ts";
@@ -12,7 +13,7 @@ import type { PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({ locals, depends }) => {
   depends(openRoomsDependency);
   const accountId = locals.session?.accountId ?? null;
-  const [rooms, previous, [favorites, ratings]] = await Promise.all([
+  const [rooms, previous, [favorites, ratings], announcement] = await Promise.all([
     readOpenRooms(env.DB, accountId, gameIds()),
     accountId === null
       ? null
@@ -28,8 +29,18 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
             ? [ownRatingsStatement(env.DB, accountId, { membersOnly: true })]
             : []),
         ]),
+    lobbyAnnouncement(env.DB, Date.now()).catch((cause: unknown) => {
+      console.error("ロビーのお知らせを読み込めませんでした", cause);
+      return null;
+    }),
   ]);
   return {
+    announcement: announcement && {
+      id: announcement.id,
+      title: announcement.title,
+      kind: announcement.kind,
+      date: announcement.date,
+    },
     rooms,
     previous,
     favorites: readFavorites(favorites?.results ?? []),
