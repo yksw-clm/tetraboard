@@ -28,11 +28,14 @@
     roomId,
     shape = null,
     initialPlayers,
+    guest = false,
     notFound = $bindable(false),
   }: {
     roomId: string;
     shape?: Pick<RoomSnapshot, "gameId" | "seatCount"> | null;
     initialPlayers?: ReadonlyMap<string, PlayerProfile>;
+    /** ログインしていない人か。結果のシートにログインの案内を出す（ADR 0029）。 */
+    guest?: boolean;
     /**
      * 接続のあとでルームがないと分かったか。真のときは 404 の画面（ErrorPage）が title を持つので、
      * ページの側は PageMeta を出さない（title をどちらか 1 つにする。ADR 0076）。
@@ -254,6 +257,7 @@
 {#snippet frame(view: GameView)}
   <RoomFrame
     {initialPlayers}
+    loginReturn={guest ? `/rooms/${roomId}` : undefined}
     {gameId}
     {roomId}
     {view}
