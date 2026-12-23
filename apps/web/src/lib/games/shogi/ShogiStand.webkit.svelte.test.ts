@@ -41,8 +41,10 @@ test("375x548 で裁定と投了のボタンを出しても帯が画面に収ま
   const status = screen.getByRole("status");
   await expect.element(status).toHaveTextContent("自分の番です。飛車の動ける先を出しています");
   const bar = status.element().parentElement!.getBoundingClientRect();
-  expect(bar.height).toBe(72);
-  expect(getComputedStyle(status.element()).fontSize).toBe("14px");
+  // 帯はボタンのないときと同じ 52px にし、文はボタンと 1 行に並べて、入らない分だけ小さくする（ADR 0160）。
+  expect(bar.height).toBe(52);
+  const text = status.element();
+  expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight);
   const buttons = ["提案を取り消す", "入玉宣言", "投了"].map((name) =>
     screen.getByRole("button", { name, exact: true }).element().getBoundingClientRect(),
   );
@@ -60,7 +62,6 @@ test("375x548 で裁定と投了のボタンを出しても帯が画面に収ま
   const range = document.createRange();
   range.selectNodeContents(status.element());
   const lines = [...range.getClientRects()];
-  expect(new Set(lines.map(({ top }) => top)).size).toBeLessThanOrEqual(2);
   for (const line of lines) {
     expect(line.top).toBeGreaterThanOrEqual(bar.top);
     expect(line.bottom).toBeLessThanOrEqual(bar.bottom);
