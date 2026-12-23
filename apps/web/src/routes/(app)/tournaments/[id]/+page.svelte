@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidate } from "$app/navigation";
   import { PLACE_UNITS } from "@tetraboard/tournament";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import Trophy from "@tetraboard/ui/Trophy";
@@ -7,6 +8,7 @@
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import MyResult from "#lib/tournaments/MyResult.svelte";
   import PlayerName from "#lib/tournaments/PlayerName.svelte";
+  import ResultStats from "#lib/tournaments/ResultStats.svelte";
   import Standings from "#lib/tournaments/Standings.svelte";
   import TournamentCard from "#lib/tournaments/TournamentCard.svelte";
   import TournamentPush from "#lib/tournaments/TournamentPush.svelte";
@@ -19,8 +21,33 @@
   const game = $derived(lobbyGame(event.gameId));
   const current = $derived(data.version === "current" ? data.event : null);
   const legacy = $derived(data.version === "legacy" ? data : null);
-  const champions = $derived(legacy?.standings.filter((row) => row.rank === 1) ?? []);
-  const own = $derived(legacy?.standings.find((row) => row.own));
+  const provisional = $derived(current?.status === "running" || current?.status === "closing");
+  const finished = $derived(current?.status === "finished");
+  const own = $derived(data.standings.find((row) => row.own));
+  const participants = $derived(data.people ? ` · ${data.people}人が参加` : "");
+
+  function refresh() {
+    if (document.visibilityState === "visible") void invalidate("tournament:detail");
+  }
+
+  $effect(() => {
+    if (!provisional) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+
+    function onVisibilityChange() {
+      clearInterval(timer);
+      if (document.visibilityState !== "visible") return;
+      timer = setInterval(refresh, 60_000);
+      refresh();
+    }
+
+    if (document.visibilityState === "visible") timer = setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  });
   const eyebrow = $derived.by(() => {
     const name = game?.name ?? event.gameId;
     if (!current) return name;
@@ -63,6 +90,20 @@
   </div>
 {/snippet}
 
+{#snippet standings(final: boolean)}
+  <section aria-labelledby="standings">
+    <div class="heading">
+      <h2 id="standings">{final ? "最終順位" : "順位表"}</h2>
+      {#if data.people}<span>{data.people}人</span>{/if}
+    </div>
+    {#if data.people}
+      <Standings rows={data.standings} gameId={event.gameId} limit={final ? undefined : 10} />
+    {:else}
+      <EmptyPanel message={final ? "参加した人はいませんでした。" : "まだ対局した人はいません。"} />
+    {/if}
+  </section>
+{/snippet}
+
 <main>
   <GreenBand>
     <div class="hero">
@@ -73,15 +114,19 @@
       {#if current}
         {#if current.clock}<p class="clock"><span>持ち時間</span>{current.clock}</p>{/if}
         {#if current.status === "running"}
-          <p>開催中 · {current.end}まで</p>
+          <p>開催中 · {current.end}まで{participants}</p>
         {:else if current.status === "closing"}
-          <p>結果待ち</p>
+          <p>結果待ち{participants}</p>
         {:else if current.status === "cancelled"}
           <p>{current.date} · 中止</p>
         {:else}
           <p>
             {current.date}
-            {current.start}〜{current.end}{current.status === "finished" ? " · 終了" : ""}
+            {current.start}〜{current.end}{finished
+              ? data.people
+                ? ` · 終了${participants}`
+                : " · 不成立"
+              : ""}
           </p>
           {#if current.countdown}<p class="countdown">{current.countdown}</p>{/if}
           {#if current.status === "upcoming" && data.vapidPublicKey && (current.gameId === "four-shogi" || current.gameId === "four-reversi")}
@@ -100,7 +145,18 @@
           {legacy.event.date}{legacy.event.time ? ` ${legacy.event.time}` : ""} · {legacy.standings
             .length}人が参加
         </p>
-        {#each champions as champion (champion.key)}
+      {/if}
+      {#if provisional && own}
+        <ResultStats
+          rank={own.rank}
+          people={data.people}
+          units={own.units}
+          games={own.games}
+          band
+        />
+      {/if}
+      {#if finished || legacy}
+        {#each data.champions as champion (champion.key)}
           <div class="champion">
             <Trophy /><strong>優勝</strong>
             <span class="champion-name"><PlayerName player={champion.player} /></span>
@@ -124,59 +180,56 @@
   </GreenBand>
 
   <div class="body">
-    {#if legacy}
+    {#if finished || legacy}
       {#if own}
         <MyResult
           player={own.player}
           rank={own.rank}
-          people={legacy.standings.length}
+          people={data.people}
           units={own.units}
           games={own.games}
-          guest={legacy.guest}
+          guest={data.guest}
         />
       {/if}
+      {#if finished && !data.people}
+        <EmptyPanel message="参加した人はいなかったので、この回は不成立になりました。" />
+      {/if}
       <div class="columns">
-        <section aria-labelledby="final">
-          <div class="heading">
-            <h2 id="final">最終順位</h2>
-            {#if legacy.standings.length}<span>{legacy.standings.length}人</span>{/if}
-          </div>
-          {#if legacy.standings.length}
-            <Standings rows={legacy.standings} gameId={event.gameId} />
-          {:else}
-            <EmptyPanel message="参加した人はいませんでした。" />
+        {#if !finished || data.people}{@render standings(true)}{/if}
+        <div class="aside">
+          {#if data.next}<TournamentCard event={data.next} next />{/if}
+          {#if finished}
+            <details class="card"><summary>点の決まり</summary>{@render scoring()}</details>
           {/if}
-        </section>
-        {#if data.next}<TournamentCard event={data.next} next />{/if}
+        </div>
       </div>
     {:else if current?.status === "cancelled"}
       <EmptyPanel message="この回は中止になりました。" />
       {#if data.next}<TournamentCard event={data.next} next />{/if}
     {:else if current}
-      <div class="columns">
-        <section class="copy" aria-labelledby="how">
-          <h2 id="how">進め方</h2>
-          <p>エントリーはいりません。ゲストも参加できます。</p>
-          <p>
-            5分ごとに、待っている人で対局を始めます。4人そろえばすぐ始まり、足りない席には近い強さの
-            CPU が入ります。
-          </p>
-          <p>
-            {current.lastStart} までに始まった対局は、最後まで指して点になります。大会の対局ではレートは動きません。
-          </p>
-        </section>
-        {#if current.status === "finished"}
-          <details class="card"><summary>点の決まり</summary>{@render scoring()}</details>
-        {:else}
+      <div class="columns" class:provisional>
+        {#if provisional}{@render standings(false)}{/if}
+        <div class="how" class:aside={provisional}>
+          <section class="copy" aria-labelledby="how">
+            <h2 id="how">進め方</h2>
+            <p>エントリーはいりません。ゲストも参加できます。</p>
+            <p>
+              5分ごとに、待っている人で対局を始めます。4人そろえばすぐ始まり、足りない席には近い強さの
+              CPU が入ります。
+            </p>
+            <p>
+              {current.lastStart} までに始まった対局は、最後まで指して点になります。大会の対局ではレートは動きません。
+            </p>
+          </section>
           <section aria-labelledby="scoring">
             <h2 id="scoring">点の決まり</h2>
             <div class="card">{@render scoring()}</div>
           </section>
-        {/if}
+        </div>
       </div>
-      {#if data.boardTopic}
-        <a class="board-link" href={`/board/${data.boardTopic}`}>大会の話題へ ›</a>
-      {/if}
+    {/if}
+    {#if data.boardTopic && current && current.status !== "cancelled"}
+      <a class="board-link" href={`/board/${data.boardTopic}`}>大会の話題へ ›</a>
     {/if}
   </div>
 </main>
@@ -273,13 +326,17 @@
     color: var(--c-text);
   }
   .columns,
+  .aside,
+  .how,
   .copy,
   .scoring {
     display: grid;
     align-content: start;
     gap: var(--s2);
   }
-  .columns {
+  .columns,
+  .aside,
+  .how {
     gap: var(--s5);
     align-items: start;
   }
@@ -329,6 +386,13 @@
     }
     .columns {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .how:not(.aside) {
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .provisional {
+      grid-template-columns: minmax(0, 1fr) minmax(0, var(--lobby-resume-actions));
     }
     .champion {
       width: fit-content;
