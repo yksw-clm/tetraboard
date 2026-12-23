@@ -217,7 +217,11 @@ export async function ticketResponse(
 
   const issued = await rooms
     .getByName(roomId)
-    .issueTicket({ playerId: session?.suspension ? null : (session?.accountId ?? null) });
+    .issueTicket(
+      session && !session.suspension
+        ? { playerId: session.accountId, session: session.tokenHash }
+        : { playerId: null },
+    );
   if (!issued.ok) return roomError(issued.error);
   return json(session?.suspension ? { ...issued.value, spectator: true } : issued.value, 201);
 }

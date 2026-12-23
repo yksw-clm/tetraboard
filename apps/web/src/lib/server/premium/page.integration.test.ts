@@ -8,7 +8,7 @@ import type { Session } from "../account/session";
 import { PREMIUM_GRACE_MS } from "./entitlement";
 
 const accountId = "premium-page-account";
-const member: Session = { accountId, suspension: null };
+const member: Session = { accountId, tokenHash: "test-session", suspension: null };
 const customer = "cus_page";
 const subscription = "sub_page";
 const checkoutSession = "cs_test_page";

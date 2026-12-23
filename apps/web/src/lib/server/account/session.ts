@@ -8,6 +8,7 @@ export const LOGIN_SESSION_MAX_AGE_MS = 30 * DAY_MS;
 
 export interface Session {
   accountId: string;
+  tokenHash: string;
   suspension: Suspension | null;
 }
 
@@ -68,7 +69,11 @@ export async function resolveSession(
   // 期限切れの行を消す apps/realtime/src/session-cleanup.ts（expires_at <= 今）でもそろえる（ADR 0063）。
   if (row === null || row.expires_at <= now) return invalid;
 
-  const session: Session = { accountId: row.account_id, suspension: suspension(row) };
+  const session: Session = {
+    accountId: row.account_id,
+    tokenHash: hash,
+    suspension: suspension(row),
+  };
   const expiresAt = now + row.max_age_ms;
   const renewalThreshold = expiresAt - DAY_MS;
   if (row.expires_at >= renewalThreshold) return { session };

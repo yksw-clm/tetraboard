@@ -117,15 +117,19 @@ function handleSuspension(action: "suspend" | "unsuspend") {
     const id = await reportSuspensionAccount(env.DB, target, now, action === "suspend");
     if (!id || form.get("accountId") !== id)
       return fail(409, { message: "通報の対象をもう一度確かめてください。" });
-    const result = await moderateSuspension(env.DB, env.GAME_ROOM, {
-      id,
-      adminId: locals.admin,
-      admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
-      action,
-      form,
-      now,
-      report: target,
-    });
+    const result = await moderateSuspension(
+      env.DB,
+      { rooms: env.GAME_ROOM, queues: env.MATCH_QUEUE },
+      {
+        id,
+        adminId: locals.admin,
+        admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
+        action,
+        form,
+        now,
+        report: target,
+      },
+    );
     if (result && "status" in result) return result;
     const destination = reportsHref("resolved", target.kind, target.id);
     redirect(303, result?.seatRemovalFailed ? destination + "&seatRemovalFailed=1" : destination);

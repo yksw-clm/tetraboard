@@ -2,7 +2,8 @@ import { clientAddress } from "@tetraboard/client-address";
 import { writeUsage, type UsageDataset } from "@tetraboard/usage-events";
 import { getAccount } from "../account/account";
 import { readCookie, setCookie } from "../account/cookie";
-import { hashSessionToken, isSessionToken, type Session } from "../account/session";
+import type { Session } from "../account/session";
+import { endSessionInBackground, type SessionSockets } from "./end-session";
 import { authRedirect, beginLogin, readLogin } from "./flow";
 import { completeLogin } from "./login";
 import type { LoginProvider } from "./providers";
@@ -23,6 +24,7 @@ export async function callback(
   limiter: { limit(options: { key: string }): Promise<{ success: boolean }> },
   now?: number,
   usage?: UsageDataset,
+  sockets?: SessionSockets,
 ) {
   const url = new URL(request.url);
   const clear = setCookie(request, "login", "", 0);
@@ -51,6 +53,7 @@ export async function callback(
       subject,
       returnTo: flow.returnTo,
       now: now ?? Date.now(),
+      ...(sockets === undefined ? {} : { sockets }),
     });
     if (result.result !== undefined) {
       writeUsage(usage, { name: "login", provider: provider.id, result: result.result });
@@ -61,17 +64,23 @@ export async function callback(
   }
 }
 
-export async function logout(db: D1Database, request: Request, session: Session | null) {
+export async function logout(
+  db: D1Database,
+  request: Request,
+  session: Session | null,
+  sockets: SessionSockets,
+) {
   const headers = new Headers({ "Cache-Control": "no-store" });
   const account = await getAccount(db, session);
   if (account.state === "guest") return new Response(null, { status: 403, headers });
   if (account.state === "member") {
-    const token = readCookie(request, "session");
-    if (isSessionToken(token)) {
+    if (session) {
+      const { tokenHash } = session;
       await db
         .prepare("DELETE FROM sessions WHERE token_hash = ? AND account_id = ?")
-        .bind(await hashSessionToken(token), account.id)
+        .bind(tokenHash, account.id)
         .run();
+      endSessionInBackground(db, sockets, { playerId: account.id, session: tokenHash });
     }
     headers.append("Set-Cookie", setCookie(request, "session", "", 0));
     headers.append("Set-Cookie", setCookie(request, "guest-merge", "", 0));

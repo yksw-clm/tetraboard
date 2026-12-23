@@ -14,7 +14,16 @@ import { isRoomId, newRoomId } from "./room-id";
 
 const roomId = "0000000001";
 const ids = [roomId, "0000000002", "0000000003"];
-const session = { accountId: "account", suspension: null };
+const session = { accountId: "account", tokenHash: "test-session", suspension: null };
+
+test("入室券に、ログインしている参加者のセッションを渡す", async () => {
+  const deps = fakeDeps();
+  expect((await ticketResponse(request(), roomId, session, deps)).status).toBe(201);
+  expect(deps.stub.issueTicket).toHaveBeenCalledExactlyOnceWith({
+    playerId: session.accountId,
+    session: session.tokenHash,
+  });
+});
 const snapshot: RoomSnapshot = {
   name: "ルーム",
   gameId: "reversi",

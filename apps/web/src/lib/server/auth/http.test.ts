@@ -1,6 +1,7 @@
+import type { EndSessionInput } from "@tetraboard/realtime-api";
 import type { RequestEvent } from "@sveltejs/kit";
 import { env, withEnv } from "cloudflare:workers";
-import { expect, test, vi } from "vitest";
+import { assert, expect, test, vi } from "vitest";
 import { handle } from "../../../hooks.server";
 import { GET as readSession } from "../../../routes/api/session/+server";
 import { POST as merge, DELETE as discard } from "../../../routes/api/account/merge/+server";
@@ -10,13 +11,15 @@ import { GET as callbackRoute } from "../../../routes/api/auth/callback/[provide
 import { load as loadLayout } from "../../../routes/(app)/+layout.server";
 import {
   createGuest,
+  hashSessionToken,
   LOGIN_SESSION_MAX_AGE_MS,
   resolveSession,
   SESSION_LIFETIME_MS,
 } from "../account/session";
 import { readCookie } from "../account/cookie";
 import { readLogin, safeReturnTo } from "./flow";
-import { callback, startLogin } from "./http";
+import type { SessionSockets } from "./end-session";
+import { callback, logout as endLogin, startLogin } from "./http";
 import { completeLogin } from "./login";
 import { canMerge, mergeGuest } from "./merge";
 import { loginProviders } from "./providers";
@@ -82,7 +85,12 @@ async function flow(provider = fakeGoogle("test-subject").provider, returnTo = "
   );
 }
 
-async function login(subject: string, previous = "", usage?: UsageDataset) {
+async function login(
+  subject: string,
+  previous = "",
+  usage?: UsageDataset,
+  sockets?: SessionSockets,
+) {
   const { provider } = fakeGoogle(subject);
   const start = await flow(provider);
   const state = new URL(start.headers.get("Location")!).searchParams.get("state");
@@ -91,7 +99,7 @@ async function login(subject: string, previous = "", usage?: UsageDataset) {
     [previous, responseCookie(start, "login")].filter(Boolean).join("; "),
   );
   const { session } = await resolveSession(db, incoming, now);
-  return callback(db, incoming, session, provider.id, provider, allowLogin, now, usage);
+  return callback(db, incoming, session, provider.id, provider, allowLogin, now, usage, sockets);
 }
 
 async function runRoute<Event extends RequestEvent>(
@@ -313,7 +321,7 @@ test("ゲストは同じ ID のまま昇格し、ログインの資格が 30 日
   expect((await resolveSession(db, request("/", oldCookie), now)).session).toBeNull();
   const day = 86_400_000;
   const renewed = await resolveSession(db, request("/", fresh), now + day + 1);
-  expect(renewed.session).toEqual({ accountId: before.accountId, suspension: null });
+  expect(renewed.session).toMatchObject({ accountId: before.accountId, suspension: null });
   expect(renewed.setCookie).toContain("Max-Age=2592000;");
   const row = await db
     .prepare("SELECT expires_at, max_age_ms FROM sessions WHERE account_id = ?")
@@ -415,7 +423,10 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
     await db.prepare("SELECT id FROM accounts WHERE id = ?").bind(source.accountId).first(),
   ).toBeNull();
   expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
-  expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual(member);
+  expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual({
+    ...member,
+    tokenHash: await hashSessionToken(readCookie(request("/", sessionCookie), "session")!),
+  });
   const { results: favorites } = await db
     .prepare(`
     SELECT account_id, game_id, created_at FROM account_favorite_games
@@ -503,7 +514,10 @@ test("引き継がないと、ゲストのアカウントを残してその資�
       .first(),
   ).toBeNull();
   expect((await resolveSession(db, request("/", guestCookie), now)).session).toBeNull();
-  expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual(member);
+  expect((await resolveSession(db, request("/", sessionCookie), now)).session).toEqual({
+    ...member,
+    tokenHash: await hashSessionToken(readCookie(request("/", sessionCookie), "session")!),
+  });
   const { results } = await db
     .prepare(`
     SELECT account_id FROM account_favorite_games WHERE account_id IN (?, ?)
@@ -518,15 +532,22 @@ test("ログイン中は未登録の本人 ID を断り、同じ本人または�
   const other = responseCookie(await login("other-member"), "session");
   const current = (await resolveSession(db, request("/", first), now)).session;
   const target = (await resolveSession(db, request("/", other), now)).session;
+  assert(current && target);
   const rejected = await login("unregistered-member", first);
   expect(rejected.headers.get("Location")).toBe("/login?error=signed_in");
   expect((await resolveSession(db, request("/", first), now)).session).toEqual(current);
   const renewed = responseCookie(await login("first-member", first), "session");
   expect((await resolveSession(db, request("/", first), now)).session).toBeNull();
-  expect((await resolveSession(db, request("/", renewed), now)).session).toEqual(current);
+  expect((await resolveSession(db, request("/", renewed), now)).session).toEqual({
+    ...current,
+    tokenHash: await hashSessionToken(readCookie(request("/", renewed), "session")!),
+  });
   const switched = responseCookie(await login("other-member", renewed), "session");
   expect((await resolveSession(db, request("/", renewed), now)).session).toBeNull();
-  expect((await resolveSession(db, request("/", switched), now)).session).toEqual(target);
+  expect((await resolveSession(db, request("/", switched), now)).session).toEqual({
+    ...target,
+    tokenHash: await hashSessionToken(readCookie(request("/", switched), "session")!),
+  });
 });
 
 test.each(["同じ本人 ID が別のアカウントに登録", "同じゲストが別の手段で昇格"])(
@@ -556,7 +577,7 @@ test.each(["同じ本人 ID が別のアカウントに登録", "同じゲスト
     const result = await completeLogin({
       db: racingDb,
       request: sourceRequest,
-      session: { accountId: source.accountId, suspension: null },
+      session: { accountId: source.accountId, tokenHash: "test-session", suspension: null },
       token: readCookie(sourceRequest, "session"),
       provider: "google",
       subject,
@@ -596,6 +617,103 @@ test("本人なしは 204、ゲストはログアウトできず、ログイン�
 });
 
 test.each([
+  ["logout", false],
+  ["logout", true],
+  ["promotion", false],
+  ["promotion", true],
+] as const)(
+  "ログアウトまたはゲストの昇格で席のあるルームと待ち行列へ知らせる（%s、RPC 失敗=%s）",
+  async (action, reject) => {
+    const subject = `session-sockets-${action}-${reject}`;
+    const cookie =
+      action === "promotion"
+        ? cookiePair((await guest()).setCookie)
+        : responseCookie(await login(subject), "session");
+    const incoming = request(logoutPath, cookie, "POST");
+    const { session } = await resolveSession(db, incoming, now);
+    assert(session);
+    const { accountId, tokenHash } = session;
+    const openRoom = crypto.randomUUID();
+    const ratedRoom = crypto.randomUUID();
+    await db.batch([
+      db
+        .prepare(`INSERT INTO open_rooms
+      (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
+      VALUES (?, 'reversi', 'ルーム', '{}', 'waiting', '[]', ?, 0, 0, 0)`)
+        .bind(openRoom, accountId),
+      db.prepare("INSERT INTO open_room_seats VALUES (?, ?)").bind(openRoom, accountId),
+      db.prepare("INSERT INTO rated_entries VALUES (?, 'shogi', ?, 0)").bind(accountId, ratedRoom),
+    ]);
+
+    const gate = Promise.withResolvers<void>();
+    const remainingSessions: unknown[] = [];
+    const finish = async () => {
+      remainingSessions.push(
+        await db.prepare("SELECT 1 FROM sessions WHERE token_hash = ?").bind(tokenHash).first(),
+      );
+      await gate.promise;
+      if (reject) throw new Error("RPC failed");
+    };
+    const endRoomSession = vi.fn<(input: EndSessionInput) => Promise<void>>(finish);
+    const endQueueSession = vi.fn<(input: EndSessionInput) => Promise<void>>(finish);
+    const rooms = {
+      getByName: vi.fn<(name: string) => { endSession: typeof endRoomSession }>(() => ({
+        endSession: endRoomSession,
+      })),
+    };
+    const queues = {
+      getByName: vi.fn<(name: string) => { endSession: typeof endQueueSession }>(() => ({
+        endSession: endQueueSession,
+      })),
+    };
+    const background: Promise<void>[] = [];
+    const sockets: SessionSockets = {
+      rooms,
+      queues,
+      waitUntil: (work) => {
+        background.push(work);
+      },
+    };
+    const response =
+      action === "promotion"
+        ? await login(subject, cookie, undefined, sockets)
+        : await endLogin(db, incoming, session, sockets);
+    gate.resolve();
+    await Promise.all(background);
+
+    const promoted = action === "promotion";
+    expect(response.status).toBe(promoted ? 303 : 204);
+    expect(response.headers.get("Location")).toBe(promoted ? "/?after=login" : null);
+    const nextCookie = responseCookie(response, "session");
+    const next = (await resolveSession(db, request("/", nextCookie), now)).session;
+    expect(next?.accountId).toBe(promoted ? accountId : undefined);
+    expect(next?.tokenHash).not.toBe(tokenHash);
+    expect(rooms.getByName.mock.calls).toEqual([[openRoom], [ratedRoom]].toSorted());
+    expect(queues.getByName).toHaveBeenCalledExactlyOnceWith("rated");
+    const input: EndSessionInput =
+      action === "promotion"
+        ? { playerId: accountId, session: tokenHash, reason: "session_changed" }
+        : { playerId: accountId, session: tokenHash };
+    expect(endRoomSession.mock.calls).toEqual([[input], [input]]);
+    expect(endQueueSession).toHaveBeenCalledExactlyOnceWith(input);
+    expect(remainingSessions).toEqual([null, null, null]);
+  },
+);
+
+test("既存のログインアカウントで入り直すと接続の終了を通知しない", async () => {
+  const subject = "existing-login-sockets";
+  const cookie = responseCookie(await login(subject), "session");
+  const waitUntil = vi.fn<SessionSockets["waitUntil"]>();
+  const response = await login(subject, cookie, undefined, {
+    rooms: env.GAME_ROOM,
+    queues: env.MATCH_QUEUE,
+    waitUntil,
+  });
+  expect(response.headers.get("Location")).toBe("/?after=login");
+  expect(waitUntil).not.toHaveBeenCalled();
+});
+
+test.each([
   [startPath, "POST"],
   [logoutPath, "POST"],
   [mergePath, "POST"],
@@ -610,12 +728,14 @@ test.each([
   expect(resolve).not.toHaveBeenCalled();
 });
 
+// now はファイルを読み込んだときの時刻なので、期限はテストが動くまでに過ぎないよう時間単位で離す。
+const HOUR = 3_600_000;
 test.each([
-  { from: 3000, to: undefined, keep: "guest" },
-  { from: 3000, to: 2000, keep: "guest" },
-  { from: 2000, to: 3000, keep: "member" },
-  { from: null, to: 3000, keep: "guest" },
-  { from: 3000, to: null, keep: "member" },
+  { from: 3 * HOUR, to: undefined, keep: "guest" },
+  { from: 3 * HOUR, to: 2 * HOUR, keep: "guest" },
+  { from: 2 * HOUR, to: 3 * HOUR, keep: "member" },
+  { from: null, to: 3 * HOUR, keep: "guest" },
+  { from: 3 * HOUR, to: null, keep: "member" },
   { from: -1, to: undefined, keep: "none" },
 ] as const)("統合で期限の遅い利用停止を残す ($from, $to)", async ({ from, to, keep }) => {
   const { member, source, sessionCookie, mergeCookie } = await existingLogin(crypto.randomUUID());

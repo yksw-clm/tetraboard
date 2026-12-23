@@ -131,6 +131,7 @@ export type RoomErrorCode =
   /** 退会した内部 ID では席に着けない（ADR 0080）。 */
   | "account_deleted"
   | "account_suspended"
+  | "unauthenticated"
   | "invalid_cpu_level"
   | "invalid_cpu_move_delay"
   | "cpu_unavailable"
@@ -269,7 +270,9 @@ export interface GameRoomRpc {
   /** 参加者または観戦者の使い捨ての入室券を発行する。 */
   issueTicket(input: {
     readonly playerId: PlayerId | null;
+    readonly session?: string;
   }): Promise<RoomResult<{ readonly ticket: string }>>;
+  endSession(input: EndSessionInput): Promise<void>;
 }
 
 /** ブラウザからルームに送る操作。 */
@@ -311,6 +314,22 @@ export function activeSuspensionSql(endsAt: string, now: string): string {
 
 export const ACCOUNT_SUSPENDED_CLOSE = { code: 4008, reason: "account_suspended" } as const;
 
+export const SESSION_ENDED_CLOSE = { code: 4009, reason: "session_ended" } as const;
+
+export const SESSION_CHANGED_CLOSE = { code: 4010, reason: "session_changed" } as const;
+
+export const sessionClose = {
+  session_ended: SESSION_ENDED_CLOSE,
+  session_changed: SESSION_CHANGED_CLOSE,
+  account_suspended: ACCOUNT_SUSPENDED_CLOSE,
+} as const;
+
+export interface EndSessionInput {
+  readonly playerId: PlayerId;
+  readonly session?: string;
+  readonly reason?: keyof typeof sessionClose;
+}
+
 // ADR 0125 決定 4。心拍の途絶と置き換えはルームと同じ番号にする。
 export const ratedQueueClose = {
   heartbeat_timeout: 4000,
@@ -320,6 +339,7 @@ export const ratedQueueClose = {
   cancelled: 4005,
   rated_in_progress: 4006,
   account_deleted: 4007,
+  account_suspended: ACCOUNT_SUSPENDED_CLOSE.code,
   // ルームが組を断った（ADR 0125 決定 6）。
   create_failed: 1011,
 } as const;
@@ -332,10 +352,12 @@ export type RatedQueueMessage =
 export interface RatedTicketInput {
   gameId: string;
   accountId: PlayerId;
+  session?: string;
   rating: { rating: number; sigma: number | null; games: number };
 }
 
 export interface MatchQueueRpc {
+  endSession(input: EndSessionInput): Promise<void>;
   issueTicket(
     input: RatedTicketInput,
   ): Promise<

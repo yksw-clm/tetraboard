@@ -13,9 +13,9 @@ class Socket extends EventTarget {
     super();
     Socket.instances.push(this);
   }
-  close(reason = "") {
+  close(reason = "", code = 1000) {
     this.readyState = 3;
-    this.dispatchEvent(new CloseEvent("close", { reason }));
+    this.dispatchEvent(new CloseEvent("close", { reason, code }));
   }
   message(message: ServerMessage | "pong") {
     this.dispatchEvent(
@@ -259,6 +259,110 @@ test("開く前に閉じた接続の券は一度だけ使い直す", async () =>
   expect(request).toHaveBeenCalledTimes(2);
   expect(Socket.instances[2]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.2"]);
   room.close();
+});
+
+test.each(["open", "retry"] as const)(
+  "別タブでセッションが終わると券を取り直す（%s）",
+  async (phase) => {
+    const events = setup();
+    const refreshed = Promise.withResolvers<void>();
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ticket: "old" }))
+      .mockImplementationOnce(async () => {
+        refreshed.resolve();
+        return Response.json({ ticket: "watch", spectator: true });
+      });
+    vi.stubGlobal("fetch", request);
+    const room = connectRoom("abc", events);
+    const tab = new BroadcastChannel("tetraboard:session");
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const first = Socket.instances[0]!;
+      if (phase === "open") first.dispatchEvent(new Event("open"));
+      else first.close();
+      expect(request).toHaveBeenCalledOnce();
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel は同じオリジンに配信する。
+      tab.postMessage("session_ended");
+      await refreshed.promise;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(first.readyState).toBe(3);
+      expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.watch"]);
+    } finally {
+      room.close();
+      tab.close();
+    }
+  },
+);
+
+test.each([[4009, "session_ended"]] as const)(
+  "%s %s で閉じると待たずに新しい券を取る",
+  async (code, reason) => {
+    const events = setup();
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ticket: "old" }))
+      .mockResolvedValueOnce(Response.json({ ticket: "watch", spectator: true }));
+    vi.stubGlobal("fetch", request);
+    const room = connectRoom("abc", events);
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      Socket.instances[0]!.close(reason, code);
+      expect(request).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.watch"]);
+    } finally {
+      room.close();
+    }
+  },
+);
+
+test("4010 session_changed で閉じたら 1 秒待ってから新しい券を取る", async () => {
+  const events = setup();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "old" }))
+    .mockResolvedValueOnce(Response.json({ ticket: "new" }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    Socket.instances[0]!.close("session_changed", 4010);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(request).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.new"]);
+  } finally {
+    room.close();
+  }
+});
+
+test("4010 のあと席のない券で入ったら、1 度だけ取り直して席に戻る", async () => {
+  const events = setup();
+  let issued = 0;
+  const request = vi.fn<typeof fetch>(async () => Response.json({ ticket: String(++issued) }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  const seated = { ...snapshot, yourSeat: 0 };
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    Socket.instances[0]!.message({ type: "snapshot", snapshot: seated, serverNow: Date.now() });
+    Socket.instances[0]!.close("session_changed", 4010);
+    await vi.advanceTimersByTimeAsync(1000);
+    Socket.instances[1]!.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+    expect(events.snapshot).toHaveBeenLastCalledWith(seated, 0);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(request).toHaveBeenCalledTimes(3);
+    Socket.instances[2]!.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+    // 試し直すのは 1 度だけ。それでも席がなければ、観戦者として見せる。
+    expect(events.snapshot).toHaveBeenLastCalledWith(snapshot, 0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(request).toHaveBeenCalledTimes(3);
+  } finally {
+    room.close();
+  }
 });
 
 test("次に試す時点で受け取ってから 50 秒経った券は使い直さない", async () => {

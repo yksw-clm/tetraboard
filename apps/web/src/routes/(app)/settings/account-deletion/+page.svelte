@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { notifySessionEnded } from "#lib/session-signal.ts";
   import {
     deletionBlocked,
     isSuspensionResponse,
@@ -38,6 +39,7 @@
         body: JSON.stringify({ confirm: confirmation }),
       });
       if (response.status === 204) {
+        notifySessionEnded();
         try {
           await invalidateAll();
         } finally {

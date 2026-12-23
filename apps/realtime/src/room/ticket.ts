@@ -6,13 +6,18 @@ const ticketLifetime = 60_000;
 interface Ticket {
   readonly playerId: PlayerId | null;
   readonly expiresAt: number;
+  readonly session?: string;
 }
 
 function padTimestamp(timestamp: number): string {
   return String(timestamp).padStart(13, "0");
 }
 
-export function issueRoomTicket(kv: SyncKvStorage, playerId: PlayerId | null): string {
+export function issueRoomTicket(
+  kv: SyncKvStorage,
+  playerId: PlayerId | null,
+  session?: string,
+): string {
   const now = Date.now();
   const expiresAt = now + ticketLifetime;
   for (const [key, ticket] of kv.list<Ticket>({
@@ -28,8 +33,20 @@ export function issueRoomTicket(kv: SyncKvStorage, playerId: PlayerId | null): s
     .replaceAll("/", "_")
     .replace(/=+$/, "");
   const token = padTimestamp(expiresAt) + random;
-  kv.put<Ticket>(ticketPrefix + token, { playerId, expiresAt });
+  kv.put<Ticket>(ticketPrefix + token, {
+    playerId,
+    expiresAt,
+    ...(session === undefined ? {} : { session }),
+  });
   return token;
+}
+
+export function deleteRoomTickets(kv: SyncKvStorage, playerId: PlayerId, session?: string): void {
+  for (const [key, ticket] of kv.list<Ticket>({ prefix: ticketPrefix })) {
+    if (ticket.playerId === playerId && (session === undefined || ticket.session === session)) {
+      kv.delete(key);
+    }
+  }
 }
 
 export function consumeRoomTicket(kv: SyncKvStorage, token: string): Ticket | null {

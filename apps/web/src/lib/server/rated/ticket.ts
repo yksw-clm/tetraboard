@@ -64,7 +64,9 @@ export async function ratedTicketResponse(
     (game.rating === "elo"
       ? { rating: eloPolicy.initialRating, sigma: null, games: 0 }
       : { rating: skillPolicy.mu, sigma: skillPolicy.sigma, games: 0 });
-  const issued = await queues.getByName("rated").issueTicket({ gameId, accountId, rating });
+  const issued = await queues
+    .getByName("rated")
+    .issueTicket({ gameId, accountId, rating, session: session.tokenHash });
   return issued.ok
     ? Response.json(issued.value, { status: 201, headers })
     : error(issued.error.code, 404);
