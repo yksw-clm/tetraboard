@@ -91,3 +91,13 @@ test.each([
     await expect.element(screen.getByText("480 円")).not.toBeInTheDocument();
   },
 );
+
+test("駒と盤の着せ替えは利用できる特典の欄に出す", async () => {
+  const perk = premiumPerks.find(({ id }) => id === "shogi-skin");
+  expect(perk).toMatchObject({
+    ready: true,
+    body: "将棋と四人将棋の駒と盤を、ダークと二文字に変えられます。変わるのは自分の画面だけです。",
+  });
+  const screen = await render(PremiumPage, { data, form: null, params: {} });
+  await expect.element(screen.getByRole("heading", { name: "駒と盤の着せ替え" })).toBeVisible();
+});

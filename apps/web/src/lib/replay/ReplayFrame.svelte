@@ -13,6 +13,9 @@
   import { matchName, readSeats } from "#lib/room/presentation.ts";
   import ResultSheet from "#lib/room/ResultSheet.svelte";
   import RoomAside from "#lib/room/RoomAside.svelte";
+  import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
+  import { appearanceFamily } from "#lib/appearance/catalog.ts";
+  import { useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
   import RoomHeader from "#lib/room/RoomHeader.svelte";
   import RoomStage from "#lib/room/RoomStage.svelte";
   import type { ReplayPosition, ReplayStep } from "./frames";
@@ -166,6 +169,10 @@
       // 再生画面ではコピーに成功したときだけ表示を変える。
     }
   }
+  const currentAppearance = useCurrentAppearance();
+  const family = $derived(appearanceFamily(gameId));
+  const appearance = $derived(currentAppearance?.());
+  let appearanceOpen = $state(false);
 </script>
 
 {#snippet backIcon()}
@@ -219,6 +226,7 @@
 
 <div class="room" class:graph-open={graphOpen}>
   <RoomHeader
+    appearance={family && appearance?.canSave ? () => (appearanceOpen = true) : undefined}
     header={view.header}
     roomName={`${dateFormat.format(endedAt)} の対局`}
     roomId={publicId}
@@ -290,6 +298,10 @@
     {ownSeat}
     close={() => (resultOpen = false)}
   />
+{/if}
+
+{#if appearanceOpen && family && appearance?.canSave}
+  <AppearanceDialog current={appearance} {family} close={() => (appearanceOpen = false)} />
 {/if}
 
 <style>

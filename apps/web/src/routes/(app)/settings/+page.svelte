@@ -1,7 +1,9 @@
 <script lang="ts">
+  import AppearancePicker from "#lib/appearance/AppearancePicker.svelte";
+  import { createCurrentAppearance } from "#lib/appearance/current.svelte.ts";
   import PremiumManage from "#lib/premium/PremiumManage.svelte";
   import PageMeta from "#lib/shell/PageMeta.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Segmented from "@tetraboard/ui/Segmented";
   import Button from "@tetraboard/ui/Button";
   import { settings, loadSettings } from "#lib/settings/settings.svelte.ts";
@@ -10,6 +12,10 @@
   import type { PageProps } from "./$types";
 
   let { data, form }: PageProps = $props();
+
+  // 1 度だけ作り、data を読み直したときは選んだ組を残して合わせる。
+  const appearance = createCurrentAppearance(untrack(() => data));
+  $effect.pre(() => appearance.sync(data));
 
   const options: readonly { value: SoundLevel; label: string }[] = [
     { value: "off", label: "オフ" },
@@ -47,6 +53,13 @@
   {/if}
   <p>音が出ないときは、端末の音量と消音の設定を確かめてください。</p>
   <p class="storage">設定はこの端末のブラウザに保存します。</p>
+  {#if appearance.canSave}
+    <h2 class="appearance-heading" id="appearance-heading">盤と駒の見た目</h2>
+    <div class="card" role="group" aria-labelledby="appearance-heading">
+      <AppearancePicker current={appearance} />
+      <p>どの端末でも同じ見た目になります。</p>
+    </div>
+  {/if}
   {#if data.premiumSummary}
     <h2 class="premium-heading">Premium</h2>
     <PremiumManage
@@ -97,6 +110,7 @@
   .storage {
     margin-top: var(--s5);
   }
+  .appearance-heading,
   .premium-heading,
   .account-heading {
     margin-top: var(--s5);

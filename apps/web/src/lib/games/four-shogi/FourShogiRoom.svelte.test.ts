@@ -285,6 +285,8 @@ test("ルームのメタデータはサーバーで読んだゲームを使い�
       shape: shogiShape,
       players: new Map(),
       appearance: { shogi: "standard" },
+      premium: false,
+      canSave: false,
     },
     params: { roomId: "abc" },
     form: undefined,
@@ -310,6 +312,8 @@ test("利用停止中のルームでも帯を出さず、ヘッダーの高さ�
     shape: shogiShape,
     players: new Map(),
     appearance: { shogi: "standard" },
+    premium: false,
+    canSave: false,
   };
   const screen = await render(RoomPage, { data, params: { roomId: "abc" }, form: undefined });
   const header = screen.getByRole("banner");
@@ -328,6 +332,8 @@ test("接続の利用停止の通知で、読み直した停止をシートに�
     shape: shogiShape,
     players: new Map(),
     appearance: { shogi: "standard" },
+    premium: false,
+    canSave: false,
   };
   const screen = await render(RoomPage, {
     data,
@@ -342,3 +348,33 @@ test("接続の利用停止の通知で、読み直した停止をシートに�
   await expect.element(sheet.getByText("宣伝・スパム")).toBeVisible();
   expect(invalidateAll).toHaveBeenCalled();
 });
+
+test.each([
+  ["four-shogi", 4, false, false],
+  ["reversi", 2, true, false],
+  ["four-shogi", 4, true, true],
+] as const)(
+  "%s の見た目メニューを判定する（%i 席、保存 %s）",
+  async (gameId, seatCount, canSave, visible) => {
+    await page.viewport(390, 664);
+    const screen = await render(RoomPage, {
+      data: {
+        suspension: null,
+        shape: { gameId, seatCount },
+        players: new Map(),
+        appearance: { shogi: "standard" },
+        premium: false,
+        canSave,
+      },
+      params: { roomId: "abc" },
+      form: undefined,
+    });
+    transport.snapshot?.(
+      { ...waiting, gameId, seatCount, seats: waiting.seats.slice(0, seatCount) },
+      0,
+    );
+    await screen.getByRole("button", { name: "メニュー", exact: true }).click();
+    const entry = screen.getByRole("button", { name: "盤と駒の見た目" });
+    await expect.poll(() => entry.query()?.checkVisibility() ?? false).toBe(visible);
+  },
+);

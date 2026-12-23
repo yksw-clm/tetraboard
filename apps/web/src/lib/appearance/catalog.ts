@@ -2,6 +2,7 @@ export const appearanceFamilies = ["shogi"] as const;
 export type AppearanceFamily = (typeof appearanceFamilies)[number];
 export type AppearanceTier = "free" | "premium";
 export type Appearance = Record<AppearanceFamily, string>;
+export type AppearanceAccess = { appearance: Appearance; premium: boolean; canSave: boolean };
 
 export const appearanceCatalog: Record<
   AppearanceFamily,

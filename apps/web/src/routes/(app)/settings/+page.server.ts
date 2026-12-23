@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { error, fail, redirect } from "@sveltejs/kit";
 import { logError } from "@tetraboard/error-log";
+import { readAppearance } from "#lib/server/appearance/read.ts";
 import { openPortal } from "#lib/server/premium/checkout.ts";
 import { premiumConfig } from "#lib/server/premium/config.ts";
 import { premiumOffered } from "#lib/server/premium/offer.ts";
@@ -8,12 +9,19 @@ import { createStripe } from "#lib/server/premium/stripe.ts";
 import { readPremiumSummary } from "#lib/server/premium/summary.ts";
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ locals: { session } }) => ({
-  premiumSummary: session ? await readPremiumSummary(env.DB, session.accountId, Date.now()) : null,
-  portalAvailable: premiumConfig(env, { quiet: true }).ok,
-  offered: session !== null && premiumOffered(env),
-  suspended: Boolean(session?.suspension),
-});
+export const load: PageServerLoad = async ({ locals: { session } }) => {
+  const [premiumSummary, appearance] = await Promise.all([
+    session ? readPremiumSummary(env.DB, session.accountId, Date.now()) : null,
+    readAppearance(env.DB, session?.accountId ?? null),
+  ]);
+  return {
+    premiumSummary,
+    portalAvailable: premiumConfig(env, { quiet: true }).ok,
+    offered: session !== null && premiumOffered(env),
+    suspended: Boolean(session?.suspension),
+    ...appearance,
+  };
+};
 
 export const actions = {
   portal: async ({ locals: { session }, url }) => {
