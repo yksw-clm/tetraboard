@@ -1,25 +1,23 @@
+import { exports } from "cloudflare:workers";
 import type { TournamentQueueRpc } from "@tetraboard/realtime-api";
 import { deliverRoomNotice } from "../room/notifications.ts";
 
-type Method = keyof TournamentQueueRpc;
-type Input<M extends Method> = Parameters<TournamentQueueRpc[M]>[0];
-
-/**
- * 大会の内部 ID を名前にした待ち合わせへの知らせ（ADR 0179 決定 5）。1 回だけ送り、失敗は記録だけにする。
- * 待ち合わせ（ADR 0172 決定 5）ができるまでは送る先がないので、何もしない。
- */
-function deliver<M extends Method>(method: M, _tournamentId: string, _input: Input<M>) {
-  return deliverRoomNotice("tournament_queue_notice_failed", method, async () => {});
-}
+type Input<M extends keyof TournamentQueueRpc> = Parameters<TournamentQueueRpc[M]>[0];
 
 export function tournamentRoomStarted(tournamentId: string, input: Input<"tournamentRoomStarted">) {
-  return deliver("tournamentRoomStarted", tournamentId, input);
+  return deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomStarted", () =>
+    exports.TournamentQueue.getByName(tournamentId).tournamentRoomStarted(input),
+  );
 }
 
 export function tournamentRoomAborted(tournamentId: string, input: Input<"tournamentRoomAborted">) {
-  return deliver("tournamentRoomAborted", tournamentId, input);
+  return deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomAborted", () =>
+    exports.TournamentQueue.getByName(tournamentId).tournamentRoomAborted(input),
+  );
 }
 
 export function tournamentRoomSaved(tournamentId: string, input: Input<"tournamentRoomSaved">) {
-  return deliver("tournamentRoomSaved", tournamentId, input);
+  return deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomSaved", () =>
+    exports.TournamentQueue.getByName(tournamentId).tournamentRoomSaved(input),
+  );
 }

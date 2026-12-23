@@ -1,7 +1,7 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 
-import type { GameRoomRpc, MatchQueueRpc } from "@tetraboard/realtime-api";
+import type { GameRoomRpc, MatchQueueRpc, TournamentQueueRpc } from "@tetraboard/realtime-api";
 
 declare global {
   interface CacheStorage {
@@ -44,6 +44,7 @@ declare global {
       LOGIN_METHOD_RATE_LIMITER: RateLimit;
       FAVORITE_RATE_LIMITER: RateLimit;
       // 別 Worker の binding に RPC の契約から型を付ける（ADR 0005）。
+      TOURNAMENT_QUEUE: DurableObjectNamespace<TournamentQueueRpc & Rpc.DurableObjectBranded>;
       MATCH_QUEUE: DurableObjectNamespace<MatchQueueRpc & Rpc.DurableObjectBranded>;
       GAME_ROOM: DurableObjectNamespace<GameRoomRpc & Rpc.DurableObjectBranded>;
     }

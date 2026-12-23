@@ -1,6 +1,7 @@
 import { clientAddress } from "@tetraboard/client-address";
 import { TICKET_PROTOCOL } from "@tetraboard/realtime-api";
-import { isQueueOpen, isQueueTicket } from "./rated/open.ts";
+import { isQueueTicket } from "./queue/tickets.ts";
+import { isQueueOpen } from "./rated/open.ts";
 import { START_SWITCH_NAME, START_SWITCH_PAUSE_MS, type StartSwitch } from "./start-switch.ts";
 import { readTicket } from "./ticket-request.ts";
 
@@ -16,6 +17,7 @@ interface RequestDeps {
   readonly limiter: Limiter;
   readonly rooms: { getByName(name: string): { fetch(request: Request): Promise<Response> } };
   readonly queues?: RequestDeps["rooms"];
+  readonly tournaments?: RequestDeps["rooms"];
   readonly startSwitch?: StartSwitchDeps;
 }
 
@@ -96,7 +98,7 @@ async function forwardSocket(
 
 export async function handleRequest(
   request: Request,
-  { limiter, rooms, queues, startSwitch }: RequestDeps,
+  { limiter, rooms, queues, tournaments, startSwitch }: RequestDeps,
 ): Promise<Response> {
   const path = new URL(request.url).pathname;
   if (path === "/ws/_start-switch") return handleStartSwitch(request, startSwitch);
@@ -112,6 +114,16 @@ export async function handleRequest(
     const ticket = readTicket(request);
     if (!ticket || !isQueueTicket(ticket)) return new Response(null, { status: 401 });
     return forwardSocket(queues.getByName("rated"), request, ticket);
+  }
+  const tournament =
+    /^\/ws\/tournaments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(
+      path,
+    )?.[1];
+  if (tournament !== undefined) {
+    if (request.method !== "GET" || !tournaments) return notFound();
+    const ticket = readTicket(request);
+    if (!ticket || !isQueueTicket(ticket)) return new Response(null, { status: 401 });
+    return forwardSocket(tournaments.getByName(tournament), request, ticket);
   }
   const segment = /^\/ws\/rooms\/([^/]+)$/.exec(path)?.[1];
   if (request.method !== "GET" || segment === undefined) {

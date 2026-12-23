@@ -6,5 +6,6 @@ export const DELETE: RequestHandler = ({ locals }) =>
   endOtherSessions(env.DB, locals.session, Date.now(), {
     rooms: env.GAME_ROOM,
     queues: env.MATCH_QUEUE,
+    tournaments: env.TOURNAMENT_QUEUE,
     waitUntil,
   });

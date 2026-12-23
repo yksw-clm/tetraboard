@@ -20,32 +20,8 @@ import {
 } from "@tetraboard/rating-store";
 import type { CreateRatedRoomInput, GameRoomRpc, RatedRecord } from "@tetraboard/realtime-api";
 import { findGame } from "../games.ts";
-import { START_SWITCH_NAME } from "../start-switch.ts";
+import { createWithin } from "../queue/formation.ts";
 import { saveProgress, type Progress } from "./storage.ts";
-
-export async function matchStartPaused() {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("StartSwitch timeout")), 2000);
-    });
-    const { pausedUntil } = await Promise.race([
-      exports.StartSwitch.getByName(START_SWITCH_NAME).read(),
-      timeout,
-    ]);
-    return pausedUntil !== null && pausedUntil > Date.now();
-  } catch {
-    logError("start_switch_unavailable", { entry: "MatchQueue.alarm" });
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export function shuffle<T>(ids: T[]) {
-  const remaining = [...ids];
-  return ids.flatMap(() => remaining.splice(Math.floor(Math.random() * remaining.length), 1));
-}
 
 type Entries = Extract<Progress, { step: "entries" }>;
 
@@ -93,21 +69,6 @@ async function snapshots(
       : accountIds.map(human),
   );
   return { roomId, gameId, settings, seats };
-}
-
-const createTimeoutMs = 5000;
-
-/** 1 回の呼び出しを 5 秒で見切る。呼び直しは同じ入力で行える（ADR 0125 決定 6）。 */
-async function createWithin(room: GameRoomRpc, input: CreateRatedRoomInput) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error("createRated timeout")), createTimeoutMs);
-    });
-    return await Promise.race([room.createRated(input), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export async function blockingEntry(db: D1Database, gameId: string, accountId: string) {
@@ -216,7 +177,7 @@ export async function formRoom(
       saveProgress(sql, roomId, progress);
       try {
         const room: GameRoomRpc = exports.GameRoom.getByName(roomId);
-        const result = await createWithin(room, input);
+        const result = await createWithin(() => room.createRated(input), "createRated");
         known = true;
         if (result.ok) {
           if (!result.value.rated?.aborted) return { kind: "matched" };

@@ -11,8 +11,3 @@ export function isQueueOpen(gameId: string): gameId is keyof typeof ratedQueueSe
     isRatedOpen(gameId)
   );
 }
-
-/** 待ち行列の券の形（期限の 13 桁と乱数）。 */
-export function isQueueTicket(token: string): boolean {
-  return /^\d{13}[A-Za-z0-9_-]{43}$/.test(token);
-}
