@@ -1,7 +1,7 @@
 import { invalidateAll } from "$app/navigation";
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
-import { post } from "#lib/room/request.ts";
+import { createGuestSession } from "#lib/guest-session.ts";
 import { lobbyLoadsStarted, startLobbyLoad } from "./lobby-loads";
 
 export function createFavorites(read: () => string[], accountId: () => string | null) {
@@ -48,7 +48,7 @@ export function createFavorites(read: () => string[], accountId: () => string | 
 
   async function createGuest() {
     try {
-      const response = await post("/api/session/guest");
+      const response = await createGuestSession();
       if (!response.ok) throw new Error("guest");
       refreshAfterGuest = true;
     } catch (error) {
