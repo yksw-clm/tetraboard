@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => {
         }),
       },
       exports: {
+        TournamentQueue: exports.durableObject({ storage: "sqlite" }),
         MatchQueue: exports.durableObject({ storage: "sqlite" }),
         GameRoom: exports.durableObject({ storage: "sqlite" }),
         StartSwitch: exports.durableObject({ storage: "sqlite" }),

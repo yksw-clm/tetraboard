@@ -58,6 +58,14 @@ test.each([
     worker: config.realtimeName,
     exportName: "MatchQueue",
   });
+  expect(worker.env.TOURNAMENT_QUEUE).toMatchObject({
+    worker: config.realtimeName,
+    exportName: "TournamentQueue",
+  });
+  expect(worker.env.TOURNAMENT_TICKET_RATE_LIMITER).toMatchObject({
+    namespace: staging ? "2021" : "1021",
+    simple: { limit: 30, period: 60 },
+  });
   expect(worker.env.RATED_TICKET_RATE_LIMITER.namespace).toBe(staging ? "2017" : "1017");
   expect(worker.env.PREMIUM_RATE_LIMITER.namespace).toBe(staging ? "2018" : "1018");
   expect(worker.env.LOGIN_METHOD_RATE_LIMITER.namespace).toBe(staging ? "2019" : "1019");
@@ -73,7 +81,9 @@ test.each([
   expect(worker.env.DB.id).toBe(
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
-  expect(Object.values(config.rateLimit)).toEqual(
+  const { tournamentTicket, ...reserved } = config.rateLimit;
+  expect(tournamentTicket).toBe(staging ? "2021" : "1021");
+  expect(Object.values(reserved)).toEqual(
     Array.from({ length: 19 }, (_, i) => String((staging ? 2001 : 1001) + i)),
   );
   const exposed = environment === "local" ? undefined : false;
@@ -112,6 +122,7 @@ test("画面の Worker の接続元の上限", async () => {
     LOGIN_METHOD_RATE_LIMITER: perMinute(5),
     ROOM_CREATE_RATE_LIMITER: perMinute(10),
     RATED_TICKET_RATE_LIMITER: perMinute(30),
+    TOURNAMENT_TICKET_RATE_LIMITER: perMinute(30),
     PREMIUM_RATE_LIMITER: perMinute(10),
     ROOM_ACCESS_RATE_LIMITER: perMinute(60),
     ROOM_SHAPE_RATE_LIMITER: perMinute(60),

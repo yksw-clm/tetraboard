@@ -61,6 +61,7 @@ function trackSockets() {
   const queue = { endSession: vi.fn<(input: EndSessionInput) => Promise<void>>(async () => {}) };
   const sockets = {
     rooms: { getByName: vi.fn<SessionSockets["rooms"]["getByName"]>(() => room) },
+    tournaments: env.TOURNAMENT_QUEUE,
     queues: { getByName: vi.fn<SessionSockets["queues"]["getByName"]>(() => queue) },
     waitUntil: (work: Promise<void>) => {
       background.push(work);

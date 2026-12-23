@@ -13,5 +13,5 @@ export const GET: RequestHandler = ({ request, params, locals }) =>
     env.LOGIN_RATE_LIMITER,
     undefined,
     env.USAGE_EVENTS,
-    { rooms: env.GAME_ROOM, queues: env.MATCH_QUEUE, waitUntil },
+    { rooms: env.GAME_ROOM, queues: env.MATCH_QUEUE, tournaments: env.TOURNAMENT_QUEUE, waitUntil },
   );

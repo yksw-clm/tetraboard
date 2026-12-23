@@ -1,10 +1,16 @@
 import { logError } from "@tetraboard/error-log";
-import type { EndSessionInput, GameRoomRpc, MatchQueueRpc } from "@tetraboard/realtime-api";
+import type {
+  EndSessionInput,
+  GameRoomRpc,
+  MatchQueueRpc,
+  TournamentQueueRpc,
+} from "@tetraboard/realtime-api";
 import { readAccountSeats } from "../room/account-seats";
 
 export interface SessionSockets {
   rooms: { getByName(name: string): Pick<GameRoomRpc, "endSession"> };
   queues: { getByName(name: string): Pick<MatchQueueRpc, "endSession"> };
+  tournaments: { getByName(name: string): Pick<TournamentQueueRpc, "endSession"> };
   waitUntil(promise: Promise<void>): void;
 }
 
@@ -39,11 +45,41 @@ async function closeQueueSession(queues: SessionSockets["queues"], input: EndSes
   }
 }
 
+async function closeTournamentSessions(
+  db: D1Database,
+  tournaments: SessionSockets["tournaments"],
+  input: EndSessionInput,
+) {
+  let active: { id: string }[];
+  try {
+    const { results } = await db
+      .prepare(
+        "SELECT id FROM tournaments WHERE cancelled_at IS NULL AND starts_at <= ?1 AND ends_at > ?1",
+      )
+      .bind(Date.now())
+      .all<{ id: string }>();
+    active = results;
+  } catch {
+    logError("logout_end_session_failed", { entry: "readActiveTournaments" });
+    return;
+  }
+  await Promise.all(
+    active.map(async ({ id }) => {
+      try {
+        await tournaments.getByName(id).endSession(input);
+      } catch {
+        logError("logout_end_session_failed", { entry: "TournamentQueue.endSession" });
+      }
+    }),
+  );
+}
+
 export function endSessionInBackground(
   db: D1Database,
-  { rooms, queues, waitUntil }: SessionSockets,
+  { rooms, queues, tournaments, waitUntil }: SessionSockets,
   input: EndSessionInput,
 ): void {
   waitUntil(closeRoomSessions(db, rooms, input));
   waitUntil(closeQueueSession(queues, input));
+  waitUntil(closeTournamentSessions(db, tournaments, input));
 }

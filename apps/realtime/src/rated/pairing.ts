@@ -74,7 +74,7 @@ function medianRating(group: Candidate[]) {
   return (upper + (ratings[Math.floor((ratings.length - 1) / 2)] ?? upper)) / 2;
 }
 
-function closestTier(tiers: readonly RatedCpuTier[], target: number) {
+export function closestTier(tiers: readonly RatedCpuTier[], target: number) {
   return tiers.reduce((best, tier) => {
     const distance = Math.abs(tier.rating - target);
     const bestDistance = Math.abs(best.rating - target);
