@@ -4,6 +4,7 @@
   --c-wood-line: var(--c-shogi-wood-line);
   --c-wood-border: #c9a058;
   --c-piece: var(--c-shogi-piece);
+  --c-hint: var(--c-accent);
   --c-target: var(--c-shogi-mark);
   --c-last-move: rgb(255 240 200 / 45%);
   --c-selected: var(--c-shogi-mark-soft);

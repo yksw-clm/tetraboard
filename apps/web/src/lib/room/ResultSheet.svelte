@@ -79,6 +79,10 @@
     groups.size ? placements.filter(({ team }) => team === undefined) : placements,
   );
   const twoPlayer = $derived(chairs.length === 2 && groups.size === 0);
+  // 全員が同じ順位の引分だけ、見出しを順位でなく「引き分け」にする。同率 1 位が一部だけなら順位のまま。
+  const everyoneDrew = $derived(
+    draw && placements.length > 1 && placements.every(({ rank }) => rank === placements[0]?.rank),
+  );
   const ownRating = $derived(ownSeat === null ? null : ratedSeatResult(rated?.info, ownSeat));
   const rematch = $derived(
     rated && ownSeat !== null ? `/games/${rated.gameId}?rated=1` : undefined,
@@ -176,7 +180,7 @@
     {#if closed}<p class="closed">{ROOM_CLOSED_TEXT}</p>{/if}
     {#if own}
       <div class="rank" class:winner={twoPlayer && !draw && own.rank === 1}>
-        {#if twoPlayer || (own.team !== undefined && groups.has(own.team))}
+        {#if twoPlayer || everyoneDrew || (own.team !== undefined && groups.has(own.team))}
           {resultLabel(own.rank)}
         {:else}
           {own.rank}<small>位</small>
