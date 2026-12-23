@@ -30,14 +30,24 @@ export const defaultDeepWeights = {
 export type DeepWeights = { readonly [Name in keyof typeof defaultDeepWeights]: number };
 const rankValue = 1_000_000;
 
+/**
+ * 評価の作業領域。どれも型付き配列にする。数の配列を `fill(0)` で戻すと、整数だけの配列と小数を含む配列の
+ * 形（V8 の map）が評価のたびに行き来し、workerd の V8 では最適化が外されて作り直しを繰り返した（ADR 0165）。
+ */
+export function createDeepScratch() {
+  return {
+    costs: new Uint16Array(4 * 81),
+    assets: new Float64Array(4),
+    order: new Uint8Array(4),
+    worst: new Float64Array(4),
+  };
+}
+
 // 評価の作業領域は探索ごとに一つ。返す評価ベクトルは各局面で独立させる。
 export function createDeepEvaluator(weights: DeepWeights = defaultDeepWeights) {
   const handValues = [weights.handRook, weights.handGold, weights.handSilver, weights.handPawn];
   const urgency = [1, weights.secondThreat, weights.thirdThreat, weights.fourthThreat];
-  const costs = new Uint16Array(4 * 81);
-  const assets = [0, 0, 0, 0];
-  const order = [0, 0, 0, 0];
-  const worst = [0, 0, 0, 0];
+  const { costs, assets, order, worst } = createDeepScratch();
   return function evaluateDeep(position: FastPosition): readonly number[] {
     position.work.spend(4);
     const { state, board, active, enemies, kings, checks } = position;

@@ -1,6 +1,7 @@
 import { seededRandom } from "@tetraboard/game-core";
 import { expect, test } from "vitest";
 import { chooseDeepWithWork } from "../src/cpu/deep.ts";
+import { createDeepScratch } from "../src/cpu/fast/evaluate.ts";
 import { fourShogi } from "../src/index.ts";
 import { chooseRatedCandidate, ratedCandidates } from "../src/rated-cpu/index.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
@@ -31,6 +32,14 @@ const published = [
 // 初期局面の固定値は、段の設定のまま仕事だけを絞って確かめる。探索、評価、重みのどこが変わっても
 // 値が動く。段の本来の仕事の上限まで読むことは、次の 304 手の局面のテストで確かめる。
 const initialWork = 200_000;
+
+// 数の配列を fill(0) で戻すと、評価のたびに配列の形が変わり、workerd の V8 で最適化の作り直しが
+// 続いた（ADR 0165）。時間は機械で揺れるので、作業領域の型で後戻りを防ぐ。
+test("深い読みの評価の作業領域は、どれも型付き配列にする", () => {
+  const scratch = createDeepScratch();
+  expect(Object.values(scratch).every((area) => ArrayBuffer.isView(area))).toBe(true);
+  expect(Object.keys(scratch).toSorted()).toEqual(["assets", "costs", "order", "worst"]);
+});
 
 test.each(published)(
   "段 $tier の初期局面の着手と仕事が再現する",
