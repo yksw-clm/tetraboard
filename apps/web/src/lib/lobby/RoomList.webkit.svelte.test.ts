@@ -32,7 +32,7 @@ const full = {
 };
 const rooms: OpenRoom[] = [
   waiting,
-  { ...full, roomId: "playing", status: "playing" },
+  { ...full, roomId: "playing", status: "playing", rated: true },
   { ...waiting, roomId: "mine", mine: true },
   { ...full, roomId: "full" },
 ];

@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { countArrivals, noticeText, roomNotice } from "./arrivals.ts";
+import { arrivalTitle, countArrivals, noticeText, roomNotice } from "./arrivals.ts";
+
+test("タブの名前に新しく座った人の数を出す", () => {
+  expect(arrivalTitle(1)).toBe("(1) 参加者が来ました");
+  expect(arrivalTitle(2)).toBe("(2) 参加者が来ました");
+});
 
 test("席の移動、退席、空席や CPU を除き、新しい人を一度だけ数える", () => {
   const baseline = ["host", "left", null, null, null];

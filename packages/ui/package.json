@@ -59,6 +59,10 @@
       "svelte": "./src/Trophy.svelte",
       "default": "./src/Trophy.svelte"
     },
+    "./RatedMark": {
+      "svelte": "./src/RatedMark.svelte",
+      "default": "./src/RatedMark.svelte"
+    },
     "./FitText": {
       "svelte": "./src/FitText.svelte",
       "default": "./src/FitText.svelte"
