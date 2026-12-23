@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { compareTotals, rankPlayers, totals, winners, type PlayerTotals } from "../src/index.ts";
+import {
+  compareTotals,
+  rankPlayers,
+  totals,
+  tournamentStandings,
+  winners,
+  type PlayerTotals,
+} from "../src/index.ts";
 
 const normal = { knockouts: false };
 const shogi = { knockouts: true };
@@ -96,4 +103,17 @@ test("局内の順位や点、倒した数の誤りを合計前に拒否する",
   for (const invalid of [{ rank: 5 }, { units: -1 }, { knockouts: 0.5 }]) {
     expect(() => totals([entry, { ...entry, ...invalid }])).toThrow(RangeError);
   }
+});
+
+test("対象の点だけを統合先ごとに足し、撃破がない局は 0 とする", () => {
+  const rows = [
+    { playerId: "a", rank: 1, units: 60, knockouts: null, excluded: 0 },
+    { playerId: "a", rank: 2, units: 36, knockouts: 1, excluded: 0 },
+    { playerId: "a", rank: 1, units: 60, knockouts: 3, excluded: 1 },
+    { playerId: "b", rank: 1, units: 60, knockouts: 3, excluded: 1 },
+  ];
+  expect(tournamentStandings(rows, shogi)).toEqual([
+    { playerId: "a", rank: 1, games: 2, rankSum: 3, units: 96, knockouts: 1, places: [1, 1, 0, 0] },
+  ]);
+  expect(tournamentStandings([], normal)).toEqual([]);
 });

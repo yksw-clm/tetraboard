@@ -384,7 +384,7 @@ test("batch の後半の失敗で、退会の印と途中の変更をまとめ�
   }
 });
 
-test("退会したアカウントの旧版の大会結果を消し、大会を残す", async () => {
+test("退会しても旧版の大会と結果を残す", async () => {
   const { accountId, cookie } = await login("tournament-deletion");
   await env.DB.batch([
     env.DB.prepare(
@@ -400,7 +400,7 @@ test("退会したアカウントの旧版の大会結果を消し、大会を�
     await env.DB.prepare("SELECT * FROM legacy_tournament_results WHERE account_id = ?")
       .bind(accountId)
       .first(),
-  ).toBeNull();
+  ).toMatchObject({ account_id: accountId, rank: 1, points_units: 36, games: 3 });
   expect(
     await env.DB.prepare("SELECT id FROM legacy_tournaments WHERE id = 'legacy-cup'").first("id"),
   ).toBe("legacy-cup");
@@ -558,7 +558,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "image_switch.updated_by",
     "legacy_profile_ids.account_id", // 旧 URL でも退会したことを出す。
     "legacy_record_accounts.account_id", // accounts の削除で連鎖する。
-    "legacy_tournament_results.account_id", // アカウントの削除で連鎖して消す。
+    "legacy_tournament_results.account_id", // 退会しても残す（ADR 0208 決定 4）。
     "match_players.account_id",
     "match_tallies.account_id", // アカウントの削除で連鎖して消す。
     "moderation_actions.admin_id",
@@ -581,6 +581,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "reports.target_id",
     "sessions.account_id",
     "tournament_points.account_id", // 退会しても残す（ADR 0172 決定 10）。
+    "tournament_results.account_id", // 退会しても残す（ADR 0208 決定 4）。
   ]);
 });
 

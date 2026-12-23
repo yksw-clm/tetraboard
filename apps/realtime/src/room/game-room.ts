@@ -401,6 +401,23 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     });
   }
 
+  tournamentRoomStatus({
+    tournamentId,
+  }: Parameters<GameRoomRpc["tournamentRoomStatus"]>[0]): ReturnType<
+    GameRoomRpc["tournamentRoomStatus"]
+  > {
+    return guard("GameRoom.tournamentRoomStatus", () => {
+      const room = this.#room;
+      if (!room || room.tournament?.tournamentId !== tournamentId || !room.fixed) return "none";
+      if (room.fixed.abortedAt !== null) return "aborted";
+      if (room.fixed.startedAt === null) return "pending";
+      const match = readMatch(this.ctx.storage.sql);
+      if (match?.archived_at != null) return "saved";
+      if (match?.ended_at != null) return "finishing";
+      return "playing";
+    });
+  }
+
   isPlaying({ playerId }: Parameters<GameRoomRpc["isPlaying"]>[0]): Promise<boolean> {
     return guard("GameRoom.isPlaying", () => {
       const room = this.#room;

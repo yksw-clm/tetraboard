@@ -6,6 +6,11 @@ export interface MatchEntry {
   readonly knockouts: number;
 }
 
+export interface TournamentStandingsRow extends Omit<MatchEntry, "knockouts"> {
+  readonly knockouts: number | null;
+  readonly excluded: number;
+}
+
 export interface PlayerTotals {
   readonly playerId: string;
   readonly units: number;
@@ -99,4 +104,21 @@ export function rankPlayers<T extends PlayerTotals>(
 
 export function winners<T extends { readonly rank: number | null }>(ranked: readonly T[]): T[] {
   return ranked.filter((row) => row.rank === 1);
+}
+
+export function tournamentStandings(
+  rows: readonly TournamentStandingsRow[],
+  options: RankingOptions,
+) {
+  return rankPlayers(
+    totals(
+      rows
+        .filter((row) => !row.excluded)
+        .map(({ knockouts, ...row }) => ({
+          ...row,
+          knockouts: knockouts ?? 0,
+        })),
+    ),
+    options,
+  );
 }

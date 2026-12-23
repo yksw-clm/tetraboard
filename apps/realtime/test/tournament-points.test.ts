@@ -43,12 +43,15 @@ async function start(number: number, gameId: string, seats: CreateTournamentRoom
       seats,
     }),
   );
+  expect(await room.tournamentRoomStatus({ tournamentId })).toBe("pending");
+  expect(await room.tournamentRoomStatus({ tournamentId: "another-tournament" })).toBe("none");
   for (const seat of seats) {
     if (seat.kind === "human") await connect(room, seat.playerId);
   }
   vi.setSystemTime(now + 5000);
   await runAlarmLikeProduction(room);
   expect((await snapshot(room)).status).toBe("playing");
+  expect(await room.tournamentRoomStatus({ tournamentId })).toBe("playing");
   return { room, roomId, tournamentId, now };
 }
 
@@ -123,6 +126,7 @@ test("四人リバーシの点を保存し、D1 の失敗と保存済みの batc
   );
   const fourth = pendingPlayer(await snapshot(room));
   await finishReversi(room);
+  expect(await room.tournamentRoomStatus({ tournamentId })).toBe("finishing");
   const pending = () =>
     runInDurableObject(room, (_, { storage }) => ({
       points: storage.sql.exec("SELECT points FROM tournament").one().points,
@@ -150,6 +154,7 @@ test("四人リバーシの点を保存し、D1 の失敗と保存済みの batc
   vi.setSystemTime(now + 15_000);
   await runAlarmLikeProduction(room);
   expect((await snapshot(room)).tournament?.saved).toBe(true);
+  expect(await room.tournamentRoomStatus({ tournamentId })).toBe("saved");
   const rows = await points(tournamentId);
   expect(rows[3]?.account_id).toBe(fourth);
   expect(rows).toEqual(

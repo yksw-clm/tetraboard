@@ -5,6 +5,7 @@ import { cleanupNotifications } from "./notification-cleanup.ts";
 import { cleanupPushSubscriptions } from "./push/cleanup.ts";
 import { sendTournamentStarts, TOURNAMENT_PUSH_BUDGET_MS } from "./push/tournament-start.ts";
 import { cleanupSessions } from "./session-cleanup.ts";
+import { checkEndedTournaments } from "./tournament/finalize.ts";
 import { createWeeklyTournaments } from "./weekly-tournaments.ts";
 import { handleRequest } from "./ws-route.ts";
 
@@ -95,6 +96,11 @@ export default {
             const created = await createWeeklyTournaments(env.DB, now);
             console.log(`weekly tournaments created: ${created}`);
           },
+        },
+        {
+          event: "background_failed",
+          entry: "checkEndedTournaments",
+          run: () => checkEndedTournaments(env.DB, now),
         },
         {
           event: "push_cleanup_failed",
