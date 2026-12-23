@@ -301,6 +301,9 @@ test.each([avatarKind, coverKind])(
       merged,
       kind.reportReason,
     ).run();
+    expect((await reportDetails(env.DB, "open", accountTarget, now))?.currentCover).toBe(
+      kind === coverKind ? active : null,
+    );
     expect(await reset()).toBe("handled");
     expect(await reset()).toBe("already_handled");
     expect(

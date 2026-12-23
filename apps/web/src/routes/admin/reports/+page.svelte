@@ -103,6 +103,9 @@
     {#if data.selected}
       {@const item = data.selected}
       {@const target = `${item.kind}:${item.id}`}
+      {@const reportedCover = item.reports.find(
+        (report) => report.reason === coverKind.reportReason && report.coverImage,
+      )?.coverImage}
       <span class="admin-chip">{targetLabels[item.kind]}</span>
       <h2>{item.currentName ?? item.name}</h2>
       <p class="admin-muted">{gameName(item.gameId)}・ルーム {item.roomId}</p>
@@ -131,30 +134,52 @@
             </p>
           {/if}
         {/if}
-        {#if item.kind === "account" && (item.snapshot.avatarImage || item.currentAvatar)}
-          <div class="avatars">
-            {#if item.snapshot.avatarImage}
-              <div>
-                <div>通報の時点</div>
-                <ReportImage id={item.snapshot.avatarImage} alt="通報の時点のアイコン" />
-              </div>
-            {/if}
-            {#if item.currentAvatar}
-              <div>
-                <div>今のアイコン</div>
-                {#if item.currentAvatar.kind === "image"}
-                  <ReportImage id={item.currentAvatar.id} alt="今のアイコン" />
-                {:else}
-                  <img
-                    src={avatarUrl(item.currentAvatar)}
-                    alt="今のアイコン"
-                    width="64"
-                    height="64"
-                  />
+        {#if item.kind === "account"}
+          {@const avatar = item.currentAvatar}
+          {@const images = [
+            {
+              kind: avatarKind,
+              label: "アイコン",
+              reported: item.snapshot.avatarImage,
+              current: avatar?.kind === "image" ? avatar.id : null,
+              preset: avatar?.kind === "preset" ? avatarUrl(avatar) : null,
+            },
+            {
+              kind: coverKind,
+              label: "カバー画像",
+              reported: reportedCover,
+              current: item.currentCover,
+              preset: null,
+            },
+          ]}
+          {#each images as { kind, label, reported, current, preset } (kind.name)}
+            {#if reported || current || preset}
+              <div class="report-images">
+                {#if reported}
+                  <div>
+                    <div>通報の時点</div>
+                    <ReportImage {kind} id={reported} alt={`通報の時点の${label}`} />
+                  </div>
+                {/if}
+                {#if current || preset}
+                  <div>
+                    <div>今の{label}</div>
+                    {#if current}
+                      <ReportImage {kind} id={current} alt={`今の${label}`} />
+                    {:else if preset}
+                      <img
+                        class="avatar-preset"
+                        src={preset}
+                        alt={`今の${label}`}
+                        width="64"
+                        height="64"
+                      />
+                    {/if}
+                  </div>
                 {/if}
               </div>
             {/if}
-          </div>
+          {/each}
         {/if}
       </div>
       <ul class="admin-list">
@@ -166,7 +191,7 @@
             {#if report.avatarImage && report.avatarImage !== item.snapshot.avatarImage}
               <ReportImage id={report.avatarImage} alt="通報の時点のアイコン" size={32} />
             {/if}
-            {#if report.coverImage}
+            {#if report.reason === coverKind.reportReason && report.coverImage && report.coverImage !== reportedCover}
               <ReportImage kind={coverKind} id={report.coverImage} alt="通報の時点のカバー画像" />
             {/if}
             <span class="admin-chip">{reportReasonLabels[report.reason] ?? report.reason}</span>
@@ -408,13 +433,14 @@
     border-radius: var(--r-chip);
     padding: var(--s3);
   }
-  .avatars {
+  .report-images {
     display: flex;
     align-items: end;
+    flex-wrap: wrap;
     gap: var(--s3);
     margin-top: var(--s2);
   }
-  .avatars img {
+  .avatar-preset {
     border-radius: 50%;
   }
   .message {

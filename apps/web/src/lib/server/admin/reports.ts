@@ -1,5 +1,5 @@
 import type { ChatStampId, GameRoomRpc } from "@tetraboard/realtime-api";
-import { imageKinds, type ImageKind } from "#lib/images/kinds.ts";
+import { coverKind, imageKinds, type ImageKind } from "#lib/images/kinds.ts";
 import { resetName, type ReportStatus } from "#lib/admin/presentation.ts";
 import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
 import { loadPlayers } from "#lib/server/profile/players.ts";
@@ -186,12 +186,24 @@ export async function reportDetails(
           .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status, cutoff)
           .all<ActionRow>();
   const item = present(latest);
-  const players = await loadPlayers(db, item.playerId ? [item.playerId] : []);
+  const [players, currentCover] = await Promise.all([
+    loadPlayers(db, item.playerId ? [item.playerId] : []),
+    // 公開の可否によらず、運営の操作で外れる画像を見せる。
+    target.kind === "account"
+      ? db
+          .prepare(
+            `SELECT ${coverKind.column} FROM profiles WHERE account_id = ${mergedAccount("?1")}`,
+          )
+          .bind(target.id)
+          .first<string>(coverKind.column)
+      : null,
+  ]);
   const player = item.playerId ? players.get(item.playerId) : undefined;
   return {
     ...item,
     currentName: player?.name,
     currentAvatar: player?.avatar,
+    currentCover,
     reports: results.map((row) => ({
       id: row.id,
       accountId: row.account_id,
