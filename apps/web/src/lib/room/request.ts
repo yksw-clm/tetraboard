@@ -1,6 +1,3 @@
-import type { ApiError } from "#lib/room-api.ts";
-import { playingElsewhere } from "./playing-elsewhere.ts";
-
 /** ロビーとルームの両方が使う要求。ルームの接続の部品（`connection.ts`）をロビーに読ませないよう分ける。 */
 export async function post(url: string, body?: unknown, signal?: AbortSignal) {
   return fetch(url, {
@@ -54,10 +51,14 @@ export async function requestJoin(
       if (!cancelled()) response = await post(url, body);
     }
     if (response.ok) return { ok: true, guestCreated };
-    const failure = (await response.json().catch(() => null)) as ApiError | null;
-    const blocked = playingElsewhere(failure);
-    return blocked
-      ? { ok: false, ...blocked, guestCreated }
+    const failure = (await response.json().catch(() => null)) as {
+      error?: { code?: string };
+      roomId?: unknown;
+    } | null;
+    const playingRoomId = failure?.roomId;
+    // ほかの対局を指していれば、そのルームの ID を返す（ADR 0184 決定 4）。
+    return typeof playingRoomId === "string"
+      ? { ok: false, code: failure?.error?.code, guestCreated, roomId: playingRoomId }
       : { ok: false, code: failure?.error?.code, guestCreated };
   } catch {
     return { ok: false, code: undefined, guestCreated };

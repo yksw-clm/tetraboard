@@ -57,7 +57,7 @@
     ready,
     serverTime,
     error,
-    returnHref,
+    returnAction,
     closed = false,
     leaving = false,
     stopped,
@@ -95,7 +95,8 @@
     ready: boolean;
     serverTime: number;
     error: string;
-    returnHref?: string | undefined;
+    /** 指している局へ戻るボタン（ADR 0184）。帯の再開のボタンと同じ場所に出す。 */
+    returnAction?: { readonly label: string; readonly onclick: () => void } | undefined;
     closed?: boolean;
     /** 退室やトップへ移る途中か。帯を「退室しています…」にし、退室のボタンを押せなくする（ADR 0162）。 */
     leaving?: boolean;
@@ -450,7 +451,6 @@
       replacedByCpu: snapshot?.tournament?.youReplaced,
     })}
     {waiting}
-    {returnHref}
     {ready}
     {ownReady}
     {myTurn}
@@ -461,7 +461,7 @@
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
     reopen={stopped && !closed
       ? { label: STOPPED_TEXT[stopped.reason].action, onclick: stopped.reopen }
-      : undefined}
+      : returnAction}
   />
 {/snippet}
 

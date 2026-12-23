@@ -256,7 +256,9 @@
     {openShareOnArrival}
     arrivalShared={() => (openShareOnArrival = false)}
     {serverTime}
-    returnHref={playingRoomId && playingRoomHref(playingRoomId)}
+    returnAction={playingRoomId === undefined
+      ? undefined
+      : { label: "対局へ戻る", onclick: () => void goto(playingRoomHref(playingRoomId!)) }}
     error={snapshot && !entry ? "このルームのゲームは表示できません。" : error}
     {home}
     {messages}

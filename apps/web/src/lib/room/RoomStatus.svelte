@@ -6,7 +6,6 @@
 
   let {
     status,
-    returnHref,
     waiting,
     ready,
     ownReady,
@@ -19,8 +18,6 @@
     reopen,
   }: {
     status: string;
-    /** 指している局へ戻る道（ADR 0184）。 */
-    returnHref?: string | undefined;
     waiting: boolean;
     ready: boolean;
     ownReady: boolean;
@@ -50,7 +47,6 @@
   }
   $effect(() => {
     void status;
-    void returnHref;
     void actions;
     void rematch;
     void showResult;
@@ -78,8 +74,6 @@
   </span>
   {#if reopen}
     <Button variant="primary" onclick={reopen.onclick}>{reopen.label}</Button>
-  {:else if returnHref}
-    <Button variant="primary" href={returnHref}>対局へ戻る</Button>
   {:else if toggleReady}
     <Button
       class="ready"
