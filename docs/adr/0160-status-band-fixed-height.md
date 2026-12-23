@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0163](0163-waiting-band-one-row.md) で変更: 待機の帯も 52px にし、準備完了のボタンを文と 1 行に並べる
+- 一部を [0206](0206-four-shogi-tutorial.md) で変更: 四人将棋の練習で教わる間だけ、帯をスマホ 92px・PC 88px にする
 - 日付: 2026-12-23
 - 変える ADR: [0037](0037-shogi-room.md) の決定 5、[0099](0099-mobile-stage-center.md)
 

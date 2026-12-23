@@ -18,6 +18,7 @@
     appearance,
     report,
     rules,
+    tutorial,
     soundMenu = false,
     share,
     shareLabel = "共有",
@@ -45,6 +46,7 @@
     appearance?: { label: string; open: () => void };
     report?: () => void;
     rules?: () => void;
+    tutorial?: () => void;
     soundMenu?: boolean;
     chat?: () => void;
     unread?: boolean;
@@ -95,6 +97,17 @@
           }}
         >
           ルールと遊び方
+        </Button>
+      {/if}
+      {#if tutorial}
+        <Button
+          variant="menu"
+          onclick={() => {
+            close(true);
+            tutorial?.();
+          }}
+        >
+          動かし方を教わる
         </Button>
       {/if}
       {#if soundMenu}
