@@ -63,6 +63,11 @@ test("管理者でなければ、/admin 以下のすべての load、form action
       "/admin/users/[id]/+page.server.ts ?/suspend",
       "/admin/users/[id]/+page.server.ts ?/unsuspend",
       "/admin/numbers/+page.server.ts load",
+      "/admin/announcements/+page.server.ts load",
+      "/admin/announcements/new/+page.server.ts load",
+      "/admin/announcements/new/+page.server.ts ?/save",
+      "/admin/announcements/[id]/+page.server.ts load",
+      "/admin/announcements/[id]/+page.server.ts ?/save",
     ]),
   );
   const statuses = await Promise.all(

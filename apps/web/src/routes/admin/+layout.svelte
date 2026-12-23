@@ -18,6 +18,15 @@
       フィードバック <span class="count">{data.newFeedbackCount}</span>
     </a>
     <a
+      href="/admin/announcements"
+      aria-current={page.url.pathname === "/admin/announcements" ||
+      page.url.pathname.startsWith("/admin/announcements/")
+        ? "page"
+        : undefined}
+    >
+      お知らせ
+    </a>
+    <a
       href="/admin/users"
       aria-current={page.url.pathname === "/admin/users" ||
       page.url.pathname.startsWith("/admin/users/")
