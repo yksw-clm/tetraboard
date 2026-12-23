@@ -1,6 +1,6 @@
 import type { TransitionConfig } from "svelte/transition";
 
-type Motion = "scale" | "bottom" | "top" | "left" | "fade";
+type Motion = "scale" | "bottom" | "top" | "left" | "right" | "fade";
 type Options = { motion: Motion; duration?: "base" | "slow"; backdrop?: boolean };
 
 function curve(t: number, p1: number, p2: number) {
@@ -98,6 +98,8 @@ export function overlayMotion(
             return `opacity: ${t}; transform: translateY(${-100 * u}%)`;
           case "left":
             return `transform: translateX(${-100 * u}%)`;
+          case "right":
+            return `transform: translateX(${100 * u}%)`;
           case "fade":
             return `opacity: ${t}`;
         }

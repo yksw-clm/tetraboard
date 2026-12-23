@@ -46,9 +46,17 @@ test("本人の組と資格を一度に読み、資格が切れても保存し�
   await addAccount(id);
   const trips = countD1Trips();
   try {
-    expect(await readAppearance(env.DB, null)).toEqual({ shogi: "standard" });
+    expect(await readAppearance(env.DB, null)).toEqual({
+      appearance: { shogi: "standard" },
+      premium: false,
+      canSave: false,
+    });
     expect(trips()).toBe(0);
-    expect(await readAppearance(env.DB, id)).toEqual({ shogi: "standard" });
+    expect(await readAppearance(env.DB, id)).toEqual({
+      appearance: { shogi: "standard" },
+      premium: false,
+      canSave: true,
+    });
     expect(trips()).toBe(1);
   } finally {
     vi.restoreAllMocks();
@@ -56,19 +64,31 @@ test("本人の組と資格を一度に読み、資格が切れても保存し�
   await env.DB.prepare("INSERT INTO appearance_choices VALUES (?, 'shogi', 'clear', 0)")
     .bind(id)
     .run();
-  expect(await readAppearance(env.DB, id)).toEqual({ shogi: "clear" });
+  expect(await readAppearance(env.DB, id)).toEqual({
+    appearance: { shogi: "clear" },
+    premium: false,
+    canSave: true,
+  });
 
   await addPremium(id, Date.now() + 60_000);
   await env.DB.prepare("UPDATE appearance_choices SET choice = 'dark' WHERE account_id = ?")
     .bind(id)
     .run();
-  expect(await readAppearance(env.DB, id)).toEqual({ shogi: "dark" });
+  expect(await readAppearance(env.DB, id)).toEqual({
+    appearance: { shogi: "dark" },
+    premium: true,
+    canSave: true,
+  });
   await env.DB.prepare(
     "UPDATE premium_subscriptions SET current_period_end = 1 WHERE account_id = ?",
   )
     .bind(id)
     .run();
-  expect(await readAppearance(env.DB, id)).toEqual({ shogi: "standard" });
+  expect(await readAppearance(env.DB, id)).toEqual({
+    appearance: { shogi: "standard" },
+    premium: false,
+    canSave: true,
+  });
   expect(await savedChoice(id)).toBe("dark");
 });
 

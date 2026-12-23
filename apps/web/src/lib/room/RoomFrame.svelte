@@ -16,6 +16,9 @@
   import LeaveDialog from "./LeaveDialog.svelte";
   import ResignDialog from "./ResignDialog.svelte";
   import RoomAside from "./RoomAside.svelte";
+  import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
+  import { appearanceFamily } from "#lib/appearance/catalog.ts";
+  import { useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
   import RoomHeader from "./RoomHeader.svelte";
   import RoomStage from "./RoomStage.svelte";
   import RatedIntro from "#lib/rated/RatedIntro.svelte";
@@ -376,6 +379,10 @@
       arrivalShared?.();
     });
   });
+  const currentAppearance = useCurrentAppearance();
+  const family = $derived(appearanceFamily(gameId ?? snapshot?.gameId ?? ""));
+  const appearance = $derived(currentAppearance?.());
+  let appearanceOpen = $state(false);
 </script>
 
 {#snippet lobby()}
@@ -449,6 +456,7 @@
 
 <div class="room" class:result-open={resultOpen}>
   <RoomHeader
+    appearance={family && appearance?.canSave ? () => (appearanceOpen = true) : undefined}
     header={view.header}
     roomName={practice ? "CPU と練習" : snapshot?.name}
     share={canInvite ? invite : undefined}
@@ -585,6 +593,10 @@
   />
 {/if}
 {@render board.overlay?.()}
+
+{#if appearanceOpen && family && appearance?.canSave}
+  <AppearanceDialog current={appearance} {family} close={() => (appearanceOpen = false)} />
+{/if}
 
 <style>
   .room {

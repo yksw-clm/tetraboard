@@ -1,5 +1,9 @@
 <script lang="ts">
   import { provideShogiLook, shogiLook } from "@tetraboard/shogi-ui/look";
+  import {
+    createCurrentAppearance,
+    provideCurrentAppearance,
+  } from "#lib/appearance/current.svelte.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { roomMeta } from "#lib/shell/page-meta.ts";
   import { page } from "$app/state";
@@ -8,7 +12,9 @@
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
-  const look = () => shogiLook(data.appearance.shogi);
+  const current = $derived(createCurrentAppearance(data));
+  provideCurrentAppearance(() => current);
+  const look = () => shogiLook(current.appearance.shogi);
   provideShogiLook(look);
   let notFound = $state(false);
 </script>

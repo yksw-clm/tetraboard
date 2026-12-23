@@ -92,7 +92,7 @@
     modal?: boolean;
     dismissOnBackdrop?: boolean;
     busy?: boolean;
-    placement?: "center" | "bottom" | "left";
+    placement?: "center" | "bottom" | "left" | "right";
   } = $props();
   let dialog: HTMLDialogElement;
   let viewport = $state<{ top: number; bottom: number; height: number }>();
@@ -262,6 +262,7 @@
   class:nonmodal={!modal}
   class:bottom={placement === "bottom"}
   class:left={placement === "left"}
+  class:right={placement === "right"}
   style:--viewport-top={viewport && `${viewport.top}px`}
   style:--viewport-bottom={viewport && `${viewport.bottom}px`}
   style:--viewport-height={viewport && `${viewport.height}px`}
@@ -362,15 +363,15 @@
       100% - max(var(--viewport-top, 0px), var(--dialog-top, 0px)) - var(--viewport-bottom, 0px)
     );
   }
-  .nonmodal:not(.bottom, .left) {
+  .nonmodal:not(.bottom, .left, .right) {
     margin: auto;
   }
   .nonmodal.bottom {
     top: auto;
   }
-  .left {
+  .left,
+  .right {
     position: fixed;
-    inset-inline: 0 auto;
     margin: 0;
     height: var(--viewport-height, 100%);
     max-height: var(--viewport-height, 100%);
@@ -380,6 +381,12 @@
     padding: 0;
     border: 0;
     border-radius: 0;
+  }
+  .left {
+    inset-inline: 0 auto;
+  }
+  .right {
+    inset-inline: auto 0;
   }
   /* 非モーダルは閉じる途中から後ろ（盤など）を押せるようにする。モーダルは最前面のあいだ後ろが
      操作を受けないので、閉じる動きの間（約 200ms）は待つ（ADR 0065 の決定 3）。 */

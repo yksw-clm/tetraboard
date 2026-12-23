@@ -34,12 +34,11 @@ export const premiumPerks: readonly PremiumPerk[] = [
     ready: false,
   },
   {
-    // TODO(TB-141): 特典の公開時に ready を true にする。
     id: "shogi-skin",
     title: "駒と盤の着せ替え",
-    body: "将棋と四人将棋の駒と盤を、ダーク、二文字、ゴシックに変えられます。変わるのは自分の画面だけです。",
+    body: "将棋と四人将棋の駒と盤を、ダークと二文字に変えられます。変わるのは自分の画面だけです。",
     art: "piece",
-    ready: false,
+    ready: true,
   },
   {
     // TODO(TB-141): 特典の公開時に ready を true にする。
