@@ -1,5 +1,6 @@
 import { lstatSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import type { ImageFormat } from "../../../../apps/web/src/lib/images/kinds.ts";
 import {
   checkStageOrder,
   finishCleanup,
@@ -25,7 +26,7 @@ type Copy = ReturnType<typeof copiedAvatars>;
 type Image = {
   id: string;
   account_id: string;
-  format: "webp" | "png";
+  format: ImageFormat;
   state: string;
   created_at: number;
   retired_at: number | null;

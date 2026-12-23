@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { vp8, vp8x, webp } from "../../../apps/web/src/lib/server/images/test-image.ts";
+import { jpeg, vp8, vp8x, webp } from "../../../apps/web/src/lib/server/images/test-image.ts";
 import { checkBucketTarget, connectBucket } from "../src/avatars/bucket.ts";
 import { copyAvatars, copiedAvatars, legacyAvatarReader } from "../src/avatars/copy.ts";
 import { cleanupAvatars, loadAvatars, verifyAvatars } from "../src/avatars/database.ts";
@@ -79,6 +79,7 @@ test("作り物の画像の変換、再コピー、SQL、投入、検算、後�
   expect(await load(work, false, () => d1, true)).toBe("ok");
   expect(verifyAccounts(work, false, d1)).toBe(true);
   const from = join(work, "legacy-avatars");
+  writeFileSync(join(from, sourceKey(3)), jpeg());
   await copyAvatars(work, bucket, {}, from);
   const forbidden = { ...d1, remoteName: "tetraboard-staging", remoteId: "fictional-target" };
   const batch = vi.spyOn(forbidden, "batch");
@@ -350,19 +351,26 @@ test("突き合わせは退役と参照の解除を同じ batch で行い、余�
   const batch = vi.spyOn(d1, "batch");
   const { bucket, objects } = fakeBucket();
   db.exec(`
-    INSERT INTO accounts VALUES ('a', 0), ('b', 0), ('c', 0), ('d', 0), ('e', 0), ('f', 0), ('g', 0);
+    INSERT INTO accounts VALUES ('a', 0), ('b', 0), ('c', 0), ('d', 0), ('e', 0), ('f', 0), ('g', 0), ('h', 0);
     INSERT INTO avatar_images (id, account_id, format, state, created_at) VALUES
       ('missing-active', 'a', 'png', 'active', 0),
       ('missing-pending', 'b', 'webp', 'pending', 0),
       ('retired', 'c', 'webp', 'retired', 0),
       ('present', 'e', 'webp', 'active', 0),
+      ('present-jpeg', 'h', 'jpeg', 'active', 0),
       ('pending', 'f', 'webp', 'pending', 0),
       ('uploading', 'g', 'webp', 'pending', ${now - 1000});
     INSERT INTO profiles (account_id, avatar_image, updated_at) VALUES
       ('a', 'missing-active', 0), ('b', 'missing-pending', 0), ('c', 'retired', 0),
-      ('d', 'no-row', 0), ('e', 'present', 0), ('f', 'pending', 0);
+      ('d', 'no-row', 0), ('e', 'present', 0), ('f', 'pending', 0), ('h', 'present-jpeg', 0);
   `);
-  for (const key of ["missing-active.webp", "pending.webp", "present.webp", "余分.webp"])
+  for (const key of [
+    "missing-active.webp",
+    "pending.webp",
+    "present.webp",
+    "present-jpeg.jpg",
+    "余分.webp",
+  ])
     objects.set("avatars/" + key, Uint8Array.of(1));
   objects.set("avatars/missing-pending.webp", new Uint8Array());
   reconcileImages(work, d1, bucket, false, now);
@@ -391,8 +399,12 @@ test("突き合わせは退役と参照の解除を同じ batch で行い、余�
     state: "pending",
   });
   expect(
-    db.prepare("SELECT avatar_image FROM profiles WHERE avatar_image IS NOT NULL").all(),
-  ).toEqual([{ avatar_image: "present" }]);
+    db
+      .prepare(
+        "SELECT avatar_image FROM profiles WHERE avatar_image IS NOT NULL ORDER BY account_id",
+      )
+      .all(),
+  ).toEqual([{ avatar_image: "present" }, { avatar_image: "present-jpeg" }]);
   expect(objects.has("avatars/余分.webp")).toBe(true);
 });
 

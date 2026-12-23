@@ -1,4 +1,4 @@
-import { imageKey, imageKinds } from "#lib/images/kinds.ts";
+import { avatarKind, imageKey, imageKinds } from "#lib/images/kinds.ts";
 import { reversi } from "@tetraboard/reversi";
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
@@ -472,7 +472,7 @@ test("記録だけのアカウントの行は、アカウントがなければ�
 
 test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 から消す", async () => {
   const { id, source, cookie } = await fixture("deletion-images");
-  const images = imageKinds.flatMap((kind) =>
+  const otherImages = imageKinds.flatMap((kind) =>
     [id, source].map((owner) => ({
       kind,
       owner,
@@ -480,13 +480,27 @@ test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 
       format: kind.formats[1],
     })),
   );
-  for (const { kind, owner, imageId, format } of images) {
+  const jpegId = crypto.randomUUID();
+  const images = [
+    ...otherImages.map((image) => ({
+      ...image,
+      key: imageKey(image.kind, image.imageId, image.format),
+    })),
+    {
+      kind: avatarKind,
+      owner: source,
+      imageId: jpegId,
+      format: "jpeg",
+      key: `avatars/${jpegId}.jpg`,
+    },
+  ];
+  for (const { kind, owner, imageId, format, key } of images) {
     await env.DB.prepare(
       `INSERT INTO ${kind.table} (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, ?, 'pending', 0, NULL)`,
     )
       .bind(imageId, owner, format)
       .run();
-    await env.IMAGE_BUCKET.put(imageKey(kind, imageId, format), "image");
+    await env.IMAGE_BUCKET.put(key, "image");
   }
   const bucket = env.IMAGE_BUCKET;
   const states: { state: string; retired_at: number | null }[] = [];
@@ -509,7 +523,7 @@ test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 
   });
   expect(deletion).toHaveBeenCalledTimes(2);
   expect(deletion.mock.calls.flatMap(([keys]) => keys).toSorted()).toEqual(
-    images.map(({ kind, imageId, format }) => imageKey(kind, imageId, format)).toSorted(),
+    images.map(({ key }) => key).toSorted(),
   );
   expect(states).toEqual(
     Array.from({ length: images.length }, () => ({
@@ -517,7 +531,7 @@ test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 
       retired_at: expect.any(Number),
     })),
   );
-  for (const { kind, imageId, format } of images) {
-    expect(await bucket.head(imageKey(kind, imageId, format))).toBeNull();
+  for (const { key } of images) {
+    expect(await bucket.head(key)).toBeNull();
   }
 });
