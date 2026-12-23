@@ -1,5 +1,9 @@
 type StripeRequest = { method: string; path: string; headers: Headers; body: string };
 
+function live(row: object | undefined) {
+  return row !== undefined && !(row as { deleted?: boolean }).deleted;
+}
+
 export function fakeStripe() {
   const schedules = new Map<string, object>();
   const subscriptions = new Map<string, object>();
@@ -62,7 +66,6 @@ export function fakeStripe() {
       const row = records.get(id);
       if (row) return Response.json(row);
     }
-    const live = (row: object | undefined) => row && !(row as { deleted?: boolean }).deleted;
     if (method === "DELETE" && path.startsWith("/v1/customers/") && live(customers.get(id))) {
       // Stripe は顧客を消すと、その顧客の契約をすぐに止める。消した顧客は deleted: true で返す。
       customers.set(id, { id, deleted: true });
