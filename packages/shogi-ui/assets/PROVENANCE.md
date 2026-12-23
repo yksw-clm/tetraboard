@@ -5,6 +5,20 @@
 - `pieces.webp` は駒の画像を並べたスプライトです。木目の一文字駒（`hitomoji_wood/piece_small.png`）の成駒の字だけを赤くした `source/pieces-promoted-red.png` から生成しました（下の「成駒の字を赤くする」）。ファイルサイズを約 7 割減らすため、色は非可逆圧縮（品質 90）とし、透明度（α）は可逆圧縮で保持しています。
 - `board-wood.webp` は盤と駒台の木目の画像です。
 
+くっきり・ダーク・二文字の駒の元画像は、2026-12-23 に取得して `source/` にそのまま保存しました。
+
+| 組       | WebP                   | 配布元の元画像                                                                                                  |
+| -------- | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| くっきり | `pieces-clear.webp`    | [hitomoji_gothic/piece_small.png](https://sunfish-shogi.github.io/shogi-images/hitomoji_gothic/piece_small.png) |
+| ダーク   | `pieces-dark.webp`     | [hitomoji_dark/piece_small.png](https://sunfish-shogi.github.io/shogi-images/hitomoji_dark/piece_small.png)     |
+| 二文字   | `pieces-futamoji.webp` | [futamoji/piece_small.png](https://sunfish-shogi.github.io/shogi-images/futamoji/piece_small.png)               |
+
+くっきりの盤は地を `#daa244` にし、太い黒線を使います。二文字の盤は配布元の樹脂の盤の `#d69b00` と黒い線を使います。[board/resin_458x500.svg](https://sunfish-shogi.github.io/shogi-images/board/resin_458x500.svg)
+
+盤の上の印の色は ADR 0139 の決定 2 で決めます。
+
+ダークの盤は配布元の白い線を使い、黒い駒が見えやすいよう、地を配布元の `#333333` から `#444444` に明るくしました。黒い駒と盤の明るさの比は約 1.51 から約 1.95 になり、直前の手の印と盤の比は約 3.1 です。[board/dark_458x500.svg](https://sunfish-shogi.github.io/shogi-images/board/dark_458x500.svg)
+
 - 配布元: Shogi Images（https://sunfish-shogi.github.io/shogi-images/）
 - ライセンス: CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）
 
@@ -30,6 +44,9 @@
 ```sh
 python3 source/promoted-red.py
 cwebp -q 90 -alpha_q 100 -m 6 source/pieces-promoted-red.png -o pieces.webp
+cwebp -q 90 -alpha_q 100 -m 6 source/pieces-clear.png -o pieces-clear.webp
+cwebp -q 90 -alpha_q 100 -m 6 source/pieces-dark.png -o pieces-dark.webp
+cwebp -q 90 -alpha_q 100 -m 6 source/pieces-futamoji.png -o pieces-futamoji.webp
 ```
 
 駒のスプライトは cwebp 1.6.0（libsharpyuv 0.4.2）で生成しました。
