@@ -85,7 +85,7 @@ export const script: Script = [
     setup,
     exercises: [
       {
-        prompt: "銀に守られた金を飛車で取ると、東の王は逃げ場がなくなります（詰み）。",
+        prompt: "自分の銀が利いている東の金を飛車で取ると、東の王は逃げ場がなくなります（詰み）。",
         wrong: wrong + "光っている飛車で、右の東の金を取りましょう。",
         hints: ["H6", "I6", "I7"].map(square),
         move: move("H6", "I6"),

@@ -11,7 +11,7 @@
     size = 1,
   }: {
     kind: string;
-    variant?: "jewel";
+    variant?: "jewel" | "blank";
     promoted?: boolean;
     angle?: number;
     x?: number;
@@ -29,7 +29,9 @@
     pawn: 7,
   };
   // 素材では玉が成駒と同じ段にある。駒の見た目の違いは成りと別に指定する。
-  const row = $derived(variant === "jewel" || promoted ? 74 : 0);
+  // 裏王（文字のない王）は、成駒の段で空いている金の列に置いている（assets/PROVENANCE.md）。
+  const row = $derived(variant === "jewel" || variant === "blank" || promoted ? 74 : 0);
+  const column = $derived(variant === "blank" ? 3 : (columns[kind] ?? 0));
 </script>
 
 <!--
@@ -42,7 +44,7 @@
     {y}
     width={size}
     height={size}
-    viewBox={`${(columns[kind] ?? 0) * 70} ${row} 70 74`}
+    viewBox={`${column * 70} ${row} 70 74`}
     aria-hidden="true"
   >
     <image href={look().pieces} width="560" height="296" />

@@ -129,7 +129,7 @@ export const rulesContent: Record<RulesGameId, { lead: string; sections: Section
             type: "shogi",
             pieces: eliminatedPieces,
             compass: true,
-            caption: "東が脱落した盤。薄く表示された東の駒のうち、王は裏王として残る",
+            caption: "東が脱落した盤。東の王は文字のない裏王として残り、ほかの東の駒は薄く表示する",
           },
         ],
       },

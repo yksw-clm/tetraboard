@@ -514,13 +514,28 @@ test("PC のヘッダーと対局中の札・状態・終局の文を描く", as
       ...ownTurn,
       version: "eliminated",
       pendingSeats: [3],
-      game: { ...ownTurn.game, eliminations: [elimination] },
+      game: {
+        ...ownTurn.game,
+        board: [
+          [
+            { side: "west", kind: "silver", promoted: false },
+            { side: "west", kind: "king", promoted: false },
+          ],
+        ],
+        eliminations: [elimination],
+      },
     },
     0,
   );
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent("投了しました。ほかの人の対局は続いています");
+  await expect
+    .element(screen.getByRole("button", { name: "B1 西裏王", exact: true }))
+    .toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "A1 西銀", exact: true }))
+    .toBeInTheDocument();
   const card = screen.container.querySelector(".bottom-card .card")!;
   expect(card.querySelector(".line .chip")?.textContent).toBe("投了");
   expect(getComputedStyle(card).opacity).toBe("0.55");
