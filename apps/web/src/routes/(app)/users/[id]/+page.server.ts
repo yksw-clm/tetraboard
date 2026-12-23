@@ -3,6 +3,7 @@ import { error, redirect } from "@sveltejs/kit";
 import { deletedPlayerMessage } from "#lib/profile/public-player-copy.ts";
 import { readMypage } from "#lib/server/account/mypage.ts";
 import { isPublicPlayerOwner, resolvePublicPlayer } from "#lib/server/profile/public-player.ts";
+import { readCover } from "#lib/server/profile/cover.ts";
 import type { PageServerLoad } from "./$types";
 
 // 末尾のスラッシュも、ほかの URL の表記ゆれと同じ 301 でそろえる。
@@ -14,15 +15,18 @@ export const load: PageServerLoad = async ({ params, url, locals, setHeaders }) 
   if (player.kind === "unknown") error(404);
   if (player.kind === "deleted") error(404, deletedPlayerMessage);
   if (player.kind === "redirect") redirect(player.status, player.path + url.search);
-  const [mypage, own] = await Promise.all([
+  const now = Date.now();
+  const [mypage, own, cover] = await Promise.all([
     readMypage(env.DB, player.id),
     isPublicPlayerOwner(env.DB, locals.session?.accountId, player.id),
+    readCover(env.DB, player.id, now),
   ]);
   return {
     player,
     mypage,
     own,
     canonicalUrl: `${url.origin}/users/${player.segment}`,
-    now: Date.now(),
+    cover,
+    now,
   };
 };
