@@ -16,7 +16,7 @@ import {
   lastDepartureAt,
   nextDepartureAt,
 } from "@tetraboard/tournament";
-import { matchStartPaused, shuffle } from "../queue/formation.ts";
+import { createWithin, matchStartPaused, shuffle } from "../queue/formation.ts";
 import { expireHeartbeats } from "../queue/heartbeat.ts";
 import { consume, deleteTickets, issue } from "../queue/tickets.ts";
 import { leaveOtherWaitingRooms } from "../room/playing-seats.ts";
@@ -39,6 +39,8 @@ const retryMs = 2000;
 const groupAttempts = 5;
 const reconcileMs = 2 * 60_000;
 const finalizationLimitMs = 8 * 60 * 60_000;
+// 確定の失敗が続くときのやり直しの間隔の上限（ADR 0208 決定 3）。
+const finalizeRetryMaxMs = 30 * 60_000;
 
 type Attachment = { accountId: string; session: string; acceptedAt: number };
 
@@ -702,9 +704,12 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     const statuses = await Promise.all(
       roomIds.map(async (roomId) => {
         try {
-          return await exports.GameRoom.getByName(roomId).tournamentRoomStatus({
-            tournamentId: info.id,
-          });
+          // 答えないルームは「待つ」に入れ、次の突き合わせで尋ね直す（ADR 0208 決定 2）。
+          return await createWithin(
+            () =>
+              exports.GameRoom.getByName(roomId).tournamentRoomStatus({ tournamentId: info.id }),
+            "tournamentRoomStatus",
+          );
         } catch (error) {
           logError(
             "background_failed",
@@ -741,7 +746,20 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
   }
 
   // 確定できなければ次に調べる時刻を返す。組が途中ならその組の Alarm を使う。
+  // 失敗が続くときは、続けて失敗した回数で間隔を倍にし、上限で止める（ADR 0208 決定 3）。
   async #finalize(info: TournamentQueueInfo): Promise<number | null> {
+    const next = await this.#tryFinalize(info);
+    const { kv } = this.ctx.storage;
+    if (next !== "failed") {
+      if (next !== null) kv.delete("finalize-failures");
+      return next;
+    }
+    const failures = (kv.get<number>("finalize-failures") ?? 0) + 1;
+    kv.put("finalize-failures", failures);
+    return Date.now() + Math.min(retryMs * 2 ** (failures - 1), finalizeRetryMaxMs);
+  }
+
+  async #tryFinalize(info: TournamentQueueInfo): Promise<number | null | "failed"> {
     const now = Date.now();
     if (now < info.endsAt) return info.endsAt;
     if (this.#pendingCount()) return Infinity;
@@ -774,7 +792,7 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     } catch (error) {
       logError("background_failed", { entry: "TournamentQueue.finalize" }, error);
     }
-    return Date.now() + retryMs;
+    return "failed";
   }
 
   async #alarm() {

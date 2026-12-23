@@ -354,3 +354,38 @@ test("退会と停止中の人を外し、統合元の点は統合先に足す",
     { account_id: f.player("free"), rank: 2, entrants: 3, tied: 1 },
   ]);
 });
+
+test("確定の失敗が続くと、間隔を倍にして上限で止め、確定したら回数を残さない", async () => {
+  const f = await fixture(709);
+  await f.tracked();
+  await f.account("a");
+  await f.point("match", "a");
+  await env.DB.prepare(`
+    CREATE TRIGGER reject_tournament_result BEFORE INSERT ON notifications
+    BEGIN SELECT RAISE(ABORT, 'test notification failure'); END;
+  `).run();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.setSystemTime(f.info.endsAt);
+  const failures = () =>
+    runInDurableObject(f.queue, (_, { storage }) => storage.kv.get<number>("finalize-failures"));
+  try {
+    const delays: number[] = [];
+    for (let attempt = 0; attempt < 4; attempt++) {
+      assert(await runAlarmLikeProduction(f.queue));
+      const at = (await readAlarm(f.queue))!;
+      delays.push(at - Date.now());
+      vi.setSystemTime(at);
+    }
+    expect(delays).toEqual([2000, 4000, 8000, 16_000]);
+    expect(await failures()).toBe(4);
+    await runInDurableObject(f.queue, (_, { storage }) => storage.kv.put("finalize-failures", 20));
+    assert(await runAlarmLikeProduction(f.queue));
+    expect((await readAlarm(f.queue))! - Date.now()).toBe(30 * 60_000);
+  } finally {
+    await env.DB.exec("DROP TRIGGER reject_tournament_result");
+  }
+  vi.setSystemTime((await readAlarm(f.queue))!);
+  assert(await runAlarmLikeProduction(f.queue));
+  expect(await f.finalizedAt()).toBe(Date.now());
+  expect(await failures()).toBeUndefined();
+});
