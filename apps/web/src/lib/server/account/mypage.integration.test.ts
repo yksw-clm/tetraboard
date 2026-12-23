@@ -54,7 +54,7 @@ const ratedCpu = (tier: number, rank: number): Player => ({
   rank,
 });
 
-test("本人と統合元の戦績を対人戦だけからモード別に集計し、CPU の入ったレート戦は数えない", async () => {
+test("本人と統合元の対人戦とレート戦をモード別に集計し、撃破のある局だけで撃破率を集計する", async () => {
   const own = "stats-self";
   const source = "stats-merged";
   const rivals = [person("rival1", 1), person("rival2", 2), person("rival3", 4)];
@@ -74,14 +74,26 @@ test("本人と統合元の戦績を対人戦だけからモード別に集計�
     ...saveMatch("stats-draw", 5, [person(own, 1), person("rival1", 1)], "reversi"),
     ...saveMatch("stats-loss", 6, [person(own, 2), person("rival1", 1)], "reversi"),
     ...saveMatch("stats-spectating", 7, [person("rival2", 2), person("rival1", 1)], "reversi"),
+    env.DB.prepare(
+      "UPDATE matches SET rating_exclusion = 'cpu_error' WHERE id = 'stats-rated-cpu'",
+    ),
+    env.DB.prepare(`
+      UPDATE match_players SET knockouts = CASE match_id
+        WHEN 'stats-tie' THEN 1
+        WHEN 'stats-rated-cpu' THEN 3
+        WHEN 'stats-unrated-cpu' THEN 2
+      END WHERE seat = 0
+    `),
   ]);
 
   const page = await readMypage(env.DB, own);
   expect(page.createdAt).toBe(100);
   expect(page.total).toBe(7);
-  expect(page.standings).toHaveLength(5);
+  expect(page.standings).toHaveLength(6);
+  expect(page.knockouts).toEqual([{ gameId: "four-shogi", games: 2, knockouts: 4, perfect: 1 }]);
   expect(page.standings).toEqual(
     expect.arrayContaining([
+      { gameId: "four-shogi", mode: "singles", result: 1, count: 1 },
       { gameId: "four-shogi", mode: "singles", result: 2, count: 1 },
       { gameId: "four-shogi", mode: "singles", result: 3, count: 1 },
       { gameId: "four-shogi", mode: "doubles", result: "win", count: 1 },

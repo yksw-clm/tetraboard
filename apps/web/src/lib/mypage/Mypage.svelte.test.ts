@@ -15,6 +15,7 @@ const empty = {
   ratings: [],
   trends: [],
   tournamentWins: [],
+  knockouts: [],
   recent: { matches: [], before: null },
 };
 
@@ -177,4 +178,31 @@ test("詳しい戦績へのリンクに選んだゲームとモードを引き�
     .toHaveAttribute("href", "/account/stats?game=four-shogi&mode=doubles");
   await screen.getByRole("button", { name: "リバーシ", exact: true }).click();
   await expect.element(entry).toHaveAttribute("href", "/account/stats?game=reversi");
+});
+
+test("撃破と完全優勝は四人将棋のシングルスだけで 0 件も表示する", async () => {
+  const gameId = "four-shogi";
+  const account = { state: "guest", id: "guest", profile: testProfile("guest") } as const;
+  const mypage = {
+    ...empty,
+    total: 17,
+    standings: [
+      { gameId, mode: "singles", result: 1, count: 14 },
+      { gameId, mode: "doubles", result: "win", count: 2 },
+      { gameId: "shogi", mode: "singles", result: "win", count: 1 },
+    ],
+    knockouts: [{ gameId, games: 14, knockouts: 12, perfect: 2 }],
+  } satisfies import("./records.ts").MypageData;
+  const screen = await render(Mypage, { account, mypage, now });
+  const stats = screen.getByRole("region", { name: "戦績" });
+  await expect.element(stats.getByText("撃破 12・撃破率 .857・完全優勝 2回")).toBeVisible();
+  await stats.getByRole("button", { name: "ダブルス" }).click();
+  await expect.element(stats.getByText(/撃破率/)).not.toBeInTheDocument();
+  await stats.getByRole("button", { name: "将棋", exact: true }).click();
+  await expect.element(stats.getByText(/撃破率/)).not.toBeInTheDocument();
+  await screen.rerender({
+    mypage: { ...mypage, knockouts: [{ gameId, games: 14, knockouts: 0, perfect: 0 }] },
+  });
+  await stats.getByRole("button", { name: "四人将棋", exact: true }).click();
+  await expect.element(stats.getByText("撃破 0・撃破率 .000・完全優勝 0回")).toBeVisible();
 });

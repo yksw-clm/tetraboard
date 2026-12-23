@@ -136,7 +136,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
   ).toEqual(outcome);
 
   const players = await env.DB.prepare(
-    "SELECT seat, kind, account_id, rank, team, ended_at, turn_order FROM match_players WHERE match_id = ? ORDER BY seat",
+    "SELECT seat, kind, account_id, rank, team, ended_at, turn_order, knockouts FROM match_players WHERE match_id = ? ORDER BY seat",
   )
     .bind(row.id)
     .all();
@@ -154,6 +154,7 @@ test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を
       rank: outcome.placements.find((p) => p.seat === seat)?.rank,
       team: null,
       ended_at: row.ended_at,
+      knockouts: null,
       turn_order: seat === snapshot.pendingSeats[0] ? 1 : 2,
     })),
   );
@@ -339,6 +340,7 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
     settingsJson: "{}",
     eventsJson: "[]",
     turnOrder: null,
+    knockouts: null,
     players: [
       { kind: "human", playerId: "first" },
       { kind: "cpu", level: 1 },
@@ -456,6 +458,7 @@ test.each([false, true])(
       eventsJson: JSON.stringify(record.events),
       players: record.players,
       turnOrder: null,
+      knockouts: null,
       outcome: finished.outcome,
     });
     if (marked) {
@@ -472,3 +475,41 @@ test.each([false, true])(
     socket.close(1000);
   },
 );
+
+test("四人将棋の終局保存で CPU を含む全席に撃破数を書く", async () => {
+  const id = "archive-knockouts";
+  await archiveMatch(env.DB, {
+    id,
+    roomId: null,
+    gameId: "four-shogi",
+    rulesVersion: 1,
+    seatCount: 4,
+    startedAt: 1,
+    endedAt: 2,
+    settingsJson: "{}",
+    eventsJson: "[]",
+    turnOrder: [1, 2, 3, 4],
+    knockouts: [0, 2, 1, 0],
+    players: [
+      { kind: "human", playerId: "host" },
+      { kind: "cpu", level: 1 },
+      { kind: "cpu", level: 1 },
+      { kind: "cpu", level: 1 },
+    ],
+    outcome: {
+      placements: [
+        { seat: 0, rank: 4 },
+        { seat: 1, rank: 1 },
+        { seat: 2, rank: 2 },
+        { seat: 3, rank: 3 },
+      ],
+      detail: {},
+    },
+  });
+  const { results } = await env.DB.prepare(
+    "SELECT knockouts FROM match_players WHERE match_id = ? ORDER BY seat",
+  )
+    .bind(id)
+    .all();
+  expect(results).toEqual([0, 2, 1, 0].map((knockouts) => ({ knockouts })));
+});

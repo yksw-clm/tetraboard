@@ -43,7 +43,7 @@ const now = 400 * 86_400_000;
 const since = now - 91 * 86_400_000;
 const shogiQuery = { gameId: "shogi", mode: "singles", period: "3m", now } as const;
 
-test("対人戦だけを期間と手番で分け、統合元の局と退会していない相手を数える", async () => {
+test("対局を期間と手番で分け、統合元の局と退会していない相手を数える", async () => {
   const own = "detailed-own";
   const source = "detailed-source";
   const retired = "detailed-retired";
@@ -248,6 +248,13 @@ test("統合元を含む全期間の対局数と勝ち・負け・引き分け�
       { id: own, rank: 1 },
       { id: null, rank: 2 },
     ]),
+    ...saveMatch("stats-parity-rated-cpu", "shogi", 5, {}, [
+      { id: own, rank: 1 },
+      { id: null, rank: 2 },
+    ]),
+    env.DB.prepare(
+      "UPDATE matches SET rated = 1, rating_exclusion = 'cpu_error' WHERE id = 'stats-parity-rated-cpu'",
+    ),
   ]);
   const detailed = await readDetailedStats(env.DB, own, { ...shogiQuery, period: "all" });
   const page = await readMypage(env.DB, own);
@@ -259,5 +266,5 @@ test("統合元を含む全期間の対局数と勝ち・負け・引き分け�
       count: matching.find((row) => row.result === result)?.count,
     })),
   );
-  expect(detailed.total).toBe(3);
+  expect(detailed.total).toBe(4);
 });

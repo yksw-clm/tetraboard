@@ -28,7 +28,7 @@ import {
 
 import { premiumUntilSql } from "#lib/server/premium/entitlement.ts";
 
-import { ownSeats } from "./own-matches.ts";
+import { countedMatch, ownSeats } from "./own-matches.ts";
 
 const cpuOptions = new Map<string, readonly CpuOption[]>([
   ["four-gomoku", fourGomoku],
@@ -51,7 +51,7 @@ export function parseMatchCursor(value: string): Cursor | null {
     : null;
 }
 
-// 戦績は対人戦だけを数える。CPU が 1 席でも入った局は、レート戦の補充の局も数えない（ADR 0060 の決定 4）。
+// 戦績は人どうしの対局とレート戦を数える（ADR 0176 の決定 1）。
 function statsQuery(db: D1Database, accountId: string) {
   return db
     .prepare(
@@ -66,7 +66,7 @@ function statsQuery(db: D1Database, accountId: string) {
           WHEN viewer.rank = 1 THEN 'win'
           ELSE 'loss'
         END AS result,
-        MAX(p.kind = 'cpu') = 0 AS eligible
+        MAX(${countedMatch("m")}) AS eligible
       FROM own
       JOIN matches m ON m.id = own.match_id
       JOIN match_players viewer ON viewer.match_id = m.id AND viewer.seat = own.own_seat
@@ -75,6 +75,23 @@ function statsQuery(db: D1Database, accountId: string) {
     )
     SELECT gameId, mode, result, COUNT(*) AS total, SUM(eligible) AS count
     FROM played GROUP BY gameId, mode, result
+  `,
+    )
+    .bind(accountId);
+}
+
+function knockoutsQuery(db: D1Database, accountId: string) {
+  return db
+    .prepare(
+      `
+    WITH own AS (${ownSeats("ended_at IS NOT NULL")})
+    SELECT m.game_id AS gameId, COUNT(*) AS games, SUM(p.knockouts) AS knockouts,
+      SUM(p.rank = 1 AND p.knockouts = 3) AS perfect
+    FROM own
+    JOIN matches m ON m.id = own.match_id
+    JOIN match_players p ON p.match_id = m.id AND p.seat = own.own_seat
+    WHERE p.knockouts IS NOT NULL AND ${countedMatch("m")}
+    GROUP BY m.game_id
   `,
     )
     .bind(accountId);
@@ -273,6 +290,7 @@ export const emptyMypage: MypageData = {
   ratings: [],
   trends: [],
   tournamentWins: [],
+  knockouts: [],
 };
 
 export async function readMypage(
@@ -280,7 +298,7 @@ export async function readMypage(
   accountId: string,
   { premium = false }: { premium?: boolean } = {},
 ): Promise<MypageData> {
-  const [[account, stats, ratings, trends, tournamentWins, entitlement], recent] =
+  const [[account, stats, ratings, trends, tournamentWins, knockouts, entitlement], recent] =
     await Promise.all([
       db.batch([
         db.prepare("SELECT created_at FROM accounts WHERE id = ?").bind(accountId),
@@ -288,6 +306,7 @@ export async function readMypage(
         ownRatingsStatement(db, accountId),
         ratingTrendStatement(db, accountId),
         tournamentWinsStatement(db, accountId),
+        knockoutsQuery(db, accountId),
         ...(premium
           ? [db.prepare(`SELECT ${premiumUntilSql("?1")} AS premium_until`).bind(accountId)]
           : []),
@@ -307,5 +326,6 @@ export async function readMypage(
     ratings: readOwnRatings(ratings!.results),
     trends: readRatingTrend(trends!.results),
     tournamentWins: readTournamentWins(tournamentWins!.results),
+    knockouts: knockouts!.results as MypageData["knockouts"],
   };
 }

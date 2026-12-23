@@ -117,6 +117,11 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
   readonly pendingSeats: (state: T["state"]) => readonly Seat[];
   /** ADR 0133。詳しい戦績の先手・後手に使う。席順に 1 から数え、開始前は null。 */
   readonly turnOrder?: (state: T["state"]) => readonly number[] | null;
+  /** ADR 0176。席ごとの撃破数。撃破を数えない局は null。 */
+  readonly knockouts?: (
+    state: T["state"],
+    events: readonly T["event"][],
+  ) => readonly number[] | null;
   /** 操作を確かめ、受け付けるなら出来事を返す。状態は変えない。 */
   readonly decide: (
     state: T["state"],

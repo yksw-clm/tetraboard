@@ -60,6 +60,7 @@
         ratings={mypage.ratings}
         trends={mypage.trends}
         tournamentWins={mypage.tournamentWins}
+        knockouts={mypage.knockouts}
       />
     {/if}
   </section>

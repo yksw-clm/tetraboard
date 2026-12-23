@@ -7,15 +7,16 @@
   import Trophy from "@tetraboard/ui/Trophy";
   import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
   import ResultsBar from "./ResultsBar.svelte";
-  import { headlineRate, resultsFor, type MypageData } from "./records";
+  import { headlineRate, rate, resultsFor, type MypageData } from "./records";
 
   let {
     standings,
     ratings,
     trends,
     tournamentWins,
+    knockouts,
     statsEntry,
-  }: Pick<MypageData, "standings" | "ratings" | "trends" | "tournamentWins"> & {
+  }: Pick<MypageData, "standings" | "ratings" | "trends" | "tournamentWins" | "knockouts"> & {
     statsEntry?: boolean | undefined;
   } = $props();
   let selected = $state<LobbyGame>();
@@ -36,6 +37,7 @@
     showRating ? trends.filter(({ gameId }) => gameId === game.id).map(({ rating }) => rating) : [],
   );
   const wins = $derived(tournamentWins.find(({ gameId }) => gameId === game.id)?.wins ?? 0);
+  const knockoutStats = $derived(knockouts.find(({ gameId }) => gameId === game.id));
   const points = $derived.by(() => {
     if (trend.length < 2) return "";
     const low = Math.min(...trend);
@@ -130,8 +132,16 @@
       <span>{headline.label} {headline.value}</span>
     </p>
     <ResultsBar {buckets} />
+    {#if mode === "singles" && knockoutStats}
+      <p class="knockouts">
+        撃破 <b>{knockoutStats.knockouts}</b>・撃破率 {rate(
+          knockoutStats.knockouts,
+          knockoutStats.games,
+        )}・完全優勝 <b>{knockoutStats.perfect}</b>回
+      </p>
+    {/if}
   {/if}
-  <p class="note">対人戦の記録です。CPU が入った対局は数えません。</p>
+  <p class="note">人どうしの対局とレート戦の記録です。</p>
   {#if statsEntry}
     <a
       class="detail"
@@ -251,6 +261,7 @@
     font-size: var(--fs-note);
   }
   .count,
+  .knockouts,
   .empty,
   .note {
     margin: var(--s3) 0 0;
@@ -266,6 +277,10 @@
   .count b {
     color: var(--c-text);
     font-size: var(--fs-mypage-total);
+  }
+  .knockouts b {
+    color: var(--c-text);
+    font-weight: var(--fw-strong);
   }
   .note {
     font-size: var(--fs-small);

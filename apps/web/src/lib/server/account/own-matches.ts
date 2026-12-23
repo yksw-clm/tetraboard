@@ -9,3 +9,8 @@ export function ownSeats(ended: string): string {
     GROUP BY match_id
   `;
 }
+
+// 大会の局を数える条件もここに足す（ADR 0176 の決定 1）。
+export function countedMatch(alias: string): string {
+  return `(${alias}.rated = 1 OR NOT EXISTS (SELECT 1 FROM match_players cpu WHERE cpu.match_id = ${alias}.id AND cpu.kind = 'cpu'))`;
+}

@@ -1122,6 +1122,14 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
       match.game_id === "shogi"
         ? replay(shogi, { ...record, gameId: "shogi" })
         : replay(fourShogi, { ...record, gameId: "four-shogi" });
+    const savedKnockouts = seats
+      .filter(({ match_id }) => match_id === match.id)
+      .map(({ knockouts }) => knockouts);
+    expect(savedKnockouts).toEqual(
+      match.game_id === "four-shogi" && saved.game.result.mode === "singles"
+        ? Array.from({ length: 4 }, () => 0)
+        : Array.from({ length: Number(match.seat_count) }, () => null),
+    );
     expect(record.events.every(({ at }: { at: number }) => at === match.started_at)).toBe(true);
     expect(state).toMatchObject({
       board: saved.game.board,
