@@ -51,6 +51,10 @@
    - 【作業者】開くときは `packages/deploy-env/index.ts` の本番の `avatarUploads` を `"open"` にする PR を出し、`apps/web/src/deploy-env.test.ts` の期待も直す。
    - 【オーナー】プライバシーポリシー（TB-78）の公開と同時か、公開後にマージする。【作業者】本番へのデプロイ後、マイページで画像を選べることを確かめる。
    - 【オーナー】すぐ止めるときは、デプロイを待たず管理画面の「画像」で受付を止める（`image_switch`）。【作業者】本番の設定を閉じた状態に戻すときは `avatarUploads` を `"closed"` に戻す PR を出す。
+   - 【作業者】本番のカバー画像の受付（`COVER_UPLOADS`）も閉じて始める。開くときは、アイコンと同じく `packages/deploy-env/index.ts` の本番の `coverUploads` を `"open"` にし、`apps/web/src/deploy-env.test.ts` の期待も直す PR を出す。
+   - 【作業者】開く PR は、TB-127 の変更を本番に上げてから 1 時間以上たってから、別のデプロイで上げる。前の版は退会のときにカバー画像の表を知らないので、同じデプロイで開くと、前の版で退会した人の画像が R2 に残ることがある（[ADR 0143](adr/0143-cover-images.md) の決定 10）。
+   - 【作業者】同じ PR で `apps/web/src/lib/premium/perks.ts` のカバー画像の特典を `ready: true` にする。Premium の申し込みのページの特典の一覧に出ているのに上げられない間も、上げられるのに一覧に出ない間も作らない。
+   - 【オーナー】本番で開く前に、ステージングで iPhone の Safari の一通り（アイコンとカバー画像を選んで位置を合わせ、保存し、プレイヤーページとマイページに出る）と、運営の取り外し（通報からアイコンを戻す、カバー画像を外す）を試す。アイコンの受付（`AVATAR_UPLOADS`）を開く前にも同じことを試す。
    - 【オーナー】旧版のアカウントで旧版のバケットを読み取るだけのトークン、新版のアカウントで `tetraboard-prod-images` に書き込むだけのトークンを用意する。トークンの値は手元の環境変数で渡す。リハーサルで旧版の本番画像を読むときは、そのたびにオーナーの許可を得る。
 2. 【オーナー】Environment `production` を作り、ブランチを `main` に絞る。Required reviewers にオーナーを指定する。
 3. 【オーナー】本番の API トークンは本番のアカウントの Workers Scripts と D1 の編集だけを許す。旧版の D1 を読むトークンは旧版のアカウントの D1 の読み取りだけを許す。Environment の Secrets に本番の `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`、Variables に `D1_DATABASE_ID` を置く。値はリポジトリにも PR にも書かない。
