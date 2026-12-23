@@ -18,15 +18,12 @@
   --c-stone-blue-edge: #1d4c9c;
   --stone-edge-width: 0.03;
   --stone-shadow: rgb(0 0 0 / 20%);
-}
 
-:where(.stone-board, .stone-badge) {
+  --c-stone-badge-edge: #a9ada6;
   --c-felt: #2e8a57;
   --c-felt-dark: #23714a;
   --c-felt-line: #1a5737;
-}
 
-:where(.grid-board, .go-board) {
   --c-grid-board: #e7c48c;
   --c-grid-board-line: #72502e;
 }

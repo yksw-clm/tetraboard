@@ -51,7 +51,7 @@ test.each([
         data: {
           ...data,
           premiumSummary: null,
-          appearance: { shogi: "standard" },
+          appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
           premium: false,
           canSave: false,
           portalAvailable: false,

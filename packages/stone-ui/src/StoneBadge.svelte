@@ -32,6 +32,6 @@
   }
   .light {
     color: var(--c-text);
-    box-shadow: inset 0 0 0 1px var(--c-stone-white-edge);
+    box-shadow: inset 0 0 0 1px var(--c-stone-badge-edge);
   }
 </style>

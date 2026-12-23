@@ -41,7 +41,7 @@
     shareLabel?: string;
     shareIconPath?: string;
     shareAriaLabel?: string;
-    appearance?: () => void;
+    appearance?: { label: string; open: () => void };
     report?: () => void;
     rules?: () => void;
     soundMenu?: boolean;
@@ -111,10 +111,10 @@
           aria-haspopup="dialog"
           onclick={() => {
             close(true);
-            appearance?.();
+            appearance?.open();
           }}
         >
-          盤と駒の見た目
+          {appearance.label}
         </Button>
       {/if}
       {#if report}

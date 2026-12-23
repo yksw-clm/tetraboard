@@ -1,7 +1,15 @@
 <script lang="ts">
   import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
-  import { appearanceCatalog, appearanceFamilies, type AppearanceFamily } from "./catalog";
+  import {
+    appearanceCatalog,
+    appearanceFamilies,
+    appearanceFamilyInfo,
+    type AppearanceFamily,
+  } from "./catalog";
   import type { CurrentAppearance } from "./current.svelte";
+  import FitText from "@tetraboard/ui/FitText";
+  import type { StoneFamily } from "@tetraboard/stone-ui/look";
+  import StoneSwatch from "./StoneSwatch.svelte";
   import ShogiSwatch from "./ShogiSwatch.svelte";
   import { onDestroy } from "svelte";
 
@@ -15,7 +23,6 @@
     compact?: boolean;
   } = $props();
   const uid = $props.id();
-  const names: Record<AppearanceFamily, string> = { shogi: "将棋・四人将棋" };
   let message = $state<{ family: AppearanceFamily; premiumName?: string }>();
   let selection = 0;
   // 閉じたら、待っている保存をすぐ送る。
@@ -56,8 +63,9 @@
 <svelte:window onpagehide={() => current.flush()} />
 
 {#if current.canSave}
-  {#each families as family (family)}
-    <h3 id={`${uid}-${family}`}>{names[family]}</h3>
+  {#each families as family, index (family)}
+    {@const info = appearanceFamilyInfo[family]}
+    <h3 class:following={index > 0} id={`${uid}-${family}`}>{info.games}</h3>
     <div class="choices" class:compact role="radiogroup" aria-labelledby={`${uid}-${family}`}>
       {#each appearanceCatalog[family] as { id, name, tier }, index (id)}
         {@const checked = current.appearance[family] === id}
@@ -70,9 +78,13 @@
           onclick={() => select(family, index)}
           onkeydown={(event) => move(event, family, index)}
         >
-          <ShogiSwatch {id} />
+          {#if info.swatch === "shogi"}
+            <ShogiSwatch {id} />
+          {:else}
+            <StoneSwatch family={family as StoneFamily} {id} cell={info.swatch === "cell"} />
+          {/if}
           <span class="caption">
-            <span class="name">{name}</span>
+            <span class="name"><FitText text={name} wrap /></span>
             {#if locked}<PremiumBadge />{/if}
           </span>
           {#if checked}<span class="check" aria-hidden="true">✓</span>{/if}
@@ -99,6 +111,9 @@
   h3 {
     margin: 0 0 var(--s2);
     font-size: var(--fs-label);
+  }
+  h3.following {
+    margin-top: var(--s3);
   }
   .choices {
     display: grid;
@@ -141,8 +156,9 @@
     gap: 2px var(--s1);
   }
   .name {
-    white-space: nowrap;
-    font-weight: var(--fw-strong);
+    min-width: 0;
+    max-width: 100%;
+    --fit-base: var(--fs-label);
   }
   .note,
   .message {

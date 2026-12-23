@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { lastMoveMark } from "../shared/last-move-mark";
+  import { useStoneLookStyle } from "#lib/games/shared/stone-look.ts";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-reversi/settings";
   import {
@@ -81,11 +81,12 @@
     if (color) return `${base} ${colorNames[color]}`;
     return canPlace({ x, y }) ? `${base} 置ける` : base;
   }
+
+  const look = useStoneLookStyle("four-reversi");
 </script>
 
 {#snippet board()}
   <CellBoard
-    --last-move-mark={lastMoveMark["four-reversi"]}
     {size}
     {stones}
     {marks}
@@ -104,6 +105,7 @@
 {/snippet}
 
 {@render children({
+  look: look(),
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
     subtitle: labels.waitingSubtitle,

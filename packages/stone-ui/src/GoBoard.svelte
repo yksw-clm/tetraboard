@@ -58,6 +58,7 @@
         {/if}
       {/each}
       {#if lastMove}
+        <circle cx={lastMove.x} cy={lastMove.y} r="0.435" class="last-gap" />
         <circle cx={lastMove.x} cy={lastMove.y} r="0.49" class="last" />
       {/if}
       {#each forbidden as { x, y } (y * size + x)}
@@ -81,7 +82,8 @@
     aspect-ratio: 1;
     border-radius: 6px;
     background: var(--c-grid-board);
-    box-shadow: 0 3px 12px rgb(0 40 20 / 18%);
+    background-image: var(--stone-board-texture, none);
+    box-shadow: var(--stone-board-shadow, 0 3px 12px rgb(0 40 20 / 18%));
     overflow: hidden;
   }
   svg {
@@ -92,7 +94,7 @@
   .line {
     fill: none;
     stroke: var(--c-grid-board-line);
-    stroke-width: 0.04;
+    stroke-width: var(--stone-line-width, 0.04);
   }
   .star {
     fill: var(--c-grid-board-line);
@@ -104,12 +106,17 @@
   }
   .forbidden {
     fill: none;
-    stroke: var(--c-danger);
+    stroke: var(--stone-forbidden, var(--c-danger));
     stroke-width: 0.08;
     stroke-linecap: round;
   }
   .dot {
-    fill: rgb(255 255 255 / 70%);
+    fill: var(--stone-dot, rgb(255 255 255 / 70%));
+  }
+  .last-gap {
+    fill: none;
+    stroke: var(--stone-last-move-gap, none);
+    stroke-width: 0.05;
   }
   .last {
     fill: none;

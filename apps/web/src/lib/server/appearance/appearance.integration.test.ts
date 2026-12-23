@@ -53,13 +53,13 @@ test("本人の組と資格を一度に読み、資格が切れても保存し�
   const trips = countD1Trips();
   try {
     expect(await readAppearance(env.DB, null)).toEqual({
-      appearance: { shogi: "standard" },
+      appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
       premium: false,
       canSave: false,
     });
     expect(trips()).toBe(0);
     expect(await readAppearance(env.DB, id)).toEqual({
-      appearance: { shogi: "standard" },
+      appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
       premium: false,
       canSave: true,
     });
@@ -71,7 +71,7 @@ test("本人の組と資格を一度に読み、資格が切れても保存し�
     .bind(id)
     .run();
   expect(await readAppearance(env.DB, id)).toEqual({
-    appearance: { shogi: "clear" },
+    appearance: { shogi: "clear", reversi: "standard", gomoku: "standard" },
     premium: false,
     canSave: true,
   });
@@ -81,7 +81,7 @@ test("本人の組と資格を一度に読み、資格が切れても保存し�
     .bind(id)
     .run();
   expect(await readAppearance(env.DB, id)).toEqual({
-    appearance: { shogi: "dark" },
+    appearance: { shogi: "dark", reversi: "standard", gomoku: "standard" },
     premium: true,
     canSave: true,
   });
@@ -91,7 +91,7 @@ test("本人の組と資格を一度に読み、資格が切れても保存し�
     .bind(id)
     .run();
   expect(await readAppearance(env.DB, id)).toEqual({
-    appearance: { shogi: "standard" },
+    appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
     premium: false,
     canSave: true,
   });
@@ -101,7 +101,11 @@ test("本人の組と資格を一度に読み、資格が切れても保存し�
 test.each(["{", "null", "[]", '{"shogi":42}', '{"shogi":"unknown"}'])(
   "読めない組 %s は標準で返す",
   (choices) => {
-    expect(readAppearanceRow({ choices, premium_until: 100 }, 1)).toEqual({ shogi: "standard" });
+    expect(readAppearanceRow({ choices, premium_until: 100 }, 1)).toEqual({
+      shogi: "standard",
+      reversi: "standard",
+      gomoku: "standard",
+    });
   },
 );
 
@@ -169,4 +173,51 @@ test("本人ごとの着せ替えのキーで書き込みを制限する", async
   });
   expect(limit).toHaveBeenCalledWith({ key: `appearance:${id}` });
   expect(await savedChoice(id)).toBeNull();
+});
+
+test("石の組は仲間ごとに保存し、Premium の組は資格が戻るとまた読める", async () => {
+  const id = "appearance-stone";
+  await addAccount(id);
+  const premiumChoices = [
+    ["reversi", "walnut"],
+    ["reversi", "slate"],
+    ["gomoku", "celadon"],
+    ["gomoku", "indigo"],
+  ] as const;
+  for (const [family, choice] of premiumChoices) {
+    const response = await put(id, { family, body: JSON.stringify({ choice }) });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: { code: "premium_required" } });
+  }
+  for (const family of ["reversi", "gomoku"]) {
+    expect((await put(id, { family })).status).toBe(204);
+  }
+  await env.DB.prepare("INSERT INTO appearance_choices VALUES (?, 'card', 'clear', 0)")
+    .bind(id)
+    .run();
+  expect((await readAppearance(env.DB, id)).appearance).toEqual({
+    shogi: "standard",
+    reversi: "clear",
+    gomoku: "clear",
+  });
+
+  const until = Date.now() + 60_000;
+  await addPremium(id, until);
+  for (const [family, choice] of premiumChoices) {
+    expect((await put(id, { family, body: JSON.stringify({ choice }) })).status).toBe(204);
+  }
+  const chosen = { shogi: "standard", reversi: "slate", gomoku: "indigo" };
+  expect((await readAppearance(env.DB, id)).appearance).toEqual(chosen);
+
+  const expiry = env.DB.prepare(
+    "UPDATE premium_subscriptions SET current_period_end = ? WHERE account_id = ?",
+  );
+  await expiry.bind(1, id).run();
+  expect((await readAppearance(env.DB, id)).appearance).toEqual({
+    shogi: "standard",
+    reversi: "standard",
+    gomoku: "standard",
+  });
+  await expiry.bind(until, id).run();
+  expect((await readAppearance(env.DB, id)).appearance).toEqual(chosen);
 });
