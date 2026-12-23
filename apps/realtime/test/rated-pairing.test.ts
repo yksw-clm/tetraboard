@@ -1,5 +1,5 @@
 import { exports } from "cloudflare:workers";
-import { ratedQueueSettings, skillPolicy } from "@tetraboard/rating/public";
+import { ratedOpenGames, ratedQueueSettings, skillPolicy } from "@tetraboard/rating/public";
 import { expect, test } from "vitest";
 import { findGame } from "../src/games.ts";
 import { pairPlayers, type Candidate } from "../src/rated/pairing.ts";
@@ -11,6 +11,10 @@ test("6 ゲームのレート戦の設定と席数が規則に合う", () => {
     expect(game?.parseSettings(settings)).toEqual(settings);
     expect(game?.seats.max).toBe(seats);
   }
+});
+
+test("レート戦を開いたゲームは、どれも CPU の段の表を持つ（ADR 0043 決定 13、0156 決定 1）", () => {
+  expect(ratedOpenGames.filter((id) => !findGame(id)?.ratedCpu?.tiers.length)).toEqual([]);
 });
 
 test("開いているゲームがなければ券も接続も断る", async () => {
