@@ -2,16 +2,16 @@
 
 [Shogi Images](https://sunfish-shogi.github.io/shogi-images/) の CC0 1.0 素材を使用しています。
 
-- `pieces.webp` は駒の画像を並べたスプライトです。木目の一文字駒（`hitomoji_wood/piece_small.png`）の成駒の字だけを赤くした `source/pieces-promoted-red.png` から生成しました（下の「成駒の字を赤くする」）。ファイルサイズを約 7 割減らすため、色は非可逆圧縮（品質 90）とし、透明度（α）は可逆圧縮で保持しています。
+- `pieces.avif` は駒の画像を並べたスプライトです。木目の一文字駒（`hitomoji_wood/piece_small.png`）の成駒の字だけを赤くした `source/pieces-promoted-red.png` から生成しました（下の「成駒の字を赤くする」）。ファイルを小さくするため、色は非可逆圧縮（品質 60、色を間引かない 4:4:4）とし、透明度（α）は可逆圧縮で保持しています（下の「形式と圧縮」）。
 - `board-wood.webp` は盤と駒台の木目の画像です。
 
 くっきり・ダーク・二文字の駒の元画像は、2026-12-23 に取得して `source/` にそのまま保存しました。
 
-| 組       | WebP                   | 配布元の元画像                                                                                                  |
+| 組       | AVIF                   | 配布元の元画像                                                                                                  |
 | -------- | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| くっきり | `pieces-clear.webp`    | [hitomoji_gothic/piece_small.png](https://sunfish-shogi.github.io/shogi-images/hitomoji_gothic/piece_small.png) |
-| ダーク   | `pieces-dark.webp`     | [hitomoji_dark/piece_small.png](https://sunfish-shogi.github.io/shogi-images/hitomoji_dark/piece_small.png)     |
-| 二文字   | `pieces-futamoji.webp` | [futamoji/piece_small.png](https://sunfish-shogi.github.io/shogi-images/futamoji/piece_small.png)               |
+| くっきり | `pieces-clear.avif`    | [hitomoji_gothic/piece_small.png](https://sunfish-shogi.github.io/shogi-images/hitomoji_gothic/piece_small.png) |
+| ダーク   | `pieces-dark.avif`     | [hitomoji_dark/piece_small.png](https://sunfish-shogi.github.io/shogi-images/hitomoji_dark/piece_small.png)     |
+| 二文字   | `pieces-futamoji.avif` | [futamoji/piece_small.png](https://sunfish-shogi.github.io/shogi-images/futamoji/piece_small.png)               |
 
 くっきりの盤は地を `#daa244` にし、太い黒線を使います。二文字の盤は配布元の樹脂の盤の `#d69b00` と黒い線を使います。[board/resin_458x500.svg](https://sunfish-shogi.github.io/shogi-images/board/resin_458x500.svg)
 
@@ -29,7 +29,7 @@
 | `pieces.png`              | 配布元の `hitomoji_wood/piece_small.png` を無加工で収録したもの。成駒の字も黒い                                       |
 | `hitomoji-small.png`      | 配布元の `hitomoji/piece_small.png` を無加工で収録したもの（2026-12-23 に取得）。木目のない一文字駒で、成駒の字が赤い |
 | `promoted-red.py`         | 上の 2 つから、成駒の字だけを赤くした絵を作るスクリプト                                                               |
-| `pieces-promoted-red.png` | `promoted-red.py` が書き出した絵。`pieces.webp` の元                                                                  |
+| `pieces-promoted-red.png` | `promoted-red.py` が書き出した絵。`pieces.avif` の元                                                                  |
 
 ## 成駒の字を赤くする
 
@@ -43,10 +43,19 @@
 
 ```sh
 python3 source/promoted-red.py
-cwebp -q 90 -alpha_q 100 -m 6 source/pieces-promoted-red.png -o pieces.webp
-cwebp -q 90 -alpha_q 100 -m 6 source/pieces-clear.png -o pieces-clear.webp
-cwebp -q 90 -alpha_q 100 -m 6 source/pieces-dark.png -o pieces-dark.webp
-cwebp -q 90 -alpha_q 100 -m 6 source/pieces-futamoji.png -o pieces-futamoji.webp
+avifenc -q 60 --qalpha 100 -y 444 -s 0 -j 1 source/pieces-promoted-red.png pieces.avif
+avifenc -q 60 --qalpha 100 -y 444 -s 0 -j 1 source/pieces-clear.png pieces-clear.avif
+avifenc -q 60 --qalpha 100 -y 444 -s 0 -j 1 source/pieces-dark.png pieces-dark.avif
+avifenc -q 60 --qalpha 100 -y 444 -s 0 -j 1 source/pieces-futamoji.png pieces-futamoji.avif
 ```
 
-駒のスプライトは cwebp 1.6.0（libsharpyuv 0.4.2）で生成しました。
+駒のスプライトは avifenc 1.4.2（aom 3.15.3）で生成しました。同じ版なら、同じファイルができます。
+
+## 形式と圧縮
+
+駒のスプライトは AVIF にしています。画面のビルドが対象にするブラウザー（Vite の既定。Chrome 111、Firefox 114、Safari 16.4 以降）は、どれも AVIF を描けます。駒は SVG の `<image>` で描くので、ブラウザーごとに形式を選び分けることはできません。
+
+- 色は非可逆圧縮（品質 60）です。色を間引かない 4:4:4 にしているので、成駒の赤い字の縁がにじみません。元の PNG との差（PSNR）は、以前の WebP（品質 90、色を間引く 4:2:0）より小さくなります。
+- 透明度（α）は可逆圧縮です。駒の輪郭と影の形は元の PNG と 1 点も変わりません。
+- 大きさ（バイト）: 木目 67,026 → 41,895、くっきり 53,452 → 26,782、ダーク 52,820 → 29,596、二文字 57,144 → 31,966（左が以前の WebP）。
+- 盤の木目（`board-wood.webp`）は駒ではないので WebP のままです。

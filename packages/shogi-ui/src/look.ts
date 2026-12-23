@@ -1,7 +1,7 @@
 import { getContext, setContext } from "svelte";
-import clearPieces from "../assets/pieces-clear.webp?no-inline";
-import darkPieces from "../assets/pieces-dark.webp?no-inline";
-import futamojiPieces from "../assets/pieces-futamoji.webp?no-inline";
+import clearPieces from "../assets/pieces-clear.avif?no-inline";
+import darkPieces from "../assets/pieces-dark.avif?no-inline";
+import futamojiPieces from "../assets/pieces-futamoji.avif?no-inline";
 import { pieces, wood } from "./assets";
 
 export type ShogiLook = {
