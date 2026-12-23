@@ -1,5 +1,10 @@
 const schemaVersionKey = "schema-version";
 
+export const EVENTS_TABLE_SQL = `CREATE TABLE events (
+    seq INTEGER PRIMARY KEY,
+    event TEXT NOT NULL
+  )`;
+
 const migrations = [
   `CREATE TABLE room (
     id INTEGER PRIMARY KEY CHECK (id = 1),

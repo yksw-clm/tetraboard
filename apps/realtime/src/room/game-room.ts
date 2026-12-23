@@ -71,7 +71,7 @@ import {
   startedKey,
 } from "./usage.ts";
 import { roomRandom } from "./random.ts";
-import { hasRoomSchema, migrate } from "./schema.ts";
+import { EVENTS_TABLE_SQL, hasRoomSchema, migrate } from "./schema.ts";
 import {
   appendEvents,
   insertMatchPlayers,
@@ -226,6 +226,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #lastPresenceCheck = 0;
   /** onDeadline の事後条件に反した期限。この期限では Alarm を掛け直さない。 */
   #brokenDeadline: number | null = null;
+  #alarmAt: number | null | undefined;
   #alarmStartedAt: number | null = null;
   readonly #closedSockets = new WeakSet<WebSocket>();
   readonly #messageLimits = new WeakMap<WebSocket, MessageLimitState>();
@@ -265,7 +266,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       this.#updateCpuTurns(now, 0);
       if (this.#syncConnections(now)) this.#broadcast();
       this.#syncPresence(now);
-      this.#scheduleAlarmInBackground();
+      if (this.#room !== null) {
+        void ctx
+          .blockConcurrencyWhile(async () => {
+            try {
+              this.#alarmAt = await ctx.storage.getAlarm();
+              await this.#scheduleAlarm();
+            } catch (error) {
+              logError("background_failed", { entry: "GameRoom.scheduleAlarm" }, error);
+            }
+          })
+          .catch((error: unknown) => {
+            logError("background_failed", { entry: "GameRoom.scheduleAlarm" }, error);
+          });
+      }
     } catch (error) {
       logError("uncaught_error", { entry: "GameRoom.constructor" }, error);
       throw sanitizedError(error);
@@ -469,6 +483,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   alarm(): Promise<void> {
     return guard("GameRoom.alarm", async () => {
+      this.#alarmAt = null;
       this.#alarmStartedAt = Date.now();
       try {
         if (this.#room === null) {
@@ -504,6 +519,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         if (presenceAt !== null && presenceAt <= checkedAt) this.#syncPresence(checkedAt);
         if (await this.#writeDueIndex()) return;
         await this.#scheduleAlarm();
+      } catch (error) {
+        this.#alarmAt = undefined;
+        throw error;
       } finally {
         this.#alarmStartedAt = null;
       }
@@ -563,7 +581,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       }
       const { storage } = this.ctx;
       storage.transactionSync(() => {
-        storage.sql.exec("UPDATE seats SET ready_at = NULL");
+        storage.sql.exec("UPDATE seats SET ready_at = NULL WHERE ready_at IS NOT NULL");
         storage.sql.exec("UPDATE room SET starts_at = NULL WHERE id = 1");
       });
       this.#room = { ...room, readySeats: new Set(), startsAt: null };
@@ -870,6 +888,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             for (const ws of this.ctx.getWebSockets()) ws.close(1000, "room_closed");
             await this.ctx.storage.deleteAll();
             await this.ctx.storage.deleteAlarm();
+            this.#alarmAt = null;
           });
           return true;
         }
@@ -1125,11 +1144,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const { storage } = this.ctx;
     const { sql } = storage;
     this.#room = storage.transactionSync(() => {
-      sql.exec("DELETE FROM events");
+      sql.exec("DROP TABLE events");
+      sql.exec(EVENTS_TABLE_SQL);
       sql.exec("DELETE FROM match_players");
       sql.exec("DELETE FROM match");
       sql.exec("DELETE FROM seats WHERE left_at IS NOT NULL");
-      sql.exec("UPDATE seats SET ready_at = NULL");
+      sql.exec("UPDATE seats SET ready_at = NULL WHERE ready_at IS NOT NULL");
       sql.exec(
         "UPDATE seats SET disconnected_at = ? WHERE kind = 'human' AND disconnected_at IS NOT NULL",
         now,
@@ -1195,7 +1215,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   #scheduleAlarm(): Promise<void> {
     const { storage } = this.ctx;
-    if (this.#room === null) return storage.deleteAlarm();
+    if (this.#room === null) {
+      const deleted = storage.deleteAlarm();
+      this.#alarmAt = null;
+      return deleted;
+    }
     const match = readMatch(storage.sql);
     const retryAt =
       match?.ended_at != null && match.archived_at === null ? match.archive_retry_at : null;
@@ -1225,11 +1249,27 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       cleanup,
       this.#presenceCheckAt(index.index_listed),
     ].filter((time): time is number => time !== null);
-    if (times.length === 0) return storage.deleteAlarm();
+    if (times.length === 0) {
+      if (this.#alarmAt === null) return Promise.resolve();
+      const deleted = storage.deleteAlarm();
+      this.#alarmAt = null;
+      return deleted;
+    }
     const at = Math.min(...times);
     const startedAt = this.#alarmStartedAt;
+    if (
+      startedAt === null &&
+      typeof this.#alarmAt === "number" &&
+      now < this.#alarmAt &&
+      this.#alarmAt <= at
+    ) {
+      return Promise.resolve();
+    }
     // 本番では同じ時刻を入れると次の Alarm が鳴らない。過ぎた時刻は 1 ms 後にずらす。
-    return storage.setAlarm(startedAt !== null && at <= startedAt ? startedAt + 1 : at);
+    const nextAt = startedAt !== null && at <= startedAt ? startedAt + 1 : at;
+    const scheduled = storage.setAlarm(nextAt);
+    this.#alarmAt = nextAt;
+    return scheduled;
   }
 
   issueTicket(input: {
@@ -1499,12 +1539,13 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
               );
             }
             if (write.kind === "start") {
-              firstMatch =
-                storage.kv.get(createdKey) === true && storage.kv.get(startedKey) !== true;
-              storage.kv.put(startedKey, true);
+              if (storage.kv.get(startedKey) !== true) {
+                firstMatch = storage.kv.get(createdKey) === true;
+                storage.kv.put(startedKey, true);
+              }
               if (room.rated !== null) storage.sql.exec("UPDATE rated SET started_at = ?", now);
               insertMatchPlayers(storage.sql, room.matchPlayers);
-              storage.sql.exec("UPDATE seats SET ready_at = NULL");
+              storage.sql.exec("UPDATE seats SET ready_at = NULL WHERE ready_at IS NOT NULL");
               // 開始で付け直した切断の時刻（startRoom が決める）を、そのまま書く。
               for (const [seat, at] of room.disconnectedAt.entries()) {
                 if (room.seats[seat]?.kind === "human") {
@@ -1539,7 +1580,14 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         )
           this.#markIndex(this.#listed(room, now), now);
         // 運営が名前を戻しても、ルームを片付ける時刻（updated_at から数える）は延ばさない。
-        if (write.kind !== "rename") {
+        // 対局中の手では片付けの時刻を使わない。終局時には更新する。
+        const unchangedHost =
+          room.values.hostId === this.#room?.values.hostId &&
+          room.values.hostLeft === this.#room?.values.hostLeft;
+        if (
+          write.kind !== "rename" &&
+          (write.kind !== "events" || snapshot.status === "finished" || !unchangedHost)
+        ) {
           storage.sql.exec(
             "UPDATE room SET host_id = ?, host_left = ?, updated_at = ? WHERE id = 1",
             room.values.hostId ?? "",

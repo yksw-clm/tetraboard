@@ -11,6 +11,7 @@
 - 一部を [0085](0085-ready-start-and-rematch.md) で変更: 1 つのルームで対局を重ねる。保存が済んだら、ルームの `match` の行を消して待機に戻す
 - 一部を [0111](0111-d1-location-apac.md) で変更: 決定 1 の `DB` のステージングの D1 の名前を `tetraboard-staging-apac` にする
 - 一部を [0133](0133-detailed-stats.md) で変更: `match_players` に手番の順 `turn_order` を足し、終局の保存で書く
+- 一部を [0144](0144-fewer-room-writes.md) で変更: ルームの `updated_at` を、対局中の手では書かず、終局の手で書く
 - 日付: 2026-12-16
 
 ## 状況
