@@ -1,5 +1,6 @@
 <script lang="ts">
   import Board from "@tetraboard/shogi-ui/Board";
+  import { provideShogiLook, standardLook } from "@tetraboard/shogi-ui/look";
   import CellBoard from "@tetraboard/stone-ui/CellBoard";
   import GoBoard from "@tetraboard/stone-ui/GoBoard";
   import DirectionBadge from "@tetraboard/ui/DirectionBadge";
@@ -9,6 +10,8 @@
   import type { RulesGameId } from "./pages.ts";
 
   let { diagram, gameId }: { diagram: Diagram; gameId: RulesGameId } = $props();
+  // 着せ替えは自分の対局の画面だけで変える。図と絵は、ページが渡した組にかかわらず標準で描く（ADR 0139 の決定 5）。
+  provideShogiLook(() => standardLook);
   // 石の盤の最後の手の色は、ルームの画面と同じ値を渡す（ADR 0082）。
   const mark = $derived(gameId in lastMoveMark ? lastMoveMark[gameId as StoneGameId] : undefined);
   const directions = { south: "南", west: "西", north: "北", east: "東" };
