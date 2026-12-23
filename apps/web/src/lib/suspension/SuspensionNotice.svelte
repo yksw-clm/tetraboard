@@ -1,14 +1,24 @@
+<script module lang="ts">
+  import { lazy } from "#lib/sheet/lazy.ts";
+
+  const suspensionSheet = lazy(() => import("./SuspensionSheet.svelte"));
+</script>
+
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { afterNavigate, invalidateAll } from "$app/navigation";
   import { setSuspensionNotice } from "./context";
   import type { Suspension } from "./options";
-  import SuspensionSheet from "./SuspensionSheet.svelte";
+  import LazyMount from "#lib/sheet/LazyMount.svelte";
 
   let { suspension, children }: { suspension: Suspension | null; children: Snippet } = $props();
   let title = $state<string>();
   let now = $state(Date.now());
   let checkedEnd = $state<number>();
+
+  $effect(() => {
+    if (suspension) suspensionSheet.preload();
+  });
 
   $effect(() => {
     const end = suspension?.endsAt;
@@ -64,4 +74,10 @@
 </script>
 
 {@render children()}
-{#if title}<SuspensionSheet {title} {suspension} {now} close={() => (title = undefined)} />{/if}
+{#if title}
+  <LazyMount load={suspensionSheet.load} failed={() => (title = undefined)}>
+    {#snippet children({ default: SuspensionSheet })}
+      <SuspensionSheet title={title!} {suspension} {now} close={() => (title = undefined)} />
+    {/snippet}
+  </LazyMount>
+{/if}

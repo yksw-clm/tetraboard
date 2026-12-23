@@ -23,7 +23,7 @@ bun run --filter @tetraboard/web build
 bun scripts/perf/bundle-size.ts
 ```
 
-最初に読む JS と CSS の数、生の量、gzip の量を出す。ロビーと練習の画面の最初に読む JS（gzip）は、`bun scripts/check-bundle-budget.ts` が上限を超えていないかを確かめる。`bun run check:static` と CI の static ジョブで、ビルドのあとに走る。わざと増やすときは、理由を PR に書いて上限を上げる。対象を絞るときは `'/(app)/games/[gameId]'` のように route の ID を引数に渡す。JS の量をソースごとに見るときは `apps/web` で `bun run build --sourcemap` を実行し、リポジトリのルートで `bun scripts/perf/bundle-size.ts --sources` を流す。
+最初に読む JS と CSS の数、生の量、gzip の量を出す。ロビーと練習の画面の最初に読む JS（gzip）は、`bun scripts/check-bundle-budget.ts` が固定の予算を超えていないかを確かめる。`bun run check:static` と CI の static ジョブで、ビルドのあとに走る。主なページの量、予算、残りを表で出し、CI の PR では `main` との差もジョブの要約に出す。予算は計測値に合わせて書き直さない。予算の値と、当たったときの扱いは [ADR 0194](adr/0194-initial-js-budget.md) に書いた。対象を絞るときは `'/(app)/games/[gameId]'` のように route の ID を引数に渡す。JS の量をソースごとに見るときは `apps/web` で `bun run build --sourcemap` を実行し、リポジトリのルートで `bun scripts/perf/bundle-size.ts --sources` を流す。
 
 ### ステージングでの時間
 
