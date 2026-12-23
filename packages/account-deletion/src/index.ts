@@ -1,3 +1,5 @@
+export { removableGuest } from "./guest-cleanup.ts";
+
 export const accountIds = `
   SELECT ?1 AS account_id UNION ALL
   SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
