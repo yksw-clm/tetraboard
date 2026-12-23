@@ -442,6 +442,7 @@ test.each([
   "/settings",
   "/settings/sound",
   "/settings/appearance",
+  "/settings/notifications",
   "/settings/account",
   "/settings/account-deletion",
 ])("%s の応答に noindex を付ける", async (path) => {

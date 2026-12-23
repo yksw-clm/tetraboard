@@ -1140,6 +1140,10 @@ test("将棋の棋譜と四人将棋の棋譜を再生し、旧版の盤・持�
         ? singlesKnockouts
         : Array.from({ length: Number(match.seat_count) }, () => null),
     );
+    const masks = match.game_id === "four-shogi" ? fourShogi.tactics?.(record) : null;
+    expect(
+      seats.filter(({ match_id }) => match_id === match.id).map(({ tactics }) => tactics),
+    ).toEqual(masks ?? Array.from({ length: Number(match.seat_count) }, () => null));
     expect(record.events.every(({ at }: { at: number }) => at === match.started_at)).toBe(true);
     expect(state).toMatchObject({
       board: saved.game.board,

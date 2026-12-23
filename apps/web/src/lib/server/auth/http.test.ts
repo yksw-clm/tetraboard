@@ -419,6 +419,15 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
     source.accountId,
   );
   const incoming = request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST");
+  await db
+    .prepare(`
+    INSERT INTO notifications (account_id, kind, tournament_id, created_at, rank, tied, units, games, entrants)
+    VALUES (?1, 'tournament', 'only-source', 1, 2, 0, 12, 1, 3),
+      (?1, 'tournament', 'shared', 2, 2, 0, 12, 1, 3),
+      (?2, 'tournament', 'shared', 3, 1, 0, 24, 1, 3)
+  `)
+    .bind(source.accountId, member.accountId)
+    .run();
   expect(await canMerge(db, incoming, member, now)).toBe(true);
   const response = await runRoute(incoming, merge);
   expect(response.status).toBe(204);
@@ -450,6 +459,18 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
   expect(favorites).toEqual([
     { account_id: member.accountId, game_id: "gomoku", created_at: 2 },
     { account_id: member.accountId, game_id: "shogi", created_at: 3 },
+  ]);
+  expect(
+    await db
+      .prepare(`
+    SELECT account_id, tournament_id, rank FROM notifications WHERE account_id IN (?, ?)
+    ORDER BY tournament_id
+  `)
+      .bind(source.accountId, member.accountId)
+      .raw(),
+  ).toEqual([
+    [member.accountId, "only-source", 2],
+    [member.accountId, "shared", 1],
   ]);
   expect((await runRoute(incoming, merge)).status).toBe(409);
 });

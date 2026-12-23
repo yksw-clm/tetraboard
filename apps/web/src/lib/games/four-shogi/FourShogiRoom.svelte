@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import type { TacticAnnouncement } from "#lib/tactics/room-notices.ts";
   import { startingLowTime, startingTime } from "#lib/room/presentation.ts";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-shogi/settings";
@@ -28,7 +30,14 @@
     type Selection,
   } from "./presentation";
 
-  let { snapshot, ready, selectionEpoch, act: sendAct, children }: GameViewProps = $props();
+  let {
+    snapshot,
+    ready,
+    selectionEpoch,
+    connectionEpoch,
+    act: sendAct,
+    children,
+  }: GameViewProps = $props();
   // 駒台の駒の並び順（ADR 0020）。持っていない種類は詰め、向きはルームの枠が駒台の位置で決める。
   const handOrder = ["pawn", "silver", "gold", "rook"] as const;
   let selection = $state<Selection>();
@@ -145,6 +154,48 @@
   const settings = $derived(
     resolveMatchSettings(snapshot.settings, rules, snapshot.status === "waiting" ? null : game),
   );
+  const roomNotices = $derived(connectionEpoch !== undefined);
+  const singles = $derived(settings.mode === "singles");
+  let announcement = $state<TacticAnnouncement>();
+  type Tracker = ReturnType<(typeof import("#lib/tactics/room-notices.ts"))["trackTacticNotices"]>;
+  let tracker = $state.raw<Tracker>();
+  let pending: Parameters<Tracker["update"]>[] | undefined;
+  let NoticeBoard = $state<(typeof import("#lib/tactics/room-notices.ts"))["TacticNotice"]>();
+
+  // 練習と棋譜の初回 JS に、戦法の表と通知を含めない。
+  $effect(() => {
+    if (!roomNotices || !singles) return;
+    let active = true;
+    pending = [];
+    void import("#lib/tactics/room-notices.ts")
+      .then((module) => {
+        if (!active) return;
+        NoticeBoard = module.TacticNotice;
+        const loaded = module.trackTacticNotices((value) => (announcement = value));
+        for (const frame of pending ?? []) loaded.update(...frame);
+        pending = undefined;
+        tracker = loaded;
+      })
+      .catch(() => {
+        if (active) pending = undefined;
+      });
+    return () => {
+      active = false;
+      pending = undefined;
+      untrack(() => tracker?.clear());
+      tracker = undefined;
+    };
+  });
+
+  $effect(() => {
+    const epoch = connectionEpoch;
+    if (epoch === undefined || !singles) return;
+    const frame = [snapshot, game, ready, epoch] as const;
+    if (tracker) tracker.update(...frame);
+    else pending?.push([...frame]);
+  });
+
+  const notice = $derived(announcement && { ...announcement, visual: noticeVisual });
   const labels = $derived(timeControlLabels(settings.mode, settings.timeControl));
   function clear() {
     selection = undefined;
@@ -223,7 +274,13 @@
   {@const playerSide = game?.sides?.[seat]}
   {#if playerSide}<DirectionBadge direction={directions[playerSide]} />{/if}
 {/snippet}
+{#snippet noticeVisual()}
+  {#if NoticeBoard && announcement}
+    <NoticeBoard tactic={announcement.tactic} />
+  {/if}
+{/snippet}
 {@render children({
+  notice,
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
     subtitle: labels.waitingSubtitle,

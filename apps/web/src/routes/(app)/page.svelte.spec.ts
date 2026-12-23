@@ -54,6 +54,7 @@ function lobby(
       previous: match,
       rooms: [],
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       favorites,
       ratings,
@@ -132,6 +133,7 @@ test("公開ルームがあるときだけ見出しを出す", async () => {
       favorites: [],
       ratings: [],
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       rooms: [
         {
@@ -328,6 +330,7 @@ test("ゲストを一度だけ作り、作成を待って最後の状態を保�
     data: {
       account: guest,
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       rooms: [],
       announcement: null,
@@ -362,6 +365,7 @@ test("同じゲームは送信を重ねず、三度押した結果と異なる�
     data: {
       account: member,
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       rooms: [],
       announcement: null,
@@ -402,6 +406,7 @@ test("保存より前に始まった読み直しは★を戻さず、保存の�
     data: {
       account: member,
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       rooms: [],
       announcement: null,

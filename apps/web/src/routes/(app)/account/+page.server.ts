@@ -11,6 +11,9 @@ import { premiumOffered } from "#lib/server/premium/offer.ts";
 import { hasSelectedCover, readCover } from "#lib/server/profile/cover.ts";
 import type { PageServerLoad } from "./$types";
 
+import { readTactics } from "#lib/server/account/tactics.ts";
+import type { TacticId } from "@tetraboard/four-shogi/tactics-table";
+
 type AccountPage = {
   mypage: MypageData;
   now: number;
@@ -21,6 +24,7 @@ type AccountPage = {
   hasSelectedCover: boolean;
   avatarUploads: "open" | "closed";
   handleChange?: HandleChange;
+  usedTactics?: TacticId[];
   statsEntry?: boolean;
 };
 
@@ -37,7 +41,7 @@ export const load = (async ({ locals, parent }): Promise<AccountPage> => {
       coverEntry: false,
       hasSelectedCover: false,
     };
-  const [mypage, handleChange, uploadsOpen, cover, selectedCover] = await Promise.all([
+  const [mypage, handleChange, uploadsOpen, cover, selectedCover, tactics] = await Promise.all([
     readMypage(env.DB, locals.session.accountId, { premium: true }),
     parent().then(async ({ account }) => {
       if (account.state !== "member") return undefined;
@@ -48,6 +52,7 @@ export const load = (async ({ locals, parent }): Promise<AccountPage> => {
       imageSwitch(env.DB).then(({ state }) => state === "open"),
     readCover(env.DB, locals.session.accountId, now),
     hasSelectedCover(env.DB, locals.session.accountId),
+    readTactics(env.DB, locals.session.accountId),
   ]);
   const avatarUploads = uploadsOpen && env.AVATAR_UPLOADS === "open" ? "open" : "closed";
   const coverUploads = uploadsOpen && env.COVER_UPLOADS === "open" ? "open" : "closed";
@@ -66,6 +71,7 @@ export const load = (async ({ locals, parent }): Promise<AccountPage> => {
     coverEntry,
     hasSelectedCover: selectedCover,
     statsEntry,
+    usedTactics: tactics.map(({ id }) => id),
   };
   return handleChange ? { ...result, handleChange } : result;
 }) satisfies PageServerLoad;

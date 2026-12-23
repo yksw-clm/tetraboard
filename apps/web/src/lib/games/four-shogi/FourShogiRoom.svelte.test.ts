@@ -1,8 +1,11 @@
 import { invalidateAll } from "$app/navigation";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { createRawSnippet, tick } from "svelte";
+import { tactics, type TacticId } from "@tetraboard/four-shogi/tactics-table";
+import FourShogiRoom from "./FourShogiRoom.svelte";
 import RoomView from "#lib/room/RoomView.svelte";
 import RoomPage from "../../../routes/rooms/[roomId]/+page.svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
@@ -10,6 +13,7 @@ import "@tetraboard/ui/tokens.css";
 
 const transport = vi.hoisted(() => ({
   act: vi.fn<(action: unknown) => void>(),
+  connected: undefined as ((ready: boolean) => void) | undefined,
   suspended: undefined as (() => void) | undefined,
   snapshot: undefined as ((snapshot: RoomSnapshot, offset: number) => void) | undefined,
 }));
@@ -30,6 +34,7 @@ vi.mock("#lib/room/connection.ts", () => ({
       connected: (ready: boolean) => void;
     },
   ) => {
+    transport.connected = events.connected;
     transport.suspended = events.suspended;
     transport.snapshot = (snapshot, offset) => {
       events.snapshot?.(snapshot, offset);
@@ -534,3 +539,95 @@ test.each([
     await expect.poll(() => dialog.query()?.checkVisibility() ?? false).toBe(visible);
   },
 );
+
+afterEach(() => vi.unstubAllGlobals());
+
+function tacticSnapshot(base: RoomSnapshot, id: TacticId | null, side = "south"): RoomSnapshot {
+  const original = playing.game;
+  const board = Array.from({ length: 9 }, () =>
+    Array<{ kind: string; side: string } | null>(9).fill(null),
+  );
+  for (const { square, kind } of tactics.find((tactic) => tactic.id === id)?.pieces ?? []) {
+    const { x, y } = square;
+    if (side === "south") board[y]![x] = { kind, side };
+    else board[8 - y]![8 - x] = { kind, side };
+  }
+  return {
+    ...base,
+    version: `${id}-${side}`,
+    game: {
+      ...original,
+      board,
+      sides: ["south", "west", "north", "east"],
+      turn: "south",
+    },
+  };
+}
+
+async function receive(snapshot: RoomSnapshot) {
+  transport.snapshot?.(snapshot, 0);
+  await tick();
+}
+
+function mockTacticHistory(used: TacticId[]) {
+  const load = vi.fn<typeof globalThis.fetch>(async () => Response.json({ used }));
+  const original = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    input === "/api/account/tactics" ? load(input) : original(input, init),
+  );
+  return load;
+}
+
+test("接続直後と相手の戦法は知らせず、自分の新しい戦法を局に一度だけ知らせる", async () => {
+  const fetch = mockTacticHistory(["lower-gold"]);
+  await import("#lib/tactics/room-notices.ts");
+  const screen = await render(RoomView, { roomId: "abc" });
+  const notice = screen.getByText("はじめての戦法 図鑑に載りました");
+  await receive(tacticSnapshot(humanMatch, "e-shape"));
+  await expect.element(screen.getByRole("button", { name: "投了" })).toBeEnabled();
+  await expect.element(notice).not.toBeInTheDocument();
+  await receive(tacticSnapshot(humanMatch, "right-king", "north"));
+  expect(fetch).not.toHaveBeenCalled();
+  await receive(tacticSnapshot(humanMatch, "e-shape"));
+  await expect.element(notice).toBeVisible();
+  expect(fetch.mock.calls).toHaveLength(1);
+  expect(fetch).toHaveBeenCalledWith("/api/account/tactics");
+
+  transport.connected?.(false);
+  await tick();
+  await receive(tacticSnapshot(humanMatch, "tenshukaku"));
+  await expect.element(notice).not.toBeInTheDocument();
+  await receive(tacticSnapshot(humanMatch, "e-shape"));
+  await expect.element(notice).not.toBeInTheDocument();
+  await receive(tacticSnapshot(humanMatch, "lower-gold"));
+  await expect.element(screen.getByText("戦法を組みました", { exact: true })).toBeVisible();
+  expect(fetch.mock.calls).toHaveLength(1);
+});
+
+test("CPU のふつうの対局では初めてを読まない", async () => {
+  const fetch = mockTacticHistory([]);
+  await import("#lib/tactics/room-notices.ts");
+  const screen = await render(RoomView, { roomId: "abc" });
+  await receive(tacticSnapshot(playing, null));
+  await expect.element(screen.getByRole("button", { name: "投了" })).toBeEnabled();
+  await receive(tacticSnapshot(playing, "e-shape"));
+  await expect.element(screen.getByText("戦法を組みました", { exact: true })).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("練習の GameView には戦法の知らせを渡さない", async () => {
+  const fetch = mockTacticHistory([]);
+  const screen = await render(FourShogiRoom, {
+    snapshot: tacticSnapshot(humanMatch, null),
+    ready: true,
+    serverTime: 0,
+    selectionEpoch: 0,
+    act: () => {},
+    children: createRawSnippet<[import("#lib/room/game-view.ts").GameView]>((view) => ({
+      render: () => `<p>${view().notice?.text ?? "知らせなし"}</p>`,
+    })),
+  });
+  await screen.rerender({ snapshot: tacticSnapshot(humanMatch, "e-shape"), selectionEpoch: 1 });
+  await expect.element(screen.getByText("知らせなし")).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+});

@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { type ErrorEvent, guard, logError } from "@tetraboard/error-log";
 import { cleanupGuests } from "./guest-cleanup.ts";
+import { cleanupNotifications } from "./notification-cleanup.ts";
 import { cleanupSessions } from "./session-cleanup.ts";
 import { createWeeklyTournaments } from "./weekly-tournaments.ts";
 import { handleRequest } from "./ws-route.ts";
@@ -44,6 +45,14 @@ export default {
           async run() {
             const deleted = await cleanupSessions(env.DB, now);
             console.log(`sessions deleted: ${deleted}`);
+          },
+        },
+        {
+          event: "notification_cleanup_failed",
+          entry: "cleanupNotifications",
+          async run() {
+            const deleted = await cleanupNotifications(env.DB, now);
+            console.log(`notifications deleted: ${deleted}`);
           },
         },
         {

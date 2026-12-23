@@ -563,6 +563,8 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "match_tallies.account_id", // アカウントの削除で連鎖して消す。
     "moderation_actions.admin_id",
     "moderation_actions.target_id",
+    "notification_state.account_id", // アカウントの削除で連鎖して消す。
+    "notifications.account_id", // 同上。
     "open_room_seats.account_id",
     "open_rooms.host_id",
     "open_rooms.seats",

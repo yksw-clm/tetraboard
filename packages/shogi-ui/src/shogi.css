@@ -1,9 +1,9 @@
 :where(.shogi-layout, .shogi-pair-layout, .shogi-board, .shogi-stand) {
-  --c-wood: #e2a62c;
+  --c-wood: var(--c-shogi-wood);
   --c-wood-dark: #c98a17;
-  --c-wood-line: #3a2a10;
+  --c-wood-line: var(--c-shogi-wood-line);
   --c-wood-border: #c9a058;
-  --c-piece: #f3cf7a;
+  --c-piece: var(--c-shogi-piece);
   --c-target: var(--c-shogi-mark);
   --c-last-move: rgb(255 240 200 / 45%);
   --c-selected: var(--c-shogi-mark-soft);

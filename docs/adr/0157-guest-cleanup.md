@@ -1,6 +1,7 @@
 # 0157 もう入れない、記録のないゲストのアカウントを片付ける
 
 - 状態: 採用
+- 一部を [0190](0190-notification-bell.md) で変更: 通知の行は記録に数えず、アカウントを消すと連鎖して消える
 - 一部を [0172](0172-tournaments.md) で変更: 記録のあるゲストに、大会の点・結果・印（`tournament_points`、`tournament_results`、`tournament_seats`）に行のある人を足す
 - 一部を [0184](0184-one-match-at-a-time.md) で変更: 片付けない「席がある」ゲストに、対局中の印（`playing_seats`）のある人を足す
 - 日付: 2026-12-23

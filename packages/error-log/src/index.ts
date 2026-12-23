@@ -23,6 +23,7 @@ export type ErrorEvent =
   | "logout_playing_check_failed"
   | "guest_cleanup_failed"
   | "session_cleanup_failed"
+  | "notification_cleanup_failed"
   | "weekly_tournaments_failed"
   | "rollback_window_invalid"
   | "uncaught_error"

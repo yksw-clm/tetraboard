@@ -1,6 +1,6 @@
-import { refreshBoardTopics } from "./board.ts";
+import { refreshBoardTopics, refreshReplyNotifications } from "./board.ts";
 
-export { refreshBoardTopics } from "./board.ts";
+export { refreshBoardTopics, refreshReplyNotifications } from "./board.ts";
 export { removableGuest, restoredGuest } from "./guest-cleanup.ts";
 
 export const accountIds = `
@@ -25,6 +25,7 @@ export function deletionSql({
   avatarImages = true,
   coverImages = true,
   boardPosts = true,
+  notifications = true,
 } = {}): string[] {
   // 退会ではセッションも照合し、同じミリ秒の再送で前の印を使わない。
   // やり直しでは印を最後に入れ、印がある人には何もしない。
@@ -38,6 +39,8 @@ export function deletionSql({
     ${replay ? "" : `AND ${hasSession} AND NOT (${hasSeat})`}
   `;
   // handle_history は退会後も @ID の予約を残す（ADR 0081）。
+  const deletedPosts = `deleted_by = 'account_deleted' AND deleted_at = ?2
+    AND author_account_id IN (${accountIds}) AND ${deleting}`;
   const cleanup = [
     `
       INSERT INTO deleted_accounts (account_id, deleted_at)
@@ -55,8 +58,8 @@ export function deletionSql({
       ? [
           `UPDATE board_posts SET body = '', deleted_at = ?2, deleted_by = 'account_deleted'
         WHERE deleted_at IS NULL AND author_account_id IN (${accountIds}) AND ${deleting}`,
-          refreshBoardTopics(`deleted_by = 'account_deleted' AND deleted_at = ?2
-        AND author_account_id IN (${accountIds}) AND ${deleting}`),
+          refreshBoardTopics(deletedPosts),
+          ...(notifications ? refreshReplyNotifications(deletedPosts) : []),
         ]
       : []),
 
