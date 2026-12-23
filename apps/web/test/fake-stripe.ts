@@ -93,8 +93,17 @@ export function fakeStripe() {
       if (path === "/v1/customers" && key) {
         const customer = createdCustomers.get(key) ?? `cus_fake${createdCustomers.size + 1}`;
         createdCustomers.set(key, customer);
-        customers.set(customer, { id: customer });
-        return Response.json({ id: customer });
+        const created = { id: customer, preferred_locales: params.getAll("preferred_locales[]") };
+        customers.set(customer, created);
+        return Response.json(created);
+      }
+      if (path.startsWith("/v1/customers/") && live(customers.get(id))) {
+        const updated = {
+          ...customers.get(id),
+          preferred_locales: params.getAll("preferred_locales[]"),
+        };
+        customers.set(id, updated);
+        return Response.json(updated);
       }
       if (path === "/v1/checkout/sessions") {
         return Response.json({

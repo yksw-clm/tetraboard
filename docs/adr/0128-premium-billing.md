@@ -3,6 +3,7 @@
 - 状態: 採用
 - 一部を [0132](0132-premium-page.md) で変更: `premium_subscriptions` に `scheduled_plan` を足し、契約のスケジュールの出来事も受ける
 - 一部を [0135](0135-premium-ended-at.md) で変更: `premium_subscriptions` に `ended_at` を足し、終わった日をそこから出す
+- 一部を [0141](0141-premium-checkout-locale.md) で変更: Checkout の Session で通貨の自動の換算を切り、顧客の preferred_locales を ja にする
 - 日付: 2026-12-23
 
 ## 状況

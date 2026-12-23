@@ -16,7 +16,7 @@ const cancelUrl = "https://example.test/premium";
 
 function setup() {
   const fake = fakeStripe();
-  fake.customers.set(customer, { id: customer });
+  fake.customers.set(customer, { id: customer, preferred_locales: ["ja"] });
   const stripe = createStripe({ secretKey: "sk_test_fake", fetch: fake.fetch });
   const context = {
     stripe,
@@ -165,6 +165,9 @@ test("同時に申し込んでも顧客を一つだけ作り、保存した顧�
     .bind(accountId)
     .all<{ stripe_customer_id: string }>();
   expect(results).toHaveLength(1);
+  expect(fake.customers.get(results[0]!.stripe_customer_id)).toMatchObject({
+    preferred_locales: ["ja"],
+  });
   const sessions = fake.requests.filter(({ path }) => path === "/v1/checkout/sessions");
   expect(sessions.map(({ body }) => Object.fromEntries(new URLSearchParams(body)))).toEqual(
     Array.from({ length: 2 }, () => ({
@@ -176,6 +179,7 @@ test("同時に申し込んでも顧客を一つだけ作り、保存した顧�
       success_url: successUrl,
       cancel_url: cancelUrl,
       locale: "ja",
+      "adaptive_pricing[enabled]": "false",
       expires_at: String(now / 1000 + 31 * 60),
       "metadata[account_id]": accountId,
       "metadata[tetraboard_env]": "local",
@@ -215,6 +219,40 @@ test("戻りでは Session の本人と支払いを確かめ、受付を閉じ�
   fake.sessions.set(sessionId, session);
   expect(await complete()).toEqual({ kind: "done", premiumUntil: end + PREMIUM_GRACE_MS });
 });
+
+test.each(["start", "portal"] as const)(
+  "%s で顧客の言語に日本語がなければ一度だけ更新する",
+  async (action) => {
+    const { fake, [action]: open } = setup();
+    await member(true);
+    fake.customers.set(customer, { id: customer, preferred_locales: ["en"] });
+    expect(await open()).toMatchObject({ kind: "redirect" });
+    expect(fake.customers.get(customer)).toMatchObject({ preferred_locales: ["ja"] });
+    expect(await open()).toMatchObject({ kind: "redirect" });
+    expect(
+      fake.requests
+        .filter(({ path }) => path === `/v1/customers/${customer}`)
+        .map(({ method }) => method),
+    ).toEqual(["GET", "POST", "GET"]);
+  },
+);
+
+test.each(["start", "portal"] as const)(
+  "顧客の言語を更新できなくても %s を続ける",
+  async (action) => {
+    const { fake, [action]: open } = setup();
+    await member(true);
+    fake.customers.set(customer, { id: customer });
+    const held = fake.holdNext();
+    const result = open();
+    await held.started;
+    fake.respondNext(Response.json({}, { status: 500 }), `/v1/customers/${customer}`);
+    held.release();
+    expect(await result).toMatchObject({ kind: "redirect" });
+    expect(fake.requests[1]).toMatchObject({ method: "POST", path: `/v1/customers/${customer}` });
+    expect(fake.customers.get(customer)).toEqual({ id: customer });
+  },
+);
 
 test("管理画面は顧客がいるときだけ開き、Stripe の URL を確かめる", async () => {
   const { fake, portal, start } = setup();
@@ -258,6 +296,7 @@ test("退会の途中で Stripe の顧客だけが消えた人は、別の冪等
   expect(created.map(({ headers }) => headers.get("Idempotency-Key"))).toEqual([
     `tb-customer-local-${accountId}-${customer}`,
   ]);
+  expect(new URLSearchParams(created[0]?.body).getAll("preferred_locales[]")).toEqual(["ja"]);
   const session = fake.requests.find(({ path }) => path === "/v1/checkout/sessions");
   expect(new URLSearchParams(session?.body).get("customer")).toBe(replaced);
 });

@@ -18,7 +18,7 @@ const stripePortal = { status: 303, location: "https://billing.stripe.com/p/sess
 
 function setup({ open = false, configured = true, allowed = true } = {}) {
   const fake = fakeStripe();
-  fake.customers.set("cus_portal", { id: "cus_portal" });
+  fake.customers.set("cus_portal", { id: "cus_portal", preferred_locales: ["ja"] });
   vi.stubGlobal("fetch", fake.fetch);
   const limit = vi.fn<RateLimit["limit"]>(async () => ({ success: allowed }));
   const testEnv = {
