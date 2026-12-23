@@ -12,7 +12,7 @@ export type ReportTarget =
       avatar: AvatarRef;
       coverImage?: string;
     }
-  | { kind: "chat_message"; messageId: string; label: string; body: string }
+  | { kind: "chat_message"; messageId: string; playerId: string; label: string; body: string }
   | { kind: "board_post"; postId: string; label: string; body: string };
 
 export function reportTargets(
