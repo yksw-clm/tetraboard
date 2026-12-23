@@ -1,6 +1,7 @@
 <!--
   枠が出ることがある場所では premium と一緒に ringSpace を渡す。
-  ringSpace は契約の有無にかかわらず枠の幅と隙間を外側の余白に取り、並びをそろえる。
+  ringSpace は契約の有無にかかわらず枠の幅を外側の余白に取り、並びをそろえる。
+  枠はアイコンのふちに隙間なく付け、端数の画素で線が抜けないよう、絵のふちの下へわずかに重ねる。
 -->
 <script lang="ts" module>
   /**
@@ -120,8 +121,7 @@
 <style>
   .avatar {
     --ring-width: var(--avatar-ring-w, max(2px, calc(var(--avatar-size) * 0.07)));
-    --ring-gap: var(--avatar-ring-gap, max(1px, calc(var(--avatar-size) * 0.03)));
-    --avatar-ring-out: calc(var(--ring-width) + var(--ring-gap));
+    --ring-overlap: 0.5px;
     isolation: isolate;
     position: relative;
     display: inline-grid;
@@ -135,7 +135,7 @@
     z-index: 2;
   }
   .ring-space {
-    margin: var(--avatar-ring-out);
+    margin: var(--ring-width);
   }
   .crown {
     position: absolute;
@@ -192,7 +192,7 @@
   .ring-effects::before,
   .ring,
   .fx {
-    inset: calc(-1 * var(--avatar-ring-out));
+    inset: calc(-1 * var(--ring-width));
     border-radius: 50%;
   }
   .ring-effects::before {
@@ -202,7 +202,9 @@
   }
   .ring,
   .fx {
-    --ring-inner: calc(100% - var(--ring-width));
+    /* 金の帯は絵のふちより --ring-overlap だけ内から始め、絵の下に隠す。 */
+    --ring-inner: calc(100% - var(--ring-width) - var(--ring-overlap));
+    --ring-edge: calc(100% - var(--ring-width));
     --ring-mask: radial-gradient(
       closest-side,
       transparent calc(var(--ring-inner) - 0.5px),
@@ -216,8 +218,8 @@
     background:
       radial-gradient(
         closest-side,
-        var(--c-premium-ring-edge) var(--ring-inner),
-        transparent calc(var(--ring-inner) + 0.8px)
+        var(--c-premium-ring-edge) var(--ring-edge),
+        transparent calc(var(--ring-edge) + 0.8px)
       ),
       var(--c-premium-ring);
   }
@@ -233,9 +235,7 @@
   .spark {
     --spark-size: max(8px, calc(var(--avatar-size) * 0.28));
     /* 45° の位置で金の帯の中央に合わせる。 */
-    --spark-offset: calc(
-      14.645% - (var(--ring-gap) + var(--ring-width) / 2) * 0.7071 - var(--spark-size) / 2
-    );
+    --spark-offset: calc(14.645% - var(--ring-width) / 2 * 0.7071 - var(--spark-size) / 2);
     z-index: 1;
     top: var(--spark-offset);
     right: var(--spark-offset);
