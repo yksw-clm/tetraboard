@@ -21,15 +21,19 @@ type Player = { rank: number; team?: number } & (
 
 function saveMatch(id: string, endedAt: number, players: Player[], game = "four-shogi", rated = 0) {
   return [
-    env.DB.prepare(`
+    env.DB.prepare(
+      `
       INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count,
         started_at, ended_at, outcome_detail, rated) VALUES (?, ?, ?, 1, '{}', ?, 0, ?, '{}', ?)
-    `).bind(id, `public-${id}`, game, players.length, endedAt, rated),
+    `,
+    ).bind(id, `public-${id}`, game, players.length, endedAt, rated),
     ...players.map((player, seat) =>
-      env.DB.prepare(`
+      env.DB.prepare(
+        `
       INSERT INTO match_players (match_id, seat, kind, account_id, rank, team, cpu_level, ended_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
+    `,
+      ).bind(
         id,
         seat,
         "account" in player ? "human" : "cpu",
@@ -45,6 +49,10 @@ function saveMatch(id: string, endedAt: number, players: Player[], game = "four-
 
 const person = (account: string, rank: number, team?: number): Player => ({ account, rank, team });
 const cpu = (rank: number): Player => ({ level: 2, rank });
+const ratedCpu = (tier: number, rank: number): Player => ({
+  level: { rated: `four-shogi-rated-${tier}-v1` },
+  rank,
+});
 
 test("本人と統合元の戦績を対人戦だけからモード別に集計し、CPU の入ったレート戦は数えない", async () => {
   const own = "stats-self";
@@ -224,8 +232,37 @@ test("最近の対局でレート戦の CPU を区別する", async () => {
     ),
   ]);
   const page = await readMypage(env.DB, own);
-  expect(page.recent.matches[0]?.opponents).toEqual([
-    { seat: 1, kind: "cpu", name: "CPU（レート戦）" },
+  expect(page.recent.matches[0]?.opponents).toEqual([{ seat: 1, kind: "cpu", name: "CPU" }]);
+});
+
+test("最近の四人将棋ではレート戦の CPU の人数に応じて席順の番号を出す", async () => {
+  const own = "history-named-cpu-viewer";
+  const other = "history-named-cpu-other";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(own, other),
+    ...saveMatch(
+      "history-three-rated-cpus",
+      2,
+      [ratedCpu(3, 1), person(own, 2), ratedCpu(5, 3), ratedCpu(3, 4)],
+      "four-shogi",
+      1,
+    ),
+    ...saveMatch(
+      "history-one-rated-cpu",
+      1,
+      [person(own, 1), person(other, 2), person(other, 3), ratedCpu(3, 4)],
+      "four-shogi",
+      1,
+    ),
+  ]);
+  const { matches } = await readRecentMatches(env.DB, own);
+  expect(matches[0]?.opponents).toEqual([
+    { seat: 0, kind: "cpu", name: "ヨツメ 1" },
+    { seat: 2, kind: "cpu", name: "カコイ 2" },
+    { seat: 3, kind: "cpu", name: "ヨツメ 3" },
+  ]);
+  expect(matches[1]?.opponents.filter(({ kind }) => kind === "cpu")).toEqual([
+    { seat: 3, kind: "cpu", name: "ヨツメ" },
   ]);
 });
 
@@ -257,9 +294,11 @@ test("最近の対局は、統合元からプロフィールまで 1 回の往�
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0), (?, 0)").bind(own, other),
     ...saveMatch("trips-match", 10, [person(own, 1), person(other, 2)], "shogi", 1),
-    env.DB.prepare(`
+    env.DB.prepare(
+      `
       INSERT INTO rating_changes VALUES ('trips-match', ?, 'shogi', 6, 1500, 1514, NULL, NULL, 0)
-    `).bind(own),
+    `,
+    ).bind(own),
   ]);
   const trips = countD1Trips();
   try {
@@ -423,20 +462,24 @@ test("公開レートと直近30局、大会優勝を戦績と同じ batch で�
     db.prepare("INSERT INTO accounts VALUES (?, 0)").bind(own),
     ...saveMatch("mypage-rating-match", 10, [person(own, 1), person("rating-rival", 2)], "shogi"),
     db
-      .prepare(`
+      .prepare(
+        `
       INSERT INTO ratings VALUES
         (?1, 'four-shogi', 26.24, 2, 34, 0),
         (?1, 'shogi', 1432.7, NULL, 2, 0),
         (?1, 'four-reversi', 25, 2, 34, 0)
-    `)
+    `,
+      )
       .bind(own),
     db
-      .prepare(`
+      .prepare(
+        `
       WITH RECURSIVE games(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM games WHERE n < 34)
       INSERT INTO rating_changes
       SELECT 'mypage-rating-' || n, ?1, 'four-shogi', n, 25, 25 + n, 2, 2, 0 FROM games
       UNION ALL SELECT 'mypage-closed-rating', ?1, 'four-reversi', 1, 25, 27, 2, 2, 0
-    `)
+    `,
+      )
       .bind(own),
     db.prepare(`
       INSERT INTO legacy_tournaments VALUES
@@ -445,12 +488,14 @@ test("公開レートと直近30局、大会優勝を戦績と同じ batch で�
         ('mypage-tournament-3', '大会', 'four-reversi', NULL, NULL, 0)
     `),
     db
-      .prepare(`
+      .prepare(
+        `
       INSERT INTO legacy_tournament_results VALUES
         ('mypage-tournament-1', ?1, 1, 12, 1),
         ('mypage-tournament-2', ?1, 1, 12, 1),
         ('mypage-tournament-3', ?1, 2, 0, 1)
-    `)
+    `,
+      )
       .bind(own),
   ]);
   const trips = countD1Trips();

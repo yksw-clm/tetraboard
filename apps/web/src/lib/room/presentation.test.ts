@@ -4,6 +4,7 @@ import { autoAvatar, avatarPresets } from "#lib/profile/avatars.ts";
 import {
   formatTime,
   lowTime,
+  ratedCpuNames,
   ratedIntroCountdown,
   ratedIntroSeats,
   readSeats,
@@ -12,6 +13,44 @@ import {
   startingTime,
   statusText,
 } from "./presentation";
+
+const ratedCpu = (rated: string) => ({ kind: "cpu", level: { rated } });
+const yotsume = ratedCpu("four-shogi-rated-3-v1");
+const kakoi = ratedCpu("four-shogi-rated-5-v1");
+
+test("レート戦の CPU が 1 人なら番号を付けない", () => {
+  expect(ratedCpuNames("four-shogi", [null, yotsume])).toEqual([undefined, "ヨツメ"]);
+});
+
+test("レート戦の CPU だけを席順で数え、段が違っても通し番号を付ける", () => {
+  expect(ratedCpuNames("four-shogi", [yotsume, { kind: "human" }, kakoi, yotsume])).toEqual([
+    "ヨツメ 1",
+    undefined,
+    "カコイ 2",
+    "ヨツメ 3",
+  ]);
+});
+
+test("名前のないゲームや段では CPU と出す", () => {
+  expect(ratedCpuNames("reversi", [yotsume])).toEqual(["CPU"]);
+  expect(ratedCpuNames("reversi", [yotsume, kakoi])).toEqual(["CPU 1", "CPU 2"]);
+  expect(ratedCpuNames("four-shogi", [ratedCpu("constructor"), yotsume])).toEqual([
+    "CPU 1",
+    "ヨツメ 2",
+  ]);
+});
+
+test("Lv の CPU と旧版の CPU にレート戦の名前を付けない", () => {
+  expect(
+    ratedCpuNames("four-shogi", [
+      { kind: "cpu", level: 1 },
+      { kind: "cpu", level: { legacy: "3" } },
+      { kind: "cpu", level: { rated: 3 } },
+      { kind: "human", level: yotsume.level },
+      yotsume,
+    ]),
+  ).toEqual([undefined, undefined, undefined, undefined, "ヨツメ"]);
+});
 
 test("対局者の紹介は盤と同じ向きで、2 人では相手が上、4 人では左・上・自分・右の順", () => {
   expect(ratedIntroSeats([1, 0], 2)).toEqual([0, 1]);
