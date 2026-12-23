@@ -27,3 +27,17 @@ test("白い札が選んだラジオと同じ位置と幅になる", async () =>
   await third.click();
   await expect.poll(() => distance(third.element())).toBeLessThan(1);
 });
+
+test("見えないラジオの角の丸みが白い札と同じになる", async () => {
+  // iPhone の Safari はタップの灰色をラジオの形で描く。ラジオの既定の丸み（50%）のままだと楕円になる。
+  const screen = await render(Segmented, {
+    name: "period",
+    options: ["全期間", "1年", "3か月"].map((label, value) => ({ label, value })),
+    value: 1,
+  });
+  const indicator = getComputedStyle(screen.container.querySelector(".indicator")!);
+
+  for (const radio of screen.getByRole("radio").elements()) {
+    expect(getComputedStyle(radio).borderTopLeftRadius).toBe(indicator.borderTopLeftRadius);
+  }
+});

@@ -42,6 +42,10 @@
     width: 100%;
     height: 100%;
     margin: 0;
+    /* iPhone の Safari は radio に border-radius: 50% を当て、タップの灰色をその形で描く。
+       見た目を部品の既定に任せると角の丸みが上書きされるため、既定の見た目を外して札の形にそろえる。 */
+    appearance: none;
+    border-radius: inherit;
     opacity: 0;
     cursor: pointer;
   }
