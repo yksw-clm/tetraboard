@@ -232,13 +232,20 @@ pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- -X POST -H 'Content
 
 CI は D1 のマイグレーションを当て、realtime、画面の順で Worker の版を上げて切り替えます。途中で失敗した場合はそこで止まり、完了した手順の変更は残ります。
 
+realtime のビルド出力の指紋が、いま 100% で動いている版のメッセージと同じなら、CI は realtime を飛ばして画面を上げます。稼働中の版や指紋が読めないときは realtime を上げます。判断と理由は実行の **Summary** に出ます。**Actions → Deploy staging → Run workflow** で `realtime: force` を選ぶと必ず上げます。
+
+CI の Durable Object のコードの入れ替えは `deferred` で最大 3600 秒待ちます（Cloudflare の既定は 300 秒）。待っている間、動いているルームは前の版のコードで、画面と realtime の新しい Worker からの呼び出しを受けます。
+
 - D1 のマイグレーションは 1 つ前の版のコードでも動くようにします。列や表は先に足せます。削除、改名、意味の変更は、古い列や表を使うのをやめる PR を先に出し、次の PR で行います。
+- **画面と realtime の Worker から Durable Object を呼ぶ RPC と fetch は、1 つ前の版の Durable Object でも動くようにします。** メソッドや引数を足すときは古い版が知らなくても動くようにし、削除や意味の変更は呼び出し側が使うのをやめた版を上げたあとに行います。
 - Durable Object の SQLite にあるルームの表の移行も同じ順序で行います。
 - route やカスタムドメインを変えるとき、Cron の予定（realtime の `triggers` の `scheduled`）を足す・変えるとき、Durable Object の class を追加、改名、削除するとき、ログの設定（`observability`）を変えるときは、オーナーが対象アプリで `cf deploy --mode staging` を実行します。画面では、初回と同じように `bun run build --mode staging` のあと `cf deploy --prebuilt --mode staging` を実行します。CI の `versions create` ではログの設定が反映されないため、[監視とエラーの知らせ](monitoring.md)の設定にはこの手順を使います。CI が Durable Object の class の変更で失敗した場合も、同じ手順で反映します。初回と同じように、先に `--dry-run` で変更を確かめます。
 
+急ぎの修正では **Run workflow** で `durable_objects_update: immediate` を選ぶと、動いているルームがすぐ作り直され、接続が切れます。手元から realtime を `cf deploy` で上げるときは、本番を含めて `--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` を付けます。急ぎなら `--durable-objects-code-update-mode immediate` を付けます。
+
 ## realtime のデプロイ
 
-realtime の Worker の版を上げると、ルームの Durable Object が新しいコードに移ります。移り方は Cloudflare の既定（`deferred`、最大 300 秒）です。CI の `cf workers deployments create` と手元の `cf deploy` は、どちらもこの既定を使います。
+realtime の Worker の版を上げると、ルームの Durable Object が新しいコードに移ります。移り方は `deferred` で、最大 3600 秒待ちます（Cloudflare の既定は 300 秒。[ADR 0140](adr/0140-realtime-deploy-skip-and-delay.md)）。CI はこの値を付けて上げます。手元の `cf deploy` でも、同じ引数を付けます（[デプロイとマイグレーション](#デプロイとマイグレーション)）。
 
 - 待ちの間に休止したルームは、接続を切らずに新しいコードに移ります。
 - 待ちの間に休止しなかったルームは、待ちの終わりに作り直され、そのルームの接続が切れます。画面は自動でつなぎ直します（[ADR 0137](adr/0137-reconnect-spread.md)）。対局中の人の切断の扱いは [ADR 0044](adr/0044-room-disconnect.md) のとおりです。
@@ -246,7 +253,7 @@ realtime の Worker の版を上げると、ルームの Durable Object が新�
 本番の realtime は、次のように上げます。
 
 1. 人の少ない時間に上げます。急がない変更はまとめます。
-2. `--durable-objects-code-update-mode immediate` は付けません。すぐ直さないと困る誤りのときだけ使います。そのときは、全部のルームの接続が一度に切れます。
+2. `--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` を付けます。`--durable-objects-code-update-mode immediate` は、すぐ直さないと困る誤りのときだけ使います。そのときは、全部のルームの接続が一度に切れます。
 3. 上げてから 10 分ほど、[監視](monitoring.md)の B と、画面と realtime の Worker の状態コード 429 の数を見ます。上限の binding はダッシュボードに出ないので、429 の数で見ます。
 4. 続けて何度も上げません。
 

@@ -33,6 +33,8 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     webName: `tetraboard-${environment}-web`,
     gateName: `tetraboard-${environment}-gate`,
     realtimeName,
+    // 対局が終わってルームが休止するまで待ち、デプロイで接続が切れるルームを減らす（docs/deploy.md）。
+    realtimeCodeUpdateMaxDelaySeconds: 3600,
     avatarUploads: environment === "prod" ? ("closed" as const) : ("open" as const),
     premiumCheckout: "closed" as const,
     imageBucket: `tetraboard-${environment}-images`,
