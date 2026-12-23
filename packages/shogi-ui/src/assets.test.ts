@@ -1,31 +1,27 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
-function webpDimensions(bytes: Buffer): [width: number, height: number] {
-  if (bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP") {
-    throw new Error("WebP のヘッダーがありません。");
+function avifDimensions(bytes: Buffer): [width: number, height: number] {
+  if (bytes.toString("ascii", 4, 12) !== "ftypavif") {
+    throw new Error("AVIF のヘッダーがありません。");
   }
 
-  // RIFF ヘッダーと最初のチャンクの FourCC・サイズに続いてデータが始まる。
-  switch (bytes.toString("ascii", 12, 16)) {
-    case "VP8X":
-      return [bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1];
-    case "VP8L": {
-      const dimensions = bytes.readUInt32LE(21);
-      return [(dimensions & 0x3fff) + 1, ((dimensions >>> 14) & 0x3fff) + 1];
-    }
-    case "VP8 ":
-      return [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
-    default:
-      throw new Error("WebP の寸法を読めるチャンクがありません。");
+  // 画像の寸法は ispe の箱にある。箱の長さと名前、版とフラグの 4 バイトに続いて幅と高さが並ぶ。
+  // 色と透明度（α）の画像は同じ ispe を共有するか、同じ寸法の ispe を持つ。
+  const sizes = new Set<string>();
+  for (let at = bytes.indexOf("ispe"); at !== -1; at = bytes.indexOf("ispe", at + 4)) {
+    sizes.add(`${bytes.readUInt32BE(at + 8)}x${bytes.readUInt32BE(at + 12)}`);
   }
+  if (sizes.size !== 1) throw new Error("AVIF の寸法を 1 つに決められません。");
+  const [width, height] = [...sizes][0].split("x").map(Number);
+  return [width, height];
 }
 
-test.each(["pieces.webp", "pieces-clear.webp", "pieces-dark.webp", "pieces-futamoji.webp"])(
-  "%s は 560 × 296 で 80,000 バイト以下",
+test.each(["pieces.avif", "pieces-clear.avif", "pieces-dark.avif", "pieces-futamoji.avif"])(
+  "%s は 560 × 296 で 45,000 バイト以下",
   (filename) => {
     const pieces = readFileSync(new URL(`../assets/${filename}`, import.meta.url));
-    expect(webpDimensions(pieces)).toEqual([560, 296]);
-    expect(pieces.length).toBeLessThanOrEqual(80_000);
+    expect(avifDimensions(pieces)).toEqual([560, 296]);
+    expect(pieces.length).toBeLessThanOrEqual(45_000);
   },
 );
