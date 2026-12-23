@@ -32,3 +32,19 @@ export function premiumRing(calm: boolean) {
     };
   };
 }
+
+let stillScreens = 0;
+
+/**
+ * 盤のある画面が出ているあいだ、ページの中の金の枠をすべて止まった金にする（ADR 0161）。
+ * ヘッダーのアイコンのように画面の外側にある枠も止めるため、ページの根に印を付ける。
+ * 返した関数で外す。画面が重なって出ても、最後の 1 つが消えるまで外さない。
+ */
+export function stillPremiumRings() {
+  stillScreens += 1;
+  document.documentElement.setAttribute("data-ring-still", "");
+  return () => {
+    stillScreens -= 1;
+    if (stillScreens === 0) document.documentElement.removeAttribute("data-ring-still");
+  };
+}

@@ -251,6 +251,14 @@
     background: var(--c-premium-spark);
     clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
   }
+  /*
+   * 盤のある画面では、光と星を描かず、止まった金だけにする（ADR 0161）。
+   * 動きだけを止めず要素ごと外し、transform、filter、mask の合成のもとを残さない。
+   */
+  :global(:root[data-ring-still]) .fx,
+  :global(:root[data-ring-still]) .spark {
+    display: none;
+  }
   .ring-effects:global([data-ring-live]) .fx > i {
     animation: glint 6s ease-in-out infinite;
   }
