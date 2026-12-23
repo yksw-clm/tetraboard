@@ -23,7 +23,7 @@ bun run --filter @tetraboard/web build
 bun scripts/perf/bundle-size.ts
 ```
 
-最初に読む JS と CSS の数、生の量、gzip の量を出す。対象を絞るときは `'/(app)/games/[gameId]'` のように route の ID を引数に渡す。JS の量をソースごとに見るときは `apps/web` で `bun run build --sourcemap` を実行し、リポジトリのルートで `bun scripts/perf/bundle-size.ts --sources` を流す。
+最初に読む JS と CSS の数、生の量、gzip の量を出す。ロビーと練習の画面の最初に読む JS（gzip）は、`bun scripts/check-bundle-budget.ts` が上限を超えていないかを確かめる。`bun run check:static` と CI の static ジョブで、ビルドのあとに走る。わざと増やすときは、理由を PR に書いて上限を上げる。対象を絞るときは `'/(app)/games/[gameId]'` のように route の ID を引数に渡す。JS の量をソースごとに見るときは `apps/web` で `bun run build --sourcemap` を実行し、リポジトリのルートで `bun scripts/perf/bundle-size.ts --sources` を流す。
 
 ### ステージングでの時間
 
@@ -93,7 +93,7 @@ JSON の `resources` は読み始めの順に並ぶ。各ファイルの `start`
 画像と音を読む時機:
 
 - `pieces.png`（駒のスプライト、560x296 の PNG、233KiB）は、ロビー・ゲーム・棋譜・将棋の練習で HTML の直後（0.7 秒ごろ）から読み、3.7 秒ごろまで回線を使い続ける。ロビーでは、ゲームの絵（GameArt）の SVG に `<image>` が 72 個あり、すべてこれを指している。
-- 効果音 6 つ（259KiB、うち `clock.mp3` 133KiB）は、練習とルームの画面が動き出した直後（`RoomFrame` の `soundPlayer.prepare()`）に、まだ触っていないうちから全部読む。設定のページでも同じ。
+- 効果音 6 つ（259KiB、うち `clock.mp3` 133KiB）は、練習とルームの画面が動き出した直後（`RoomFrame` の `soundPlayer.prepare()`）に、まだ触っていないうちから全部読む。設定のページでも同じ。（この基準のあと、[ADR 0112](adr/0112-practice-first-board.md) で着手音だけを先に読むようにし、[ADR 0146](adr/0146-practice-board-sooner.md) で残りを盤が出たあとに読むようにした。）
 
 ### 練習の画面の読み込みの順（slow 4G、絞り無しの CPU、1 回）
 

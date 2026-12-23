@@ -245,7 +245,11 @@
             ? (["start"] as const)
             : []
           : roomSounds(previousSoundFrame, current, ready);
-      untrack(() => soundPlayer.play(sounds));
+      untrack(() => {
+        soundPlayer.play(sounds);
+        // 盤が出てから残りの音を読み、盤の規則や部品の読み込みと回線を取り合わない。
+        soundPlayer.prepareRest();
+      });
       firstSoundSnapshot = false;
     }
     previousSoundFrame = current;

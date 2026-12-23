@@ -9,7 +9,7 @@
   import { flip as svelteFlip } from "svelte/animate";
   import FitText from "@tetraboard/ui/FitText";
   import { readDuration, readEase } from "@tetraboard/ui/motion";
-  import { gameEntry } from "#lib/games/index.ts";
+  import { hasGame } from "#lib/games/ids.ts";
   import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
   import ContinueCard from "#lib/lobby/ContinueCard.svelte";
   import GameCard from "#lib/lobby/GameCard.svelte";
@@ -205,7 +205,7 @@
           <li animate:flip>
             <GameCard
               {game}
-              href={gameEntry(game.id) ? `/games/${game.id}` : undefined}
+              href={hasGame(game.id) ? `/games/${game.id}` : undefined}
               favorite={favorites.selected.has(game.id)}
               onfavorite={(event) => toggleFavorite(game.id, event)}
               rating={data.ratings.find(({ gameId }) => gameId === game.id)}
