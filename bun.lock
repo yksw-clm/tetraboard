@@ -248,6 +248,16 @@
         "svelte": "^5.57.3",
       },
     },
+    "packages/tournament": {
+      "name": "@tetraboard/tournament",
+      "dependencies": {
+        "@tetraboard/game-core": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
+      },
+    },
     "packages/ui": {
       "name": "@tetraboard/ui",
       "devDependencies": {
@@ -933,6 +943,8 @@
     "@tetraboard/short-id": ["@tetraboard/short-id@workspace:packages/short-id"],
 
     "@tetraboard/stone-ui": ["@tetraboard/stone-ui@workspace:packages/stone-ui"],
+
+    "@tetraboard/tournament": ["@tetraboard/tournament@workspace:packages/tournament"],
 
     "@tetraboard/ui": ["@tetraboard/ui@workspace:packages/ui"],
 
