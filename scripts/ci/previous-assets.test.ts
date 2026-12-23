@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   carryPreviousAssets,
+  verifyDeployed,
   isAssetName,
   originOf,
   parseReleases,
@@ -40,7 +41,7 @@ function site(files: Record<string, string | Response>, releases?: unknown) {
   const requested: string[] = [];
   const fetcher = async (url: string) => {
     requested.push(url);
-    const path = url.slice(origin.length + 1);
+    const path = url.slice(origin.length + 1).split("?")[0]!;
     if (path === "_app/releases.json") {
       if (releases === undefined) return new Response("not found", { status: 404 });
       if (releases instanceof Response) return releases;
@@ -206,4 +207,73 @@ test("取りに行く先は環境で決まる", () => {
   expect(originOf("staging")).toBe("https://next.tetraboard.net");
   expect(originOf("production")).toBe("https://tetraboard.net");
   expect(() => originOf("development")).toThrow();
+});
+
+test("一覧は検索部分を付けて取り、途中のキャッシュの古い一覧を避ける", async () => {
+  const { fetch, requested } = site({});
+  await carryPreviousAssets({ assets, origin, fetch, now });
+  expect(requested[0]).toBe(`${origin}/_app/releases.json?t=${now}`);
+});
+
+test("反映のあと、新しい版の一覧と前の版の素材が返れば警告しない", async () => {
+  const { fetch } = site(
+    { "entry/app.OLD.js": "old app" },
+    { releases: [release("200", 1, ["entry/app.OLD.js", "chunks/shared.js"])] },
+  );
+  await carryPreviousAssets({ assets, origin, fetch, now });
+  const deployed = JSON.parse(read("_app/releases.json"));
+  const served = site({ "entry/app.OLD.js": "old app" }, deployed);
+  const waits: number[] = [];
+  const warnings = await verifyDeployed({
+    assets,
+    origin,
+    fetch: served.fetch,
+    wait: async (ms) => void waits.push(ms),
+  });
+  expect(warnings).toEqual([]);
+  expect(waits).toEqual([]);
+  expect(served.requested).toContain(`${origin}/_app/immutable/entry/app.OLD.js`);
+});
+
+test("反映のあと、一覧が古いままなら取り直し、返らなければ警告する", async () => {
+  const { fetch } = site(
+    { "entry/app.OLD.js": "old app" },
+    { releases: [release("200", 1, ["entry/app.OLD.js"])] },
+  );
+  await carryPreviousAssets({ assets, origin, fetch, now });
+  const deployed = JSON.parse(read("_app/releases.json"));
+
+  // 古い版の拠点（一覧が前の版）から、2 回目に新しい版へ。
+  let calls = 0;
+  const switching = (async (url: string) => {
+    if (url.includes("releases.json")) {
+      calls++;
+      return Response.json(
+        calls === 1 ? { releases: [release("200", 1, ["entry/app.OLD.js"])] } : deployed,
+      );
+    }
+    return new Response("<!doctype html>", {
+      status: 404,
+      headers: { "content-type": "text/html" },
+    });
+  }) as unknown as typeof fetch;
+  const waits: number[] = [];
+  const warnings = await verifyDeployed({
+    assets,
+    origin,
+    fetch: switching,
+    wait: async (ms) => void waits.push(ms),
+  });
+  expect(waits).toEqual([10_000]);
+  expect(warnings).toEqual(["前の版 200 の素材が返りません: entry/app.OLD.js（HTTP 404）"]);
+
+  const missing = site({});
+  const never = await verifyDeployed({
+    assets,
+    origin,
+    fetch: missing.fetch,
+    wait: async () => {},
+    attempts: 3,
+  });
+  expect(never).toEqual(["反映した版の一覧（/_app/releases.json）が返りません（最後は HTTP 404）"]);
 });

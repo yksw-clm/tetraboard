@@ -150,6 +150,11 @@ jobs:
                   else error("Expected exactly one version-upload record with a version_id") end
               ' "$output")
               node_modules/.bin/cf workers deployments create "${deployment_args[@]}" --versions "$versions"
+              if [[ "$app" == web ]]; then
+                # 反映のあと、一覧と前の版の素材が Worker から返るかを確かめる。返らなくても警告だけにする（ADR 0213）。
+                bun ../../scripts/ci/previous-assets.ts verify --mode staging .cloudflare/output/v1/workers/default/assets ||
+                  echo '::warning::反映のあとの素材の確かめに失敗しました（ADR 0213）'
+              fi
               if [[ "$app" == realtime ]]; then
                 message="realtime を上げました。$reason。DO の入れ替えは $update です。"
                 echo "::notice::$message"

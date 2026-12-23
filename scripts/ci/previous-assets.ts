@@ -2,7 +2,8 @@
 // 反映が広がる間や反映のあとも、前の版の HTML が指す素材を新しい版から返せるようにする。
 // 前の版の素材を取れないときは警告だけ出して、反映は続ける。
 //
-// 使い方: bun scripts/ci/previous-assets.ts --mode staging|production <素材の出力のディレクトリ>
+// 使い方: bun scripts/ci/previous-assets.ts [verify] --mode staging|production <素材の出力のディレクトリ>
+// verify は反映のあとに、サイトの Worker を通して一覧と前の版の素材が返るかを確かめ、返らなければ警告する。
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
@@ -140,7 +141,8 @@ export async function carryPreviousAssets(options: {
 
   let previous: Release[] = [];
   try {
-    const response = await get(`${origin}/${releasesPath}`, {
+    // 検索部分で、途中のキャッシュに残った古い一覧を避ける（素材は検索部分を見ずに返る）。
+    const response = await get(`${origin}/${releasesPath}?t=${now}`, {
       headers: { "Cache-Control": "no-cache" },
       redirect: "manual",
       signal: timeout(),
@@ -197,22 +199,92 @@ export async function carryPreviousAssets(options: {
   return { kept: selected.map((release) => release.version), added: written.size, warnings };
 }
 
+/**
+ * 反映のあと、新しい版の一覧が返り、前の版の素材（版ごとに 1 つ）が 200 で返るかを確かめる。
+ * 反映が全部の拠点に届くまで待つので、一覧が新しい版になるまで間をあけて取り直す。
+ */
+export async function verifyDeployed(options: {
+  assets: string;
+  origin: string;
+  fetch?: Fetch;
+  wait?: (ms: number) => Promise<void>;
+  attempts?: number;
+}): Promise<string[]> {
+  const { assets, origin, fetch: get = fetch, attempts = 12 } = options;
+  const wait = options.wait ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
+  const local = parseReleases(JSON.parse(readFileSync(join(assets, releasesPath), "utf8")));
+  const [current, ...previous] = local;
+  if (!current) return ["反映した一覧が読めません"];
+  let served: Release[] | undefined;
+  let last = "";
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (attempt > 0) await wait(10_000);
+    try {
+      const response = await get(`${origin}/${releasesPath}?t=${Date.now()}`, {
+        redirect: "manual",
+        signal: timeout(),
+      });
+      last = `HTTP ${response.status}`;
+      if (response.status !== 200) continue;
+      const releases = parseReleases(await response.json());
+      last = `版 ${releases[0]?.version ?? "なし"}`;
+      if (releases[0]?.version === current.version) {
+        served = releases;
+        break;
+      }
+    } catch (error) {
+      last = String(error);
+    }
+  }
+  if (!served) return [`反映した版の一覧（/${releasesPath}）が返りません（最後は ${last}）`];
+  const warnings: string[] = [];
+  const currentFiles = new Set(current.files);
+  for (const release of previous) {
+    const file = release.files.find((name) => !currentFiles.has(name));
+    if (!file) continue;
+    try {
+      const response = await get(`${origin}/${immutableDir}/${file}`, {
+        redirect: "manual",
+        signal: timeout(),
+      });
+      const body = new Uint8Array(await response.arrayBuffer());
+      if (!acceptable(file, response, body)) {
+        warnings.push(
+          `前の版 ${release.version} の素材が返りません: ${file}（HTTP ${response.status}）`,
+        );
+      }
+    } catch (error) {
+      warnings.push(`前の版 ${release.version} の素材を取れません: ${file}（${String(error)}）`);
+    }
+  }
+  return warnings;
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2);
+  const verify = args[0] === "verify";
+  if (verify) args.shift();
   const modeIndex = args.indexOf("--mode");
   const mode = modeIndex >= 0 ? args.splice(modeIndex, 2)[1] : undefined;
   const assets = args[0];
   if (!mode || !assets) {
     console.error(
-      "使い方: bun scripts/ci/previous-assets.ts --mode staging|production <素材の出力のディレクトリ>",
+      "使い方: bun scripts/ci/previous-assets.ts [verify] --mode staging|production <素材の出力のディレクトリ>",
     );
     process.exit(2);
   }
-  const result = await carryPreviousAssets({ assets, origin: originOf(mode) });
-  for (const warning of result.warnings) console.log(`::warning::${warning}`);
-  console.log(
-    `前の版の素材を ${result.added} 個足しました（残した版: ${result.kept.length} 個${
-      result.kept.length ? `、${result.kept.join(", ")}` : ""
-    }）`,
-  );
+  if (verify) {
+    const warnings = await verifyDeployed({ assets, origin: originOf(mode) });
+    for (const warning of warnings) console.log(`::warning::${warning}（ADR 0213）`);
+    if (warnings.length === 0)
+      console.log("一覧と前の版の素材が Worker から返ることを確かめました");
+  } else {
+    const result = await carryPreviousAssets({ assets, origin: originOf(mode) });
+    for (const warning of result.warnings) console.log(`::warning::${warning}`);
+    console.log(
+      `前の版の素材を ${result.added} 個足しました（残した版: ${result.kept.length} 個${
+        result.kept.length ? `、${result.kept.join(", ")}` : ""
+      }）`,
+    );
+  }
 }
