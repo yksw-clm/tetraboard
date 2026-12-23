@@ -1,3 +1,17 @@
+import {
+  playingSeatForAccountSql,
+  releasePlayingSeatsStatement,
+  resolvePlayingSeat,
+} from "@tetraboard/playing-seats";
+import {
+  askPlayingRoom,
+  claimRoomSeats,
+  hasFixedPlayingSeats,
+  hasNewPlayingDeparture,
+  isPlayingBeforeStart,
+  leaveOtherWaitingRooms,
+  releaseRatedRoom,
+} from "./playing-seats.ts";
 import { DurableObject, exports } from "cloudflare:workers";
 import { guard, logError, sanitizedError } from "@tetraboard/error-log";
 import type { DecideContext, Outcome, Seat } from "@tetraboard/game-core";
@@ -47,6 +61,7 @@ import {
   isStarted,
   addCpuToRoom,
   canStart,
+  COUNTDOWN_MS,
   createRoom,
   createRatedRoom,
   createTournamentRoom,
@@ -375,7 +390,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   isPlaying({ playerId }: Parameters<GameRoomRpc["isPlaying"]>[0]): Promise<boolean> {
     return guard("GameRoom.isPlaying", () => {
       const room = this.#room;
-      if (!room || !isStarted(room) || room.game.outcome(room.state) !== null) return false;
+      if (!room) return false;
+      if (!isStarted(room)) return isPlayingBeforeStart(room, playerId, decideContext());
+      if (room.game.outcome(room.state) !== null) return false;
       const seat = activeSeatOf(room, playerId);
       return seat !== null && hasActiveSeat(room, seat, decideContext());
     });
@@ -407,10 +424,18 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const access = await this.env.DB.prepare(`
         SELECT EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = ?1) AS deleted,
           EXISTS (SELECT 1 FROM account_suspensions WHERE account_id = ?1 AND ${activeSuspensionSql("ends_at", "?")}) AS suspended,
-          (SELECT expires_at FROM sessions WHERE token_hash = ?3 AND account_id = ?1) AS session_expires_at
+          (SELECT expires_at FROM sessions WHERE token_hash = ?3 AND account_id = ?1) AS session_expires_at,
+          playing.room_id, playing.created_at
+        FROM (SELECT 1) LEFT JOIN (${playingSeatForAccountSql}) playing ON TRUE
       `)
         .bind(input.playerId, now, session ?? null)
-        .first<{ deleted: number; suspended: number; session_expires_at: number | null }>();
+        .first<{
+          deleted: number;
+          suspended: number;
+          session_expires_at: number | null;
+          room_id: string | null;
+          created_at: number | null;
+        }>();
       const checkedAt = Date.now();
       if (session !== undefined && (access?.session_expires_at ?? 0) <= checkedAt) {
         return { ok: false, error: { code: "unauthenticated" } };
@@ -419,6 +444,27 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       if (checked.ok && checked.value.change !== undefined) {
         if (access?.deleted) return { ok: false, error: { code: "account_deleted" } };
         if (access?.suspended) return { ok: false, error: { code: "account_suspended" } };
+        if (
+          access?.room_id != null &&
+          access.created_at !== null &&
+          access.room_id !== this.#room?.values.roomId
+        ) {
+          const seat = await resolvePlayingSeat(
+            this.env.DB,
+            {
+              account_id: input.playerId,
+              room_id: access.room_id,
+              created_at: access.created_at,
+            },
+            { now: checkedAt, askRoom: askPlayingRoom },
+          );
+          if (seat !== null)
+            return { ok: false, error: { code: "playing_elsewhere", roomId: seat.roomId } };
+          const settledAt = Date.now();
+          if (session !== undefined && (access.session_expires_at ?? 0) <= settledAt)
+            return { ok: false, error: { code: "unauthenticated" } };
+          return this.#save(joinRoom(this.#room, input, settledAt), settledAt);
+        }
       }
       return this.#save(checked, checkedAt);
     });
@@ -426,6 +472,14 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   leave(input: Parameters<GameRoomRpc["leave"]>[0]): Promise<RoomResult<RoomSnapshot>> {
     return guard("GameRoom.leave", () => this.#leave(input.playerId, decideContext()));
+  }
+
+  leaveWaiting({ playerId }: Parameters<GameRoomRpc["leaveWaiting"]>[0]): Promise<void> {
+    return guard("GameRoom.leaveWaiting", () => {
+      const room = this.#room;
+      if (room && !hasFixedPlayingSeats(room) && !isStarted(room))
+        this.#leave(playerId, decideContext());
+    });
   }
 
   #leave(playerId: PlayerId, ctx: DecideContext): RoomResult<RoomSnapshot> {
@@ -705,7 +759,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       });
       this.#room = { ...room, readySeats: new Set(), startsAt: null };
     } else {
+      const matchId = crypto.randomUUID();
+      const roomId = room.values.roomId;
+      let claimed: string[] | null = null;
       let starting = room;
+      let startCtx = ctx;
       if (connected !== null) {
         const missing = room.seats.flatMap((occupant) =>
           occupant?.kind === "human" && !connected.has(occupant.playerId)
@@ -713,11 +771,45 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             : [],
         );
         starting = { ...replaceTournamentSeats(room, new Set(missing), ctx.now), startsAt: dueAt };
+      } else if (!hasFixedPlayingSeats(room) && roomId !== null && canStart(room)) {
+        const accountIds = room.seats.flatMap((seat) =>
+          seat?.kind === "human" ? [seat.playerId] : [],
+        );
+        const claim = await claimRoomSeats(
+          this.env.DB,
+          roomId,
+          matchId,
+          accountIds,
+          START_SWITCH_TIMEOUT_MS,
+        );
+        const latest = this.#room;
+        if (latest?.startsAt !== startsAt || latest.seats !== room.seats) {
+          if (claim && claim.claimed !== null)
+            await releasePlayingSeatsStatement(this.env.DB, { roomId, matchId }).run();
+          return;
+        }
+        if (claim === null) {
+          logError("playing_seats_claim_retry", { roomId });
+          const retryAt = Date.now() + COUNTDOWN_MS;
+          this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", retryAt);
+          this.#room = { ...latest, startsAt: retryAt };
+          this.#broadcast();
+          return;
+        }
+        if (claim.blocked.length) {
+          for (const id of claim.blocked) this.#leave(id, decideContext());
+          return;
+        }
+        claimed = claim.claimed;
+        starting = latest;
+        startCtx = decideContext();
       }
-      const decision = startRoom(starting, ctx, crypto.randomUUID());
+      const decision = startRoom(starting, startCtx, matchId);
       if (decision !== null) {
-        this.#save(decision, ctx.now, false);
-        const roomId = room.values.roomId;
+        this.#save(decision, startCtx.now, false);
+        if (claimed?.length && roomId !== null) {
+          this.ctx.waitUntil(leaveOtherWaitingRooms(this.env.DB, roomId, claimed));
+        }
         if (roomId !== null) {
           if (room.rated !== null) await ratedStarted(roomId);
           if (starting.tournament !== null) {
@@ -727,7 +819,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         }
         return;
       }
-      const next = updateCountdown(room, ctx.now);
+      if (claimed !== null && roomId !== null) {
+        await releasePlayingSeatsStatement(this.env.DB, { roomId, matchId }).run();
+        if (starting !== this.#room) return;
+      }
+      const next = updateCountdown(starting, startCtx.now);
       this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", next.startsAt);
       this.#room = next;
     }
@@ -816,7 +912,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       return;
     const { sql } = this.ctx.storage;
     try {
-      if (table === "rated") await releaseRoomEntriesStatement(this.env.DB, roomId).run();
+      if (table === "rated") await releaseRatedRoom(this.env.DB, roomId);
+      else await releasePlayingSeatsStatement(this.env.DB, { roomId }).run();
     } catch (error) {
       const attempts = fixed.releaseAttempts + 1;
       const retryAt = Date.now() + retryDelay(attempts);
@@ -1014,12 +1111,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const generation = this.#indexGeneration;
     try {
       try {
+        const match = readMatch(sql);
         await writeOpenRoom(
           this.env.DB,
           room,
           index.index_listed,
-          cleanup || readMatch(sql)?.ended_at != null,
+          cleanup || match?.ended_at != null,
           now,
+          cleanup ? null : match?.id,
+          decideContext(),
         );
       } catch (error) {
         const attempts = index.index_attempts + 1;
@@ -1486,14 +1586,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
   }
 
-  endSession({ playerId, session, reason = "session_ended" }: EndSessionInput): Promise<void> {
+  endSession({
+    playerId,
+    session,
+    exceptSession,
+    reason = "session_ended",
+  }: EndSessionInput): Promise<void> {
     return guard("GameRoom.endSession", () => {
       if (this.#room === null) return;
-      deleteRoomTickets(this.ctx.storage.kv, playerId, session);
+      deleteRoomTickets(this.ctx.storage.kv, playerId, session, exceptSession);
       for (const ws of this.ctx.getWebSockets()) {
         if (ws.readyState !== WebSocket.OPEN || this.#closedSockets.has(ws)) continue;
         const attachment = ws.deserializeAttachment() as RoomAttachment;
         if (attachment.playerId !== playerId) continue;
+        if (exceptSession !== undefined && attachment.session === exceptSession) continue;
         if (
           session !== undefined &&
           attachment.session !== undefined &&
@@ -1732,6 +1838,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       if (write.kind === "create") migrate(storage);
       let firstMatch = false;
       let savedRoom = room;
+      const previous = this.#room;
+      const departed =
+        (write.kind === "events" || write.kind === "drop") &&
+        snapshot.status !== "finished" &&
+        hasNewPlayingDeparture(previous, room, decideContext());
       storage.transactionSync(() => {
         switch (write.kind) {
           case "create":
@@ -1823,7 +1934,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         if (
           (room.fixed === null || room.fixed.startedAt !== null) &&
           ((write.kind !== "events" && write.kind !== "drop" && write.kind !== "ready") ||
-            snapshot.status === "finished")
+            snapshot.status === "finished" ||
+            departed)
         )
           this.#markIndex(this.#listed(room, now), now);
         // 運営が名前を戻しても、ルームを片付ける時刻（updated_at から数える）は延ばさない。
@@ -1843,7 +1955,6 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           );
         }
       });
-      const previous = this.#room;
       this.#room = savedRoom;
       if (write.kind === "create" && room.fixed === null) this.#recordUsage(roomCreated(room));
       if (write.kind === "seat" && room.fixed === null)

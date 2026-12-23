@@ -9,9 +9,10 @@ const now = 86_400_011;
 const enable = "INSERT INTO guest_cleanup VALUES (1, 'on', 10, '', 0)";
 const guest = "INSERT INTO accounts VALUES ('guest', 11)";
 // 期限から 30 日を過ぎた行。セッションの片付けがこの回で消す。
-const expired = `INSERT INTO sessions VALUES ('token','guest',11,${now - GUEST_SESSION_GRACE_MS},86400000)`;
+const expired = `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) VALUES ('token','guest',11,${now - GUEST_SESSION_GRACE_MS},86400000, lower(hex(randomblob(16))), NULL)`;
 // 「引き継がない」で期限を今にした行。30 日は残る。
-const discarded = "INSERT INTO sessions VALUES ('discarded','guest',11,86400011,86400000)";
+const discarded =
+  "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) VALUES ('discarded','guest',11,86400011,86400000, lower(hex(randomblob(16))), NULL)";
 const failUpdate =
   "CREATE TRIGGER fail_update BEFORE UPDATE ON guest_cleanup BEGIN SELECT RAISE(ABORT, '更新失敗'); END";
 
@@ -28,6 +29,7 @@ afterEach(async () => {
       "matches",
       "rating_changes",
       "rated_entries",
+      "playing_seats",
       "open_room_seats",
       "reports",
       "moderation_actions",
@@ -161,7 +163,7 @@ const protectedGuests = [
   [
     "sessions.account_id",
     "期限内のセッション",
-    "INSERT INTO sessions VALUES ('token','guest',11,86400012,86400001)",
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) VALUES ('token','guest',11,86400012,86400001, lower(hex(randomblob(16))), NULL)",
   ],
   ["sessions.account_id", "期限切れのセッション", expired],
   ["sessions.account_id", "「引き継がない」で期限を今にしたセッション", discarded],
@@ -188,6 +190,11 @@ const protectedGuests = [
     "旧版の大会結果",
     "INSERT INTO legacy_tournaments (id, name, game_id, starts_at, ends_at, finalized_at) VALUES ('t','大会','four-shogi',NULL,NULL,11)",
     "INSERT INTO legacy_tournament_results VALUES ('t','guest',1,12,1)",
+  ],
+  [
+    "playing_seats.account_id",
+    "対局中の印",
+    "INSERT INTO playing_seats VALUES ('guest','room','match',11)",
   ],
   [
     "rated_entries.account_id",

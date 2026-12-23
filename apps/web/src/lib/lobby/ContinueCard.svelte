@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playingRoomHref } from "#lib/room/playing-elsewhere.ts";
   import Button from "@tetraboard/ui/Button";
   import GameArt from "./GameArt.svelte";
   import type { LobbyGame } from "./catalog";
@@ -9,12 +10,14 @@
     previous,
     disabled,
     error,
+    playingRoomId,
     create,
   }: {
     game: LobbyGame;
     previous: PreviousMatch;
     disabled: boolean;
     error: string;
+    playingRoomId?: string | undefined;
     create: (withCpus: boolean) => void;
   } = $props();
 
@@ -68,6 +71,11 @@
     {/if}
   </div>
   {#if error}<p role="alert">{error}</p>{/if}
+  {#if playingRoomId}
+    <div class="return-to-game">
+      <Button size="compact" href={playingRoomHref(playingRoomId)}>対局へ戻る</Button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -109,6 +117,7 @@
   .pair {
     grid-template-columns: 1.4fr 1fr;
   }
+  .return-to-game,
   p {
     grid-column: 1 / -1;
     margin: 0;

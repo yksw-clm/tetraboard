@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playingElsewhereMessage } from "#lib/room/playing-elsewhere.ts";
   import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { page } from "$app/state";
@@ -38,6 +39,7 @@
   let filterGroup: HTMLDivElement;
   let busy = $state(false);
   let previousError = $state("");
+  let playingRoomId = $state<string>();
   const filters = [
     { value: "all", label: "すべて" },
     { value: "favorites", label: "お気に入り" },
@@ -113,6 +115,7 @@
     if (busy || !game) return;
     busy = true;
     previousError = "";
+    playingRoomId = undefined;
     try {
       if (await suspensionNotice?.block("いまはルームを作れません")) return;
       const cpuCount = withCpus ? previous.cpus.length : 0;
@@ -126,6 +129,10 @@
         cpuCount < game.seats - 1,
       );
       if (result === "account_suspended") suspensionNotice?.rejected("いまはルームを作れません");
+      else if (result) {
+        previousError = playingElsewhereMessage;
+        playingRoomId = result.roomId;
+      }
     } catch {
       previousError = "ルームを作れませんでした。";
     } finally {
@@ -154,6 +161,7 @@
           {previous}
           disabled={busy}
           error={previousError}
+          {playingRoomId}
           create={(withCpus) => repeat(previous, withCpus)}
         />
       {/if}

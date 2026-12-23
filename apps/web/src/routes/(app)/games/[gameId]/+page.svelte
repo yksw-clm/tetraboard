@@ -84,14 +84,12 @@
         creation = undefined;
         return;
       }
-      if (
-        (await createRoom(data.account, { gameId: game.id, settings, name })) ===
-        "account_suspended"
-      ) {
+      const result = await createRoom(data.account, { gameId: game.id, settings, name });
+      if (result === "account_suspended") {
         creation = undefined;
         if (!suspensionNotice) throw new Error("account_suspended");
         suspensionNotice.rejected("いまはルームを作れません");
-      }
+      } else return result;
     } finally {
       busy = false;
     }

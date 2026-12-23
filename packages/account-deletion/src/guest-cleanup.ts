@@ -29,6 +29,7 @@ export function removableGuest(alias: string, now: string, since: string): strin
     AND NOT EXISTS (SELECT 1 FROM sessions WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM open_room_seats WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM rated_entries WHERE account_id = ${alias}.id)
+    AND NOT EXISTS (SELECT 1 FROM playing_seats WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM reports WHERE reporter_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM reports WHERE target_account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM moderation_actions WHERE target_kind = 'account' AND target_id = ${alias}.id)

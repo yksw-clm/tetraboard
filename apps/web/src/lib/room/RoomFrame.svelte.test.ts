@@ -936,6 +936,20 @@ test("練習の結果を閉じると帯から次の対局を始められる", as
   expect(rematch).toHaveBeenCalledOnce();
 });
 
+test("着席を断られたときは帯に対局へ戻るボタンを表示する", async () => {
+  const onclick = vi.fn<() => void>();
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: { ...snapshot, status: "waiting", yourSeat: null },
+    error: "ほかの対局を指しています",
+    returnAction: { label: "対局へ戻る", onclick },
+  });
+  await expect.element(screen.getByText("ほかの対局を指しています")).toBeVisible();
+  await screen.getByRole("button", { name: "対局へ戻る" }).click();
+  expect(onclick).toHaveBeenCalledOnce();
+});
+
 test("大会の待合せは準備完了を表示せず、観戦に招待できる", async () => {
   const tournament = {
     tournamentId: "winter",

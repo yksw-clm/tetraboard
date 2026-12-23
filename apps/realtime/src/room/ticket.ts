@@ -41,9 +41,18 @@ export function issueRoomTicket(
   return token;
 }
 
-export function deleteRoomTickets(kv: SyncKvStorage, playerId: PlayerId, session?: string): void {
+export function deleteRoomTickets(
+  kv: SyncKvStorage,
+  playerId: PlayerId,
+  session?: string,
+  exceptSession?: string,
+): void {
   for (const [key, ticket] of kv.list<Ticket>({ prefix: ticketPrefix })) {
-    if (ticket.playerId === playerId && (session === undefined || ticket.session === session)) {
+    if (
+      ticket.playerId === playerId &&
+      (session === undefined || ticket.session === session) &&
+      (exceptSession === undefined || ticket.session !== exceptSession)
+    ) {
       kv.delete(key);
     }
   }

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { error, fail, redirect } from "@sveltejs/kit";
 import { logError } from "@tetraboard/error-log";
+import { readSessionDevices } from "#lib/server/account/devices.ts";
 import { openPortal } from "#lib/server/premium/checkout.ts";
 import { premiumConfig } from "#lib/server/premium/config.ts";
 import { premiumOffered } from "#lib/server/premium/offer.ts";
@@ -8,12 +9,22 @@ import { createStripe } from "#lib/server/premium/stripe.ts";
 import { readPremiumSummary } from "#lib/server/premium/summary.ts";
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ locals: { session } }) => {
-  const premiumSummary = session
-    ? await readPremiumSummary(env.DB, session.accountId, Date.now())
-    : null;
+export const load: PageServerLoad = async ({ locals: { session }, parent }) => {
+  const now = Date.now();
+  const empty = { devices: [], deviceTotal: 0 };
+  const [premiumSummary, { devices, deviceTotal }] = await Promise.all([
+    session ? readPremiumSummary(env.DB, session.accountId, now) : null,
+    session
+      ? parent().then(({ account }) =>
+          account.state === "member" ? readSessionDevices(env.DB, session, now) : empty,
+        )
+      : empty,
+  ]);
   return {
     premiumSummary,
+    devices,
+    deviceTotal,
+    deviceNow: now,
     portalAvailable: premiumConfig(env, { quiet: true }).ok,
     offered: premiumOffered(env),
     suspended: Boolean(session?.suspension),

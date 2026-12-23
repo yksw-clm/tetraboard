@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { fakeStripe } from "../../../../test/fake-stripe";
 import { actions as premiumActions } from "../../../routes/(app)/premium/+page.server";
 import { actions, load } from "../../../routes/(app)/settings/(tabs)/account/+page.server";
+import { getAccount } from "../account/account";
 import type { Session } from "../account/session";
 
 vi.mock("#lib/premium/perks.ts", async (importOriginal) => {
@@ -39,7 +40,17 @@ function setup({ open = false, configured = true, allowed = true } = {}) {
     fake,
     limit,
     settings: (session: Session | null) =>
-      withEnv(testEnv, () => load({ locals: { session } } as Parameters<typeof load>[0])),
+      withEnv(testEnv, () =>
+        load({
+          locals: { session },
+          parent: async () => ({
+            account: await getAccount(env.DB, session),
+            availableProviders: [],
+            bell: { unread: false },
+            suspension: session?.suspension ?? null,
+          }),
+        } as unknown as Parameters<typeof load>[0]),
+      ),
     portal: (session: Session | null = member) =>
       withEnv(testEnv, () =>
         actions.portal({
@@ -83,7 +94,7 @@ afterEach(async () => {
 test("受付を閉じていても設定に契約が出て Stripe のポータルへ移動できる", async () => {
   await saveCustomer();
   const { settings, portal, fake, limit } = setup();
-  await expect(settings(member)).resolves.toEqual({
+  await expect(settings(member)).resolves.toMatchObject({
     premiumSummary: {
       kind: "active",
       plan: "month",

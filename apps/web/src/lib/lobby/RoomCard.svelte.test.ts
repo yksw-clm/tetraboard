@@ -94,3 +94,13 @@ test("幅の狭いロビーのカードでもルーム名を縮めてすべて�
     .poll(() => range.getBoundingClientRect().width)
     .toBeLessThanOrEqual(heading.getBoundingClientRect().width);
 });
+
+test("ほかの対局中はロビーのカードに戻る先を出す", async () => {
+  vi.mocked(joinRoom).mockResolvedValueOnce({ code: "playing_elsewhere", roomId: "in-play" });
+  const screen = await render(RoomCard, { room, account });
+  await screen.getByRole("link", { name: "参加する" }).click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("ほかの対局を指しています");
+  await expect
+    .element(screen.getByRole("link", { name: "対局へ戻る" }))
+    .toHaveAttribute("href", "/rooms/in-play");
+});

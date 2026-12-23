@@ -3,23 +3,14 @@
 // --sources を使うときは apps/web で bun run build --sourcemap を実行する。
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { assetSize, client, initialAssets, kib, practiceRoutes, readAsset } from "./initial-assets";
+import { assetSize, client, defaultRoutes, initialAssets, kib, readAsset } from "./initial-assets";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { sources: { type: "boolean" } },
 });
-const defaultRoutes = [
-  "/(app)",
-  "/(app)/games/[gameId]",
-  "/(app)/games/[gameId]/rules",
-  ...practiceRoutes(),
-  "/rooms/[roomId]",
-  "/matches/[matchId]",
-  "/(app)/users/[id]",
-];
 
-const routes = await initialAssets(positionals.length ? positionals : defaultRoutes);
+const routes = await initialAssets(positionals.length ? positionals : defaultRoutes());
 
 function size(assets: Set<string>) {
   const { count, raw, gzip } = assetSize(assets);

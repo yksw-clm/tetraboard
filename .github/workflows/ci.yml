@@ -22,7 +22,23 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: bun install --frozen-lockfile
+      # PR では main の計測を復元し、同じビルドで計測した容量との差を表示する。
+      - if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bundle-sizes.json
+          key: bundle-sizes-${{ github.event.pull_request.base.sha }}
+          restore-keys: bundle-sizes-
       - run: bun run check:static
+        env:
+          BUNDLE_SIZES_BASE: ${{ runner.temp }}/bundle-sizes.json
+          BUNDLE_SIZES_OUT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('{0}/bundle-sizes.json', runner.temp) || '' }}
+      # main のチェックが通ったら、次の PR で比較できるように計測を保存する。
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bundle-sizes.json
+          key: bundle-sizes-${{ github.sha }}
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 15

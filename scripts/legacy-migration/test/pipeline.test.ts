@@ -23,7 +23,7 @@ async function fixture() {
   return { work, bots };
 }
 
-test("synth から検算まで通る。出力は決定的で、途中から流し直せる", async () => {
+test("synth から検算まで通る。再変換で同じ出力を作り、途中から流し直せる", async () => {
   const { work, bots } = await fixture();
   const exported = snapshot(join(work, "export"));
   const botList = readFileSync(bots, "utf8");
@@ -113,7 +113,7 @@ test("後片付けは投入した行を消し、既存のログインと追加�
 
   await load(work, true, () => d1);
   db.exec(
-    "INSERT INTO sessions SELECT 'synthetic-extra-session', id, 1, 2, 3 FROM accounts WHERE id != 'synthetic-owner' ORDER BY id LIMIT 1;",
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) SELECT 'synthetic-extra-session', id, 1, 2, 3, lower(hex(randomblob(16))), NULL FROM accounts WHERE id != 'synthetic-owner' ORDER BY id LIMIT 1;",
   );
   expect(cleanup(work, false, () => d1)).toBe(false);
   expect(readBaseline(work, d1)?.accounts).toBe(1);
@@ -286,6 +286,7 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
   // node:sqlite は sqlite3_limit を公開しないので、最大の束を作って SQL の形を確かめる。
   const selectOperators: Record<string, string[]> = {
     legacy_profile_ids: ["OR"],
+    sessions: ["AND", "AND"],
   };
   for (const schema of accountTables) {
     const { table } = schema;
@@ -300,8 +301,8 @@ test("最大のバッチでも投入、後片付け、検算の SQL が深い式
     }
     for (const sql of tableDeletes) {
       expect(sql).toContain(
-        table === "profiles"
-          ? "DELETE FROM profiles WHERE EXISTS (SELECT 1 FROM (VALUES ("
+        table === "profiles" || table === "sessions"
+          ? `DELETE FROM ${table} WHERE EXISTS (SELECT 1 FROM (VALUES (`
           : `DELETE FROM ${table} WHERE (${columns}) IN (VALUES (`,
       );
       expect(logicalOperators(sql)).toHaveLength(

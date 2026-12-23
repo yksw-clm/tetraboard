@@ -63,11 +63,17 @@ export function issue(sql: SqlStorage, input: RatedTicketInput) {
   return token;
 }
 
-export function deleteTickets(sql: SqlStorage, accountId: string, session?: string): void {
+export function deleteTickets(
+  sql: SqlStorage,
+  accountId: string,
+  session?: string,
+  exceptSession?: string,
+): void {
   sql.exec(
-    "DELETE FROM tickets WHERE json_extract(data, '$.accountId') = ?1 AND (?2 IS NULL OR json_extract(data, '$.session') = ?2)",
+    "DELETE FROM tickets WHERE json_extract(data, '$.accountId') = ?1 AND (?2 IS NULL OR json_extract(data, '$.session') = ?2) AND (?3 IS NULL OR json_extract(data, '$.session') IS NOT ?3)",
     accountId,
     session ?? null,
+    exceptSession ?? null,
   );
 }
 

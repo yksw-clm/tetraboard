@@ -1,6 +1,6 @@
 import { ACCOUNT_SUSPENDED_CLOSE } from "@tetraboard/realtime-api";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
+import { readAlarm, runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import {
   fourShogi,
@@ -18,6 +18,7 @@ import {
   type ReversiView,
 } from "@tetraboard/reversi";
 import { assert, expect, onTestFinished, test, vi } from "vitest";
+import { COUNTDOWN_MS } from "../src/room/room.ts";
 
 test("Worker に HTTP リクエストを送ると 404 が返る", async () => {
   const response = await exports.default.fetch("https://example.com/");
@@ -111,6 +112,9 @@ test("対局中の席だけが isPlaying になる", async () => {
   unwrap(await room.resign({ playerId: turn(playing).playerId }));
   expect(await check(hostId)).toBe(false);
   expect(await check(guestId)).toBe(false);
+  await runAlarmLikeProduction(room);
+  expect(await playingSeat(hostId)).toBeNull();
+  expect(await playingSeat(guestId)).toBeNull();
 });
 
 test("四人の対局が続いても、投了・退室・切断で脱落した席は対局中と数えない", async () => {
@@ -135,8 +139,23 @@ test("四人の対局が続いても、投了・退室・切断で脱落した�
   await runAlarmLikeProduction(room);
   expect(await room.isPlaying({ playerId: disconnected })).toBe(false);
   expect(await room.isPlaying({ playerId: remaining })).toBe(true);
+  expect(await playingSeat(resigned)).toBeNull();
+  expect(await playingSeat(disconnected)).toBeNull();
+  expect(await playingSeat(remaining)).toMatchObject({ room_id: name });
   unwrap(await room.leave({ playerId: leaver }));
   expect(await room.isPlaying({ playerId: leaver })).toBe(false);
+  await runAlarmLikeProduction(room);
+  for (const id of [resigned, disconnected, leaver]) expect(await playingSeat(id)).toBeNull();
+  const next = roomByName(name + "-next");
+  unwrap(
+    await next.create({
+      roomId: name + "-next",
+      name: "次のルーム",
+      hostId: leaver,
+      gameId: reversi.id,
+    }),
+  );
+  expect(unwrap(await next.join({ playerId: leaver })).yourSeat).toBe(0);
 });
 
 function turn(snapshot: RoomSnapshot): { seat: Seat; playerId: string } {
@@ -752,7 +771,7 @@ test.each(["failed", "stalled"] as const)(
     unwrap(await room.join({ playerId: guestId }));
     const prepare = env.DB.prepare.bind(env.DB);
     const check = vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
-      if (!sql.includes("account_suspensions")) return prepare(sql);
+      if (!sql.includes("SELECT account_id FROM account_suspensions")) return prepare(sql);
       if (mode === "failed") throw new Error("読み取りに失敗");
       const stalled = { all: () => new Promise(() => {}) };
       return { bind: () => stalled } as unknown as D1PreparedStatement;
@@ -770,3 +789,221 @@ test.each(["failed", "stalled"] as const)(
     }
   },
 );
+
+function playingSeat(id: string) {
+  return env.DB.prepare("SELECT room_id, match_id FROM playing_seats WHERE account_id = ?")
+    .bind(id)
+    .first<{ room_id: string; match_id: string }>();
+}
+
+async function readyRoom(name: string, gameId: string = reversi.id, players = [hostId, guestId]) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+  const room = roomByName(name);
+  unwrap(await room.create({ roomId: name, name: "ルーム", gameId, hostId }));
+  for (const playerId of players) {
+    unwrap(await room.join({ playerId }));
+    unwrap(await room.ready({ playerId, ready: true }));
+  }
+  const { startsAt } = unwrap(await room.snapshot({ playerId: hostId }));
+  assert(startsAt !== null);
+  vi.setSystemTime(startsAt);
+  return room;
+}
+
+test.each(["failed", "stalled"] as const)(
+  "開始前の印を書けなくても記録して対局を始める (%s)",
+  async (mode) => {
+    const roomId = "claim-" + mode;
+    const room = await readyRoom(roomId);
+    const batch = vi.spyOn(env.DB, "batch");
+    if (mode === "failed") batch.mockRejectedValueOnce(new Error("書き込みに失敗"));
+    else batch.mockImplementationOnce(() => new Promise(() => {}));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runAlarmLikeProduction(room);
+    expect(unwrap(await room.snapshot({ playerId: hostId })).status).toBe("playing");
+    expect(await playingSeat(hostId)).toBeNull();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        event: "playing_seats_claim_failed",
+        roomId,
+        error: expect.objectContaining({
+          message: mode === "failed" ? "書き込みに失敗" : "playing seats claim timeout",
+        }),
+      }),
+    );
+  },
+);
+
+function holdSeatClaim() {
+  const batch = env.DB.batch.bind(env.DB);
+  const resume = Promise.withResolvers<void>();
+  let entered = false;
+  vi.spyOn(env.DB, "batch").mockImplementationOnce(async (statements) => {
+    entered = true;
+    await resume.promise;
+    return batch(statements);
+  });
+  return { entered: () => entered, resume: resume.resolve };
+}
+
+test("印を書いている間に準備を取り消したら、印を消して開始を取りやめる", async () => {
+  const room = await readyRoom("claim-cancel-ready");
+  const claim = holdSeatClaim();
+  const alarm = runAlarmLikeProduction(room);
+  try {
+    await expect.poll(claim.entered).toBe(true);
+    unwrap(await room.ready({ playerId: guestId, ready: false }));
+  } finally {
+    claim.resume();
+    await alarm;
+  }
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
+    status: "waiting",
+    startsAt: null,
+  });
+  expect(await playingSeat(hostId)).toBeNull();
+  expect(await playingSeat(guestId)).toBeNull();
+});
+
+test("上限を過ぎて書けた印は同じ局の ID で終局の保存時に消える", async () => {
+  const roomId = "claim-late-archive";
+  const room = await readyRoom(roomId);
+  const claim = holdSeatClaim();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await runAlarmLikeProduction(room);
+    expect(await playingSeat(hostId)).toBeNull();
+    const playing = unwrap(await room.snapshot({ playerId: hostId }));
+    expect(playing.status).toBe("playing");
+    claim.resume();
+    const matchId = await runInDurableObject(
+      room,
+      (_, { storage }) => storage.sql.exec<{ id: string }>("SELECT id FROM match").one().id,
+    );
+    await expect.poll(() => playingSeat(hostId)).toEqual({ room_id: roomId, match_id: matchId });
+    unwrap(await room.resign({ playerId: turn(playing).playerId }));
+    await runAlarmLikeProduction(room);
+    expect(await playingSeat(hostId)).toBeNull();
+    expect(await playingSeat(guestId)).toBeNull();
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "playing_seats_claim_failed" }),
+    );
+  } finally {
+    claim.resume();
+  }
+});
+
+test("途中で抜けた人の遅れて書けた印は、60 秒を過ぎたあとの着席で消える", async () => {
+  const roomId = "claim-late-departure";
+  const room = await readyRoom(roomId, fourShogi.id, [hostId, guestId, "third", "fourth"]);
+  const claim = holdSeatClaim();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await runAlarmLikeProduction(room);
+    expect(await playingSeat(guestId)).toBeNull();
+    expect(unwrap(await room.leave({ playerId: guestId })).status).toBe("playing");
+    claim.resume();
+    await expect.poll(() => playingSeat(guestId)).toMatchObject({ room_id: roomId });
+    const other = roomByName("claim-late-departure-other");
+    unwrap(
+      await other.create({
+        roomId: "claim-late-departure-other",
+        name: "ルーム",
+        gameId: reversi.id,
+        hostId,
+      }),
+    );
+    vi.setSystemTime(Date.now() + 60_001);
+    expect(unwrap(await other.join({ playerId: guestId })).yourSeat).toBe(0);
+    expect(await playingSeat(guestId)).toBeNull();
+  } finally {
+    claim.resume();
+  }
+});
+
+test("衝突が 2 回続いたら秒読みをやり直し、そのあとに印を書いて始める", async () => {
+  const roomId = "claim-retry";
+  const room = await readyRoom(roomId);
+  const conflict = new Error("UNIQUE constraint failed: playing_seats.account_id");
+  vi.spyOn(env.DB, "batch").mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await runAlarmLikeProduction(room);
+  const startsAt = Date.now() + COUNTDOWN_MS;
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
+    status: "waiting",
+    startsAt,
+  });
+  expect(log).toHaveBeenCalledExactlyOnceWith({ event: "playing_seats_claim_retry", roomId });
+  expect(await readAlarm(room)).toBe(startsAt);
+  vi.setSystemTime(startsAt);
+  await runAlarmLikeProduction(room);
+  expect(unwrap(await room.snapshot({ playerId: hostId })).status).toBe("playing");
+  expect(await playingSeat(hostId)).toMatchObject({ room_id: roomId });
+});
+
+test("同じ人のいる 2 ルームが同時に開始しても片方だけが始まる", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const ids = ["claim-race-a", "claim-race-b"];
+  const rooms = await Promise.all(
+    ids.map(async (roomId) => {
+      const room = roomByName(roomId);
+      unwrap(await room.create({ roomId, name: "ルーム", gameId: reversi.id, hostId }));
+      for (const playerId of [hostId, roomId]) {
+        unwrap(await room.join({ playerId }));
+        unwrap(await room.ready({ playerId, ready: true }));
+      }
+      await connect(room, roomId);
+      return room;
+    }),
+  );
+  vi.setSystemTime(Date.now() + 3_000);
+  await Promise.all(rooms.map(runAlarmLikeProduction));
+  const snapshots = await Promise.all(
+    rooms.map(async (room) => unwrap(await room.snapshot({ playerId: hostId }))),
+  );
+  expect(snapshots.map((item) => item.status).toSorted()).toEqual(["playing", "waiting"]);
+  const winner = snapshots.findIndex((item) => item.status === "playing");
+  const loser = 1 - winner;
+  expect(await playingSeat(hostId)).toMatchObject({
+    room_id: ids[winner],
+    match_id: expect.any(String),
+  });
+  expect(snapshots[loser]).toMatchObject({
+    yourSeat: null,
+    hostId: ids[loser],
+    startsAt: null,
+    readySeats: [1],
+  });
+  expect(await rooms[loser]!.join({ playerId: hostId })).toEqual({
+    ok: false,
+    error: { code: "playing_elsewhere", roomId: ids[winner] },
+  });
+  expect((await rooms[loser]!.issueTicket({ playerId: null })).ok).toBe(true);
+  await rooms[winner]!.leaveWaiting({ playerId: hostId });
+  expect(await rooms[winner]!.isPlaying({ playerId: hostId })).toBe(true);
+});
+
+test("60 秒を過ぎて所在のない印は着席時に片付ける", async () => {
+  const roomId = "stale-playing-seat";
+  const room = roomByName(roomId);
+  unwrap(await room.create({ roomId, name: "ルーム", gameId: reversi.id, hostId }));
+  const playerId = "stale-player";
+  const mark = env.DB.prepare("INSERT INTO playing_seats VALUES (?, 'missing-room', 'match', ?)");
+  await mark.bind(playerId, Date.now()).run();
+  expect(await room.join({ playerId })).toEqual({
+    ok: false,
+    error: { code: "playing_elsewhere", roomId: "missing-room" },
+  });
+  await env.DB.prepare("UPDATE playing_seats SET created_at = 0 WHERE account_id = ?")
+    .bind(playerId)
+    .run();
+  expect(unwrap(await room.join({ playerId })).yourSeat).toBe(0);
+  expect(await playingSeat(playerId)).toBeNull();
+});

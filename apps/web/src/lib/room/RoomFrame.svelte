@@ -1,3 +1,13 @@
+<script module lang="ts">
+  import { lazy } from "#lib/sheet/lazy.ts";
+
+  const chatSheet = lazy(() => import("#lib/chat/ChatSheet.svelte"));
+  const reportSheet = lazy(() => import("#lib/report/ReportSheet.svelte"));
+  const leaveDialog = lazy(() => import("./LeaveDialog.svelte"));
+  const resignDialog = lazy(() => import("./ResignDialog.svelte"));
+  const appearanceDialog = lazy(() => import("#lib/appearance/AppearanceDialog.svelte"));
+</script>
+
 <script lang="ts">
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { SvelteMap } from "svelte/reactivity";
@@ -5,21 +15,17 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
+  import LazyMount from "#lib/sheet/LazyMount.svelte";
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
   import { lobbyGame } from "#lib/lobby/catalog.ts";
   import RulesSheet from "#lib/how-to-play/RulesSheet.svelte";
   import { howToPlay } from "#lib/how-to-play/lazy.ts";
-  import ChatSheet from "#lib/chat/ChatSheet.svelte";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
-  import ReportSheet from "#lib/report/ReportSheet.svelte";
   import { reportTargets, type ReportTarget } from "#lib/report/targets.ts";
-  import LeaveDialog from "./LeaveDialog.svelte";
-  import ResignDialog from "./ResignDialog.svelte";
   import RoomAside from "./RoomAside.svelte";
   import { appearanceFamilyInfo } from "#lib/appearance/catalog.ts";
   import { appearancePicker } from "#lib/appearance/lazy.ts";
-  import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
   import { appearanceFamily } from "#lib/appearance/families.ts";
   import { useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
   import RoomHeader from "./RoomHeader.svelte";
@@ -60,6 +66,7 @@
     ready,
     serverTime,
     error,
+    returnAction,
     closed = false,
     leaving = false,
     stopped,
@@ -98,6 +105,8 @@
     ready: boolean;
     serverTime: number;
     error: string;
+    /** 指している局へ戻るボタン（ADR 0184）。帯の再開のボタンと同じ場所に出す。 */
+    returnAction?: { readonly label: string; readonly onclick: () => void } | undefined;
     closed?: boolean;
     /** 退室やトップへ移る途中か。帯を「退室しています…」にし、退室のボタンを押せなくする（ADR 0162）。 */
     leaving?: boolean;
@@ -297,7 +306,14 @@
         // 盤が出てから残りの音を読み、盤の規則や部品の読み込みと回線を取り合わない。
         soundPlayer.prepareRest();
         howToPlay.preload();
-        if (family && appearance?.canSave) appearancePicker.preload();
+        chatSheet.preload();
+        reportSheet.preload();
+        leaveDialog.preload();
+        resignDialog.preload();
+        if (family && appearance?.canSave) {
+          appearancePicker.preload();
+          appearanceDialog.preload();
+        }
       });
       firstSoundSnapshot = false;
     }
@@ -393,6 +409,11 @@
       toastTimer = setTimeout(dismissToast, 3000);
     }
   });
+
+  function closeReport() {
+    reporting = false;
+    reportInitial = undefined;
+  }
 
   async function reportMessage(message: ChatMessage) {
     if (await suspensionNotice?.block("いまは通報できません")) return;
@@ -494,7 +515,7 @@
     resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
     reopen={stopped && !closed
       ? { label: STOPPED_TEXT[stopped.reason].action, onclick: stopped.reopen }
-      : undefined}
+      : returnAction}
   />
 {/snippet}
 
@@ -633,7 +654,11 @@
 {/if}
 
 {#if chatOpen}
-  <ChatSheet close={() => (chatOpen = false)}>{@render chatPanel()}</ChatSheet>
+  <LazyMount load={chatSheet.load} failed={() => (chatOpen = false)}>
+    {#snippet children({ default: ChatSheet })}
+      <ChatSheet close={() => (chatOpen = false)}>{@render chatPanel()}</ChatSheet>
+    {/snippet}
+  </LazyMount>
 {/if}
 
 {#if rulesOpen && rulesGame}
@@ -641,40 +666,53 @@
 {/if}
 
 {#if reporting && snapshot}
-  <ReportSheet
-    {roomId}
-    targets={reportTargets(snapshot, players)}
-    initial={reportInitial}
-    close={() => {
-      reporting = false;
-      reportInitial = undefined;
-    }}
-  />
+  <LazyMount load={reportSheet.load} failed={closeReport}>
+    {#snippet children({ default: ReportSheet })}
+      <ReportSheet
+        {roomId}
+        targets={reportTargets(snapshot, players)}
+        initial={reportInitial}
+        close={closeReport}
+      />
+    {/snippet}
+  </LazyMount>
 {/if}
 {#if leave && confirmLeave}
-  <LeaveDialog
-    practice={!!practice}
-    close={() => (leave = false)}
-    confirm={() => {
-      leave = false;
-      home();
-    }}
-  />
+  <LazyMount load={leaveDialog.load} failed={() => (leave = false)}>
+    {#snippet children({ default: LeaveDialog })}
+      <LeaveDialog
+        practice={!!practice}
+        close={() => (leave = false)}
+        confirm={() => {
+          leave = false;
+          home();
+        }}
+      />
+    {/snippet}
+  </LazyMount>
 {/if}
 {#if resign && play.allowResign && myTurn && !finished}
-  <ResignDialog
-    {ready}
-    close={() => (resign = false)}
-    confirm={() => {
-      resign = false;
-      send({ type: "resign" });
-    }}
-  />
+  <LazyMount load={resignDialog.load} failed={() => (resign = false)}>
+    {#snippet children({ default: ResignDialog })}
+      <ResignDialog
+        {ready}
+        close={() => (resign = false)}
+        confirm={() => {
+          resign = false;
+          send({ type: "resign" });
+        }}
+      />
+    {/snippet}
+  </LazyMount>
 {/if}
 {@render board.overlay?.()}
 
 {#if appearanceOpen && family && appearance?.canSave}
-  <AppearanceDialog current={appearance} {family} close={() => (appearanceOpen = false)} />
+  <LazyMount load={appearanceDialog.load} failed={() => (appearanceOpen = false)}>
+    {#snippet children({ default: AppearanceDialog })}
+      <AppearanceDialog current={appearance} {family} close={() => (appearanceOpen = false)} />
+    {/snippet}
+  </LazyMount>
 {/if}
 
 <style>

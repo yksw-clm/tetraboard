@@ -1,5 +1,9 @@
 <script module lang="ts">
-  export type LoginMethodMessage = { text: string; tone: "ok" | "error" };
+  export type LoginMethodMessage = {
+    text: string;
+    tone: "ok" | "error";
+    link?: { href: string; text: string };
+  };
 </script>
 
 <script lang="ts">
@@ -40,6 +44,9 @@
           role={message.tone === "ok" ? "status" : "alert"}
         >
           {message.text}
+          {#if message.link}
+            <a href={message.link.href}>{message.link.text}</a>
+          {/if}
         </p>
       {/if}
     </li>
@@ -75,6 +82,9 @@
   }
   .message.success {
     color: var(--c-accent-text);
+  }
+  .message a {
+    color: inherit;
   }
   li + li {
     border-top: var(--bw) solid var(--c-border);

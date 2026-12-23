@@ -29,6 +29,8 @@ const constraints = {
   sessions: [
     ["session_account_exists", "EXISTS (SELECT 1 FROM accounts WHERE id = t.account_id)"],
     ["session_unexpired", "t.expires_at > $exportedAt"],
+    ["session_id_valid", "t.id IS NOT NULL AND length(t.id) = 32 AND t.id NOT GLOB '*[^0-9a-f]*'"],
+    ["session_device_unknown", "t.device IS NULL"],
     [
       "session_account_is_guest",
       "NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = t.account_id)",
@@ -90,7 +92,8 @@ export const accountTables = [
     table: "sessions",
     checks: constraints.sessions,
     key: "token_hash",
-    strings: ["token_hash", "account_id"],
+    strings: ["token_hash", "account_id", "id"],
+    nullableStrings: ["device"],
     integers: ["created_at", "expires_at", "max_age_ms"],
   },
   {

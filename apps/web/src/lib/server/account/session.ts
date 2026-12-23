@@ -1,6 +1,7 @@
 import { activeSuspensionSql } from "@tetraboard/realtime-api";
 import type { Suspension, SuspensionReason } from "#lib/suspension/options.ts";
 import { readCookie, setCookie } from "./cookie";
+import { deviceFromUserAgent } from "./device";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SESSION_LIFETIME_MS = 180 * DAY_MS;
@@ -25,6 +26,10 @@ function hex(bytes: Uint8Array): string {
 
 export function randomToken(random: Pick<Crypto, "getRandomValues"> = crypto): string {
   return hex(random.getRandomValues(new Uint8Array(32)));
+}
+
+export function randomSessionId(random: Pick<Crypto, "getRandomValues">): string {
+  return hex(random.getRandomValues(new Uint8Array(16)));
 }
 
 export function isSessionToken(token: string | undefined): token is string {
@@ -106,12 +111,20 @@ export async function prepareSession(
   const token = randomToken(random);
   const hash = await hashSessionToken(token);
   const insert =
-    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms)";
-  const values = [hash, accountId, now, now + maxAge, maxAge];
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device)";
+  const values = [
+    hash,
+    accountId,
+    now,
+    now + maxAge,
+    maxAge,
+    randomSessionId(random),
+    deviceFromUserAgent(request.headers.get("User-Agent")),
+  ];
   return {
-    statement: db.prepare(insert + " VALUES (?, ?, ?, ?, ?)").bind(...values),
+    statement: db.prepare(insert + " VALUES (?, ?, ?, ?, ?, ?, ?)").bind(...values),
     onlyAfterChange: db
-      .prepare(insert + " SELECT ?, ?, ?, ?, ? WHERE changes() = 1")
+      .prepare(insert + " SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1")
       .bind(...values),
     setCookie: setCookie(request, "session", token, maxAge / 1000),
   };

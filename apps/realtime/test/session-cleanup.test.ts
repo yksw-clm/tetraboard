@@ -13,7 +13,7 @@ afterEach(async () => {
 
 async function seedSessions(kind: "member" | "guest", ...expiries: number[]) {
   const insert = env.DB.prepare(
-    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, 0, ?)",
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, id, device) VALUES (?, ?, 0, ?, lower(hex(randomblob(16))), NULL)",
   );
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(accountId),
@@ -83,7 +83,7 @@ test("残したゲストの行を飛ばしても、そのあとの会員の行�
       "INSERT INTO account_identities VALUES ('google', 'cleanup-member', 'cleanup-member', 0)",
     ),
     env.DB.prepare(
-      "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES ('m1', 'cleanup-member', 0, ?), ('m2', 'cleanup-member', 0, ?)",
+      "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, id, device) VALUES ('m1', 'cleanup-member', 0, ?, lower(hex(randomblob(16))), NULL), ('m2', 'cleanup-member', 0, ?, lower(hex(randomblob(16))), NULL)",
     ).bind(now - 1, now),
   ]);
   try {

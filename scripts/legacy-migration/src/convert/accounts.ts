@@ -1,5 +1,5 @@
 import { textSkeleton } from "@tetraboard/realtime-api";
-import { writeFileSync } from "node:fs";
+import { lstatSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isAvatarPresetId } from "../../../../apps/web/src/lib/profile/avatars.ts";
 import {
@@ -192,6 +192,20 @@ export async function convertAccounts(
       ];
     });
 
+    // 再投入で既存の行と照合できるように、前の変換で発行した ID を引き継ぐ。
+    const previous = stagePath(work, "convert");
+    const previousIds = new Map<string, string>();
+    if (force && lstatSync(join(previous, "sessions.jsonl"), { throwIfNoEntry: false })) {
+      for (const { row } of readRows(previous, "sessions.jsonl")) {
+        if (
+          typeof row.token_hash === "string" &&
+          typeof row.id === "string" &&
+          /^[0-9a-f]{32}$/u.test(row.id)
+        ) {
+          previousIds.set(row.token_hash, row.id);
+        }
+      }
+    }
     const tokens = new Set<string>();
     const sessions = readRows(source, "guest_sessions.jsonl").flatMap((input) => {
       const token_hash = stringField(input, "token_hash");
@@ -211,7 +225,21 @@ export async function convertAccounts(
         excluded.session_of_registered_account++;
       } else {
         const created_at = integer(expires_at - maxAge, input, "created_at");
-        return [{ token_hash, account_id, created_at, expires_at, max_age_ms: maxAge }];
+        return [
+          {
+            token_hash,
+            account_id,
+            created_at,
+            expires_at,
+            max_age_ms: maxAge,
+            id:
+              previousIds.get(token_hash) ??
+              Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+                byte.toString(16).padStart(2, "0"),
+              ).join(""),
+            device: null,
+          },
+        ];
       }
       return [];
     });

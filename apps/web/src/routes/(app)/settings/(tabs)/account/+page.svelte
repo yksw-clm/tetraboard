@@ -9,6 +9,8 @@
   import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
   import PremiumManage from "#lib/premium/PremiumManage.svelte";
   import LoginMethods, { type LoginMethodMessage } from "#lib/settings/LoginMethods.svelte";
+  import SessionDevices from "#lib/settings/SessionDevices.svelte";
+  import { expiredLoginMessage as expired } from "#lib/settings/devices.ts";
   import AccountLogout from "#lib/shell/AccountLogout.svelte";
   import LoginButtons from "#lib/shell/LoginButtons.svelte";
   import PageMeta from "#lib/shell/PageMeta.svelte";
@@ -30,7 +32,13 @@
   );
   const rateLimited = "短い間に操作が続きました。1 分ほど待ってからお試しください。";
   const lastMethod = "最後のログイン方法は外せません。";
-  const expired = "時間が切れたか、ログインの状態が変わりました。もう一度お試しください。";
+  function loginMethodSuccess(text: string): LoginMethodMessage {
+    return {
+      text: text + "ほかの端末のログインはそのままです。",
+      tone: "ok",
+      link: { href: "#devices", text: "ログインしている端末" },
+    };
+  }
 
   $effect(() => {
     // 浅い置き換えでは page.url は変わらないので、置き換えたあとの URL を読む。
@@ -54,7 +62,7 @@
     // 「つなぎました」は、その方法が今のアカウントに本当につながっているときだけ出す。
     const connected = account.state === "member" && account.providers.includes(provider);
     if (result !== "linked" || connected) {
-      messages[provider] = { text, tone: result === "linked" ? "ok" : "error" };
+      messages[provider] = result === "linked" ? loginMethodSuccess(text) : { text, tone: "error" };
     }
     url.searchParams.delete("link");
     url.searchParams.delete("provider");
@@ -71,7 +79,7 @@
       const response = await fetch(`/api/account/login-methods/${provider}`, { method: "DELETE" });
       confirming = null;
       if (response.status === 204) {
-        messages[provider] = { text: `${label} を外しました。`, tone: "ok" };
+        messages[provider] = loginMethodSuccess(`${label} を外しました。`);
         await invalidateAll();
         return;
       }
@@ -146,6 +154,8 @@
       </div>
     </Sheet>
   {/if}
+
+  <SessionDevices devices={data.devices} deviceTotal={data.deviceTotal} now={data.deviceNow} />
 
   {#if data.premiumSummary || data.offered}
     <h2>Premium</h2>
