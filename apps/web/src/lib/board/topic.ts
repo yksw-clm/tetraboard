@@ -1,6 +1,8 @@
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import type { BoardTopic } from "./types";
 
+export const boardDescription = "感想戦、質問、大会の話。だれでも読めます。";
+
 export function boardGame(value: string | null) {
   return value === null ? null : (lobbyGame(value)?.id ?? null);
 }

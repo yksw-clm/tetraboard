@@ -1,3 +1,4 @@
+import type { BoardPost, BoardTopic } from "#lib/board/types.ts";
 import { rulesPath } from "#lib/how-to-play/pages.ts";
 import type { LobbyGame } from "#lib/lobby/catalog.ts";
 
@@ -26,4 +27,46 @@ export function rulesBreadcrumbJsonLd(origin: string, game: LobbyGame) {
 export function jsonLdScript(value: object) {
   const json = JSON.stringify(value).replaceAll("<", "\\u003c");
   return `<script type="application/ld+json">${json}</script>`;
+}
+
+export function discussionForumPostingJsonLd({
+  origin,
+  topic,
+  posts,
+  headline,
+  text,
+  listedAt,
+}: {
+  origin: string;
+  topic: BoardTopic;
+  posts: BoardPost[];
+  headline: string;
+  text: string;
+  listedAt: number;
+}) {
+  const tournament = topic.kind === "tournament";
+  return {
+    "@context": "https://schema.org",
+    "@type": "DiscussionForumPosting",
+    headline,
+    url: `${origin}/board/${topic.number}`,
+    text,
+    datePublished: new Date(tournament ? listedAt : topic.createdAt).toISOString(),
+    author: tournament
+      ? { "@type": "Organization", name: "TetraBoard", url: `${origin}/` }
+      : { "@type": "Person", name: topic.author!.name },
+    interactionStatistic: {
+      "@type": "InteractionCounter",
+      interactionType: "https://schema.org/CommentAction",
+      userInteractionCount: topic.replies,
+    },
+    comment: posts
+      .filter(({ seq }) => tournament || seq !== 1)
+      .map((post) => ({
+        "@type": "Comment",
+        text: post.body,
+        datePublished: new Date(post.createdAt).toISOString(),
+        author: { "@type": "Person", name: post.author.name },
+      })),
+  };
 }

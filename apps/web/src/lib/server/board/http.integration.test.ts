@@ -563,3 +563,34 @@ test("掲示板の投稿停止と受付停止の順序、期限、再送と本�
   expect(await boardPostingState(env.DB, member, now)).toBe("open");
   await success(await create(member, now));
 });
+
+test("開始後でも中止された大会には返信を保存しない", async () => {
+  const member = await account();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO tournaments
+      (id, number, game_id, kind, starts_at, ends_at, settings, created_at)
+      VALUES ('reply-cup', 901, 'reversi', 'special', ?1, ?2, '{}', 0)`).bind(start, start + day),
+    env.DB.prepare(`INSERT INTO board_topics
+      (kind, game_id, tournament_id, created_at, listed_at, sort_at, live_posts, empty_until)
+      VALUES ('tournament', 'reversi', 'reply-cup', 0, ?1, ?1, 0, ?2)`).bind(start, start + day),
+  ]);
+  const { id } = (await env.DB.prepare(
+    "SELECT id FROM board_topics WHERE tournament_id = 'reply-cup'",
+  ).first<{ id: number }>())!;
+  await success(await reply(member, id, start + 1));
+  await env.DB.prepare("UPDATE tournaments SET cancelled_at = ? WHERE id = 'reply-cup'")
+    .bind(start + 2)
+    .run();
+  await rejected(await reply(member, id, start + interval + 1), 409, "topic_closed");
+
+  expect(
+    await env.DB.prepare("SELECT COUNT(*) AS count FROM board_posts WHERE topic_id = ?")
+      .bind(id)
+      .first("count"),
+  ).toBe(1);
+  expect(
+    await env.DB.prepare("SELECT live_posts, sort_at FROM board_topics WHERE id = ?")
+      .bind(id)
+      .first(),
+  ).toEqual({ live_posts: 1, sort_at: start + 1 });
+});
