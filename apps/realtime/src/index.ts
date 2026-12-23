@@ -1,5 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { guard } from "@tetraboard/error-log";
+import { cleanupGuests } from "./guest-cleanup.ts";
 import { cleanupSessions } from "./session-cleanup.ts";
 import { handleRequest } from "./ws-route.ts";
 
@@ -24,8 +25,14 @@ export default {
   },
   scheduled(controller, env): Promise<void> {
     return guard("realtime.scheduled", async () => {
-      const deleted = await cleanupSessions(env.DB, controller.scheduledTime);
-      console.log(`sessions deleted: ${deleted}`);
+      const now = controller.scheduledTime;
+      try {
+        const guests = await cleanupGuests(env.DB, now);
+        console.log(guests === null ? "guest cleanup: off" : `guest accounts deleted: ${guests}`);
+      } finally {
+        const deleted = await cleanupSessions(env.DB, now);
+        console.log(`sessions deleted: ${deleted}`);
+      }
     });
   },
 } satisfies ExportedHandler<Env>;
