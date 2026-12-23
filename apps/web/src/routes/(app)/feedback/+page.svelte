@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAccountChanged, SHOWN_ACCOUNT_HEADER, useShownAccount } from "#lib/shown-account.ts";
   import { createGuestSession } from "#lib/guest-session.ts";
   import { afterNavigate, invalidateAll } from "$app/navigation";
   import Button from "@tetraboard/ui/Button";
@@ -17,6 +18,7 @@
   import { feedbackMeta } from "#lib/shell/page-meta.ts";
   import type { PageProps } from "./$types";
 
+  const shownAccount = useShownAccount();
   let { data }: PageProps = $props();
   let kind = $state<FeedbackKind | undefined>(
     untrack(() => (data.suspensionRequested ? "suspension" : "bug")),
@@ -65,17 +67,32 @@
     sending = true;
     error = "";
     try {
+      let headers = shownAccount.headers();
       if (data.account.state === "none") {
         const guest = await createGuestSession();
         if (!guest.ok) {
           error = sendError(guest.status);
           return;
         }
+        if (guest.status !== 201) {
+          error = await shownAccount.changed();
+          return;
+        }
         await invalidateAll();
+        headers = shownAccount.headers();
+        if (headers[SHOWN_ACCOUNT_HEADER] !== undefined) {
+          const created = (await guest.json()) as { account: { id: string } };
+          if (headers[SHOWN_ACCOUNT_HEADER] !== created.account.id) {
+            error = await shownAccount.changed();
+            return;
+          }
+        }
       }
-      const response = await post("/api/feedback", payload);
+      const response = await post("/api/feedback", payload, undefined, headers);
       if (response.status !== 201) {
-        error = sendError(response.status);
+        error = (await isAccountChanged(response))
+          ? await shownAccount.changed()
+          : sendError(response.status);
         return;
       }
       accepted = true;

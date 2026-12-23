@@ -4,6 +4,10 @@
 import type { GameRoomRpc, MatchQueueRpc, TournamentQueueRpc } from "@tetraboard/realtime-api";
 
 declare global {
+  interface Window {
+    __tbClientErrors?: import("#lib/client-errors/capture.ts").ClientErrors;
+    __tbRoute?: string;
+  }
   interface CacheStorage {
     readonly default: Cache;
   }

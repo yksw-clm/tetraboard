@@ -32,11 +32,12 @@ export function resultShareText(input: {
     !tournament &&
     players.every((player, seat) => seat === yourSeat || player.kind === "cpu");
   const prefix = place + (cpu ? "で CPU と対局して" : "で");
-  if (!teams && players.length > 2)
+  const everyoneDrew = placements.every((p) => p.rank === own.rank);
+  if (!teams && players.length > 2 && !everyoneDrew)
     return prefix + (own.rank === 1 ? "1位になりました！🏆" : own.rank + "位でした。");
   if (own.rank !== 1) return prefix + "負けました。次こそ！";
-  const draw = placements.some(
-    (p) => p.rank === 1 && (teams ? p.team !== own.team : p.seat !== own.seat),
-  );
+  const draw =
+    everyoneDrew ||
+    placements.some((p) => p.rank === 1 && (teams ? p.team !== own.team : p.seat !== own.seat));
   return prefix + (draw ? "引き分けでした。" : "勝ちました！🏆");
 }

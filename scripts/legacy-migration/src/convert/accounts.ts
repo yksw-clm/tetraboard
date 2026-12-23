@@ -3,6 +3,10 @@ import { lstatSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isAvatarPresetId } from "../../../../apps/web/src/lib/profile/avatars.ts";
 import {
+  parseProfileMessage,
+  readFavoriteGames,
+} from "../../../../apps/web/src/lib/profile/details.ts";
+import {
   deletedPlayerName,
   parseDisplayName,
   parseHandle,
@@ -25,6 +29,18 @@ import { createdAt } from "../time.ts";
 import { readBots, toolVersion } from "./common.ts";
 
 const maxAge = 15_552_000_000;
+
+function parseLegacyFavoriteGames(value: unknown) {
+  if (value === null || value === "") return { games: [], originalCount: 0 };
+  if (typeof value !== "string") return undefined;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed))
+      return { games: readFavoriteGames(value), originalCount: parsed.length };
+  } catch {
+    return undefined;
+  }
+}
 
 export async function convertAccounts(
   work: string,
@@ -54,6 +70,11 @@ export async function convertAccounts(
       profile_handle_reserved: 0,
       profile_handle_of_guest: 0,
       profile_avatar_preset_unknown: 0,
+      profile_message_invalid: 0,
+      profile_message_of_guest: 0,
+      profile_favorite_games_invalid: 0,
+      profile_favorite_games_trimmed: 0,
+      profile_favorite_games_of_guest: 0,
       profile_empty: 0,
       session_registered: 0,
       session_expired: 0,
@@ -84,6 +105,8 @@ export async function convertAccounts(
           "name",
           "username",
           "avatarPresetId",
+          "profileMessage",
+          "favoriteGames",
           "updatedAt",
           "isAnonymous",
           "guestNameCustomized",
@@ -148,7 +171,8 @@ export async function convertAccounts(
 
     const handles = new Map<string, { handle: string; account_id: string; claimed_at: number }>();
     const profiles = includedUsers.flatMap(({ input, account }) => {
-      const { name, username, avatarPresetId, updatedAt } = input.row;
+      const { name, username, avatarPresetId, updatedAt, profileMessage, favoriteGames } =
+        input.row;
       const display_name = parseDisplayName(name);
       if (display_name === null && name !== null) {
         if (input.row.isAnonymous === 1 && input.row.guestNameCustomized !== 1)
@@ -160,7 +184,8 @@ export async function convertAccounts(
         else excluded.profile_display_name_invalid++;
       }
       let handle: string | null = null;
-      if (registered.has(account.id)) {
+      const member = registered.has(account.id);
+      if (member) {
         const result = parseHandle(username);
         if ("handle" in result) handle = result.handle;
         else if (result.error === "reserved") excluded.profile_handle_reserved++;
@@ -171,7 +196,30 @@ export async function convertAccounts(
       const avatar_preset = isAvatarPresetId(avatarPresetId) ? avatarPresetId : null;
       if (avatar_preset === null && avatarPresetId !== null)
         excluded.profile_avatar_preset_unknown++;
-      if (display_name === null && handle === null && avatar_preset === null) {
+      let message: string | null = null;
+      let favorite_games: string | null = null;
+      const parsedMessage = parseProfileMessage(profileMessage);
+      const favorite = parseLegacyFavoriteGames(favoriteGames);
+      if (member) {
+        if (parsedMessage === undefined) excluded.profile_message_invalid++;
+        else message = parsedMessage;
+        if (!favorite) excluded.profile_favorite_games_invalid++;
+        else {
+          const { games, originalCount } = favorite;
+          if (games.length < originalCount) excluded.profile_favorite_games_trimmed++;
+          if (games.length) favorite_games = JSON.stringify(games);
+        }
+      } else {
+        if (parsedMessage !== null) excluded.profile_message_of_guest++;
+        if (favorite?.originalCount !== 0) excluded.profile_favorite_games_of_guest++;
+      }
+      if (
+        display_name === null &&
+        handle === null &&
+        avatar_preset === null &&
+        message === null &&
+        favorite_games === null
+      ) {
         excluded.profile_empty++;
         return [];
       }
@@ -187,6 +235,8 @@ export async function convertAccounts(
           display_name,
           handle,
           avatar_preset,
+          message,
+          favorite_games,
           updated_at: createdAt(updatedAt, input, "updatedAt"),
         },
       ];

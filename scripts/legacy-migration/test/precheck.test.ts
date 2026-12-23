@@ -16,7 +16,7 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
     CREATE TABLE elo_rating_pending (id);
     CREATE TABLE skill_rating_pending (id);
     CREATE TABLE deleted_accounts (completed_at_ms);
-    CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId);
+    CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId, profileMessage, favoriteGames);
     CREATE TABLE account (userId);
     CREATE TABLE tournaments (key, game, finalized_at_ms, public_id, published);
     CREATE TABLE tournament_entries (id, tournament_key, account_id, deleted);
@@ -57,17 +57,23 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
         invalid_updated_at: 0,
         invalid_public_profile_id: 0,
         guest_handle: 0,
+        profile_message_invalid: 0,
+        profile_favorite_games_invalid: 0,
       },
     },
   });
 
   db.exec(`
-    INSERT INTO "user" VALUES
+    INSERT INTO "user" (id, username, createdAt, updatedAt, publicProfileId) VALUES
       ('member', char(9) || '@Private_Name' || char(12288), 100000000000, '2026-12-22T00:00:00Z', 'ABCDEF00-0000-4000-8000-000000000001'),
       ('guest', 'private_name', 99999999999, '1700000000000', 'invalid0-0000-4000-8000-000000000001'),
       ('unknown', '', 100000000000000, 100000000000, NULL),
       ('null', NULL, 1.5, NULL, NULL);
     INSERT INTO account VALUES ('member');
+    INSERT INTO "user" (id, createdAt, updatedAt, profileMessage, favoriteGames)
+      VALUES ('empty-member', 1700000000000, 1700000000000, '', '');
+    INSERT INTO account VALUES ('empty-member');
+    UPDATE "user" SET profileMessage = 'https://example.test', favoriteGames = '[' WHERE id = 'member';
     INSERT INTO room_index VALUES ('waiting', 0, 1), ('waiting', 0, 0), ('waiting', 1, 1);
     INSERT INTO tournaments VALUES
       ('final', 'four-shogi', 1, 1, 1), ('other', 'four-reversi', 1, 2, 1),
@@ -94,7 +100,7 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
   print.mockClear();
   expect(await run()).toBe(0);
   const reviewWarning =
-    "リハーサルで確かめる（変換で止まるか除かれる見込み）: room_index、duplicate_handle、invalid_created_at、invalid_updated_at、invalid_public_profile_id、guest_handle、tournament_merged_collision、tournament_unknown_account、tournament_unknown_game、tournament_invalid_number、tournament_unfinalized_published";
+    "リハーサルで確かめる（変換で止まるか除かれる見込み）: room_index、duplicate_handle、invalid_created_at、invalid_updated_at、invalid_public_profile_id、guest_handle、profile_message_invalid、profile_favorite_games_invalid、tournament_merged_collision、tournament_unknown_account、tournament_unknown_game、tournament_invalid_number、tournament_unfinalized_published";
   expect(print.mock.calls).toEqual([["待たずに進める"], [reviewWarning]]);
   expect(report()).toMatchObject({
     wait: { room_index: 0, ...pending },
@@ -114,6 +120,8 @@ test("旧版には SELECT だけを送り、待てば消える数とリハーサ
         invalid_updated_at: 2,
         invalid_public_profile_id: 1,
         guest_handle: 1,
+        profile_message_invalid: 1,
+        profile_favorite_games_invalid: 1,
       },
     },
   });
@@ -171,7 +179,7 @@ function precheckTables() {
     CREATE TABLE elo_rating_pending (id);
     CREATE TABLE skill_rating_pending (id);
     CREATE TABLE deleted_accounts (completed_at_ms);
-    CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId);
+    CREATE TABLE "user" (id, username, createdAt, updatedAt, publicProfileId, profileMessage, favoriteGames);
     CREATE TABLE account (userId);
     CREATE TABLE tournaments (key, game, finalized_at_ms, public_id, published);
     CREATE TABLE tournament_entries (id, tournament_key, account_id, deleted);

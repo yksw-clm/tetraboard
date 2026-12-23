@@ -13,10 +13,14 @@ import {
   parseRollbackWindowEnd,
 } from "#lib/server/account/legacy-guest.ts";
 import { resolveSession, type Session } from "#lib/server/account/session.ts";
+import { accountChanged } from "#lib/server/account/shown-account.ts";
+import { ACCOUNT_CHANGED } from "#lib/shown-account.ts";
 import { adminAccountIds, isAdmin } from "#lib/server/admin/auth.ts";
 import { withoutTransform } from "#lib/server/no-transform.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
 import { securityHeaders, strictTransportSecurity } from "#lib/server/security-headers.ts";
+import { injectClientErrors } from "#lib/client-errors/transform.ts";
+import clientErrorsScript from "virtual:client-errors-script";
 
 export const handleError: HandleServerError = ({ kind, event, error }) => {
   if (kind !== "unknown") return;
@@ -104,6 +108,7 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   const skipSession =
     publicImage ||
     usage ||
+    event.route?.id === "/api/client-errors" ||
     stripeWebhook ||
     (imageUpload && (env[imageUpload.binding] !== "open" || !originAllowed));
   const cookies: string[] = [];
@@ -156,8 +161,17 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
         : null;
   // event.cookies と event.fetch は元の要求の Cookie から作られるので、付け替えたセッションの Cookie は見えない。
   const routeEvent = request === event.request ? event : { ...event, request };
+  const resolvePage: typeof resolve = (pageEvent) =>
+    resolve(pageEvent, {
+      transformPageChunk: ({ html }) =>
+        injectClientErrors(html, pageEvent.route.id, clientErrorsScript),
+    });
   const response =
-    adminPath && !admin ? await resolveHidden(routeEvent, resolve) : await resolve(routeEvent);
+    !skipSession && accountChanged(request, session)
+      ? json({ error: { code: ACCOUNT_CHANGED } }, { status: 409 })
+      : adminPath && !admin
+        ? await resolveHidden(routeEvent, resolvePage)
+        : await resolvePage(routeEvent);
   if (!noIndex && cookies.length === 0) return response;
 
   const headers = new Headers(response.headers);

@@ -5,6 +5,7 @@
   import GreenBand from "@tetraboard/ui/GreenBand";
   import HowToPlay from "#lib/how-to-play/HowToPlay.svelte";
   import { rulesContent } from "#lib/how-to-play/content.ts";
+  import TutorialCard from "#lib/tutorial/TutorialCard.svelte";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { rulesMeta } from "#lib/shell/page-meta.ts";
   import type { PageProps } from "./$types";
@@ -27,6 +28,9 @@
     <p>{rulesContent[game.id].lead}</p>
   </GreenBand>
   <div class="body">
+    {#if game.id === "four-shogi"}
+      <TutorialCard href={`${gamePath}/practice`} />
+    {/if}
     <HowToPlay gameId={game.id} />
     <div class="play">
       <Button href={gamePath} size="large" variant="primary">{game.name}で遊ぶ</Button>

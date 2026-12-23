@@ -83,6 +83,28 @@ test("4 人用の個人戦では順位を表示する", async () => {
   expect(dialog.element().querySelector(".rank")?.textContent?.replace(/\s/g, "")).toBe("3位");
 });
 
+test.each([
+  { ranks: [1, 1, 1, 1], heading: "引き分け" },
+  { ranks: [1, 1, 1, 4], heading: "1位" },
+])(
+  "4 人用の引分では全員が同じ順位のときだけ見出しを引き分けにする（$ranks）",
+  async ({ ranks, heading }) => {
+    const screen = await render(ResultSheet, {
+      keyboard: false,
+      outcome: { detail: null, placements: ranks.map((rank, seat) => ({ seat, rank })) },
+      reason: "合意により引き分けです。",
+      draw: true,
+      notes: new Map(ranks[3] === 4 ? [[3, "詰み"]] : []),
+      chairs: [...chairs, { kind: "cpu", level: 1 }, { kind: "cpu", level: 1 }],
+      ownSeat: 0,
+      close: vi.fn<() => void>(),
+    });
+    const dialog = screen.getByRole("dialog", { name: "対局終了" });
+    await expect.element(dialog).toBeVisible();
+    expect(dialog.element().querySelector(".rank")?.textContent?.replace(/\s/g, "")).toBe(heading);
+  },
+);
+
 test.each([false, true])("ダブルスでは勝敗をチームの行に表示する（draw=%s）", async (draw) => {
   const screen = await render(ResultSheet, {
     keyboard: false,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAccountChanged, useShownAccount } from "#lib/shown-account.ts";
   import { invalidateAll } from "$app/navigation";
   import { PLAYING_DISCONNECT_MS } from "@tetraboard/realtime-api";
   import Button from "@tetraboard/ui/Button";
@@ -6,6 +7,7 @@
   import SheetActions from "@tetraboard/ui/SheetActions";
   import { deviceDetail, deviceLabel, expiredLoginMessage, type SessionDevice } from "./devices";
 
+  const shownAccount = useShownAccount();
   let {
     devices,
     deviceTotal,
@@ -28,7 +30,11 @@
     error = "";
     try {
       const path = target === "all" ? "" : `/${encodeURIComponent(target.id)}`;
-      const response = await fetch(`/api/session/others${path}`, { method: "DELETE" });
+      const headers = shownAccount.headers();
+      const response = await fetch(`/api/session/others${path}`, {
+        method: "DELETE",
+        ...(Object.keys(headers).length ? { headers } : {}),
+      });
       if (response.ok) {
         const { ended } = (await response.json()) as { ended: number };
         status =
@@ -37,6 +43,8 @@
             : target === "all"
               ? `ほかの ${ended} つの端末からログアウトしました。`
               : `${target.label} からログアウトしました。`;
+      } else if (await isAccountChanged(response)) {
+        error = await shownAccount.changed();
       } else if (response.status === 404) {
         status = "その端末はもうログインしていません。";
       } else {

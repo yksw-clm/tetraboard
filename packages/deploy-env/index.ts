@@ -76,6 +76,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       loginMethod: staging ? "2019" : "1019",
       push: staging ? "2020" : "1020",
       tournamentTicket: staging ? "2021" : "1021",
+      clientError: staging ? "2023" : "1023",
     },
     // 利用状況の計測のデータセット。本番は、プライバシーポリシーの改定が出てから足す（docs/cutover.md）。
     // データセットがない Worker は何も書かない。

@@ -11,7 +11,12 @@
   import DirectionBadge from "@tetraboard/ui/DirectionBadge";
   import { waitingNote } from "../shared/mode";
   import { resolveMatchSettings, timeControlLabels } from "../shared/presentation";
-  import type { GameView, GameViewProps, SeatNote } from "#lib/room/game-view.ts";
+  import {
+    sameGuideSquare,
+    type GameView,
+    type GameViewProps,
+    type SeatNote,
+  } from "#lib/room/game-view.ts";
   import {
     shape,
     cpuOptions,
@@ -37,6 +42,7 @@
     connectionEpoch,
     act: sendAct,
     children,
+    guide,
   }: GameViewProps = $props();
   // 駒台の駒の並び順（ADR 0020）。持っていない種類は詰め、向きはルームの枠が駒台の位置で決める。
   const handOrder = ["pawn", "silver", "gold", "rook"] as const;
@@ -140,6 +146,14 @@
     }
     return [...destinations.values()];
   });
+  const guideSelected = $derived(
+    !!selection && "from" in selection && sameGuideSquare(selection.from, guide?.from),
+  );
+  const hints = $derived(
+    (guideSelected ? (guide?.selectedHints ?? guide?.hints) : guide?.hints)?.map((square) =>
+      rotate(square, viewer),
+    ),
+  );
   let detail = $derived.by(() => {
     if (!selection) return undefined;
     const piece =
@@ -229,6 +243,7 @@
     ) {
       selection = { from: position };
     } else clear();
+    guide?.onSelect(guideSelected);
   }
   function squareLabel(display: Position) {
     const { x, y } = unrotate(display, viewer);
@@ -248,6 +263,7 @@
   <Board
     pieces={rendered}
     {marks}
+    {hints}
     lastMove={game?.lastMove ? rotate(game.lastMove.action.to, viewer) : undefined}
     selected={selection && "from" in selection ? rotate(selection.from, viewer) : undefined}
     label={squareLabel}
@@ -267,9 +283,11 @@
     }))}
     selected={position === 0 && selection && "piece" in selection ? selection.piece : undefined}
     pick={position === 0 && playable
-      ? (piece) =>
-          (selection =
-            selection && "piece" in selection && selection.piece === piece ? undefined : { piece })
+      ? (piece) => {
+          selection =
+            selection && "piece" in selection && selection.piece === piece ? undefined : { piece };
+          guide?.onSelect(false);
+        }
       : undefined}
   />
 {/snippet}
