@@ -58,6 +58,7 @@
     serverTime,
     error,
     closed = false,
+    leaving = false,
     stopped,
     openShareOnArrival = false,
     arrivalShared,
@@ -94,6 +95,8 @@
     serverTime: number;
     error: string;
     closed?: boolean;
+    /** 退室やトップへ移る途中か。帯を「退室しています…」にし、退室のボタンを押せなくする（ADR 0162）。 */
+    leaving?: boolean;
     /** 接続の数の上限で止まったとき（ADR 0117）。帯に理由とつなぎ直すボタンを出す。 */
     stopped?: { readonly reason: StopReason; readonly reopen: () => void };
     openShareOnArrival?: boolean;
@@ -149,7 +152,9 @@
         .catch(() => failed(batch));
     }
   });
-  const chairs = $derived(snapshot ? readSeats(snapshot, ready, players, practice?.player) : []);
+  const chairs = $derived(
+    snapshot ? readSeats(snapshot, ready || leaving, players, practice?.player) : [],
+  );
   const ownSeat = $derived(snapshot?.yourSeat ?? null);
   const ownChair = $derived(ownSeat === null ? undefined : chairs[ownSeat]);
   const host = $derived(ownChair?.kind === "self" && ownChair.host);
@@ -364,6 +369,7 @@
   }
 
   function leaveFromHeader() {
+    if (leaving) return;
     if (confirmLeave) leave = true;
     else home();
   }
@@ -415,6 +421,7 @@
 {#snippet status()}
   <RoomStatus
     status={statusText({
+      leaving,
       closed,
       stopped: stopped?.reason,
       error,
@@ -457,6 +464,7 @@
     playerId={chatPlayerId}
     {ready}
     {closed}
+    {leaving}
     seated={ownSeat !== null}
     {chatError}
     {cooldown}
@@ -479,6 +487,7 @@
     waitingSubtitle={view.waiting.subtitle}
     layoutClass={board.layoutClass}
     home={leaveFromHeader}
+    homeDisabled={leaving}
     soundMenu
     rules={rulesGame ? () => (rulesOpen = true) : undefined}
     report={snapshot && !practice
@@ -556,6 +565,8 @@
     rank={eliminationRank}
     remaining={remainingPlayers}
     close={dismissElimination}
+    {home}
+    {leaving}
   />
 {/if}
 

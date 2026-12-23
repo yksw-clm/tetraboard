@@ -408,28 +408,23 @@ test("観戦者が席に着くときにゲストを作り、接続を切り替�
   room.close();
 });
 
+const leaveCall = ["/api/rooms/abc/leave", expect.objectContaining({ method: "POST" })];
+
 test("退室は POST を送り、成功したときかルームがもうないときだけ接続を閉じる", async () => {
   const events = setup();
   const request = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ ticket: "player" }))
-    .mockResolvedValueOnce(new Response(null, { status: 500 }))
-    .mockRejectedValueOnce(new Error("network"))
     .mockResolvedValueOnce(Response.json({ snapshot }));
   vi.stubGlobal("fetch", request);
   const room = connectRoom("abc", events);
   await vi.advanceTimersByTimeAsync(0);
   const socket = Socket.instances[0]!;
 
-  expect(await room.leave()).toBe(false);
-  expect(await room.leave()).toBe(false);
-  expect(socket.readyState).toBe(Socket.OPEN);
   expect(await room.leave()).toBe(true);
   expect(socket.readyState).toBe(3);
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(request.mock.calls.slice(1)).toEqual(
-    Array.from({ length: 3 }, () => ["/api/rooms/abc/leave", { method: "POST" }]),
-  );
+  expect(request.mock.calls.slice(1)).toEqual([leaveCall]);
 
   request.mockResolvedValueOnce(Response.json({ ticket: "player" }));
   const gone = connectRoom("abc", events);
@@ -437,6 +432,139 @@ test("退室は POST を送り、成功したときかルームがもうない�
   request.mockResolvedValueOnce(new Response(null, { status: 404 }));
   expect(await gone.leave()).toBe(true);
   expect(Socket.instances.at(-1)!.readyState).toBe(3);
+});
+
+test("退室の返事を待つ間に届いたものは画面へ渡さず、成功したら捨てる", async () => {
+  const events = setup();
+  let answer: ((response: Response) => void) | undefined;
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "player" }))
+    .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  events.snapshot.mockClear();
+
+  const leaving = room.leave();
+  socket.message({
+    type: "snapshot",
+    snapshot: { ...snapshot, version: "after-leave", seats: [null] },
+    serverNow: Date.now(),
+  });
+  socket.message({ type: "chat", replace: false, messages: [] });
+  socket.message({ type: "rated_aborted" });
+  answer?.(Response.json({ snapshot }));
+  expect(await leaving).toBe(true);
+
+  expect(events.snapshot).not.toHaveBeenCalled();
+  expect(events.chat).not.toHaveBeenCalled();
+  expect(socket.readyState).toBe(3);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ["失敗の応答", () => Promise.resolve(new Response(null, { status: 500 }))],
+  ["通信の失敗", () => Promise.reject(new Error("network"))],
+])("退室が%sなら、待つ間に届いたものを順に渡してからつなぎ直す", async (_label, failure) => {
+  const events = setup();
+  let fail: (() => void) | undefined;
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "player" }))
+    .mockReturnValueOnce(new Promise<void>((resolve) => (fail = resolve)).then(failure))
+    .mockResolvedValue(Response.json({ ticket: "again" }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() + 100 });
+  events.snapshot.mockClear();
+
+  const leaving = room.leave();
+  const later = { ...snapshot, version: "later" };
+  const message: ChatMessage = {
+    id: "m1",
+    kind: "text",
+    playerId: "other",
+    seat: 1,
+    text: "こんにちは",
+    sentAt: 0,
+  };
+  socket.message({ type: "snapshot", snapshot: later, serverNow: Date.now() + 100 });
+  socket.message({ type: "chat", replace: false, messages: [message] });
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(events.snapshot).not.toHaveBeenCalled();
+  fail?.();
+  expect(await leaving).toBe(false);
+
+  expect(events.snapshot).toHaveBeenCalledExactlyOnceWith(later, 100);
+  expect(events.chat).toHaveBeenCalledExactlyOnceWith([message], false);
+  expect(events.snapshot.mock.invocationCallOrder[0]).toBeLessThan(
+    events.chat.mock.invocationCallOrder[0]!,
+  );
+  expect(socket.readyState).toBe(3);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(Socket.instances).toHaveLength(2);
+  room.close();
+});
+
+test("退室の返事が 10 秒来なければ失敗として扱い、つなぎ直す", async () => {
+  const events = setup();
+  let aborted = false;
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "player" }))
+    .mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new DOMException("aborted", "AbortError"));
+          }),
+        ),
+    )
+    .mockResolvedValue(Response.json({ ticket: "again" }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const leaving = room.leave();
+  await vi.advanceTimersByTimeAsync(9_999);
+  expect(aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await leaving).toBe(false);
+  expect(aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(Socket.instances).toHaveLength(2);
+  room.close();
+});
+
+test("退室の返事を待つ間に接続を閉じたら、失敗してもつなぎ直さない", async () => {
+  const events = setup();
+  let fail: ((response: Response) => void) | undefined;
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "player" }))
+    .mockReturnValueOnce(new Promise((resolve) => (fail = resolve)));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  Socket.instances[0]!.dispatchEvent(new Event("open"));
+  const leaving = room.leave();
+  Socket.instances[0]!.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  room.close();
+  fail?.(new Response(null, { status: 500 }));
+  expect(await leaving).toBe(false);
+  expect(events.snapshot).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(Socket.instances).toHaveLength(1);
 });
 
 test("ルームの削除で閉じた接続はつなぎ直さない", async () => {

@@ -1,7 +1,7 @@
 import { isSuspensionResponse } from "#lib/suspension/context.ts";
 import { goto } from "$app/navigation";
 import type { Account } from "#lib/auth.ts";
-import { post } from "#lib/room/connection.ts";
+import { post } from "#lib/room/request.ts";
 import type { CreateRoomResponse } from "#lib/room-api.ts";
 import { setArrivalShare, takeArrivalShare } from "#lib/room/arrival-share.ts";
 import type { PreviousRoom } from "./previous-match";

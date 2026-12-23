@@ -18,6 +18,7 @@
   import RoomList from "#lib/lobby/RoomList.svelte";
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
+  import { withoutLeftRooms } from "#lib/lobby/open-rooms.ts";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
   import Button from "@tetraboard/ui/Button";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
@@ -51,6 +52,7 @@
     ),
   );
   const previousGame = $derived(data.previous && lobbyGame(data.previous.gameId));
+  const rooms = $derived(withoutLeftRooms(data.rooms));
 
   // 並べ替えで指の下に来た別の★を続けて押してしまうのを防ぐ。
   const POINTER_GUARD_MS = 400;
@@ -156,13 +158,13 @@
     {/if}
   </GreenBand>
 
-  {#if data.rooms.length}
+  {#if rooms.length}
     <section class="rooms" aria-labelledby="lobby-rooms">
       <div class="room-heading">
         <h2 id="lobby-rooms">公開ルーム</h2>
-        <span>{data.rooms.length}件</span>
+        <span>{rooms.length}件</span>
       </div>
-      <RoomList rooms={data.rooms} account={data.account} showGame />
+      <RoomList {rooms} account={data.account} showGame />
     </section>
   {/if}
   <section class="games" aria-labelledby="lobby-games">

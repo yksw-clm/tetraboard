@@ -11,7 +11,7 @@
     suspensionFeedback,
     type FeedbackKind,
   } from "#lib/feedback/kinds.ts";
-  import { post } from "#lib/room/connection.ts";
+  import { post } from "#lib/room/request.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { feedbackMeta } from "#lib/shell/page-meta.ts";
   import type { PageProps } from "./$types";

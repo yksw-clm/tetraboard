@@ -26,6 +26,7 @@
     chat,
     unread = false,
     homeLabel = "退室",
+    homeDisabled = false,
     homeIcon,
     rightLabel,
     mobileSubtitle,
@@ -48,6 +49,8 @@
     chat?: () => void;
     unread?: boolean;
     homeLabel?: string;
+    /** 退室の途中など、押せなくするとき。 */
+    homeDisabled?: boolean;
     homeIcon?: Snippet;
     rightLabel?: string;
     mobileSubtitle?: string;
@@ -134,10 +137,18 @@
 
 <header class={layoutClass} class:with-menu={soundMenu || appearance || report || rules}>
   <div class="desktop exit">
-    <Button onclick={home}>{@render (homeIcon ?? exitIcon)()}{homeLabel}</Button>
+    <Button disabled={homeDisabled} onclick={home}>
+      {@render (homeIcon ?? exitIcon)()}{homeLabel}
+    </Button>
   </div>
   <div class="mobile">
-    <Button variant="ghost" size="icon" aria-label={homeLabel} onclick={home}>
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={homeLabel}
+      disabled={homeDisabled}
+      onclick={home}
+    >
       {@render (homeIcon ?? exitIcon)()}
     </Button>
   </div>

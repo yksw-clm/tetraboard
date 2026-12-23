@@ -10,11 +10,16 @@
     rank,
     remaining,
     close,
+    home,
+    leaving = false,
   }: {
     gameName: string;
     rank?: number;
     remaining: number;
     close: () => void;
+    /** 「ロビーへ」。席の人は退室してから移る（ADR 0162）。 */
+    home: () => void;
+    leaving?: boolean;
   } = $props();
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
@@ -34,7 +39,7 @@
     <SheetActions>
       <div class="actions">
         <Button size="large" variant="primary" onclick={close}>観戦を続ける</Button>
-        <Button size="large" href="/">ロビーへ</Button>
+        <Button size="large" disabled={leaving} onclick={home}>ロビーへ</Button>
       </div>
     </SheetActions>
   </section>

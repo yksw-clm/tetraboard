@@ -1,7 +1,7 @@
 import { goto } from "$app/navigation";
 import type { Account } from "#lib/auth.ts";
 import { setArrivalNotice } from "#lib/room/arrival-notice.ts";
-import { requestJoin } from "#lib/room/connection.ts";
+import { requestJoin } from "#lib/room/request.ts";
 
 /** 参加できなかった理由を、ルームの画面に出すお知らせにする（ADR 0042 決定 4）。 */
 function noticeFor(code: string | undefined): string {
