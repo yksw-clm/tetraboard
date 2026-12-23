@@ -30,8 +30,9 @@ export async function readBodyBytes(
 export async function readBody(
   request: Request,
   allowEmpty: boolean,
+  maxBytes = MAX_BODY_BYTES,
 ): Promise<Record<string, unknown> | null> {
-  const bytes = await readBodyBytes(request, MAX_BODY_BYTES);
+  const bytes = await readBodyBytes(request, maxBytes);
   if (bytes === null || bytes === "too_large") return null;
   if (bytes.byteLength === 0) return allowEmpty ? {} : null;
   const isJson = request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json");

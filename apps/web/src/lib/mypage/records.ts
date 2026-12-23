@@ -55,6 +55,7 @@ export interface MypageData {
   ratings: RatingPoint[];
   trends: RatingPoint[];
   tournamentWins: TournamentWins[];
+  knockouts: { gameId: string; games: number; knockouts: number; perfect: number }[];
 }
 
 export function resultLabel(result: MatchResult) {

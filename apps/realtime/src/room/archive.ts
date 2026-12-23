@@ -21,6 +21,7 @@ interface MatchArchive {
   eventsJson: string;
   players: readonly SeatOccupant[];
   turnOrder: readonly number[] | null;
+  knockouts: readonly number[] | null;
   outcome: Outcome<unknown>;
 }
 
@@ -58,8 +59,8 @@ export function archiveMatch(
       if (placement === undefined) throw new Error(`結果に席がない: ${seat}`);
       return db
         .prepare(
-          `INSERT INTO match_players (match_id, seat, kind, account_id, rank, team, cpu_level, ended_at, turn_order)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+          `INSERT INTO match_players (match_id, seat, kind, account_id, rank, team, cpu_level, ended_at, turn_order, knockouts)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
         )
         .bind(
           match.id,
@@ -72,6 +73,7 @@ export function archiveMatch(
           // 本人の最新の対局を索引で 1 行だけ引くために、終局の時刻を席の行にも持つ（ADR 0030）。
           match.endedAt,
           match.turnOrder?.[seat] ?? null,
+          match.knockouts?.[seat] ?? null,
         );
     }),
     db

@@ -11,6 +11,7 @@ import { afterEach, assert, expect, test, vi } from "vitest";
 import { START_SWITCH_NAME, StartSwitch } from "../src/start-switch.ts";
 import { readAlarm, runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { connect, humans, pendingPlayer, snapshot, unwrap } from "./rated-room-fixture.ts";
+import { waitWithFrozenDate } from "./wait.ts";
 
 const pausedError = { ok: false, error: { code: "match_start_paused" } };
 const ratedError = { ok: false, error: { code: "rated_room" } };
@@ -332,7 +333,7 @@ test("保存後は終局の盤を残し、Alarm をすぐには掛け直さな�
   expect(await readAlarm(room)).toBeGreaterThan(Date.now());
   first.close(1000);
   second.close(1000);
-  await vi.waitFor(async () => expect(await readAlarm(room)).toBe(Date.now()));
+  await waitWithFrozenDate(async () => expect(await readAlarm(room)).toBe(Date.now()));
   await runAlarmLikeProduction(room);
   expect(await room.ratedEntryStatus({ accountId: "p1" })).toBe("room_not_found");
 });

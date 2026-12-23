@@ -19,6 +19,7 @@ import { handleRequest } from "../src/ws-route.ts";
 import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
 import { snapshot, connect, pendingPlayer } from "./rated-room-fixture.ts";
 import { ticketProtocolHeaders } from "./socket-headers.ts";
+import { waitWithFrozenDate } from "./wait.ts";
 
 const openGames = vi.hoisted(() => {
   vi.resetModules();
@@ -799,9 +800,12 @@ test("補充の組を作っている間に切れたら、ルームの期限で�
   const a = await join("a", "four-shogi");
   const id = await duringCpuCreate(async () => {
     a.ws.close();
-    await expect
-      .poll(async () => (await rows()).find((row) => row.account_id === prefix + "a"))
-      .toMatchObject({ state: "matching", disconnected_at: Date.now() });
+    await waitWithFrozenDate(async () =>
+      expect((await rows()).find((row) => row.account_id === prefix + "a")).toMatchObject({
+        state: "matching",
+        disconnected_at: Date.now(),
+      }),
+    );
   });
   const game = room(id);
   const { rated } = await snapshot(game);

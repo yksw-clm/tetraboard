@@ -1,6 +1,7 @@
 import { createClock, passTurn, replay, stopClock } from "@tetraboard/game-core";
 import { assert, expect, test } from "vitest";
 import {
+  countKnockouts,
   fourShogi as game,
   type FourShogiAction,
   type FourShogiEvent,
@@ -355,4 +356,33 @@ test("開始時に席ごとの手番を記録する", () => {
     expect(order?.[seat!]).toBe(next);
     expect(game.turnOrder?.(state)).toEqual(order);
   }
+});
+
+test("着手で詰ませた相手だけを指した席の撃破に数える", () => {
+  const events: FourShogiEvent[] = [
+    {
+      type: "played",
+      at: 1,
+      seat: 2,
+      action: { type: "move", from: { x: 1, y: 1 }, to: { x: 1, y: 2 }, promote: false },
+      eliminated: [
+        { seat: 0, reason: "checkmate" },
+        { seat: 1, reason: "checkmate" },
+        { seat: 2, reason: "checkmate" },
+        { seat: 3, reason: "no_legal_actions" },
+      ],
+    },
+    {
+      type: "forfeited",
+      at: 2,
+      seat: 0,
+      reason: "resigned",
+      eliminated: [{ seat: 1, reason: "checkmate" }],
+    },
+  ];
+  expect(countKnockouts(events)).toEqual([0, 0, 2, 0]);
+  expect(game.knockouts?.(initial(), events)).toEqual([0, 0, 2, 0]);
+  expect(
+    game.knockouts?.(game.initialState({ ...settings, mode: "doubles" }, 4), events),
+  ).toBeNull();
 });

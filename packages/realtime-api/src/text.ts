@@ -43,19 +43,32 @@ function allowsGrapheme(segment: string): boolean {
   return true;
 }
 
-function containsUrl(text: string): boolean {
-  return /http|www\.|[a-z0-9]\.[a-z]{2,}/i.test(text);
+export function textLooksLikeUrl(text: string): boolean {
+  return /http|www\.|[a-z0-9]\.[a-z]{2,}/i.test(textSkeleton(text));
 }
 
-export function parsePlainText(input: unknown, maxGraphemes: number): string | null {
+function parseText(input: string, maxGraphemes: number, multiline: boolean): string | null {
   // トリムで消える制御文字と U+FEFF も先に確かめる。
-  if (typeof input !== "string" || /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\uFEFF]/u.test(input)) return null;
-  const text = input.trim();
+  const checked = multiline ? input.replaceAll("\n", "") : input;
+  if (/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\uFEFF]/u.test(checked)) return null;
+  const trimmed = input.trim();
+  const text = multiline ? trimmed.replace(/\n{3,}/g, "\n\n") : trimmed;
   if (text === "") return null;
 
   let length = 0;
   for (const { segment } of graphemes.segment(text)) {
     if (++length > maxGraphemes || !allowsGrapheme(segment)) return null;
   }
-  return containsUrl(textSkeleton(text)) ? null : text;
+  return text;
+}
+
+export function parsePlainText(input: unknown, maxGraphemes: number): string | null {
+  const text = typeof input === "string" ? parseText(input, maxGraphemes, false) : null;
+  return text === null || textLooksLikeUrl(text) ? null : text;
+}
+
+export function parseMultilineText(input: unknown, maxGraphemes: number): string | null {
+  return typeof input === "string"
+    ? parseText(input.replace(/\r\n?/g, "\n"), maxGraphemes, true)
+    : null;
 }
