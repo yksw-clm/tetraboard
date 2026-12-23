@@ -1,3 +1,4 @@
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { reversi } from "@tetraboard/reversi";
@@ -52,8 +53,8 @@ async function indexedSeats(roomId: string) {
 
 async function connect(room: DurableObjectStub & GameRoomRpc, playerId: string | null) {
   const { ticket } = unwrap(await room.issueTicket({ playerId }));
-  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-    headers: { Upgrade: "websocket" },
+  const { webSocket } = await room.fetch("https://example.com/", {
+    headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
   });
   assert(webSocket);
   webSocket.accept();
@@ -270,8 +271,8 @@ test("5分ごとの Alarm は通知がなくても着席者の接続を数え直
     const room = await create(id);
     unwrap(await room.join({ playerId: "host" }));
     const { ticket } = unwrap(await room.issueTicket({ playerId: "host" }));
-    const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-      headers: { Upgrade: "websocket" },
+    const { webSocket } = await room.fetch("https://example.com/", {
+      headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
     });
     assert(webSocket);
     webSocket.accept();

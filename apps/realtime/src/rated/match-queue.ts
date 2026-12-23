@@ -101,7 +101,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     if (!gameId || !isQueueOpen(gameId)) return new Response(null, { status: 404 });
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response(null, { status: 426 });
-    const ticket = consume(this.#sql, readTicket(request)?.token ?? "");
+    const ticket = consume(this.#sql, readTicket(request) ?? "");
     if (!ticket || ticket.gameId !== gameId) return new Response(null, { status: 401 });
     const { accountId, rating, issuedAt, session } = ticket;
     const now = Date.now();

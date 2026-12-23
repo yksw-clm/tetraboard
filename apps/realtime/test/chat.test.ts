@@ -1,3 +1,4 @@
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 import { runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import {
@@ -23,8 +24,8 @@ async function connect(
   viewerId: string | null,
 ) {
   const { ticket } = unwrap(await room.issueTicket({ playerId: viewerId }));
-  const { webSocket } = await room.fetch("https://example.com/?ticket=" + ticket, {
-    headers: { Upgrade: "websocket" },
+  const { webSocket } = await room.fetch("https://example.com/", {
+    headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
   });
   assert(webSocket);
   const queued: ServerMessage[] = [];

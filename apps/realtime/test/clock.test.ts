@@ -1,3 +1,4 @@
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
@@ -38,8 +39,8 @@ async function startGame(name: string) {
   unwrap(await room.join({ playerId: guestId }));
   // 終局後も状態と棋譜を確かめられるよう、着席者の接続を残す。
   const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
-  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-    headers: { Upgrade: "websocket" },
+  const { webSocket } = await room.fetch("https://example.com/", {
+    headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
   });
   assert(webSocket);
   webSocket.accept();

@@ -1,3 +1,4 @@
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 import type {
   GameRoomRpc,
   RatedSeatInput,
@@ -27,8 +28,8 @@ export async function snapshot(room: GameRoomRpc) {
 
 export async function connect(room: DurableObjectStub & GameRoomRpc, playerId: string | null) {
   const { ticket } = unwrap(await room.issueTicket({ playerId }));
-  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-    headers: { Upgrade: "websocket" },
+  const { webSocket } = await room.fetch("https://example.com/", {
+    headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
   });
   assert(webSocket);
   webSocket.accept();

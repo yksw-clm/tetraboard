@@ -96,7 +96,7 @@ export function originFor(target: Target) {
   return origins[target];
 }
 
-export function endpoint(origin: string, path: string, ticket?: string) {
+export function endpoint(origin: string, path: string, webSocket = false) {
   const url = new URL(path, origin);
   if (
     !Object.values(origins).some((allowed) => allowed === origin && url.origin === allowed) ||
@@ -105,9 +105,8 @@ export function endpoint(origin: string, path: string, ticket?: string) {
   ) {
     throw new Error("送り先が許可されていません。");
   }
-  if (ticket !== undefined) {
+  if (webSocket) {
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    url.searchParams.set("ticket", ticket);
   }
   return url;
 }
