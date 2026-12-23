@@ -1,4 +1,4 @@
-import { avatarKind, coverKind } from "#lib/images/kinds.ts";
+import { avatarKind, coverKind, imageContentType } from "#lib/images/kinds.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -6,7 +6,6 @@ import { render } from "vitest-browser-svelte";
 import "@tetraboard/ui/tokens.css";
 import { testProfile } from "../../../test/profile";
 import { checkImage } from "#lib/images/check.ts";
-import { encodeAvatar } from "#lib/profile/image-bytes.ts";
 import { encodePalettePng } from "#lib/profile/avatar-png.ts";
 import { supportsAvatarResize } from "#lib/profile/avatar-source.ts";
 import { avatarTestCanvas, selectAvatarFile, selectTestImage } from "./avatar-test-image";
@@ -115,19 +114,6 @@ test("375×548 の切り抜きでつまみと見本が収まり、矢印と 0 �
   expect(previewImage.naturalHeight).toBe(256);
 });
 
-test("WebP が作れないとき、透過 PNG を作ってサーバーの検査を通す", async () => {
-  const canvas = avatarTestCanvas(256, 256);
-  canvas.getContext("2d")!.clearRect(0, 0, 12, 12);
-  const toBlob = vi.spyOn(canvas, "toBlob").mockImplementation((callback) => callback(null));
-  const result = await encodeAvatar(canvas);
-  expect(toBlob).toHaveBeenCalledExactlyOnceWith(expect.any(Function), "image/webp", 0.9);
-  expect(result).toBeTypeOf("object");
-  if (typeof result === "string") throw new Error(result);
-  const checked = checkImage(new Uint8Array(await result.blob.arrayBuffer()), avatarKind);
-  expect(checked).toEqual({ format: "png" });
-  expect(result.blob.type).toBe("image/png");
-});
-
 test("パレット PNG を開き直すと近い色になり、透過も保たれる", async () => {
   const image = new ImageData(256, 256);
   image.data.set([40, 178, 210, 128, 180, 220, 15, 127]);
@@ -156,6 +142,131 @@ async function openImagePicker() {
   await page.getByRole("button", { name: "アイコンを変える" }).click();
   return document.querySelector<HTMLInputElement>('input[type="file"]')!;
 }
+
+function canvasBlob(canvas: HTMLCanvasElement, type: string) {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(type))), type);
+  });
+}
+
+async function saveTestAvatar(file: File, expectedType: string) {
+  const send = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    if (input === "/api/account/images/avatars") return Response.json({ id: "new-avatar" });
+    return Response.json({});
+  });
+  try {
+    selectAvatarFile(await openImagePicker(), file);
+    const crop = page.getByRole("dialog", { name: "画像の切り抜き" });
+    await crop.getByRole("button", { name: "決める" }).click();
+    await expect.element(page.getByRole("radio", { name: "自分の画像" })).toBeChecked();
+    await page.getByRole("button", { name: "保存", exact: true }).click();
+    await expect.poll(() => send.mock.calls.length).toBe(2);
+    const [url, options] = send.mock.calls[0]!;
+    expect(url).toBe("/api/account/images/avatars");
+    const image = options!.body as Blob;
+    const checked = checkImage(new Uint8Array(await image.arrayBuffer()), avatarKind);
+    expect(checked && imageContentType(checked.format)).toBe(expectedType);
+    expect(image.type).toBe(expectedType);
+    return image;
+  } finally {
+    send.mockRestore();
+  }
+}
+
+async function avatarPixels(blob: Blob) {
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    return context;
+  } finally {
+    bitmap.close();
+  }
+}
+
+test.each([
+  { transparent: false, fallback: "image/jpeg" },
+  { transparent: true, fallback: "image/png" },
+])(
+  "WebKit で透明部分の有無に合わせてアイコンを書き出す ($fallback)",
+  async ({ transparent, fallback }) => {
+    const canvas = avatarTestCanvas(256, 256);
+    if (transparent) canvas.getContext("2d")!.clearRect(0, 0, 64, 64);
+    const webp = await canvasBlob(canvas, "image/webp");
+    const png = await canvasBlob(canvas, "image/png");
+    const image = await saveTestAvatar(
+      new File([png], "avatar.png", { type: "image/png" }),
+      webp.type === "image/webp" ? webp.type : fallback,
+    );
+    const context = await avatarPixels(image);
+    expect(context.getImageData(32, 32, 1, 1).data[3]).toBe(transparent ? 0 : 255);
+    expect(context.getImageData(128, 128, 1, 1).data[3]).toBe(255);
+  },
+);
+
+test("EXIF の向き 6 を切り抜きに反映する", async () => {
+  const canvas = avatarTestCanvas(320, 256);
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#f00";
+  context.fillRect(0, 0, 320, 128);
+  context.fillStyle = "#00f";
+  context.fillRect(0, 128, 320, 128);
+  const jpeg = await canvasBlob(canvas, "image/jpeg");
+  // APP1 の Exif に、ビッグエンディアンの TIFF と Orientation (0x0112) を入れる。
+  const orientation = Uint8Array.of(
+    0xff,
+    0xe1,
+    0,
+    34,
+    0x45,
+    0x78,
+    0x69,
+    0x66,
+    0,
+    0,
+    0x4d,
+    0x4d,
+    0,
+    42,
+    0,
+    0,
+    0,
+    8,
+    0,
+    1,
+    1,
+    0x12,
+    0,
+    3,
+    0,
+    0,
+    0,
+    1,
+    0,
+    6,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+  );
+  const file = new File([jpeg.slice(0, 2), orientation, jpeg.slice(2)], "rotated.jpg", {
+    type: "image/jpeg",
+  });
+  const webp = await canvasBlob(canvas, "image/webp");
+  const image = await saveTestAvatar(file, webp.type === "image/webp" ? webp.type : "image/jpeg");
+  const pixels = await avatarPixels(image);
+  const left = pixels.getImageData(64, 128, 1, 1).data;
+  const right = pixels.getImageData(192, 128, 1, 1).data;
+  expect(left[0]).toBeLessThan(20);
+  expect(left[2]).toBeGreaterThan(235);
+  expect(right[0]).toBeGreaterThan(235);
+  expect(right[2]).toBeLessThan(20);
+});
 
 const dimensionsError = "画像の寸法が大きすぎます。小さくしてから選んでください。";
 
