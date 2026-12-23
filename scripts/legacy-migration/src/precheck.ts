@@ -67,8 +67,14 @@ const pendingChecks = [
 const whitespace =
   "char(9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279)";
 const trimmed = `trim(username, ${whitespace})`;
-const hex = "[0-9A-Fa-f]";
-const uuid = [8, 4, 4, 4, 12].map((length) => hex.repeat(length)).join("-");
+// D1 は LIKE と GLOB の型を 50 バイトまでしか受け付けない。UUID の形は、区切りの位置と、区切りを除いた
+// 32 字が十六進だけであることを、短い型と substr で見る。
+export const invalidPublicProfileId = `publicProfileId IS NOT NULL AND
+        (typeof(publicProfileId) <> 'text' OR length(CAST(publicProfileId AS BLOB)) <> 36
+          OR substr(publicProfileId, 9, 1) <> '-' OR substr(publicProfileId, 14, 1) <> '-'
+          OR substr(publicProfileId, 19, 1) <> '-' OR substr(publicProfileId, 24, 1) <> '-'
+          OR length(replace(publicProfileId, '-', '')) <> 32
+          OR replace(publicProfileId, '-', '') GLOB '*[^0-9A-Fa-f]*')`;
 const digit = "[0-9]";
 const isoPrefix = `${digit.repeat(4)}-${digit.repeat(2)}-${digit.repeat(2)}T*`;
 
@@ -166,9 +172,7 @@ async function run(
     invalid_public_profile_id: await count(
       "invalid_public_profile_id",
       `
-      SELECT COUNT(*) AS n FROM "user" WHERE publicProfileId IS NOT NULL AND
-        (typeof(publicProfileId) <> 'text' OR length(CAST(publicProfileId AS BLOB)) <> 36
-          OR publicProfileId NOT GLOB '${uuid}')
+      SELECT COUNT(*) AS n FROM "user" WHERE ${invalidPublicProfileId}
     `.trim(),
     ),
     guest_handle: await count(

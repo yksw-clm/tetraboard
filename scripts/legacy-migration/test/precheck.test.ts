@@ -2,7 +2,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { assertSelect, redactedDetail } from "../src/export.ts";
-import { precheck } from "../src/precheck.ts";
+import { invalidPublicProfileId, precheck } from "../src/precheck.ts";
 import { emptyDatabase, fakeLegacyD1, legacyEnv, workspace } from "./work.ts";
 
 const exists = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
@@ -247,4 +247,60 @@ test("誤りの文面は引用符の中を伏せ、200 文字に切る", () => {
     "no such column: ? near ? and ?",
   );
   expect(redactedDetail(["x".repeat(500)])).toHaveLength(200);
+});
+
+test("公開プロフィール ID の形の判定は、長い GLOB の型を使っていた前の文と同じ", () => {
+  const hex = "[0-9A-Fa-f]";
+  const uuid = [8, 4, 4, 4, 12].map((length) => hex.repeat(length)).join("-");
+  const before = `publicProfileId IS NOT NULL AND
+        (typeof(publicProfileId) <> 'text' OR length(CAST(publicProfileId AS BLOB)) <> 36
+          OR publicProfileId NOT GLOB '${uuid}')`;
+  const valid = "0123abcd-ef45-6789-ABCD-ef0123456789";
+  const fixed: unknown[] = [
+    valid,
+    valid.toLowerCase(),
+    valid.toUpperCase(),
+    valid.slice(1),
+    valid + "0",
+    valid.replace("-", "0").replace("0123", "0-23"),
+    valid.replace(/-/gu, "0").slice(0, 32),
+    "0123abcd0ef45-6789-ABCD-ef012345678",
+    "0123abcd-ef45-6789-ABCD-ef012345678-",
+    "0123abcd-ef45-6789-ABCD-ef0123456-89",
+    valid.replace("a", "g"),
+    valid.replace("a", " "),
+    valid.replace("0", "０"),
+    valid.replace("-", "－"),
+    valid.slice(0, 35) + "é",
+    "",
+    " ".repeat(36),
+    "-".repeat(36),
+    null,
+    12345,
+    1.5,
+    new TextEncoder().encode(valid),
+  ];
+  const alphabet = ["0", "9", "a", "f", "A", "F", "g", "-", "０", " "];
+  let seed = 7;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+  const generated = Array.from({ length: 3000 }, () => {
+    const characters = [...valid];
+    for (let change = Math.floor(random() * 4); change >= 0; change--)
+      characters[Math.floor(random() * 36)] = alphabet[Math.floor(random() * alphabet.length)]!;
+    return characters.join("");
+  });
+  const db = emptyDatabase();
+  db.exec('CREATE TABLE "user" (publicProfileId)');
+  const insert = db.prepare('INSERT INTO "user" VALUES (?)');
+  for (const value of [...fixed, ...generated]) insert.run(value as never);
+  const flags = (condition: string) =>
+    db
+      .prepare(`SELECT rowid, (${condition}) AS bad FROM "user" ORDER BY rowid`)
+      .all()
+      .map(({ bad }) => bad);
+  const expected = flags(before);
+  expect(flags(invalidPublicProfileId)).toEqual(expected);
+  // 正しい形と、正しくない形の両方が入っている。
+  expect(expected.filter((bad) => bad === 0).length).toBeGreaterThan(3);
+  expect(expected.filter((bad) => bad === 1).length).toBeGreaterThan(fixed.length - 6);
 });

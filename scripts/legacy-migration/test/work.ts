@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach } from "vitest";
 import { repository } from "../src/paths.ts";
+import { d1LimitViolations } from "./d1-limits.ts";
 
 const directories: string[] = [];
 const databases: DatabaseSync[] = [];
@@ -46,6 +47,8 @@ export function fakeLegacyD1(db: DatabaseSync) {
   const fetcher: typeof fetch = async (_input, request) => {
     const query = JSON.parse(String(request?.body)) as (typeof queries)[number];
     queries.push(query);
+    const problems = d1LimitViolations(query.sql, query.params);
+    if (problems.length) throw new Error(`本物の D1 の制限に当たる: ${problems.join("、")}`);
     const results = db.prepare(query.sql).all(...query.params);
     return Response.json({ success: true, result: [{ success: true, results }] });
   };
