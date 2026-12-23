@@ -36,7 +36,6 @@
     suspended: () => void;
   } = $props();
 
-  const cpuFillNotice = false;
   const desktop = new MediaQuery("min-width: 1024px");
   const Overlay = $derived(desktop.current ? Dialog : Sheet);
   const queue = $derived(ratedQueueSettings[game.id]);
@@ -176,7 +175,7 @@
           <span class="visually-hidden">経った時間</span>
           {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
         </p>
-        {#if cpuFillNotice}<p class="hint">
+        {#if view.cpuFill && !view.paused}<p class="hint">
             {queue.fillAfterMs / 1000}秒たつと CPU と対局します
           </p>{/if}
       {/if}

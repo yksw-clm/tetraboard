@@ -1,6 +1,7 @@
 import { activeSuspensionSql } from "@tetraboard/realtime-api";
 import { readCookie, setCookie } from "../account/cookie";
 import { hashSessionToken, isSessionToken, type Session } from "../account/session";
+import { endSessionInBackground, type SessionSockets } from "./end-session";
 
 async function candidateHash(request: Request) {
   const token = readCookie(request, "guest-merge");
@@ -99,14 +100,27 @@ export async function mergeGuest(
   return new Response(null, { status: insert?.meta.changes ? 204 : 409, headers });
 }
 
-export async function discardGuest(db: D1Database, request: Request) {
+export async function discardGuest(
+  db: D1Database,
+  request: Request,
+  now: number,
+  sockets?: SessionSockets,
+) {
   const hash = await candidateHash(request);
   if (hash !== null) {
-    await db
-      .prepare(`DELETE FROM sessions WHERE token_hash = ?
-      AND NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = sessions.account_id)`)
-      .bind(hash)
-      .run();
+    // 行は消さず、期限を今にする。期限切れのゲストの行は、ルームの対局が保存されるまで
+    // 待つためにしばらく残り、そのあいだゲストの片付けの対象にならない（ADR 0157 決定 6）。
+    // 有効の境目（expires_at > 今）は account/session.ts とそろえる（ADR 0063）。
+    const guest = await db
+      .prepare(`UPDATE sessions SET expires_at = ?2 WHERE token_hash = ?1 AND expires_at > ?2
+      AND NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = sessions.account_id)
+      RETURNING account_id`)
+      .bind(hash, now)
+      .first<string>("account_id");
+    // ログアウトと同じく、そのセッションで開いていたルームと待ち行列の接続を閉じる。
+    if (guest !== null && sockets) {
+      endSessionInBackground(db, sockets, { playerId: guest, session: hash });
+    }
   }
   return new Response(null, { status: 204, headers: mergeHeaders(request) });
 }

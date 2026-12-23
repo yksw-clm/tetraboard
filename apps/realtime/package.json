@@ -9,6 +9,7 @@
     "test": "vitest --run && vitest --run --config vitest.config.node.ts"
   },
   "dependencies": {
+    "@tetraboard/account-deletion": "workspace:*",
     "@tetraboard/client-address": "workspace:*",
     "@tetraboard/error-log": "workspace:*",
     "@tetraboard/four-gomoku": "workspace:*",

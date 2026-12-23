@@ -38,7 +38,12 @@ export type Player = Candidate & {
 };
 
 export type Progress =
-  | { step: "entries"; gameId: string; settings: unknown; accountIds: string[] }
+  | ({
+      step: "entries";
+      gameId: string;
+      settings: unknown;
+      accountIds: string[];
+    } & ({ order?: never; tierId?: never } | { order: (string | null)[]; tierId: string }))
   | { step: "create"; input: CreateRatedRoomInput; attempts: number }
   | { step: "release"; discard: boolean; deleted: string[]; keepEntries?: boolean };
 

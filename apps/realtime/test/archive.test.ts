@@ -1,3 +1,4 @@
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
@@ -31,8 +32,8 @@ async function start(name: string) {
 
 async function connect(room: Room, playerId: string) {
   const { ticket } = unwrap(await room.issueTicket({ playerId }));
-  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-    headers: { Upgrade: "websocket" },
+  const { webSocket } = await room.fetch("https://example.com/", {
+    headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
   });
   assert(webSocket);
   webSocket.accept();
@@ -171,8 +172,8 @@ test("待機中のルームは期限前に残り、期限後に接続とスト�
   expect(unwrap(await room.snapshot({ playerId: null })).status).toBe("waiting");
 
   const { ticket } = unwrap(await room.issueTicket({ playerId: null }));
-  const response = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-    headers: { Upgrade: "websocket" },
+  const response = await room.fetch("https://example.com/", {
+    headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
   });
   const ws = response.webSocket;
   assert(ws);

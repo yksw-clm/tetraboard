@@ -32,7 +32,7 @@ export async function matchStartPaused() {
   }
 }
 
-export function shuffle(ids: string[]) {
+export function shuffle<T>(ids: T[]) {
   const remaining = [...ids];
   return ids.flatMap(() => remaining.splice(Math.floor(Math.random() * remaining.length), 1));
 }
@@ -42,21 +42,25 @@ type Entries = Extract<Progress, { step: "entries" }>;
 async function snapshots(
   db: D1Database,
   roomId: string,
-  { gameId, settings, accountIds }: Entries,
+  { gameId, settings, accountIds, order, tierId }: Entries,
 ): Promise<CreateRatedRoomInput> {
   // 方式はゲームの定義で選ぶ。席の数からは決めない（ADR 0122 決定 1）。
   const initial =
     findGame(gameId)?.rating === "elo"
       ? { rating: eloPolicy.initialRating, sigma: null, games: 0 }
       : { rating: skillPolicy.mu, sigma: skillPolicy.sigma, games: 0 };
+  async function human(playerId: string) {
+    const rating = await db
+      .prepare("SELECT rating, sigma, games FROM ratings WHERE account_id = ? AND game_id = ?")
+      .bind(playerId, gameId)
+      .first<RatedTicketInput["rating"]>();
+    return { kind: "human" as const, playerId, ...(rating ?? initial) };
+  }
+
   const seats = await Promise.all(
-    accountIds.map(async (playerId) => {
-      const rating = await db
-        .prepare("SELECT rating, sigma, games FROM ratings WHERE account_id = ? AND game_id = ?")
-        .bind(playerId, gameId)
-        .first<RatedTicketInput["rating"]>();
-      return { kind: "human" as const, playerId, ...(rating ?? initial) };
-    }),
+    order
+      ? order.map((id) => (id === null ? { kind: "cpu" as const, tierId } : human(id)))
+      : accountIds.map(human),
   );
   return { roomId, gameId, settings, seats };
 }

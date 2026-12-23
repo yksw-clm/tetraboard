@@ -348,7 +348,7 @@ export const ratedQueueClose = {
 } as const;
 
 export type RatedQueueMessage =
-  | { type: "waiting"; others: number; paused: boolean }
+  | { type: "waiting"; others: number; paused: boolean; cpuFill?: boolean }
   | { type: "matched"; roomId: string }
   | { type: "rated_in_progress"; roomId: string; status: "playing" | "finished" };
 
