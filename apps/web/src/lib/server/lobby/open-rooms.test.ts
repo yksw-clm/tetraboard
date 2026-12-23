@@ -5,7 +5,7 @@ import { fourReversi } from "@tetraboard/four-reversi";
 import { shogi } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
 import { autoAvatar, avatarPresets } from "#lib/profile/avatars.ts";
-import { openRoomsStatement, readOpenRooms } from "./open-rooms";
+import { openRoomPlayersStatement, openRoomsStatement, readOpenRooms } from "./open-rooms";
 
 test("公開ルームは本人、空席あり、満席、対局中の順に読み、ロビーとゲームで絞る", async () => {
   const insert = env.DB.prepare(`INSERT INTO open_rooms
@@ -293,22 +293,25 @@ test("各区分に古いルームが増えても一覧が読む行数は増え�
       (?2 + n) * 5 + rank
     FROM samples CROSS JOIN categories`);
   const settings = JSON.stringify(shogi.defaultSettings);
+  // ロビーは全ゲームを読む。ゲームが 1 つだと、ゲームの索引でも新しい順に読めてしまう。
+  const lobbyGames = [shogi.id, fourShogi.id, fourReversi.id, fourGomoku.id];
+  // ルームの文と、同じルームの席のプロフィールを読む文の両方を測る。
   const readLists = () =>
-    Promise.all([
-      // ロビーは全ゲームを読む。ゲームが 1 つだと、ゲームの索引でも新しい順に読めてしまう。
-      openRoomsStatement(db, null, [shogi.id, fourShogi.id, fourReversi.id, fourGomoku.id]).all(),
-      openRoomsStatement(db, null, shogi.id).all(),
-    ]);
+    Promise.all(
+      [lobbyGames, shogi.id].flatMap((game) => [
+        openRoomsStatement(db, null, game).all(),
+        openRoomPlayersStatement(db, null, game).all(),
+      ]),
+    );
 
   await insert.bind(60, 600, shogi.id, settings).run();
-  const [lobby, game] = await readLists();
-  expect(lobby.results).toHaveLength(4);
-  expect(game.results).toHaveLength(50);
+  const before = await readLists();
+  expect(before.map(({ results }) => results.length)).toEqual([4, 1, 50, 1]);
 
   await insert.bind(600, 0, shogi.id, settings).run();
-  const [largerLobby, largerGame] = await readLists();
-  expect(largerLobby.results).toEqual(lobby.results);
-  expect(largerGame.results).toEqual(game.results);
-  expect(largerLobby.meta.rows_read).toBeLessThanOrEqual(lobby.meta.rows_read);
-  expect(largerGame.meta.rows_read).toBeLessThanOrEqual(game.meta.rows_read);
-}, 1000);
+  const after = await readLists();
+  after.forEach((read, index) => {
+    expect(read.results).toEqual(before[index]!.results);
+    expect(read.meta.rows_read).toBeLessThanOrEqual(before[index]!.meta.rows_read);
+  });
+});
