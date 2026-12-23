@@ -101,12 +101,13 @@ jobs:
                   force=true
                 else
                   node_modules/.bin/cf workers deployments list --worker "$worker" --per-page 5 > "$deployments" || : > "$deployments"
-                  version_id=$(bun "$script" active-version "$deployments")
+                  version_id=$(bun "$script" active-version "$deployments") || version_id=""
                   if [[ -n "$version_id" ]]; then
                     node_modules/.bin/cf workers versions get "$version_id" --worker "$worker" > "$version" || : > "$version"
                   fi
                 fi
-                decision=$(bun "$script" decide --force "$force" --fingerprint "$fingerprint" --deployments "$deployments" --version "$version")
+                decision=$(bun "$script" decide --force "$force" --fingerprint "$fingerprint" --deployments "$deployments" --version "$version") ||
+                  decision=$'deploy=true\nreason=判断の道具が失敗したので上げます'
                 reason=${decision#*$'\n'reason=}
                 deployment_args+=(--durable-objects-code-update-mode "$DURABLE_OBJECTS_UPDATE")
                 update="$DURABLE_OBJECTS_UPDATE"

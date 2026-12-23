@@ -36,19 +36,19 @@ function record(value: unknown): Record<string, unknown> | undefined {
 function activeVersionId(deploymentsJson: string) {
   const deployments = record(parseJson(deploymentsJson))?.deployments;
   if (!Array.isArray(deployments)) return undefined;
-  let latest: Record<string, unknown> | undefined;
-  let latestTime = -Infinity;
-  for (const entry of deployments) {
-    const deployment = record(entry);
-    if (!deployment || typeof deployment.created_on !== "string") return undefined;
-    const time = Date.parse(deployment.created_on);
-    if (!Number.isFinite(time)) return undefined;
-    if (time > latestTime) {
-      latest = deployment;
-      latestTime = time;
-    }
+  // Cloudflare API: "The first deployment in the list is the latest deployment actively serving traffic."
+  const [first, ...others] = deployments;
+  const active = record(first);
+  if (!active || typeof active.created_on !== "string") return undefined;
+  const activeTime = Date.parse(active.created_on);
+  if (!Number.isFinite(activeTime)) return undefined;
+  for (const entry of others) {
+    const createdOn = record(entry)?.created_on;
+    if (typeof createdOn !== "string") return undefined;
+    const time = Date.parse(createdOn);
+    if (!Number.isFinite(time) || time > activeTime) return undefined;
   }
-  const versions = latest?.versions;
+  const versions = active.versions;
   if (!Array.isArray(versions) || versions.length !== 1) return undefined;
   const version = record(versions[0]);
   if (version?.percentage !== 100 || typeof version.version_id !== "string") return undefined;

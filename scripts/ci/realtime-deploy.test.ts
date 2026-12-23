@@ -42,14 +42,20 @@ const older = { ...current, created_on: "2026-12-19T00:00:00Z", versions: [] };
 const matching = {
   force: false,
   fingerprint: hash,
-  deploymentsJson: JSON.stringify({ deployments: [older, current] }),
+  deploymentsJson: JSON.stringify({ deployments: [current, older] }),
   versionJson: JSON.stringify({
     annotations: { "workers/message": `realtime-fingerprint:${hash}` },
   }),
 };
 
-test("最新のデプロイが単一の版に 100% を割り当て、その指紋が同じときは飛ばす", () => {
+test("先頭が最新で単一の版に 100% を割り当て、その指紋が同じときは飛ばす", () => {
   expect(decide(matching)).toMatchObject({ deploy: false });
+});
+
+test("同じ作成日時のデプロイが後ろにあっても先頭の版を使う", () => {
+  const tied = { ...older, created_on: current.created_on };
+  const deploymentsJson = JSON.stringify({ deployments: [current, tied] });
+  expect(decide({ ...matching, deploymentsJson })).toMatchObject({ deploy: false });
 });
 
 test("手動で必ず上げる指定があれば指紋が同じでも上げる", () => {
@@ -60,19 +66,31 @@ test.each([
   ["デプロイの JSON が壊れている", { deploymentsJson: "{" }],
   ["デプロイがない", { deploymentsJson: '{"deployments":[]}' }],
   [
-    "作成日時が読めない",
+    "先頭の作成日時が読めない",
     { deploymentsJson: JSON.stringify({ deployments: [{ ...current, created_on: "" }] }) },
+  ],
+  [
+    "後ろの作成日時が読めない",
+    {
+      deploymentsJson: JSON.stringify({
+        deployments: [current, { ...older, created_on: "invalid" }],
+      }),
+    },
+  ],
+  [
+    "先頭より新しいデプロイが後ろにある",
+    { deploymentsJson: JSON.stringify({ deployments: [older, current] }) },
   ],
   [
     "最新のデプロイが複数の版を使っている",
     {
       deploymentsJson: JSON.stringify({
         deployments: [
-          current,
           {
             created_on: "2026-12-21T00:00:00Z",
             versions: [...current.versions, { version_id: "other", percentage: 0 }],
           },
+          current,
         ],
       }),
     },
