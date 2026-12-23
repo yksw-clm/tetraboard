@@ -1257,6 +1257,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         ...(rated === undefined ? {} : { rated }),
         id: match.id,
         roomId,
+        tournamentId: room.tournament?.tournamentId ?? null,
         gameId,
         rulesVersion,
         seatCount,

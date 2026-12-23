@@ -927,6 +927,7 @@ test("大会の待合せは準備完了を表示せず、観戦に招待でき�
     startDeadline: 30_000,
     aborted: false,
     saved: false,
+    youReplaced: false,
   };
   const waiting: RoomSnapshot = { ...snapshot, status: "waiting", hostId: null, tournament };
   const screen = await render(RoomFrame, { ...props, view, snapshot: waiting });

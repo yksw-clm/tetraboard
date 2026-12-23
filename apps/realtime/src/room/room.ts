@@ -233,6 +233,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
             ...fixedInfo,
             tournamentId: tournament.tournamentId,
             endsAt: tournament.endsAt,
+            youReplaced: playerId !== null && tournament.replaced.includes(playerId),
           },
     rated:
       rated === null || fixedInfo === null
@@ -713,17 +714,35 @@ export function ratedEntryStatus(
     (occupant) => occupant?.kind === "human" && occupant.playerId === accountId,
   );
   if (seat === -1) return "none";
+  if (room.tournament !== null)
+    return tournamentEntryStatus(room, fixed, room.tournament, seat, ctx);
   // 取りやめの Alarm が遅れたり止まったりしても、期限を過ぎた印を片付けられるようにする。
+  if (!isStarted(room)) return fixedStartExpired(room, ctx.now) ? "none" : "playing";
+  if (game.outcome(state) !== null) return "finished";
+  return hasActiveSeat(room, seat, ctx) ? "playing" : "finished";
+}
+
+/**
+ * 大会では、局から抜けた人と終局のあとの人を `none` と答え、保存を待たずに次の待ち合わせへ入れる。
+ * 始まる前は、Alarm が遅れたり止まったりしても、期限の処理で必ず CPU に替わる人（つながっていない人）と、
+ * 終わりの時刻までに始まらないルームの人を `none` にする（ADR 0179 決定 5）。
+ */
+function tournamentEntryStatus(
+  room: LoadedRoom,
+  fixed: FixedRoom,
+  { endsAt }: TournamentRoom,
+  seat: Seat,
+  ctx: DecideContext,
+): RoomEntryStatus {
   if (!isStarted(room)) {
-    if (room.tournament === null) return fixedStartExpired(room, ctx.now) ? "none" : "playing";
-    const { endsAt } = room.tournament;
-    // 期限の処理までは、接続して大会に残る可能性がある。交代後は席の検索で除かれる。
-    return ctx.now >= endsAt && tournamentStartAt(fixed, room.startsAt) >= endsAt
+    if (ctx.now >= endsAt && tournamentStartAt(fixed, room.startsAt) >= endsAt) return "none";
+    return fixedStartExpired(room, ctx.now) && room.disconnectedAt[seat] !== null
       ? "none"
       : "playing";
   }
-  if (game.outcome(state) !== null) return "finished";
-  return hasActiveSeat(room, seat, ctx) ? "playing" : "finished";
+  return room.game.outcome(room.state) === null && hasActiveSeat(room, seat, ctx)
+    ? "playing"
+    : "none";
 }
 
 export function hasActiveSeat(room: LoadedRoom, seat: Seat, ctx: DecideContext): boolean {

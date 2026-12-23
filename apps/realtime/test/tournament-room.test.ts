@@ -170,11 +170,15 @@ test("期限に未接続の人を CPU に替えて開始し、一覧に載せず
   expect(await indexed(input.roomId)).toBeNull();
 
   vi.setSystemTime(now + 30_000);
+  // Alarm が鳴る前でも、期限を過ぎてつながっていない人は CPU に替わる人として答える。
+  expect(await room.ratedEntryStatus({ accountId: "b" })).toBe("none");
+  expect(await room.ratedEntryStatus({ accountId: "a" })).toBe("playing");
   await runAlarmLikeProduction(room);
+  expect(unwrap(await room.snapshot({ playerId: "b" })).tournament?.youReplaced).toBe(true);
   expect(await snapshot(room)).toMatchObject({
     status: "playing",
     startsAt: null,
-    tournament: { startDeadline: null },
+    tournament: { startDeadline: null, youReplaced: false },
     seats: [human("a"), ...Array.from({ length: 3 }, () => ({ kind: "cpu", level: 2 }))],
   });
   expect(notifications.tournamentRoomStarted).toHaveBeenCalledExactlyOnceWith(input.tournamentId, {
@@ -276,18 +280,27 @@ test("席の操作と四人将棋の引分を断り、保存した終局の盤�
     );
   }
   vi.setSystemTime(now + 7000);
-  for (let i = 0; i < 3; i++) {
+  const first = pendingPlayer(await snapshot(room));
+  const others = ["a", "b", "c", "d"].filter((id) => id !== first);
+  expect(await room.ratedEntryStatus({ accountId: first })).toBe("playing");
+  unwrap(await room.resign({ playerId: first }));
+  // 抜けた人は保存を待たずに次の待ち合わせへ入れる（ADR 0179 決定 5）。
+  expect(await room.ratedEntryStatus({ accountId: first })).toBe("none");
+  expect(await room.ratedEntryStatus({ accountId: others[0] ?? "" })).toBe("playing");
+  for (let i = 0; i < 2; i++) {
     const current = await snapshot(room);
     if (current.status === "finished") break;
     unwrap(await room.resign({ playerId: pendingPlayer(current) }));
   }
-  expect(await room.ratedEntryStatus({ accountId: "d" })).toBe("finished");
+  for (const id of others) expect(await room.ratedEntryStatus({ accountId: id })).toBe("none");
   expect((await snapshot(room)).tournament?.saved).toBe(false);
   await runAlarmLikeProduction(room);
-  const match = await env.DB.prepare("SELECT id, rated FROM matches WHERE room_id = ?")
+  const match = await env.DB.prepare(
+    "SELECT id, rated, tournament_id FROM matches WHERE room_id = ?",
+  )
     .bind(input.roomId)
-    .first<{ id: string; rated: number }>();
-  expect(match?.rated).toBe(0);
+    .first<{ id: string; rated: number; tournament_id: string | null }>();
+  expect(match).toMatchObject({ rated: 0, tournament_id: input.tournamentId });
   expect(notifications.tournamentRoomSaved).toHaveBeenCalledExactlyOnceWith(input.tournamentId, {
     roomId: input.roomId,
     matchId: match?.id,

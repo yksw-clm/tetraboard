@@ -445,6 +445,7 @@
       currentName: currentChair && matchName(currentChair, cpuOptions),
       fixedSeats,
       tournamentAborted: snapshot?.tournament?.aborted,
+      replacedByCpu: snapshot?.tournament?.youReplaced,
     })}
     {waiting}
     {ready}

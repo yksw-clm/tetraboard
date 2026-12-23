@@ -184,6 +184,9 @@ export const STOPPED_TEXT: Record<StopReason, { readonly text: string; readonly 
 
 export const LEAVING_TEXT = "退室しています…";
 
+/** CPU に替わった人があとから来て、観戦になる理由（ADR 0179 決定 7）。 */
+export const REPLACED_BY_CPU_TEXT = "始まるまでに席に着かなかったので、CPU が代わりに指しています";
+
 export function statusText({
   leaving = false,
   closed = false,
@@ -206,6 +209,7 @@ export function statusText({
   currentName,
   fixedSeats = false,
   tournamentAborted = false,
+  replacedByCpu = false,
 }: {
   /** 退室やトップへ移る途中か。ほかのどの文よりも先に出す（ADR 0162）。 */
   leaving?: boolean;
@@ -233,6 +237,8 @@ export function statusText({
   /** 席が決まっていて、準備完了なしに、対局者がそろうと始まるルームか。 */
   fixedSeats?: boolean;
   tournamentAborted?: boolean;
+  /** 大会で、始まるまでに席に着かず CPU に替わった人が見ているか（ADR 0179 決定 7）。 */
+  replacedByCpu?: boolean;
 }): string {
   if (leaving) return LEAVING_TEXT;
   if (closed) return ROOM_CLOSED_TEXT;
@@ -242,6 +248,7 @@ export function statusText({
   if (!ready) return snapshotStatus ? "つなぎ直しています…" : "";
   const prefix = spectator ? "観戦中・" : "";
   if (snapshotStatus === "finished") return `${prefix}対局終了`;
+  if (replacedByCpu && snapshotStatus === "playing") return REPLACED_BY_CPU_TEXT;
   if (snapshotStatus === "waiting") {
     if (startsAt !== null) {
       return `${prefix}${countdownSeconds(startsAt, serverTime)} 秒後に始まります`;

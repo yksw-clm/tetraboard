@@ -260,6 +260,16 @@ test.each([
     { snapshotStatus: "waiting", allSeated: true, fixedSeats: true, startsAt: 3001 },
     "3 秒後に始まります",
   ],
+  [
+    "大会で CPU に替わった人が観戦する",
+    { spectator: true, snapshotStatus: "playing", replacedByCpu: true, currentName: "太郎" },
+    "始まるまでに席に着かなかったので、CPU が代わりに指しています",
+  ],
+  [
+    "大会で CPU に替わった人の終局",
+    { spectator: true, snapshotStatus: "finished", replacedByCpu: true },
+    "観戦中・対局終了",
+  ],
   ["終局", { snapshotStatus: "finished", myTurn: true }, "対局終了"],
   [
     "脱落",

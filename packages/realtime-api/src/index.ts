@@ -95,6 +95,8 @@ export interface TournamentRoomInfo {
   readonly startDeadline: number | null;
   readonly aborted: boolean;
   readonly saved: boolean;
+  /** 見ている人が、始まるまでに席に着かず、CPU に替わった人か（ADR 0179 決定 7）。 */
+  readonly youReplaced: boolean;
 }
 
 /** 大会のルームを取りやめた理由。誰もつながらない、全員退室、終わりの時刻、開始を止めている。 */
