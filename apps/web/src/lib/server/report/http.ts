@@ -1,6 +1,7 @@
 import { clientAddress } from "@tetraboard/client-address";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { parseReportNote, reportReasons } from "#lib/report/reasons.ts";
+import { readCover } from "#lib/server/profile/cover.ts";
 import { loadOwnProfile } from "#lib/server/profile/players.ts";
 import type { Session } from "../account/session";
 import { readBody } from "../read-body";
@@ -94,18 +95,24 @@ export async function reportResponse(
   const rpc = rooms.getByName(roomId);
   const room = await rpc.snapshot({ playerId: reporterId });
   if (!room.ok) return json({ error: { code: "target_not_found" } }, 404);
+  const createdAt = now();
   let resolved;
   switch (target.kind) {
     case "room_name":
       resolved = resolveTarget.room_name(target, room.value);
       break;
     case "account": {
-      const { name, avatar } = await loadOwnProfile(db, target.accountId);
+      const [{ name, avatar }, coverImage] = await Promise.all([
+        loadOwnProfile(db, target.accountId),
+        readCover(db, target.accountId, createdAt),
+      ]);
       resolved = resolveTarget.account(
         target,
         room.value,
         name,
         avatar.kind === "image" ? avatar.id : null,
+        coverImage,
+        reason,
       );
       break;
     }
@@ -126,8 +133,7 @@ export async function reportResponse(
   }
   if (resolved === null) return json({ error: { code: "target_not_found" } }, 404);
 
-  const { targetId, targetAccountId, dedupKey, snapshot, avatarImage } = resolved;
-  const createdAt = now();
+  const { targetId, targetAccountId, dedupKey, snapshot, avatarImage, coverImage } = resolved;
   // 件数の確認と書き込みを同じ SQL にして、同時に送っても上限を超えないようにする。
   // 書かなかったときは、送り主の有無と通報の重複を同じ batch で確かめる。
   const written = await db.batch([
@@ -136,9 +142,9 @@ export async function reportResponse(
       .prepare(
         `INSERT INTO reports (
         id, reporter_id, target_kind, target_id, target_account_id, room_id,
-        game_id, snapshot, reason, note, dedup_key, created_at, avatar_image
+        game_id, snapshot, reason, note, dedup_key, created_at, avatar_image, cover_image
       )
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?16
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?16, ?17
       WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?2) AND NOT EXISTS (
         SELECT 1 FROM reports WHERE reporter_id = ?2 AND dedup_key = ?11 AND created_at >= ?15
       ) AND NOT EXISTS (
@@ -164,6 +170,7 @@ export async function reportResponse(
         REPORT_LIMIT - 1,
         createdAt - REPORT_RETENTION_MS,
         avatarImage ?? null,
+        coverImage ?? null,
       ),
     db
       .prepare("SELECT 1 FROM reports WHERE reporter_id = ? AND dedup_key = ? AND created_at >= ?")

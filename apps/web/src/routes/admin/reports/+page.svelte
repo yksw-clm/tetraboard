@@ -18,7 +18,8 @@
   } from "#lib/admin/presentation.ts";
   import { stampText } from "#lib/chat/stamps.ts";
   import { avatarUrl } from "#lib/profile/avatars.ts";
-  import ReportAvatar from "./ReportAvatar.svelte";
+  import { avatarKind, coverKind, imageKinds } from "#lib/images/kinds.ts";
+  import ReportImage from "./ReportImage.svelte";
   import { deletedPlayerName } from "#lib/profile/rules.ts";
   import { reportReasonLabels } from "#lib/report/reasons.ts";
   import type { PageProps } from "./$types";
@@ -27,7 +28,13 @@
 
   let { data, form }: PageProps = $props();
   let busy = $state(false);
-  let confirming = $state<"reset" | "resetPlayer" | "resetAvatar">();
+  const imageAction = { avatar: "resetAvatar", cover: "resetCover" } as const;
+  let confirming = $state<
+    "reset" | "resetPlayer" | (typeof imageAction)[keyof typeof imageAction]
+  >();
+  const confirmingImage = $derived(
+    imageKinds.find((kind) => imageAction[kind.name] === confirming),
+  );
   let suspensionPrompt = $state<{ target: string; mode: "suspend" | "change" | "unsuspend" }>();
   const roomStatuses = { waiting: "待機中", playing: "対局中", finished: "終局後" };
 
@@ -96,6 +103,9 @@
     {#if data.selected}
       {@const item = data.selected}
       {@const target = `${item.kind}:${item.id}`}
+      {@const reportedCover = item.reports.find(
+        (report) => report.reason === coverKind.reportReason && report.coverImage,
+      )?.coverImage}
       <span class="admin-chip">{targetLabels[item.kind]}</span>
       <h2>{item.currentName ?? item.name}</h2>
       <p class="admin-muted">{gameName(item.gameId)}・ルーム {item.roomId}</p>
@@ -124,30 +134,52 @@
             </p>
           {/if}
         {/if}
-        {#if item.kind === "account" && (item.snapshot.avatarImage || item.currentAvatar)}
-          <div class="avatars">
-            {#if item.snapshot.avatarImage}
-              <div>
-                <div>通報の時点</div>
-                <ReportAvatar id={item.snapshot.avatarImage} alt="通報の時点のアイコン" />
-              </div>
-            {/if}
-            {#if item.currentAvatar}
-              <div>
-                <div>今のアイコン</div>
-                {#if item.currentAvatar.kind === "image"}
-                  <ReportAvatar id={item.currentAvatar.id} alt="今のアイコン" />
-                {:else}
-                  <img
-                    src={avatarUrl(item.currentAvatar)}
-                    alt="今のアイコン"
-                    width="64"
-                    height="64"
-                  />
+        {#if item.kind === "account"}
+          {@const avatar = item.currentAvatar}
+          {@const images = [
+            {
+              kind: avatarKind,
+              label: "アイコン",
+              reported: item.snapshot.avatarImage,
+              current: avatar?.kind === "image" ? avatar.id : null,
+              preset: avatar?.kind === "preset" ? avatarUrl(avatar) : null,
+            },
+            {
+              kind: coverKind,
+              label: "カバー画像",
+              reported: reportedCover,
+              current: item.currentCover,
+              preset: null,
+            },
+          ]}
+          {#each images as { kind, label, reported, current, preset } (kind.name)}
+            {#if reported || current || preset}
+              <div class="report-images">
+                {#if reported}
+                  <div>
+                    <div>通報の時点</div>
+                    <ReportImage {kind} id={reported} alt={`通報の時点の${label}`} />
+                  </div>
+                {/if}
+                {#if current || preset}
+                  <div>
+                    <div>今の{label}</div>
+                    {#if current}
+                      <ReportImage {kind} id={current} alt={`今の${label}`} />
+                    {:else if preset}
+                      <img
+                        class="avatar-preset"
+                        src={preset}
+                        alt={`今の${label}`}
+                        width="64"
+                        height="64"
+                      />
+                    {/if}
+                  </div>
                 {/if}
               </div>
             {/if}
-          </div>
+          {/each}
         {/if}
       </div>
       <ul class="admin-list">
@@ -157,7 +189,10 @@
                 {report.name}
               </span>{/if}
             {#if report.avatarImage && report.avatarImage !== item.snapshot.avatarImage}
-              <ReportAvatar id={report.avatarImage} alt="通報の時点のアイコン" size={32} />
+              <ReportImage id={report.avatarImage} alt="通報の時点のアイコン" size={32} />
+            {/if}
+            {#if report.reason === coverKind.reportReason && report.coverImage && report.coverImage !== reportedCover}
+              <ReportImage kind={coverKind} id={report.coverImage} alt="通報の時点のカバー画像" />
             {/if}
             <span class="admin-chip">{reportReasonLabels[report.reason] ?? report.reason}</span>
             <time class="admin-muted" datetime={new Date(report.createdAt).toISOString()}>
@@ -252,20 +287,23 @@
                   名前を戻す
                 </Button>
               {/if}
-              {#if item.kind === "account" && item.reports.some(({ reason }) => reason === "inappropriate_avatar")}
-                <Button variant="danger" onclick={() => (confirming = "resetAvatar")}>
-                  アイコンを戻す
-                </Button>
+              {#if item.kind === "account"}
+                {#each imageKinds as kind (kind.name)}
+                  {#if item.reports.some(({ reason }) => reason === kind.reportReason)}
+                    <Button variant="danger" onclick={() => (confirming = imageAction[kind.name])}>
+                      {actionLabels[kind.resetAction]}
+                    </Button>
+                  {/if}
+                {/each}
               {/if}
             </div>
           </form>
           {#if confirming && item.kind !== "chat_message"}
-            {@const resetLabel =
-              confirming === "resetAvatar"
-                ? "アイコンを戻す"
-                : confirming === "resetPlayer"
-                  ? "名前を戻す"
-                  : "ルーム名を戻す"}
+            {@const resetLabel = confirmingImage
+              ? actionLabels[confirmingImage.resetAction]
+              : confirming === "resetPlayer"
+                ? "名前を戻す"
+                : "ルーム名を戻す"}
             <Dialog
               {busy}
               label={resetLabel}
@@ -275,15 +313,17 @@
               <h2>
                 {item.kind === "room_name"
                   ? `ルーム名を「${resetName(item.gameId)}」に戻しますか？`
-                  : confirming === "resetAvatar"
-                    ? "アップロードされたアイコンを外し、用意した絵柄に戻しますか？"
-                    : "名前を未設定に戻しますか？"}
+                  : confirmingImage === coverKind
+                    ? "カバー画像を外しますか？"
+                    : confirmingImage === avatarKind
+                      ? "アップロードされたアイコンを外し、用意した絵柄に戻しますか？"
+                      : "名前を未設定に戻しますか？"}
               </h2>
               {#if item.kind === "account"}
                 <p>
-                  「{confirming === "resetAvatar"
-                    ? "不適切なアイコン"
-                    : "不適切な名前"}」の通報だけを対応済みにします。ほかの理由の通報は残ります。
+                  「{reportReasonLabels[
+                    confirmingImage?.reportReason ?? "inappropriate_name"
+                  ]}」の通報だけを対応済みにします。ほかの理由の通報は残ります。
                 </p>
               {/if}
               <div class="buttons">
@@ -321,7 +361,7 @@
                 <div>{suspensionActionDetail(action.detail)}</div>
               {:else if action.action === "reset_display_name" && action.detail}
                 <div>元の名前 {JSON.parse(action.detail).from ?? "未設定"}</div>
-              {:else if action.action === "reset_avatar_image" && action.detail}
+              {:else if imageKinds.some((kind) => kind.resetAction === action.action) && action.detail}
                 <div>元の画像 ID 末尾 {JSON.parse(action.detail).image?.slice(-8) ?? "未設定"}</div>
               {/if}
               {#if action.memo}<p class="note">{action.memo}</p>{/if}
@@ -393,13 +433,14 @@
     border-radius: var(--r-chip);
     padding: var(--s3);
   }
-  .avatars {
+  .report-images {
     display: flex;
     align-items: end;
+    flex-wrap: wrap;
     gap: var(--s3);
     margin-top: var(--s2);
   }
-  .avatars img {
+  .avatar-preset {
     border-radius: 50%;
   }
   .message {

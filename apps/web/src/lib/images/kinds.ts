@@ -12,6 +12,7 @@ export const avatarKind = {
   column: "avatar_image",
   binding: "AVATAR_UPLOADS",
   reportReason: "inappropriate_avatar",
+  resetAction: "reset_avatar_image",
   hasLegacy: true,
   requiresPremium: false,
 } as const;
@@ -27,6 +28,7 @@ export const coverKind = {
   column: "cover_image",
   binding: "COVER_UPLOADS",
   reportReason: "inappropriate_cover",
+  resetAction: "reset_cover_image",
   hasLegacy: false,
   requiresPremium: true,
 } as const;

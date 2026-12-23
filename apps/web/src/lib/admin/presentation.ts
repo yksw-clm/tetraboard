@@ -16,6 +16,7 @@ export const actionLabels = {
   dismiss: "却下",
   reset_display_name: "名前を戻す",
   reset_avatar_image: "アイコンを戻す",
+  reset_cover_image: "カバー画像を外す",
   set_image_switch: "画像の全体設定を切り替える",
   reset_room_name: "ルーム名を戻す",
   suspend: "利用を止める",
