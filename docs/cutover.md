@@ -169,6 +169,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】プライバシーポリシーの改定（TB-78）が出たら、`packages/deploy-env` の本番の `usageDataset` に `tetraboard_prod_events` を入れる PR を出し、本番で利用状況の計測を始める（[ADR 0107](adr/0107-usage-measurement.md)）。改定の前には入れない。
 - [ ] 【作業者】切り替えから 2 週間後、戻し方 C で直した問題が HTTPS に関わらないことを確かめ、別の PR で HSTS を `max-age=31536000` に延ばす（ADR 0094 の決定 3）。
 - [ ] 【作業者】ステージングの `next.tetraboard.net` が動く。
+- [ ] 【作業者・オーナー】切り替えのあとの直しで本番の realtime を上げるときは、[realtime のデプロイ](deploy.md#realtime-のデプロイ)に沿って上げる。急がない直しはまとめる。
 - [ ] 【作業者】ブラウザーの開発者ツールで、新版のページに `beacon.min.js` の読み込みと `/cdn-cgi/rum` への送信がないことを確かめる。あれば、HTML の応答の `Cache-Control` に `no-transform` が付いているかを見る（[ADR 0110](adr/0110-no-transform-html.md)）。ゾーンの Web Analytics の設定は変えない。
 
 ## 戻し方

@@ -1,5 +1,9 @@
 type StripeRequest = { method: string; path: string; headers: Headers; body: string };
 
+function live(row: object | undefined) {
+  return row !== undefined && !(row as { deleted?: boolean }).deleted;
+}
+
 export function fakeStripe() {
   const schedules = new Map<string, object>();
   const subscriptions = new Map<string, object>();
@@ -21,6 +25,21 @@ export function fakeStripe() {
       return response;
     }
     if (method === "GET") {
+      if (path === "/v1/checkout/sessions") {
+        const customer = url.searchParams.get("customer");
+        const status = url.searchParams.get("status");
+        if (customer && !customers.has(customer)) {
+          return Response.json(
+            { error: { type: "invalid_request_error", code: "resource_missing" } },
+            { status: 404 },
+          );
+        }
+        const rows = [...sessions.values()].filter((row) => {
+          const session = row as { customer?: string; status?: string };
+          return session.customer === customer && (!status || session.status === status);
+        });
+        return Response.json({ data: rows, has_more: false });
+      }
       if (path === "/v1/subscriptions") {
         const customer = url.searchParams.get("customer");
         const rows = [...subscriptions.entries()].filter(
@@ -47,6 +66,17 @@ export function fakeStripe() {
       const row = records.get(id);
       if (row) return Response.json(row);
     }
+    if (method === "DELETE" && path.startsWith("/v1/customers/") && live(customers.get(id))) {
+      // Stripe は顧客を消すと、その顧客の契約をすぐに止める。消した顧客は deleted: true で返す。
+      customers.set(id, { id, deleted: true });
+      for (const [subscriptionId, row] of subscriptions) {
+        const subscription = row as { customer?: string; status?: string };
+        if (subscription.customer === id && subscription.status !== "canceled") {
+          subscriptions.set(subscriptionId, { ...row, status: "canceled", ended_at: 1 });
+        }
+      }
+      return Response.json({ id, deleted: true });
+    }
     if (method === "DELETE" && path.startsWith("/v1/subscriptions/")) {
       const row = subscriptions.get(id) as { status?: string } | undefined;
       if (row?.status === "canceled")
@@ -61,7 +91,7 @@ export function fakeStripe() {
       const key = headers.get("Idempotency-Key");
       const params = new URLSearchParams(body);
       if (path === "/v1/customers" && key) {
-        const customer = createdCustomers.get(key) ?? `cus_fake${customers.size + 1}`;
+        const customer = createdCustomers.get(key) ?? `cus_fake${createdCustomers.size + 1}`;
         createdCustomers.set(key, customer);
         customers.set(customer, { id: customer });
         return Response.json({ id: customer });
@@ -76,6 +106,13 @@ export function fakeStripe() {
       }
       if (path === "/v1/checkout/sessions/cs_test_created/expire") {
         return Response.json({ id: "cs_test_created", status: "expired" });
+      }
+      const expiring = /^\/v1\/checkout\/sessions\/([^/]+)\/expire$/.exec(path)?.[1];
+      const session = expiring ? (sessions.get(expiring) as { status?: string }) : undefined;
+      if (expiring && session?.status === "open") {
+        const expired = { ...session, status: "expired" };
+        sessions.set(expiring, expired);
+        return Response.json(expired);
       }
       if (path === "/v1/billing_portal/sessions") {
         return Response.json({ url: "https://billing.stripe.com/p/session/fake" });

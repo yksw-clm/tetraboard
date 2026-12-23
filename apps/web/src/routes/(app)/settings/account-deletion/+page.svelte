@@ -50,6 +50,9 @@
         notice?.rejected("いまは退会できません");
       } else if (response.status === 409) {
         error = "ルームの席にいる間は退会できません。ルームを出てから、もう一度お試しください。";
+      } else if (response.status === 503) {
+        error =
+          "Premium の契約を止められたか確かめられなかったため、退会していません。もう一度お試しください。";
       } else {
         throw new Error("Account deletion failed");
       }
@@ -90,6 +93,9 @@
           <li>ログインの手段（Google・Discord・X）との結び付き</li>
           <li>レートと、ランキングの順位</li>
           <li>送ったフィードバックと、送った通報に書いた文</li>
+          {#if data.premiumMenu === "member" || data.premiumMenu === "payment"}
+            <li>Premium の契約。退会したときに終わり、残りの期間の返金はしません</li>
+          {/if}
         </ul>
       </div>
       <div>

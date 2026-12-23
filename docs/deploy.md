@@ -79,14 +79,14 @@ Price は **商品カタログ → 商品を作成** で、1 つの商品に月�
 
 ダッシュボードの「制限付きキー」を作ります。**API キー → シークレットキーを作成** で「自社のシステムの構築」→「カスタム権限」を選びます。権限は「なし」「読み取る」「作成」の 3 つから選び、「作成」が書き込みに当たります。項目は上の検索欄で探します。
 
-| 項目                | 権限     | 備考                                                                         |
-| ------------------- | -------- | ---------------------------------------------------------------------------- |
-| Customers           | 作成     |                                                                              |
-| Checkout Sessions   | 作成     | 同じ名前の見出しと項目が並ぶ。下の項目の行で選ぶ                             |
-| Subscriptions       | 作成     | `/v1/subscription_schedules` を含む。Subscription schedules という項目はない |
-| Charges and Refunds | 作成     | 返金は請求と 1 つの項目になっている                                          |
-| Customer Portal     | 作成     |                                                                              |
-| Invoices            | 読み取る |                                                                              |
+| 項目                | 権限     | 備考                                                                                                 |
+| ------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| Customers           | 作成     | 退会の前に顧客を消すのにも使う（[ADR 0136](adr/0136-deletion-stops-premium.md)）                     |
+| Checkout Sessions   | 作成     | 同じ名前の見出しと項目が並ぶ。下の項目の行で選ぶ。退会の前に開いたままの Checkout を閉じるのにも使う |
+| Subscriptions       | 作成     | `/v1/subscription_schedules` を含む。Subscription schedules という項目はない                         |
+| Charges and Refunds | 作成     | 返金は請求と 1 つの項目になっている                                                                  |
+| Customer Portal     | 作成     |                                                                                                      |
+| Invoices            | 読み取る |                                                                                                      |
 
 ほかはすべて「なし」にします。「続ける」で確認の画面に 6 個の権限が出ることを確かめ、名前を付けて「キーを作成」を押します。押すと鍵の値が出ます。
 
@@ -103,7 +103,7 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 
 オーナーの決定に従い、Stripe の Billing の支払いの再試行（Smart Retries）で、やり直しがすべて失敗したあとの扱いを「サブスクリプションをキャンセルする」にします。**売上回収 → 再試行** の「サブスクリプションのステータス」で、「支払いのリトライがすべて失敗した場合、」を「サブスクリプションをキャンセル」にします。同じ画面の「カード決済」の「管理」で、Smart Retries を「2 週間で最大 8 回」にします。解約された人は、もう一度申し込めます（[ADR 0128](adr/0128-premium-billing.md) の決定 9）。
 
-申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。ステージングは、Stripe の試験モードで申し込みから解約までを通して確かめるため、`open` にしています。本番は `closed` のままです。
+申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。
 
 受付を開く前に、次をそろえます。
 
@@ -235,6 +235,22 @@ CI は D1 のマイグレーションを当て、realtime、画面の順で Work
 - D1 のマイグレーションは 1 つ前の版のコードでも動くようにします。列や表は先に足せます。削除、改名、意味の変更は、古い列や表を使うのをやめる PR を先に出し、次の PR で行います。
 - Durable Object の SQLite にあるルームの表の移行も同じ順序で行います。
 - route やカスタムドメインを変えるとき、Cron の予定（realtime の `triggers` の `scheduled`）を足す・変えるとき、Durable Object の class を追加、改名、削除するとき、ログの設定（`observability`）を変えるときは、オーナーが対象アプリで `cf deploy --mode staging` を実行します。画面では、初回と同じように `bun run build --mode staging` のあと `cf deploy --prebuilt --mode staging` を実行します。CI の `versions create` ではログの設定が反映されないため、[監視とエラーの知らせ](monitoring.md)の設定にはこの手順を使います。CI が Durable Object の class の変更で失敗した場合も、同じ手順で反映します。初回と同じように、先に `--dry-run` で変更を確かめます。
+
+## realtime のデプロイ
+
+realtime の Worker の版を上げると、ルームの Durable Object が新しいコードに移ります。移り方は Cloudflare の既定（`deferred`、最大 300 秒）です。CI の `cf workers deployments create` と手元の `cf deploy` は、どちらもこの既定を使います。
+
+- 待ちの間に休止したルームは、接続を切らずに新しいコードに移ります。
+- 待ちの間に休止しなかったルームは、待ちの終わりに作り直され、そのルームの接続が切れます。画面は自動でつなぎ直します（[ADR 0137](adr/0137-reconnect-spread.md)）。対局中の人の切断の扱いは [ADR 0044](adr/0044-room-disconnect.md) のとおりです。
+
+本番の realtime は、次のように上げます。
+
+1. 人の少ない時間に上げます。急がない変更はまとめます。
+2. `--durable-objects-code-update-mode immediate` は付けません。すぐ直さないと困る誤りのときだけ使います。そのときは、全部のルームの接続が一度に切れます。
+3. 上げてから 10 分ほど、[監視](monitoring.md)の B と、画面と realtime の Worker の状態コード 429 の数を見ます。上限の binding はダッシュボードに出ないので、429 の数で見ます。
+4. 続けて何度も上げません。
+
+ステージングは `main` にマージするたびに CI が上げます。ステージングで人が対局を試している間は、マージの時刻に気をつけます。
 
 ## 前の版に戻す
 

@@ -40,12 +40,14 @@ const snapshot: RoomSnapshot = {
   outcome: null,
 };
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Socket.instances = [];
 });
 function setup() {
   vi.useFakeTimers();
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
   vi.stubGlobal("location", new URL("https://example.test/rooms/abc"));
   vi.stubGlobal("WebSocket", Socket);
   vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
@@ -66,13 +68,13 @@ function setup() {
 test("再接続の間は操作を止め、新しい券と最新の版を使う", async () => {
   const events = setup();
   let issued = 0;
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => Response.json({ ticket: String(++issued) })),
-  );
+  const request = vi.fn<typeof fetch>(async () => Response.json({ ticket: String(++issued) }));
+  vi.stubGlobal("fetch", request);
   const room = connectRoom("abc", events);
   await vi.advanceTimersByTimeAsync(0);
   const initial = Socket.instances[0]!;
+  initial.dispatchEvent(new Event("open"));
+  vi.mocked(Math.random).mockReturnValue(0.25);
   expect(String(initial.url)).toBe("wss://example.test/ws/rooms/abc?ticket=1");
   initial.message({ type: "snapshot", snapshot, serverNow: Date.now() + 500 });
   expect(events.snapshot).toHaveBeenCalledWith(snapshot, 500);
@@ -92,17 +94,183 @@ test("再接続の間は操作を止め、新しい券と最新の版を使う",
   expect(events.connected).toHaveBeenLastCalledWith(false);
   room.act({});
   expect(initial.send).toHaveBeenCalledOnce();
-  await vi.advanceTimersByTimeAsync(999);
-  expect(Socket.instances).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(249);
+  expect(request).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(1);
+  expect(request).toHaveBeenCalledTimes(2);
   expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("2");
-  Socket.instances[1]?.close();
-  await vi.advanceTimersByTimeAsync(1999);
-  expect(Socket.instances).toHaveLength(2);
-  await vi.advanceTimersByTimeAsync(1);
-  expect(Socket.instances).toHaveLength(3);
   room.close();
 });
+test("ふつうの切断が続くと決まった間隔で待ち、スナップショットで元に戻る", async () => {
+  const events = setup();
+  const request = vi.fn<typeof fetch>(async () => Response.json({ ticket: "player" }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+
+  for (const [index, wait] of [500, 2000, 4000, 8000, 10_000, 10_000].entries()) {
+    const socket = Socket.instances[index]!;
+    socket.dispatchEvent(new Event("open"));
+    socket.close();
+    await vi.advanceTimersByTimeAsync(wait - 1);
+    expect(request).toHaveBeenCalledTimes(index + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(request).toHaveBeenCalledTimes(index + 2);
+  }
+
+  const socket = Socket.instances.at(-1)!;
+  socket.dispatchEvent(new Event("open"));
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  socket.close();
+  await vi.advanceTimersByTimeAsync(499);
+  expect(request).toHaveBeenCalledTimes(7);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request).toHaveBeenCalledTimes(8);
+  room.close();
+});
+
+test.each([
+  [true, "visible"],
+  [false, "visible"],
+  [true, "hidden"],
+  [false, "hidden"],
+] as const)(
+  "着席済み（%s）か席が不明な人の券が 429 なら表示状態 %s でも通常の間隔で待つ",
+  async (seated, visibilityState) => {
+    const events = setup();
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ticket: "player" }))
+      .mockImplementation(
+        async () => new Response(null, { status: 429, headers: { "Retry-After": "60" } }),
+      );
+    vi.stubGlobal("fetch", request);
+    const room = connectRoom("abc", events);
+    await vi.advanceTimersByTimeAsync(0);
+    const socket = Socket.instances[0]!;
+    socket.dispatchEvent(new Event("open"));
+    if (seated) {
+      socket.message({
+        type: "snapshot",
+        snapshot: { ...snapshot, yourSeat: 0 },
+        serverNow: Date.now(),
+      });
+    }
+    Object.assign(document, { visibilityState });
+    socket.close();
+
+    for (const [index, wait] of [500, 2000, 4000, 8000, 10_000, 10_000].entries()) {
+      await vi.advanceTimersByTimeAsync(wait - 1);
+      expect(request).toHaveBeenCalledTimes(index + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(request).toHaveBeenCalledTimes(index + 2);
+    }
+    room.close();
+  },
+);
+
+test.each([
+  [0, 20_000],
+  [0.5, 30_000],
+  [0.999, 39_980],
+] as const)("席にいない人の券が 429 なら乱数 %s で %i ms 待つ", async (random, wait) => {
+  const events = setup();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => Response.json({ ticket: "player" }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  request.mockResolvedValueOnce(
+    new Response(null, { status: 429, headers: { "Retry-After": "60" } }),
+  );
+  socket.close();
+  vi.mocked(Math.random).mockReturnValue(random);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(wait - 1);
+  expect(request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request).toHaveBeenCalledTimes(3);
+
+  const next = Socket.instances[1]!;
+  next.dispatchEvent(new Event("open"));
+  next.close();
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(request).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request).toHaveBeenCalledTimes(4);
+  room.close();
+});
+
+test("非表示で観戦者の券が 429 なら、表示されたらすぐ試す", async () => {
+  const events = setup();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ ticket: "first" }))
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ ticket: "next" }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
+  socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
+  Object.assign(document, { visibilityState: "hidden" });
+  socket.close();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(request).toHaveBeenCalledTimes(2);
+  Object.assign(document, { visibilityState: "visible" });
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(request).toHaveBeenCalledTimes(3);
+  room.close();
+});
+
+test("開く前に閉じた接続の券は一度だけ使い直す", async () => {
+  const events = setup();
+  let issued = 0;
+  const request = vi.fn<typeof fetch>(async () => Response.json({ ticket: String(++issued) }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(0);
+  const first = Socket.instances[0]!;
+  first.close();
+  await vi.advanceTimersByTimeAsync(499);
+  expect(Socket.instances).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  const second = Socket.instances[1]!;
+  expect(String(second.url)).toBe(String(first.url));
+  expect(request).toHaveBeenCalledOnce();
+  second.close();
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(request).toHaveBeenCalledOnce();
+  expect(Socket.instances).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(Socket.instances[2]?.url.searchParams.get("ticket")).toBe("2");
+  room.close();
+});
+
+test("次に試す時点で受け取ってから 50 秒経った券は使い直さない", async () => {
+  const events = setup();
+  let issued = 0;
+  const request = vi.fn<typeof fetch>(async () => Response.json({ ticket: String(++issued) }));
+  vi.stubGlobal("fetch", request);
+  const room = connectRoom("abc", events);
+  await vi.advanceTimersByTimeAsync(49_500);
+  Socket.instances[0]!.close();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("2");
+  room.close();
+});
+
 test("観戦者が席に着くときにゲストを作り、接続を切り替える", async () => {
   const events = setup();
   const request = vi
@@ -116,6 +284,7 @@ test("観戦者が席に着くときにゲストを作り、接続を切り替�
   const room = connectRoom("abc", events);
   await vi.advanceTimersByTimeAsync(0);
   expect(request).toHaveBeenCalledOnce();
+  Socket.instances[0]?.dispatchEvent(new Event("open"));
   Socket.instances[0]?.message({ type: "snapshot", snapshot, serverNow: Date.now() });
   await room.join(2);
   await vi.advanceTimersByTimeAsync(0);
@@ -223,9 +392,10 @@ test("操作数の上限で閉じた接続は 10 秒後に新しい券でつな�
   await vi.advanceTimersByTimeAsync(1);
   const second = Socket.instances[1]!;
   expect(second.url.searchParams.get("ticket")).toBe("2");
+  second.dispatchEvent(new Event("open"));
   second.message({ type: "snapshot", snapshot, serverNow: Date.now() });
   second.close();
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(500);
   expect(issued).toBe(3);
   room.close();
 });
@@ -239,6 +409,7 @@ test("接続の上限を操作とチャットに表示する", async () => {
   const room = connectRoom("abc", events);
   await vi.advanceTimersByTimeAsync(0);
   const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
   socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
   const rateLimited = { ok: false, error: { code: "rate_limited" } } as const;
   socket.message({ type: "result", requestId: "ready", result: rateLimited });
@@ -278,7 +449,7 @@ test("20 秒ごとに ping を送り、最後の受信から 45 秒でつなぎ�
   await vi.advanceTimersByTimeAsync(1);
   expect(socket.readyState).toBe(3);
   expect(events.connected).toHaveBeenLastCalledWith(false);
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(500);
   expect(Socket.instances).toHaveLength(2);
   room.close();
   expect(vi.getTimerCount()).toBe(0);
@@ -288,36 +459,41 @@ test.each(["visibilitychange", "online"])(
   "%s で接続を確かめ、必要ならすぐつなぎ直す",
   async (event) => {
     const events = setup();
+    let issued = 0;
     const request = vi
       .fn<typeof fetch>()
-      .mockImplementation(async () => Response.json({ ticket: "player" }));
+      .mockImplementation(async () => Response.json({ ticket: String(++issued) }));
     vi.stubGlobal("fetch", request);
     const room = connectRoom("abc", events);
     const target = event === "online" ? window : document;
     const resume = () => target.dispatchEvent(new Event(event));
     await vi.advanceTimersByTimeAsync(0);
     const first = Socket.instances[0]!;
+    Object.assign(document, { visibilityState: "hidden" });
     first.close();
+    if (event === "visibilitychange") Object.assign(document, { visibilityState: "visible" });
     resume();
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledOnce();
 
     await vi.advanceTimersByTimeAsync(0);
     const second = Socket.instances[1]!;
+    expect(String(second.url)).toBe(String(first.url));
+    second.dispatchEvent(new Event("open"));
     resume();
     expect(second.send).toHaveBeenLastCalledWith("ping");
     second.message("pong");
     await vi.advanceTimersByTimeAsync(3000);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledOnce();
 
     resume();
     await vi.advanceTimersByTimeAsync(2999);
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(1);
     expect(second.readyState).toBe(3);
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(2);
     room.close();
     resume();
-    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(0);
   },
 );
@@ -332,6 +508,7 @@ test("チャットの履歴を渡し、発言の失敗はチャットに出す",
   expect(room.chat("こんにちは")).toBe(false);
   await vi.advanceTimersByTimeAsync(0);
   const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
   socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
   socket.message({ type: "chat", replace: true, messages: [] });
   expect(events.chat).toHaveBeenCalledWith([], true);
@@ -372,6 +549,7 @@ test("観戦用の入室券で開いたあと、着席できたら券を取り�
   const room = connectRoom("abc", events);
   await vi.advanceTimersByTimeAsync(0);
   const socket = Socket.instances[0]!;
+  socket.dispatchEvent(new Event("open"));
   socket.message({ type: "snapshot", snapshot, serverNow: Date.now() });
   await room.join(0);
   await vi.advanceTimersByTimeAsync(0);
@@ -395,10 +573,14 @@ test("利用停止で接続が閉じたら知らせを出し、券を取り直�
   vi.stubGlobal("fetch", request);
   const room = connectRoom("abc", events);
   await vi.advanceTimersByTimeAsync(0);
-  Socket.instances[0]!.close("account_suspended");
+  Socket.instances[0]!.close();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(request).toHaveBeenCalledOnce();
+  Socket.instances[1]!.close("account_suspended");
   await vi.advanceTimersByTimeAsync(0);
   expect(suspended).toHaveBeenCalledOnce();
-  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(Socket.instances[2]?.url.searchParams.get("ticket")).toBe("watch");
   expect(events.closed).not.toHaveBeenCalled();
   room.close();
 });

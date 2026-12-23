@@ -23,9 +23,11 @@ type Redirect = { kind: "redirect"; url: string };
 async function createCustomer(
   stripe: CheckoutContext["stripe"],
   metadata: { account_id: string; tetraboard_env: string },
+  // 消えた顧客の作り直しでは、前の顧客ごとに別の冪等キーにする。同じキーは 24 時間、消えた顧客を返す。
+  replacing?: string,
 ): Promise<string> {
   const options = {
-    idempotencyKey: `tb-customer-${metadata.tetraboard_env}-${metadata.account_id}`,
+    idempotencyKey: `tb-customer-${metadata.tetraboard_env}-${metadata.account_id}${replacing ? `-${replacing}` : ""}`,
   };
   for (let attempt = 0; ; attempt++) {
     try {
@@ -49,6 +51,39 @@ function customerFor(db: D1Database, accountId: string) {
     .prepare("SELECT stripe_customer_id FROM premium_customers WHERE account_id = ?")
     .bind(accountId)
     .first<string>("stripe_customer_id");
+}
+
+/**
+ * 行の顧客が Stripe で消されたか。200 で `deleted: true` が返ったときだけ消えたとみなす。
+ * 404 は鍵や環境の取り違えでも起きるので、作り直さずに失敗として投げる。
+ */
+async function customerGone(stripe: CheckoutContext["stripe"], customer: string) {
+  return stripeObject(await stripe.get(`/v1/customers/${customer}`))?.deleted === true;
+}
+
+/**
+ * 退会で Stripe の顧客を消したあと、退会が終わらなかった人の行には消えた顧客が残る（ADR 0136）。
+ * そのときだけ顧客を作り直して行を置き換える。同時に来ても同じ冪等キーなので顧客は 1 つになる。
+ */
+async function usableCustomer(
+  { stripe, db, config, accountId }: CheckoutContext,
+  customer: string | null,
+): Promise<string | null> {
+  if (!customer || !(await customerGone(stripe, customer))) return customer;
+  const created = await createCustomer(
+    stripe,
+    { account_id: accountId, tetraboard_env: config.envName },
+    customer,
+  );
+  await db
+    .prepare(
+      "UPDATE premium_customers SET stripe_customer_id = ? WHERE account_id = ? AND stripe_customer_id = ?",
+    )
+    .bind(created, accountId, customer)
+    .run();
+  const current = await customerFor(db, accountId);
+  if (!current) throw new Error("決済の顧客を保存できませんでした");
+  return current;
 }
 
 function stripeRedirect(payload: unknown, origin: string): Redirect {
@@ -90,7 +125,10 @@ export async function startCheckout({
   if (isPremium(await readPremiumUntil(db, accountId), now())) return { kind: "manage" };
 
   const metadata = { account_id: accountId, tetraboard_env: config.envName };
-  let customer = await customerFor(db, accountId);
+  let customer = await usableCustomer(
+    { stripe, db, config, accountId },
+    await customerFor(db, accountId),
+  );
   if (customer) {
     const subscriptions = (await listSubscriptions(stripe, config, customer)).filter(({ status }) =>
       currentSubscription(status),
@@ -194,10 +232,14 @@ export async function completeCheckout({
 export async function openPortal({
   stripe,
   db,
+  config,
   accountId,
   returnUrl,
 }: CheckoutContext & { returnUrl: string }): Promise<{ kind: "none" } | Redirect> {
-  const customer = await customerFor(db, accountId);
+  const customer = await usableCustomer(
+    { stripe, db, config, accountId },
+    await customerFor(db, accountId),
+  );
   if (!customer) return { kind: "none" };
   return stripeRedirect(
     await stripe.post("/v1/billing_portal/sessions", {
