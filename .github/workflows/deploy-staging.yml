@@ -93,6 +93,11 @@ jobs:
               deployment_args=(--worker "$worker" --strategy percentage)
               # 指紋を作る realtime と、cf が SvelteKit 3 の --mode を扱えない画面は、先にビルドする（ADR 0017）。
               node_modules/.bin/vite build --mode staging
+              if [[ "$app" == web ]]; then
+                # 前の版の画面の素材も一緒に出す。取れなくても反映は続ける（ADR 0213）。
+                bun ../../scripts/ci/previous-assets.ts --mode staging .cloudflare/output/v1/workers/default/assets ||
+                  echo '::warning::前の版の素材を足せませんでした。今回の素材だけで上げます（ADR 0213）'
+              fi
               if [[ "$app" == realtime ]]; then
                 script=../../scripts/ci/realtime-deploy.ts
                 # 公開鍵を替えると worker.config.json が変わり、指紋も変わる。

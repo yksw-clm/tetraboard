@@ -258,6 +258,28 @@ CI の Durable Object のコードの入れ替えは `deferred` で最大 3600 �
 
 急ぎの修正では **Run workflow** で `durable_objects_update: immediate` を選ぶと、動いているルームがすぐ作り直され、接続が切れます。手元から realtime を `cf deploy` で上げるときは、本番を含めて `--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` を付けます。急ぎなら `--durable-objects-code-update-mode immediate` を付けます。
 
+## 画面の前の版の素材
+
+反映した直後は、拠点によって新旧の版が混ざります。前の版の HTML を開いたままの人が、前の版の画面の素材（`/_app/immutable/`）を取りに来ても返せるよう、画面を上げるときは前の版の素材も一緒に出します。CI は、画面のビルドのあとに `scripts/ci/previous-assets.ts` を流してから版を上げます。判断と理由は [ADR 0213](adr/0213-deploy-version-skew.md) にあります。
+
+- スクリプトは、同じ環境のサイトの `/_app/releases.json` と、そこにある 7 日以内の版の素材を取り、ビルドの出力に足します。足す素材は 5000 個までです。
+- 取れないとき（初めての反映、サイトが止まっている、一覧がない）は `::warning::` を出して、今回の素材だけで上げます。反映は止まりません。
+
+### 本番の画面のビルドと前の版の素材
+
+本番の画面を手で上げるときも、ビルドと `cf deploy --prebuilt` の間に同じスクリプトを流します。`--mode production` で、取りに行く先は `tetraboard.net` になります。ステージングの素材は混ざりません。
+
+```sh
+cd apps/web
+bun run build --mode production
+bun ../../scripts/ci/previous-assets.ts --mode production .cloudflare/output/v1/workers/default/assets
+bun run cf deploy --prebuilt --mode production --message "commit:$(git rev-parse HEAD)"
+```
+
+切り替えの前は `tetraboard.net` が旧版なので、一覧を取れずに警告が出ます。そのまま上げてよいです。
+
+上げたあと、[反映の直後に確かめること](cutover.md#反映の直後に確かめること)を通します。
+
 ## realtime のデプロイ
 
 realtime の Worker の版を上げると、ルームの Durable Object が新しいコードに移ります。移り方は `deferred` で、最大 3600 秒待ちます（Cloudflare の既定は 300 秒。[ADR 0140](adr/0140-realtime-deploy-skip-and-delay.md)）。CI はこの値を付けて上げます。手元の `cf deploy` でも、同じ引数を付けます（[デプロイとマイグレーション](#デプロイとマイグレーション)）。
@@ -282,6 +304,10 @@ realtime の Worker の版を上げると、ルームの Durable Object が新�
 ステージングは `main` にマージするたびに CI が上げます。
 
 ## 前の版に戻す
+
+急がないときは、戻したいコミットを新しい版として上げ直します。`main` に戻す PR（`git revert`）をマージすれば、CI がそのコミットを上げます。本番は、戻したいコミットを手元に取り出し、[本番の画面のビルドと前の版の素材](#本番の画面のビルドと前の版の素材)の手順で上げます。新しい版として上げると、直前の版の画面の素材も一緒に出るので、開いたままのタブが部品を読めなくなることがありません（[ADR 0213](adr/0213-deploy-version-skew.md)）。
+
+すぐ戻さないと困るときだけ、前の版そのものに戻します。戻した版には新しい版の画面の素材がないので、新しい版の画面を開いたままの人は、後から読む部品が読めなくなることがあります。
 
 Cloudflare ダッシュボードの **Workers & Pages → 対象の Worker → Deployments** で、直前に動いていた版のメニューから **Rollback** を選び、トラフィックを 100% 戻します。画面を先に、realtime をそのあとに戻します。CLI で戻す場合は、対象アプリのディレクトリから次を実行します。`<Worker 名>` と `<前の版の ID>` を、ダッシュボードで控えた値に置き換えます。 [Cloudflare のロールバック手順](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 

@@ -202,7 +202,7 @@ WHERE accountTag = '<ACCOUNT_TAG>'
 
 - 値で見分けます。1 は止まると困るエラー、2 は 15 分に 20 件以上のブラウザのエラーです。両方を満たすときは 1 だけが返ります。
 - `client_error` だけが `console.warn`（`level` が `warn`）で出て、ほかの事件は `console.error` で出ます。それを使い、`level` で 1 と 2 を分けています。`client_error` を出す重さを変えたり、ほかの事件を `console.warn` で出したりすると、数え方が崩れます。そのときはこの SQL も直します。
-- `kind` が `resource`（部品の読み込みの失敗）は数えません。デプロイの直後 1〜2 分に、新しい部品が 404 になることがあり、それで鳴るのを避けるためです（直すのは TB-224）。
+- `kind` が `resource`（部品の読み込みの失敗）は数えません。デプロイの直後の数秒から数十秒、反映が広がる間に新しい部品が 404 になることがあり、それで鳴るのを避けるためです。反映の時刻はこの SQL から分かりません。起動の部品が読めずに開き直しても直らなかったときは、`kind` が `boot` の記録が 1 件出て、これは数えます（[ADR 0213](adr/0213-deploy-version-skew.md)）。
 - `countIf` の中では `attributes[…]` を比べられません（`JSON attributes must be compared, grouped directly…` で断られます。2026-12-24 に確認）。そのため列の `level` を使います。
 - `attributes['kind'] != 'resource'` を一番外に書くと、`kind` のない事件の行まで落ちます。そのため `client_error` の枝の中にだけ書きます。
 - `accountTag` は一番外に 1 回だけ書きます。`OR` の両側に書くと、保存のときに「`accountTag` は一番外の等号か `IN` の条件でしか使えない」と断られます。Worker ごとの条件をさらに括弧で囲むと、入れ子が深すぎると断られる（`recursion limit exceeded`）ため、`AND` が `OR` より先に結び付くことに任せています。`attributes['event'] IN (…)` も使えません（2026-12-23 に確認）。この段落の決まりは、2026-12-24 にもう一度確かめました。

@@ -7,6 +7,7 @@ declare global {
   interface Window {
     __tbClientErrors?: import("#lib/client-errors/capture.ts").ClientErrors;
     __tbRoute?: string;
+    __tbNoReload?: 1;
   }
   interface CacheStorage {
     readonly default: Cache;
