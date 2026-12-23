@@ -91,10 +91,8 @@ async function forwardSocket(
     return destination.fetch(request);
   }
 
-  // クエリから券を読む版の Durable Object にも渡す（ADR 0147）。
-  const url = new URL(request.url);
-  url.searchParams.set("ticket", ticket.token);
-  const response = await destination.fetch(new Request(url, request));
+  // Durable Object はサブプロトコルから券を読むので、要求はそのまま渡す（ADR 0147 決定 4 の 2）。
+  const response = await destination.fetch(request);
   if (response.status !== 101) return response;
 
   const headers = new Headers(response.headers);
