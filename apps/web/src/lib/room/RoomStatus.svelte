@@ -62,6 +62,7 @@
   bind:this={box}
   class="status"
   class:waiting
+  class:with-ready={!reopen && !!toggleReady}
   class:with-actions={!reopen && (!!actions?.length || !!rematch)}
 >
   <span role="status" bind:this={label}>
@@ -74,7 +75,12 @@
   {#if reopen}
     <Button variant="primary" onclick={reopen.onclick}>{reopen.label}</Button>
   {:else if toggleReady}
-    <Button variant={ownReady ? undefined : "primary"} disabled={!ready} onclick={toggleReady}>
+    <Button
+      class="ready"
+      variant={ownReady ? undefined : "primary"}
+      disabled={!ready}
+      onclick={toggleReady}
+    >
       {ownReady ? "準備を取り消す" : "準備完了"}
     </Button>
   {:else if showResult}
@@ -109,7 +115,8 @@
     background: var(--c-surface);
     box-shadow: var(--shadow-panel);
   }
-  .status span {
+  /* 字の大きさは文の箱にだけ当て、句の塊は受け継ぐ。fit() で小さくすると句の塊も一緒に小さくなる（ADR 0163）。 */
+  .status > [role="status"] {
     flex: 1;
     min-width: 0;
     color: var(--c-accent-text);
@@ -127,7 +134,7 @@
     flex: none;
     gap: var(--s1);
   }
-  .status.waiting span {
+  .status.waiting > [role="status"] {
     color: var(--c-muted);
     font-size: var(--fs-label);
     font-weight: var(--fw-text);
@@ -138,7 +145,7 @@
       gap: var(--s1);
       padding-left: var(--s3);
     }
-    .status.with-actions span {
+    .status.with-actions > [role="status"] {
       font-size: var(--fs-note);
       line-height: 1.2;
     }
@@ -148,17 +155,28 @@
       border-radius: 0;
       padding: 0 10px 0 var(--s3);
     }
-    .status span {
+    .status > [role="status"] {
       font-size: var(--fs-note);
       line-height: 1.4;
     }
     .status.waiting {
-      display: grid;
-      align-content: center;
-      justify-items: stretch;
+      padding-inline: 10px;
       text-align: center;
-      gap: 6px;
-      padding: var(--s2) 10px;
+    }
+    /*
+     * 準備完了のボタンも文と 1 行に並べ、待機の帯を対局中と同じ高さに保つ（ADR 0163）。文は左に寄せて
+     * 2 行まで折り返す。ボタンは帯の上下に 4px ずつ残す高さ（44px）にし、文より大きい字で目立たせる。
+     */
+    .status.waiting.with-ready {
+      gap: var(--s2);
+      padding: 0 var(--s1) 0 var(--s3);
+      text-align: start;
+    }
+    .with-ready :global(.ready) {
+      flex: none;
+      height: calc(var(--room-status-mobile) - 2 * var(--s1));
+      font-size: var(--fs-body);
+      font-weight: var(--fw-strong);
     }
     /* ボタンがあっても文と 1 行に並べ、帯をボタンのないときと同じ高さに保つ。 */
     .status.with-actions {
