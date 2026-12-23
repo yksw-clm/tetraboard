@@ -95,6 +95,50 @@ async function startGame(name: string) {
   return { room, snapshot };
 }
 
+test("対局中の席だけが isPlaying になる", async () => {
+  const name = "is-playing";
+  const room = roomByName(name);
+  const check = (playerId: string) => room.isPlaying({ playerId });
+  expect(await check(hostId)).toBe(false);
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: reversi.id, hostId }));
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  expect(await check(hostId)).toBe(false);
+  const playing = await startReadyMatch(room, hostId);
+  expect(await check(hostId)).toBe(true);
+  expect(await check(guestId)).toBe(true);
+  expect(await check("spectator")).toBe(false);
+  unwrap(await room.resign({ playerId: turn(playing).playerId }));
+  expect(await check(hostId)).toBe(false);
+  expect(await check(guestId)).toBe(false);
+});
+
+test("四人の対局が続いても、投了・退室・切断で脱落した席は対局中と数えない", async () => {
+  const name = "is-playing-elimination";
+  const room = roomByName(name);
+  const players = [hostId, guestId, "third", "fourth"];
+  unwrap(await room.create({ name: "ルーム", roomId: name, gameId: fourShogi.id, hostId }));
+  for (const playerId of players) unwrap(await room.join({ playerId }));
+  const snapshot = await startReadyMatch(room, hostId);
+  const resigned = turn(snapshot).playerId;
+  const [leaver, disconnected, remaining] = players.filter((playerId) => playerId !== resigned);
+  assert(leaver && disconnected && remaining);
+  unwrap(await room.resign({ playerId: resigned }));
+  expect(await room.isPlaying({ playerId: resigned })).toBe(false);
+  expect(await room.isPlaying({ playerId: disconnected })).toBe(true);
+  expect(await room.isPlaying({ playerId: remaining })).toBe(true);
+
+  await connect(room, remaining);
+  const seat = unwrap(await room.snapshot({ playerId: disconnected })).yourSeat;
+  assert(seat !== null);
+  await ageDisconnect(room, seat, 60_000);
+  await runAlarmLikeProduction(room);
+  expect(await room.isPlaying({ playerId: disconnected })).toBe(false);
+  expect(await room.isPlaying({ playerId: remaining })).toBe(true);
+  unwrap(await room.leave({ playerId: leaver }));
+  expect(await room.isPlaying({ playerId: leaver })).toBe(false);
+});
+
 function turn(snapshot: RoomSnapshot): { seat: Seat; playerId: string } {
   const [seat] = snapshot.pendingSeats;
   assert(seat !== undefined);
