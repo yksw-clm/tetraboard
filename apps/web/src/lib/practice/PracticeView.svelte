@@ -14,7 +14,6 @@
   import type { GameView } from "#lib/room/game-view.ts";
   import type { PracticePlayer } from "#lib/room/presentation.ts";
   import RoomFrame from "#lib/room/RoomFrame.svelte";
-  import { loadPracticeRules } from "./cpu-rules";
   import { practiceProgress } from "./progress";
   import { clearPractice } from "./storage";
 
@@ -66,6 +65,7 @@
       // サーバーの出力に CPU 付きの規則を入れないよう、ブラウザでだけ読み込む（ADR 0061 の決定 1）。
       if (!browser) return;
       try {
+        const { loadPracticeRules } = await import("./cpu-rules");
         const rules = await loadPracticeRules(game.id);
         if (disposed || leaving) return;
         if (!rules?.cpu) throw new Error("CPU の規則がありません。");
