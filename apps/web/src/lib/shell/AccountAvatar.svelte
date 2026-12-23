@@ -6,7 +6,10 @@
 </script>
 
 <span class:empty={account.state === "none"} class:profile={account.state !== "none"}>
-  <Avatar {...avatarImage(account.state === "none" ? undefined : account.profile.avatar)} />
+  <Avatar
+    premium={account.state !== "none" && account.premium}
+    {...avatarImage(account.state === "none" ? undefined : account.profile.avatar)}
+  />
 </span>
 
 <style>
@@ -22,7 +25,7 @@
   span:not(.profile) :global(.avatar) {
     --avatar-size: var(--app-avatar-icon, var(--s6));
   }
-  span :global(svg) {
+  .empty :global(svg) {
     background: transparent;
     border-radius: 0;
   }

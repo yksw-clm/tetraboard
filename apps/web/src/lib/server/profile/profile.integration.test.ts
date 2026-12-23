@@ -5,7 +5,9 @@ import { HANDLE_WINDOW_MS } from "#lib/profile/handle-quota.ts";
 import { load } from "../../../routes/(app)/account/+page.server";
 import { PUT } from "../../../routes/api/account/profile/+server";
 import { getAccount } from "../account/account";
-import { loadOwnProfile, loadPlayers } from "./players";
+import { loadOwnProfile, loadPlayers, profileRows, readPlayers } from "./players";
+import { findPublicPlayer } from "./public-player";
+import { GET as getPlayers } from "../../../routes/api/players/+server";
 
 const avatar = autoAvatar("profile");
 const guest = "profile-guest";
@@ -125,11 +127,13 @@ test("プロフィールを保存し、Origin、ログイン、ID の一意性�
   );
   expect(concurrent.map(({ status }) => status).toSorted()).toEqual([200, 409]);
   expect(
-    await env.DB.prepare(`
+    await env.DB.prepare(
+      `
     SELECT p.account_id AS profile, h.account_id AS history
     FROM profiles p JOIN handle_history h ON h.handle = p.handle
     WHERE p.handle = 'concurrent'
-  `).first(),
+  `,
+    ).first(),
   ).toEqual({
     profile: concurrent[0]?.ok ? member : another,
     history: concurrent[0]?.ok ? member : another,
@@ -228,10 +232,12 @@ test("移行した @ID を全部の回数に数え、再使用・削除・名前
     nextAt: null,
     pastHandles: [],
   });
-  await env.DB.prepare(`
+  await env.DB.prepare(
+    `
     WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM ids WHERE n < 8)
     INSERT INTO handle_history SELECT 'total_old_' || n, ?, n FROM ids
-  `)
+  `,
+  )
     .bind(id)
     .run();
   expect((await put(id, { ...profile, handle: "total_tenth" })).status).toBe(200);
@@ -405,10 +411,12 @@ test("有効な画像だけをプリセットに優先して出す", async () =>
     env.DB.prepare(
       `INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, 'png', 'active', 0, NULL)`,
     ).bind(id, owner),
-    env.DB.prepare(`
+    env.DB.prepare(
+      `
       INSERT INTO profiles (account_id, avatar_image, avatar_preset, updated_at)
       VALUES (?, ?, ?, 0)
-    `).bind(owner, id, avatar),
+    `,
+    ).bind(owner, id, avatar),
   ]);
   async function readAvatars() {
     return [
@@ -437,10 +445,12 @@ test("上げた画像を選び、外し、ほかの人の画像は選べない",
   const first = "00000000-0000-4000-8000-000000000001";
   const second = "00000000-0000-4000-8000-000000000002";
   const foreign = "00000000-0000-4000-8000-000000000003";
-  await env.DB.prepare(`
+  await env.DB.prepare(
+    `
     INSERT INTO avatar_images (id, account_id, format, state, created_at)
     VALUES (?1, ?4, 'png', 'pending', ?6), (?2, ?4, 'webp', 'pending', ?6), (?3, ?5, 'png', 'pending', ?6)
-  `)
+  `,
+  )
     .bind(first, second, foreign, owner, other, Date.now())
     .run();
   // 退役した行は片付けで消えることがあるので、退役していない行だけを見る。
@@ -517,5 +527,83 @@ test("画像の受付は環境の設定と全体のスイッチの両方が開�
       .bind(state, id)
       .run();
     expect((await loadAccountPage(id)).avatarUploads).toBe("closed");
+  }
+});
+
+test("プロフィールと API は資格のある人にだけ Premium を返し、期限は返さない", async () => {
+  const active = "profile-premium-active";
+  const expired = "profile-premium-expired";
+  const retired = "profile-premium-retired";
+  const merged = "profile-premium-merged";
+  const free = "profile-premium-free";
+  const ids = [active, expired, retired, merged, free];
+  const now = Date.now();
+  const until = now + 60_000;
+
+  for (const id of [active, expired, retired, free]) await addMember(id);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(merged, active),
+    env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(retired),
+    ...([active, expired, retired] as const).map((id) =>
+      env.DB.prepare(
+        `
+        INSERT INTO premium_subscriptions
+          (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at)
+        VALUES (?, ?, 'active', 'month', 0, ?, 1, 0)
+      `,
+      ).bind(id, id, id === expired ? now - 1 : until),
+    ),
+  ]);
+
+  try {
+    const { results } = await profileRows(env.DB, "SELECT value AS source_id FROM json_each(?)")
+      .bind(JSON.stringify(ids))
+      .all();
+    const profiles = readPlayers(results, now);
+    const expected = Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          name: expect.any(String),
+          avatar: { kind: "preset", id: expect.any(String) },
+          handle: null,
+          deleted: id === retired,
+          ...(id === active || id === merged ? { premium: true } : {}),
+        },
+      ]),
+    );
+    expect(Object.fromEntries(profiles)).toEqual(expected);
+
+    const PLAYERS_RATE_LIMITER = { limit: async () => ({ success: true }) };
+    await withEnv({ ...env, PLAYERS_RATE_LIMITER }, async () => {
+      const url = new URL("https://example.test/api/players");
+      url.searchParams.set("ids", ids.join(","));
+      const response = await getPlayers({ url, request: new Request(url) } as Parameters<
+        typeof getPlayers
+      >[0]);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(expected);
+    });
+
+    expect(await findPublicPlayer(env.DB, merged, false, now)).toMatchObject({
+      kind: "player",
+      id: active,
+      premium: true,
+    });
+    for (const id of [expired, free]) {
+      expect(await findPublicPlayer(env.DB, id, false, now)).toMatchObject({
+        kind: "player",
+        premium: false,
+      });
+    }
+    expect(await findPublicPlayer(env.DB, retired, false, now)).toEqual({ kind: "deleted" });
+  } finally {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM account_merges WHERE source_account_id = ?").bind(merged),
+      env.DB.prepare("DELETE FROM deleted_accounts WHERE account_id = ?").bind(retired),
+      env.DB.prepare("DELETE FROM accounts WHERE id IN (SELECT value FROM json_each(?))").bind(
+        JSON.stringify(ids),
+      ),
+    ]);
   }
 });

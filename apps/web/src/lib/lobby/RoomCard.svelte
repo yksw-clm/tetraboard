@@ -63,8 +63,8 @@
   <p class="settings">{settings}</p>
   <div class="room-footer">
     <div class="seats">
-      {#each room.seats as { kind, host, avatar }, index (index)}
-        <Avatar {kind} {host} {...avatarImage(avatar)} />
+      {#each room.seats as { kind, host, avatar, premium }, index (index)}
+        <Avatar {kind} {host} {premium} {...avatarImage(avatar)} />
       {/each}
       <span class="count">{room.seats.length - room.openSeats}/{room.seats.length}人</span>
     </div>
@@ -97,6 +97,7 @@
     box-shadow: var(--shadow-panel);
   }
   .mine {
+    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   .with-art {
@@ -168,11 +169,11 @@
     display: flex;
     flex: none;
     align-items: center;
-    gap: var(--s1);
+    gap: 7px;
     --avatar-size: var(--lobby-room-avatar);
+    --avatar-ring-w: 1.5px;
   }
   .count {
-    margin-left: var(--s1);
     white-space: nowrap;
     font-size: var(--fs-label);
     font-weight: var(--fw-ui);

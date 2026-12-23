@@ -10,7 +10,7 @@ function appearance(premium: boolean, send = vi.fn<SendAppearance>(async () => t
   );
 }
 
-test("無料の人には名前の横に Premium の印を出し、押しても選ばない", async () => {
+test("無料の人には名前の横に Premium の札を出し、押しても選ばない", async () => {
   const send = vi.fn<SendAppearance>(async () => true);
   const screen = await render(AppearancePicker, { current: appearance(false, send) });
   const group = screen.getByRole("radiogroup", { name: "将棋・四人将棋" });

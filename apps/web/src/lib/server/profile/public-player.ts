@@ -1,9 +1,16 @@
+import { isPremium, premiumUntilSql } from "#lib/server/premium/entitlement.ts";
 import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
 import { ownProfile, type ProfileRow } from "./players.ts";
 
-export async function findPublicPlayer(db: D1Database, id: string, byHandle = false) {
+export async function findPublicPlayer(
+  db: D1Database,
+  id: string,
+  byHandle = false,
+  now = Date.now(),
+) {
   const row = await db
-    .prepare(`
+    .prepare(
+      `
       WITH requested AS (
         SELECT ${
           byHandle
@@ -15,6 +22,7 @@ export async function findPublicPlayer(db: D1Database, id: string, byHandle = fa
         } AS id
       )
       SELECT a.id, p.display_name, image.id AS avatar_image, p.avatar_preset, p.handle,
+        ${premiumUntilSql("COALESCE(m.target_account_id, r.id)")} AS premium_until,
         d.account_id IS NOT NULL OR target_deleted.account_id IS NOT NULL AS deleted,
         EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
       FROM requested r
@@ -25,7 +33,8 @@ export async function findPublicPlayer(db: D1Database, id: string, byHandle = fa
       LEFT JOIN deleted_accounts d ON d.account_id = r.id
       LEFT JOIN deleted_accounts target_deleted ON target_deleted.account_id = m.target_account_id
       WHERE NOT EXISTS (SELECT 1 FROM legacy_record_accounts WHERE account_id IN (r.id, a.id))
-    `)
+    `,
+    )
     .bind(id)
     .first<ProfileRow & { id: string | null; member: number }>();
   if (row?.deleted) return { kind: "deleted" } as const;
@@ -33,7 +42,16 @@ export async function findPublicPlayer(db: D1Database, id: string, byHandle = fa
   const member = Boolean(row.member);
   const { name, avatar, handle } = ownProfile(row.id, member, row);
   const segment = handle ? `@${handle}` : encodeURIComponent(row.id);
-  return { kind: "player", id: row.id, name, avatar, handle, guest: !member, segment } as const;
+  return {
+    kind: "player",
+    id: row.id,
+    name,
+    avatar,
+    handle,
+    guest: !member,
+    premium: isPremium(row.premium_until ?? null, now),
+    segment,
+  } as const;
 }
 
 export async function resolvePublicPlayer(db: D1Database, id: string, pathname: string) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { avatarImage } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
@@ -44,9 +45,11 @@
   <p class="note">{note}</p>
   {#each chairs as chair, seat (seat)}
     {@const level = chair.kind === "cpu" ? cpuLabel(options, chair.level) : undefined}
+    {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
     <div class="row" class:mine={chair.kind === "self"}>
       <span class="number">席{seat + 1}</span>
       <Avatar
+        {premium}
         {...avatarImage(
           chair?.kind === "self" || chair?.kind === "other" ? chair.avatar : undefined,
         )}
@@ -55,6 +58,7 @@
       />
       <div class="name">
         <FitText text={chairName(chair)} />
+        <PremiumNameSuffix {premium} />
         {#if level}<span class="level">{level}</span>{/if}
       </div>
       {#if chair.kind === "empty"}
@@ -176,6 +180,9 @@
     font-size: var(--fs-label);
   }
   .row {
+    --avatar-ring-w: 1.75px;
+    --avatar-ring-gap: 1px;
+    --card-bg: var(--c-surface);
     position: relative;
     display: flex;
     align-items: center;
@@ -191,6 +198,7 @@
     margin-top: 4px;
   }
   .mine {
+    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   .ready-mark {

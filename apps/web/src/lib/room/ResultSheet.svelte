@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { avatarImage } from "#lib/profile/avatars.ts";
   import PlayerMenu from "#lib/players/PlayerMenu.svelte";
   import Avatar from "@tetraboard/ui/Avatar";
@@ -87,10 +88,12 @@
   {@const note = notes.get(seat)}
   {@const change = ratedSeatResult(rated?.info, seat)}
   {#if chair}
+    {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
     <li class:mine={seat === ownSeat}>
       {#if !grouped && !twoPlayer}<b class:first={rank === 1}>{rank}</b>{/if}
       <div class="player-avatar">
         <Avatar
+          {premium}
           {...avatarImage(
             chair?.kind === "self" || chair?.kind === "other" ? chair.avatar : undefined,
           )}
@@ -102,11 +105,13 @@
       </div>
       <div class="player-name">
         <FitText text={chairName(chair)} wrap={!!rated} maxLines={2} />
+        <PremiumNameSuffix {premium} />
         {#if seat !== ownSeat && playerLinks && (chair.kind === "self" || chair.kind === "other") && chair.accountId && !chair.deleted && !chair.recordOnly}
           <PlayerMenu
             accountId={chair.accountId}
             name={chair.name}
             avatar={chair.avatar}
+            {premium}
             handle={chair.handle}
             newTab={playerLinks === "new-tab"}
             side="above"
@@ -233,6 +238,7 @@
     --column-space: 10px;
   }
   li {
+    --card-bg: var(--c-row);
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: subgrid;
@@ -298,6 +304,7 @@
     grid-column: 1 / 4;
   }
   .mine {
+    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   b {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { placementGames } from "@tetraboard/rating/public";
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
@@ -232,13 +233,23 @@
             {#each stats.opponents as opponent}
               <li>
                 <div class="player">
-                  <Avatar kind="human" {...avatarImage(opponent.avatar)} />
+                  <Avatar
+                    kind="human"
+                    premium={opponent.premium}
+                    {...avatarImage(opponent.avatar)}
+                  />
                   {#if opponent.accountId}
                     <a class="name" href={`/users/${encodeURIComponent(opponent.accountId)}`}>
-                      <FitText text={opponent.name} wrap />
+                      <FitText text={opponent.name} wrap /><PremiumNameSuffix
+                        premium={opponent.premium}
+                      />
                     </a>
                   {:else}
-                    <span class="name"><FitText text={opponent.name} wrap /></span>
+                    <span class="name">
+                      <FitText text={opponent.name} wrap /><PremiumNameSuffix
+                        premium={opponent.premium}
+                      />
+                    </span>
                   {/if}
                 </div>
                 <span class="games">{opponent.games}局</span>
@@ -486,6 +497,9 @@
     gap: var(--s2);
     min-width: 0;
     --avatar-size: var(--stats-opponent-avatar);
+  }
+  .player :global(.avatar) {
+    margin-inline-start: var(--avatar-ring-out);
   }
   .name {
     min-width: 0;

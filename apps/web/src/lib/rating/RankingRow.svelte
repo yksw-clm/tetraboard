@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
   import { avatarImage } from "#lib/profile/avatars.ts";
@@ -30,9 +31,12 @@
   >
     {entry.rank}
   </strong>
-  <span class="avatar"><Avatar {...avatarImage(entry.player.avatar)} /></span>
+  <span class="avatar">
+    <Avatar premium={entry.player.premium} {...avatarImage(entry.player.avatar)} />
+  </span>
   <span class="player">
     <FitText text={entry.player.name} wrap />
+    <PremiumNameSuffix premium={entry.player.premium} />
     <span class="handle">{entry.player.handle ? `@${entry.player.handle}` : ""}</span>
   </span>
   <strong class="rating">{entry.rating}</strong>
@@ -60,6 +64,7 @@
     }
   }
   .own {
+    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   .avatar {

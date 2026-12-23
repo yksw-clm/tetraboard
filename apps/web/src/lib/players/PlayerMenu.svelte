@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import Avatar from "@tetraboard/ui/Avatar";
   import Button from "@tetraboard/ui/Button";
   import FitText from "@tetraboard/ui/FitText";
@@ -11,6 +12,7 @@
     accountId,
     name,
     avatar,
+    premium,
     handle,
     side,
     newTab,
@@ -22,6 +24,7 @@
     accountId?: string;
     name: string;
     avatar?: AvatarRef;
+    premium?: boolean;
     handle?: string | null;
     side: "above" | "below";
     newTab: boolean;
@@ -85,7 +88,7 @@
     {#snippet trigger(attributes)}
       <button
         type="button"
-        aria-label={name}
+        aria-label={premium && !cpu ? name + "（Premium）" : name}
         {disabled}
         bind:this={triggerButton}
         {...attributes}
@@ -99,9 +102,10 @@
     {/snippet}
     {#snippet children(close)}
       <div class="player">
-        <Avatar kind={cpu ? "cpu" : "human"} {...avatarImage(avatar)} />
+        <Avatar {premium} kind={cpu ? "cpu" : "human"} {...avatarImage(avatar)} />
         <div class="identity">
           <FitText text={name} wrap />
+          <PremiumNameSuffix premium={premium && !cpu} />
           {#if handle}<small>@{handle}</small>{/if}
           {#if cpu}<small>{cpu}</small>{/if}
         </div>

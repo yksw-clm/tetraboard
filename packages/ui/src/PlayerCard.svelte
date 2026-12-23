@@ -2,11 +2,14 @@
   import Avatar from "./Avatar.svelte";
   import type { Snippet } from "svelte";
   import SeatBadge from "./SeatBadge.svelte";
+  import PremiumNameSuffix from "./PremiumNameSuffix.svelte";
   import FitText from "./FitText.svelte";
   let {
     name,
     image,
     fallback,
+    premium,
+    calm,
     cpu,
     badge,
     note,
@@ -22,6 +25,8 @@
   }: {
     image?: string;
     fallback?: string;
+    premium?: boolean;
+    calm?: boolean;
     name?: string;
     cpu?: string | true;
     badge?: Snippet;
@@ -47,12 +52,21 @@
   class:mine
 >
   {#if name}
-    <Avatar {image} {fallback} {host} {connection} kind={cpu ? "cpu" : empty ? "empty" : "human"}>
+    <Avatar
+      {image}
+      {fallback}
+      {premium}
+      {calm}
+      {host}
+      {connection}
+      kind={cpu ? "cpu" : empty ? "empty" : "human"}
+    >
       {#if badge}<SeatBadge>{@render badge()}</SeatBadge>{/if}
     </Avatar>
     <div class="info">
       <div class="name" class:wrapped>
         <FitText text={name} wrap maxLines={2} bind:wrapped />
+        <PremiumNameSuffix premium={premium && !cpu && !empty} />
         {#if typeof cpu === "string" && cpu}<span class="chip level">{cpu}</span>{/if}
       </div>
       {#if clock || turn || elimination || note}
@@ -85,6 +99,8 @@
 <style>
   .card {
     --card-bg: var(--c-surface);
+    --avatar-ring-w: 1.75px;
+    --avatar-ring-gap: 1px;
     position: relative;
     display: flex;
     align-items: center;
@@ -187,8 +203,8 @@
   }
   @media (max-width: 1023px) {
     .card {
-      padding-inline: var(--s1) var(--s2);
-      gap: var(--s2);
+      padding-inline: calc(var(--s1) + 0.5px) var(--s2);
+      gap: calc(var(--s2) - 0.5px);
     }
   }
 </style>

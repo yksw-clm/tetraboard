@@ -72,3 +72,16 @@ test("準備完了の印は札の右上にあり、接続の丸と王冠に重�
     expect(other.right).toBeLessThan(box.left);
   }
 });
+
+test("Premium の読み上げを名前の後に入れ、札と枠の間隔を空ける", async () => {
+  const screen = await render(PlayerCard, { name: "四つ葉", premium: true });
+  const avatar = screen.container.querySelector<HTMLElement>(".avatar")!;
+  avatar.style.setProperty("--avatar-size", "30px");
+  const ring = avatar.querySelector(".ring")!.getBoundingClientRect();
+  const card = avatar.parentElement!.getBoundingClientRect();
+
+  expect(screen.container.querySelector(".name")?.textContent?.trim()).toMatch(
+    /^四つ葉\s*（Premium）$/,
+  );
+  expect(ring.left - card.left).toBeGreaterThanOrEqual(1);
+});

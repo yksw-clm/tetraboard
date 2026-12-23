@@ -54,7 +54,8 @@ export function parseMatchCursor(value: string): Cursor | null {
 // 戦績は対人戦だけを数える。CPU が 1 席でも入った局は、レート戦の補充の局も数えない（ADR 0060 の決定 4）。
 function statsQuery(db: D1Database, accountId: string) {
   return db
-    .prepare(`
+    .prepare(
+      `
     WITH own AS (${ownSeats("ended_at IS NOT NULL")}),
     played AS (
       SELECT m.game_id AS gameId,
@@ -74,7 +75,8 @@ function statsQuery(db: D1Database, accountId: string) {
     )
     SELECT gameId, mode, result, COUNT(*) AS total, SUM(eligible) AS count
     FROM played GROUP BY gameId, mode, result
-  `)
+  `,
+    )
     .bind(accountId);
 }
 
@@ -179,7 +181,8 @@ export async function readRecentMatches(
   const matchIds = page.map(({ match_id }) => match_id);
   const [seatRows, profileRows] = await db.batch<unknown>([
     db
-      .prepare(`
+      .prepare(
+        `
     SELECT m.id, m.public_id AS publicId, m.game_id AS gameId, m.ended_at AS endedAt,
       m.rated, m.origin, p.seat, p.kind, p.cpu_level AS cpuLevel, p.rank, p.team,
       rc.games, rc.rating_before AS ratingBefore, rc.rating_after AS ratingAfter,
@@ -190,7 +193,8 @@ export async function readRecentMatches(
     LEFT JOIN rating_changes rc ON rc.match_id = m.id AND rc.account_id = p.account_id
     WHERE m.id IN (SELECT value FROM json_each(?1))
     ORDER BY p.seat
-  `)
+  `,
+      )
       .bind(JSON.stringify(matchIds)),
     matchesPlayersStatement(db, matchIds),
   ]);
@@ -208,12 +212,16 @@ export async function readRecentMatches(
       .map((row) => {
         const mate = own.team !== null && row.team === own.team ? { mate: true as const } : {};
         if (row.kind === "human") {
-          const { name, avatar, deleted, recordOnly } = playerProfile(row.accountId, profiles);
+          const { name, avatar, deleted, recordOnly, premium } = playerProfile(
+            row.accountId,
+            profiles,
+          );
           return {
             seat: row.seat,
             kind: row.kind,
             name,
             avatar,
+            ...(premium ? { premium } : {}),
             ...mate,
             ...(deleted || recordOnly ? {} : { accountId: row.accountId }),
           };

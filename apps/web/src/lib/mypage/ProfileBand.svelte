@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import FitText from "@tetraboard/ui/FitText";
   import { providerLabels, type Account } from "#lib/auth.ts";
@@ -37,7 +38,9 @@
         <p>ログインすると、ほかの端末でも記録を続けられます。</p>
         <a href="/login">ログイン</a>
       {:else}
-        <h1><FitText text={account.profile.name} /></h1>
+        <h1>
+          <FitText text={account.profile.name} /><PremiumNameSuffix premium={account.premium} />
+        </h1>
         {#if account.state === "member" && account.profile.handle}<p>
             @{account.profile.handle}
           </p>{/if}
@@ -84,14 +87,12 @@
     gap: var(--s4);
   }
   .avatar-frame {
+    --card-bg: var(--c-lobby-green);
     --avatar-size: var(--mypage-avatar);
     --app-avatar-icon: var(--mypage-avatar-icon);
     display: inline-grid;
     flex: none;
     border-radius: 50%;
-  }
-  .avatar-frame:global([data-premium]) {
-    outline: var(--bw-strong) solid var(--c-crown);
   }
   .details {
     grid-template-columns: minmax(0, 1fr);
