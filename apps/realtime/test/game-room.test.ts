@@ -330,8 +330,11 @@ test("四人将棋を4人で始めて着手し、投了後の棋譜から同じ�
 
 async function connect(room: RoomStub, playerId: string | null) {
   const { ticket } = unwrap(await room.issueTicket({ playerId }));
-  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-    headers: { Upgrade: "websocket" },
+  const { webSocket } = await room.fetch("https://example.com/", {
+    headers: {
+      Upgrade: "websocket",
+      "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${ticket}`,
+    },
   });
   assert(webSocket);
   const first = new Promise<void>((resolve) => {
