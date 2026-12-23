@@ -2,6 +2,8 @@ import { exports } from "cloudflare:workers";
 import { type ErrorEvent, guard, logError } from "@tetraboard/error-log";
 import { cleanupGuests } from "./guest-cleanup.ts";
 import { cleanupNotifications } from "./notification-cleanup.ts";
+import { cleanupPushSubscriptions } from "./push/cleanup.ts";
+import { sendTournamentStarts } from "./push/tournament-start.ts";
 import { cleanupSessions } from "./session-cleanup.ts";
 import { createWeeklyTournaments } from "./weekly-tournaments.ts";
 import { handleRequest } from "./ws-route.ts";
@@ -27,6 +29,32 @@ export default {
   },
   scheduled(controller, env): Promise<void> {
     const now = controller.scheduledTime;
+    if (controller.cron === "*/5 * * * *") {
+      return guard("realtime.scheduled", () =>
+        runScheduledTasks([
+          {
+            event: "tournament_push_failed",
+            entry: "sendTournamentStarts",
+            async run() {
+              const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey } = env;
+              if (!publicKey || !privateKey) {
+                console.log("tournament push: off");
+                return;
+              }
+              const counts = await sendTournamentStarts(env.DB, now, {
+                vapid: { subject: "https://tetraboard.net", publicKey, privateKey },
+                fetcher: fetch,
+                deadline: now + 600_000,
+              }).catch(() => {
+                logError("tournament_push_failed", { entry: "sendTournamentStarts" });
+                throw new Error("Tournament push failed");
+              });
+              console.log("tournament push", counts);
+            },
+          },
+        ]),
+      );
+    }
     return guard("realtime.scheduled", () =>
       runScheduledTasks([
         {
@@ -65,6 +93,17 @@ export default {
             }
             const created = await createWeeklyTournaments(env.DB, now);
             console.log(`weekly tournaments created: ${created}`);
+          },
+        },
+        {
+          event: "push_cleanup_failed",
+          entry: "cleanupPushSubscriptions",
+          async run() {
+            const deleted = await cleanupPushSubscriptions(env.DB, now).catch(() => {
+              logError("push_cleanup_failed", { entry: "cleanupPushSubscriptions" });
+              throw new Error("Push cleanup failed");
+            });
+            console.log(`push subscriptions deleted: ${deleted}`);
           },
         },
       ]),

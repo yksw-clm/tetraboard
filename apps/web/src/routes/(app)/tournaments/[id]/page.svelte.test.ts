@@ -13,6 +13,8 @@ test("開催前は時計、開始までの時間、点の決まりを出す", as
       availableProviders: [],
       version: "current",
       next: null,
+      push: false,
+      vapidPublicKey: null,
       boardTopic: 12,
       event: {
         number: 49,

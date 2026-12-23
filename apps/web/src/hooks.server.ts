@@ -81,6 +81,7 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   const originAllowed = stripeWebhook || allowsOrigin(event.request, event.url);
   if (!imageUpload && !originAllowed) {
     const response = new Response(null, { status: 403 });
+    if (pathname === "/api/push/subscription") response.headers.set("Cache-Control", "no-store");
     if (staging) response.headers.set("X-Robots-Tag", "noindex, nofollow");
     return response;
   }
@@ -102,6 +103,7 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   const usage = event.route?.id === "/api/usage";
   const skipSession =
     publicImage ||
+    pathname === "/api/push/subscription" ||
     usage ||
     stripeWebhook ||
     (imageUpload && (env[imageUpload.binding] !== "open" || !originAllowed));

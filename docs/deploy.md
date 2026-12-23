@@ -193,6 +193,16 @@ unset secrets
 
 例のコマンドをまとめて貼って流し、もう `unset secrets` まで終わっている場合は、手順 2 の前に `secrets=$(tb_secrets …)` から流し直します。
 
+## ブラウザ通知の鍵（VAPID）
+
+大会開始の Web Push に使う鍵です。鍵がない間は、通知の切り替えを表示せず、通知も送信しません。手元の開発も鍵なしで動きます。
+
+ステージングでは、オーナーがリポジトリのルートで `bun scripts/vapid-keys.ts --env staging` を実行します。Environment `staging` に `VAPID_PRIVATE_KEY`（secret）と `VAPID_PUBLIC_KEY`（variable）が設定され、次のデプロイで有効になります。
+
+**鍵を替えると今の購読がすべて使えなくなります。** 秘密鍵が漏れたときだけ `--rotate` を付けて実行します。
+
+本番では Environment `production` に同じ名前で鍵を用意します。手で `cf deploy` するときは、画面と realtime の両方に環境変数 `VAPID_PUBLIC_KEY` を渡します。realtime の `--secrets-file` に `VAPID_PRIVATE_KEY` も含め、標準入力から渡します。
+
 ## 対局の開始を止める
 
 スイッチの合言葉 `START_SWITCH_KEY` は realtime の Worker が必ず持つ秘密として宣言しています。`cf` は、置いていない秘密がある版を上げません。そのため、オーナーは先に合言葉を置き、そのあとで `StartSwitch` を足した版を反映します。

@@ -67,11 +67,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           CF_SEND_TELEMETRY: "false"
           NO_COLOR: "1"
           REALTIME_DEPLOY: ${{ inputs.realtime || 'auto' }}
           DURABLE_OBJECTS_UPDATE: ${{ inputs.durable_objects_update || 'deferred' }}
         run: |
+          vapid_private=${VAPID_PRIVATE_KEY-}; unset VAPID_PRIVATE_KEY
           : "${CLOUDFLARE_API_TOKEN:?Set the staging API token}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Set the staging account ID}"
           : "${D1_DATABASE_ID:?Set the staging D1 database ID}"
@@ -91,6 +94,7 @@ jobs:
               node_modules/.bin/vite build --mode staging
               if [[ "$app" == realtime ]]; then
                 script=../../scripts/ci/realtime-deploy.ts
+                # 公開鍵を替えると worker.config.json が変わり、指紋も変わる。
                 fingerprint=$(bun "$script" fingerprint .cloudflare/output)
                 deployments="$temporary/deployments.json"
                 version="$temporary/version.json"
@@ -123,7 +127,16 @@ jobs:
                 fi
                 upload_args+=(--message "realtime-fingerprint:$fingerprint")
               fi
-              WRANGLER_OUTPUT_FILE_PATH="$output" node_modules/.bin/cf workers versions create "${upload_args[@]}"
+              if [[ "$app" == realtime && -n "${VAPID_PUBLIC_KEY-}" ]]; then
+                if [[ -z "$vapid_private" ]]; then
+                  echo '::error::VAPID_PUBLIC_KEY があるのに VAPID_PRIVATE_KEY がありません（docs/deploy.md）'
+                  exit 1
+                fi
+                VAPID_PRIVATE_KEY="$vapid_private" jq -n '{VAPID_PRIVATE_KEY: env.VAPID_PRIVATE_KEY}' |
+                  WRANGLER_OUTPUT_FILE_PATH="$output" node_modules/.bin/cf workers versions create "${upload_args[@]}" --secrets-file /dev/stdin
+              else
+                WRANGLER_OUTPUT_FILE_PATH="$output" node_modules/.bin/cf workers versions create "${upload_args[@]}"
+              fi
               versions=$(jq -cse '
                 [ .[] | select(.type == "version-upload") | .version_id ]
                 | if length == 1 and (.[0] | strings | length > 0) then

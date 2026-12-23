@@ -29,10 +29,16 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     );
   }
 
+  const vapidPublicKey = process.env.VAPID_PUBLIC_KEY?.trim() || undefined;
+  if (vapidPublicKey && !/^B[A-P][A-Za-z0-9_-]{84}[AEIMQUYcgkosw048]$/u.test(vapidPublicKey)) {
+    throw new Error("VAPID_PUBLIC_KEY の形が違います（P-256 の非圧縮公開鍵が必要です）");
+  }
+
   return {
     webName: `tetraboard-${environment}-web`,
     gateName: `tetraboard-${environment}-gate`,
     realtimeName,
+    vapidPublicKey,
     // 対局が終わってルームが休止するまで待ち、デプロイで接続が切れるルームを減らす（docs/deploy.md）。
     realtimeCodeUpdateMaxDelaySeconds: 3600,
     // 旧版の大会を移すまでは本番で番号を振らない（docs/cutover.md）。
@@ -67,6 +73,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
       ratedTicket: staging ? "2017" : "1017",
       premium: staging ? "2018" : "1018",
       loginMethod: staging ? "2019" : "1019",
+      push: staging ? "2020" : "1020",
     },
     // 利用状況の計測のデータセット。本番は、プライバシーポリシーの改定が出てから足す（docs/cutover.md）。
     // データセットがない Worker は何も書かない。

@@ -23,6 +23,8 @@ declare global {
   }
   namespace Cloudflare {
     interface Env {
+      VAPID_PUBLIC_KEY?: string;
+      PUSH_RATE_LIMITER: RateLimit;
       DEPLOY_ENV?: string;
       PREMIUM_CHECKOUT?: string;
       STRIPE_SECRET_KEY?: string;

@@ -74,7 +74,7 @@ test.each([
     staging ? process.env.D1_DATABASE_ID : mode === "development" ? localD1Id : undefined,
   );
   expect(Object.values(config.rateLimit)).toEqual(
-    Array.from({ length: 19 }, (_, i) => String((staging ? 2001 : 1001) + i)),
+    Array.from({ length: 20 }, (_, i) => String((staging ? 2001 : 1001) + i)),
   );
   const exposed = environment === "local" ? undefined : false;
   expect(worker.workersDev).toBe(exposed);
@@ -93,6 +93,17 @@ test.each([
     ...(config.realtimeRoute ? [config.realtimeRoute.pattern.split("/")[0]] : []),
   ];
   expect(hosts.filter((host) => legacyHosts.includes(host!))).toEqual([]);
+});
+
+test("VAPID の公開鍵の前後の空白を除き、形が違うときは値を出さずに失敗する", () => {
+  const publicKey =
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+  vi.stubEnv("VAPID_PUBLIC_KEY", ` ${publicKey}  `);
+  expect(deployConfig("production").vapidPublicKey).toBe(publicKey);
+  vi.stubEnv("VAPID_PUBLIC_KEY", "invalid-public-key");
+  expect(() => deployConfig("production")).toThrow(
+    /^VAPID_PUBLIC_KEY の形が違います（[^a-z]*[^）]*）$/u,
+  );
 });
 
 const perMinute = (limit: number) => ({ limit, period: 60 });
@@ -117,6 +128,7 @@ test("画面の Worker の接続元の上限", async () => {
     ROOM_SHAPE_RATE_LIMITER: perMinute(60),
     REPORT_RATE_LIMITER: perMinute(10),
     PLAYERS_RATE_LIMITER: perMinute(60),
+    PUSH_RATE_LIMITER: perMinute(20),
     FEEDBACK_RATE_LIMITER: perMinute(5),
     PROFILE_RATE_LIMITER: perMinute(20),
     FAVORITE_RATE_LIMITER: perMinute(30),

@@ -1,0 +1,20 @@
+{
+  "name": "TetraBoard",
+  "short_name": "TetraBoard",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f1f4f0",
+  "theme_color": "#1f7a3a",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/brand/tetraboard-favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

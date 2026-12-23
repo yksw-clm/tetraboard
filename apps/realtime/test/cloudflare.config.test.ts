@@ -18,6 +18,7 @@ test.each([
 ])("$mode の realtime Worker の設定", async ({ mode, environment, dbName, dbId }) => {
   const staging = mode === "staging";
   vi.stubEnv("D1_DATABASE_ID", staging ? stagingD1Id : undefined);
+  vi.stubEnv("VAPID_PUBLIC_KEY", undefined);
   const { worker } = await realtimeConfig({ mode, isPreview: false });
   expect(worker.name).toBe(`tetraboard-${environment}-realtime`);
   const exposed = environment === "local" ? undefined : false;
@@ -33,7 +34,8 @@ test.each([
     zone: "tetraboard.net",
   });
   const cron = expect.objectContaining({ schedule: "23 * * * *" });
-  expect(worker.triggers).toEqual(staging ? [stagingRoute, cron] : [cron]);
+  const pushCron = expect.objectContaining({ schedule: "*/5 * * * *" });
+  expect(worker.triggers).toEqual(staging ? [stagingRoute, cron, pushCron] : [cron, pushCron]);
   expect(worker.env.DB.name).toBe(dbName);
   expect(worker.env.DB.id).toBe(dbId);
   expect(worker.env.WEEKLY_TOURNAMENTS.value).toBe(environment === "prod" ? "closed" : "open");
@@ -44,9 +46,20 @@ test.each([
     namespace: staging ? "2010" : "1010",
     simple: { limit: 5, period: 60 },
   });
+  expect(worker.env).not.toHaveProperty("VAPID_PRIVATE_KEY");
+  expect(worker.env).not.toHaveProperty("VAPID_PUBLIC_KEY");
   expect(worker.env.START_SWITCH_KEY).toEqual(expect.objectContaining({ type: "secret" }));
   expect(worker.exports.MatchQueue).toEqual(expect.objectContaining({ storage: "sqlite" }));
   expect(worker.exports.StartSwitch).toEqual(expect.objectContaining({ storage: "sqlite" }));
+});
+
+test("公開鍵があるときだけ秘密鍵の binding を宣言する", async () => {
+  const publicKey =
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+  vi.stubEnv("VAPID_PUBLIC_KEY", publicKey);
+  const { worker } = await realtimeConfig({ mode: "production", isPreview: false });
+  expect(worker.env.VAPID_PUBLIC_KEY).toMatchObject({ type: "text", value: publicKey });
+  expect(worker.env.VAPID_PRIVATE_KEY).toMatchObject({ type: "secret" });
 });
 
 test("staging の D1 ID がなければ設定の評価で失敗する", () => {
