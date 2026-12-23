@@ -306,25 +306,67 @@ test("VAPID の組が合わなければ送らず、失敗を記録する", async
   expect(JSON.stringify(error.mock.calls)).toContain("tournament_push_failed");
 });
 
-test("最初の組が全件 403 なら進み具合や失敗回数を書かずに止める", async () => {
-  await env.DB.batch([tournament(50, start), subscription(1, 1, 0, 9), subscription(2)]);
+test("全件 403 なら最後まで試し、失敗回数や既存の進捗を変えない", async () => {
+  await env.DB.batch([
+    tournament(50, start),
+    env.DB.prepare(
+      "INSERT INTO tournament_pushes (tournament_id, last_subscription_id) VALUES ('push-50', 1)",
+    ),
+    ...Array.from({ length: 8 }, (_, i) => subscription(i + 2, 1, 0, 9, now, 2)),
+  ]);
   const vapid = await vapidKeys();
   const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 403 }));
   await expect(sendTournamentStarts(env.DB, now, { vapid, fetcher, deadline })).rejects.toThrow(
-    "First tournament push group failed",
+    "Tournament push run had no successful results",
   );
-  expect(fetcher).toHaveBeenCalledTimes(2);
-  expect(await check()).toEqual([
-    [1, 9],
-    [2, 0],
-  ]);
-  expect(await progress()).toEqual([]);
+  expect(fetcher).toHaveBeenCalledTimes(8);
+  expect(await progress()).toEqual([["push-50", 1, null]]);
   expect(
-    await env.DB.prepare("SELECT rejected_count FROM push_subscriptions ORDER BY id").raw(),
-  ).toEqual([[0], [0]]);
+    await env.DB.prepare(
+      "SELECT fail_count, rejected_count FROM push_subscriptions ORDER BY id",
+    ).raw(),
+  ).toEqual(Array.from({ length: 8 }, () => [9, 2]));
 });
 
-test("最初の組に成功があれば、後続の 403 を数えて 3 回目で消す", async () => {
+test("先頭のページが全件 403 でも、後続で成功すれば全ページの結果を書く", async () => {
+  await env.DB.batch([
+    tournament(50, start),
+    ...Array.from({ length: 101 }, (_, i) => subscription(i + 1)),
+  ]);
+  const vapid = await vapidKeys();
+  const fetcher = vi.fn<typeof fetch>(async (url) => {
+    if (!String(url).endsWith("/101")) return new Response(null, { status: 403 });
+    expect(await progress()).toEqual([]);
+    expect(
+      await env.DB.prepare("SELECT SUM(rejected_count) FROM push_subscriptions").first(),
+    ).toEqual({
+      "SUM(rejected_count)": 0,
+    });
+    return new Response(null, { status: 201 });
+  });
+  expect(await sendTournamentStarts(env.DB, now, { vapid, fetcher, deadline })).toMatchObject({
+    sent: 1,
+    failed: 100,
+  });
+  expect(fetcher).toHaveBeenCalledTimes(101);
+  expect(await progress()).toEqual([["push-50", 101, now]]);
+  expect(
+    await env.DB.prepare(
+      "SELECT rejected_count FROM push_subscriptions WHERE id <= 100 ORDER BY id",
+    ).raw(),
+  ).toEqual(Array.from({ length: 100 }, () => [1]));
+});
+
+test("購読がなければ送信せず大会を完了にする", async () => {
+  await tournament(50, start).run();
+  const vapid = await vapidKeys();
+  const fetcher = vi.fn<typeof fetch>();
+  await sendTournamentStarts(env.DB, now, { vapid, fetcher, deadline });
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(await progress()).toEqual([["push-50", 0, now]]);
+});
+
+test("配信に成功した実行では 403 を数えて 3 回目で消す", async () => {
   await env.DB.batch([
     tournament(50, start),
     ...Array.from({ length: 6 }, (_, i) => subscription(i + 1)),

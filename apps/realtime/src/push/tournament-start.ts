@@ -28,8 +28,6 @@ interface Subscription {
   endpoint: string;
   p256dh: string;
   auth: string;
-  fail_count: number;
-  rejected_count: number;
   seen_at: number;
 }
 
@@ -66,6 +64,7 @@ export async function sendTournamentStarts(
   if (Date.now() >= deadline) return counts;
   await verifyVapidKeys(vapid, now);
   let attempted = 0;
+  const writeBatches: D1PreparedStatement[][] = [];
   const { results: tournaments } = await db
     .prepare(`
     SELECT t.id, t.number, t.game_id, t.starts_at, t.ends_at, t.settings, p.last_subscription_id
@@ -89,7 +88,7 @@ export async function sendTournamentStarts(
     while (Date.now() < stopAt && attempted < MAX_SENDS_PER_RUN) {
       const { results: subscriptions } = await db
         .prepare(`
-        SELECT id, endpoint, p256dh, auth, fail_count, rejected_count, seen_at FROM push_subscriptions
+        SELECT id, endpoint, p256dh, auth, seen_at FROM push_subscriptions
         WHERE id > ? AND ${column} = 1 ORDER BY id LIMIT ?
       `)
         .bind(last, PAGE)
@@ -129,9 +128,6 @@ export async function sendTournamentStarts(
             }
           }),
         );
-        if (attempted === 0 && results.every((result) => result !== "sent" && result !== "gone")) {
-          throw new Error("First tournament push group failed");
-        }
         attempted += group.length;
         for (const [index, subscription] of group.entries()) {
           const result = results[index];
@@ -146,15 +142,14 @@ export async function sendTournamentStarts(
           const where = "id = ? AND endpoint = ? AND p256dh = ? AND auth = ? AND seen_at = ?";
           if (result === "sent") {
             counts.sent++;
-            if (subscription.fail_count || subscription.rejected_count) {
-              writes.push(
-                db
-                  .prepare(
-                    `UPDATE push_subscriptions SET fail_count = 0, rejected_count = 0 WHERE ${where}`,
-                  )
-                  .bind(...match),
-              );
-            }
+            writes.push(
+              db
+                .prepare(`
+                  UPDATE push_subscriptions SET fail_count = 0, rejected_count = 0
+                  WHERE ${where} AND (fail_count > 0 OR rejected_count > 0)
+                `)
+                .bind(...match),
+            );
           } else if (result === "gone") {
             counts.gone++;
             writes.push(db.prepare(`DELETE FROM push_subscriptions WHERE ${where}`).bind(...match));
@@ -192,10 +187,14 @@ export async function sendTournamentStarts(
         `)
             .bind(tournament.id, last, finished ? now : null),
         );
-        await db.batch(writes);
+        writeBatches.push(writes);
       }
       if (finished || processed < subscriptions.length) break;
     }
   }
+  if (attempted > 0 && counts.sent === 0 && counts.gone === 0) {
+    throw new Error("Tournament push run had no successful results");
+  }
+  for (const writes of writeBatches) await db.batch(writes);
   return counts;
 }
