@@ -254,3 +254,32 @@ test("掲示板の受付を切り替え、同じ状態では時刻も記録も�
     { ...action, detail: '{"from":"closed","to":"open"}' },
   ]);
 });
+
+const readOwnerNotifications = () =>
+  env.DB.prepare("SELECT created_at FROM notifications WHERE account_id = 'topic-owner'").all();
+
+test("運営が返信を消すと、話題を作った人への返信の知らせも直る", async () => {
+  await account("topic-owner");
+  await account("replier");
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO board_topics (id, kind, title, author_account_id, request_id, created_at, listed_at, sort_at, live_posts)
+      VALUES (31, 'free', '題', 'topic-owner', 'n31', 1, 1, 3, 3)
+    `),
+    env.DB.prepare(`
+      INSERT INTO board_posts (id, topic_id, seq, author_account_id, request_id, body, created_at)
+      VALUES ('n31-1', 31, 1, 'topic-owner', 'n31a', '本文', 1),
+        ('n31-2', 31, 2, 'replier', 'n31b', '返信', 2),
+        ('n31-3', 31, 3, 'replier', 'n31c', '返信', 3)
+    `),
+    env.DB.prepare(`
+      INSERT INTO notifications (account_id, kind, created_at, topic_id, from_seq)
+      VALUES ('topic-owner', 'reply', 3, 31, 2)
+    `),
+  ]);
+  const input = { adminId: operator.adminId, memo: null, now };
+  expect(await deleteBoardPost(env.DB, { ...input, id: "n31-3" })).toBe(true);
+  expect((await readOwnerNotifications()).results).toEqual([{ created_at: 2 }]);
+  expect(await deleteBoardPost(env.DB, { ...input, id: "n31-2" })).toBe(true);
+  expect((await readOwnerNotifications()).results).toEqual([]);
+});

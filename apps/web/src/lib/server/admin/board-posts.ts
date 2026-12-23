@@ -1,4 +1,4 @@
-import { refreshBoardTopics } from "@tetraboard/account-deletion";
+import { refreshBoardTopics, refreshReplyNotifications } from "@tetraboard/account-deletion";
 import { markBoardPostDeleted } from "../board/deletion";
 import { cleanupReports, REPORT_RETENTION_MS } from "../report/retention";
 
@@ -24,6 +24,7 @@ export async function deleteBoardPost(
       .bind(id, actionId, adminId, now - REPORT_RETENTION_MS, memo, now),
     markBoardPostDeleted(db, "admin", logged).bind(id, actionId, now),
     db.prepare(refreshBoardTopics(logged)).bind(id, actionId),
+    ...refreshReplyNotifications(logged).map((sql) => db.prepare(sql).bind(id, actionId)),
     db
       .prepare(`
       UPDATE reports SET status = 'resolved', action_id = ?3, handled_at = ?4

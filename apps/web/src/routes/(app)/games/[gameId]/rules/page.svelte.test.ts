@@ -16,6 +16,7 @@ test("見出し・目次・遊ぶリンクを表示し、指定の画面幅に�
       game: lobbyGames[0],
       account: { state: "none" },
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
     },
   });
@@ -50,6 +51,7 @@ test("画面のパンくずと同じ構造化データを出す", async () => {
       game: lobbyGames[0],
       account: { state: "none" },
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
     },
   });

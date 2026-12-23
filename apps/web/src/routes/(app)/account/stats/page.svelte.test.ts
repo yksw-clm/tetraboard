@@ -11,13 +11,19 @@ const goto = vi.hoisted(() =>
   vi.fn<typeof import("$app/navigation").goto>().mockResolvedValue(undefined),
 );
 vi.mock("$app/navigation", () => ({ goto }));
-const parent = { account: { state: "none" }, suspension: null, availableProviders: [] } as const;
+const parent = {
+  account: { state: "none" },
+  suspension: null,
+  bell: { unread: false },
+  availableProviders: [],
+} as const;
 
 test("選んだゲームを表示し、期間を変えてもスクロールとフォーカスを保つ", async () => {
   await page.viewport(390, 664);
   const screen = await render(StatsPage, {
     data: {
       ...parent,
+      bell: { unread: false },
       availableProviders: [],
       access: "stats",
       stats: sampleStats,

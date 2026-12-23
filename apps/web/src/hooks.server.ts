@@ -35,6 +35,7 @@ const privatePagePaths = new Set([
   "/settings",
   "/settings/sound",
   "/settings/appearance",
+  "/settings/notifications",
   "/settings/account",
   "/settings/account-deletion",
 ]);

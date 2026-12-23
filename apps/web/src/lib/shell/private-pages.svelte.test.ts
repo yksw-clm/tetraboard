@@ -6,11 +6,37 @@ import LoginPage from "../../routes/(app)/login/+page.svelte";
 import MergePage from "../../routes/(app)/login/merge/+page.svelte";
 import SoundPage from "../../routes/(app)/settings/(tabs)/sound/+page.svelte";
 import AppearancePage from "../../routes/(app)/settings/(tabs)/appearance/+page.svelte";
+import NotificationsPage from "../../routes/(app)/settings/(tabs)/notifications/+page.svelte";
 import SettingsAccountPage from "../../routes/(app)/settings/(tabs)/account/+page.svelte";
 import DeletionPage from "../../routes/(app)/settings/account-deletion/+page.svelte";
 
 const params = {};
-const data = { account: { state: "none" } as const, suspension: null, availableProviders: [] };
+const data = {
+  account: { state: "none" } as const,
+  suspension: null,
+  bell: { unread: false },
+  availableProviders: [],
+};
+
+test("本人なしの通知設定にはログインの案内を出す", async () => {
+  const screen = await render(NotificationsPage, {
+    params,
+    form: null,
+    data: {
+      ...data,
+      canSave: false,
+      member: false,
+      settings: { announcements: true, tournaments: true, replies: true },
+    },
+  });
+  await expect
+    .element(screen.getByText("ログインするか、ゲストで遊び始めると選べます。"))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "ログイン" }))
+    .toHaveAttribute("href", "/login?returnTo=%2Fsettings%2Fnotifications");
+  await expect.element(screen.getByRole("radio", { name: "オン" })).not.toBeInTheDocument();
+});
 
 test.each([
   [

@@ -37,6 +37,7 @@ function show(account: Account, overrides: Partial<PageProps["data"]> = {}) {
     form: null,
     data: {
       account,
+      bell: { unread: false },
       availableProviders: ["google", "discord", "x"],
       suspension: null,
       premiumSummary: null,
@@ -132,6 +133,7 @@ test("Google だけと 2 つのログイン方法を表示し、2 つのとき�
   await screen.rerender({
     data: {
       account: { ...member, providers: ["x", "google"] },
+      bell: { unread: false },
       availableProviders: [],
       premiumSummary: null,
       suspension: null,

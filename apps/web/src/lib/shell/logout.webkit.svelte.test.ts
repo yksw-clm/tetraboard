@@ -11,6 +11,7 @@ import { testProfile } from "../../../test/profile.ts";
 import AppHeader from "./AppHeader.svelte";
 
 vi.mock("$app/navigation", () => ({
+  afterNavigate: vi.fn<() => void>(),
   onNavigate: vi.fn<() => void>(),
   invalidateAll: vi.fn<() => Promise<void>>(async () => {}),
 }));

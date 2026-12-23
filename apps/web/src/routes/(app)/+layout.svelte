@@ -8,7 +8,12 @@
 </script>
 
 <SuspensionNotice suspension={data.suspension}>
-  <AppHeader account={data.account} premiumMenu={data.premiumMenu} pathname={page.url.pathname} />
+  <AppHeader
+    account={data.account}
+    bell={data.bell}
+    premiumMenu={data.premiumMenu}
+    pathname={page.url.pathname}
+  />
   <SuspensionBanner />
   {@render children()}
 </SuspensionNotice>
