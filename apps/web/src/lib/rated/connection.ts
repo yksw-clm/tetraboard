@@ -1,4 +1,8 @@
-import type { RatedQueueMessage } from "@tetraboard/realtime-api";
+import {
+  TICKET_PROTOCOL,
+  TICKET_PROTOCOL_PREFIX,
+  type RatedQueueMessage,
+} from "@tetraboard/realtime-api";
 import { isSuspensionResponse } from "#lib/suspension/context.ts";
 import {
   failure,
@@ -69,8 +73,7 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
   function connect(ticket: string) {
     const endpoint = new URL(`/ws/rated/${id}`, location.href);
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
-    endpoint.searchParams.set("ticket", ticket);
-    const ws = new WebSocket(endpoint);
+    const ws = new WebSocket(endpoint, [TICKET_PROTOCOL, TICKET_PROTOCOL_PREFIX + ticket]);
     socket = ws;
 
     received();

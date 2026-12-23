@@ -1,9 +1,11 @@
 import { overBudget } from "./ci/bundle-budget";
-import { assetSize, initialAssets, kib } from "./perf/initial-assets";
+import { assetSize, initialAssets, kib, practiceRoutes } from "./perf/initial-assets";
 
+// 練習の画面は、ゲームごとのルートに同じ上限を当てる。いちばん重い四人将棋に合わせる。
+const practiceLimit = 159_311; // 2026-12-23、TB-121 の規則先読み後の四人将棋の計測値 + 3 KiB
 const limits = new Map([
   ["/(app)", 97_964], // 2026-12-23、TB-121 の通常ビルドの計測値 + 3 KiB
-  ["/games/[gameId]/practice", 145_129], // 2026-12-23、TB-121 の通常ビルドの計測値 + 3 KiB
+  ...practiceRoutes().map((id) => [id, practiceLimit] as const),
 ]);
 
 const routes = await initialAssets([...limits.keys()]);

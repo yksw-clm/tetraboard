@@ -2,6 +2,7 @@
   "name": "@tetraboard/shogi",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./adjudication": "./src/engine/adjudication.ts",

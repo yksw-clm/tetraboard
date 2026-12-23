@@ -245,7 +245,7 @@ test("最近の対局では記録だけの相手にリンクを付けず、旧�
   ]);
 });
 
-test("最近の対局は、統合元・本人の席・席とプロフィールの 3 回の往復で読む", async () => {
+test("最近の対局は、統合元からプロフィールまで 1 回の往復で読む", async () => {
   const own = "trips-own";
   const other = "trips-other";
   await env.DB.batch([
@@ -258,13 +258,68 @@ test("最近の対局は、統合元・本人の席・席とプロフィール�
   const trips = countD1Trips();
   try {
     const page = await readRecentMatches(env.DB, own);
-    expect(trips()).toBe(3);
+    expect(trips()).toBe(1);
     expect(page.matches[0]?.rating).toEqual({ delta: 14 });
     expect(page.matches[0]?.opponents).toEqual([
       expect.objectContaining({ seat: 1, kind: "human", accountId: other }),
     ]);
   } finally {
     vi.restoreAllMocks();
+  }
+});
+
+test("統合元が多くても同じ局を一度だけ数え、21 局目があるときだけカーソルを返す", async () => {
+  const own = "merged-history-own";
+  const sources = Array.from({ length: 20 }, (_, index) => `merged-history-source-${index}`);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(own),
+    ...sources.flatMap((source, index) => [
+      env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, own),
+      ...saveMatch(
+        `merged-history-${index}`,
+        index + 1,
+        index === 19
+          ? [person(source, 1), person(own, 2), cpu(3), cpu(4)]
+          : [person(source, 1), cpu(2)],
+      ),
+    ]),
+  ]);
+  const twenty = await readRecentMatches(env.DB, own);
+  expect(twenty.matches.map(({ publicId }) => publicId)).toEqual(
+    sources.map((_, index) => `public-merged-history-${index}`).toReversed(),
+  );
+  expect(twenty.matches[0]).toMatchObject({ result: 1, opponents: [{ seat: 2 }, { seat: 3 }] });
+  expect(twenty.before).toBeNull();
+
+  await env.DB.batch(saveMatch("merged-history-old", 0, [person(own, 1), cpu(2)]));
+  const first = await readRecentMatches(env.DB, own);
+  expect(first.matches).toEqual(twenty.matches);
+  expect(first.before).toBe("1.merged-history-0");
+  const second = await readRecentMatches(env.DB, own, { endedAt: 1, id: "merged-history-0" });
+  expect(second.matches.map(({ publicId }) => publicId)).toEqual(["public-merged-history-old"]);
+  expect(second.before).toBeNull();
+});
+
+test("最近の対局の両方の文は内部 ID と終局時刻の索引を使う", async () => {
+  const prepare = vi.spyOn(Object.getPrototypeOf(env.DB) as D1Database, "prepare");
+  const before = { endedAt: 100, id: "cursor" };
+  let queries: string[];
+  try {
+    await readRecentMatches(env.DB, "plan-own", before);
+    queries = prepare.mock.calls.map(([sql]) => sql);
+  } finally {
+    prepare.mockRestore();
+  }
+  expect(queries).toHaveLength(2);
+  const plans = await env.DB.batch<{ detail: string }>(
+    queries.map((sql) =>
+      env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind("plan-own", before.endedAt, before.id),
+    ),
+  );
+  for (const { results } of plans) {
+    expect(results.map(({ detail }) => detail).join("\n")).toContain(
+      "USING INDEX match_players_account_ended (account_id=? AND ended_at>? AND ended_at<?)",
+    );
   }
 });
 
@@ -408,7 +463,7 @@ test("公開レートと直近30局、大会優勝を戦績と同じ batch で�
       { gameId: "four-reversi", wins: 1 },
       { gameId: "four-shogi", wins: 1 },
     ]);
-    expect(trips()).toBe(4);
+    expect(trips()).toBe(2);
   } finally {
     vi.restoreAllMocks();
   }
