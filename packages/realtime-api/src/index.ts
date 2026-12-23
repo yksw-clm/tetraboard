@@ -27,7 +27,16 @@ export function parseChatText(input: unknown): string | null {
   return parsePlainText(input, CHAT_TEXT_MAX);
 }
 
-export const chatStampIds = ["hello", "nice", "thanks", "wow", "gg", "cry"] as const;
+export const chatStampIds = [
+  "hello",
+  "nice",
+  "thanks",
+  "wow",
+  "gg",
+  "cry",
+  "greeting_start",
+  "greeting_end",
+] as const;
 export type ChatStampId = (typeof chatStampIds)[number];
 
 export function isChatStampId(value: unknown): value is ChatStampId {

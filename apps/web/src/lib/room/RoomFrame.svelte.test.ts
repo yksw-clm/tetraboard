@@ -29,6 +29,8 @@ afterEach(() => {
   localStorage.removeItem(settingsKey);
   localStorage.removeItem("tetraboard:rating-prompt");
   sessionStorage.removeItem("rated-elimination:abc:0");
+  sessionStorage.removeItem("tetraboard:chat-greeting:abc");
+  sessionStorage.removeItem("tetraboard:chat-hidden:abc");
   window.dispatchEvent(
     new StorageEvent("storage", { key: settingsKey, storageArea: localStorage }),
   );
@@ -800,6 +802,50 @@ test("自分の発言とチャットを見ている間はトーストを出さ�
     .element(screen.getByRole("tab", { name: "チャット" }))
     .toHaveAttribute("aria-selected", "true");
   await expect.element(toast).not.toBeInTheDocument();
+});
+
+test("隠した送り手の新着ではトーストを出さない", async () => {
+  await page.viewport(1280, 800);
+  sessionStorage.setItem("tetraboard:chat-hidden:abc", '["player0001"]');
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot,
+    chatPlayerId: "player0000",
+  });
+  await screen.getByRole("tab", { name: "棋譜" }).click();
+  const message: ChatMessage = {
+    id: "hidden",
+    playerId: "player0001",
+    seat: 1,
+    sentAt: 123,
+    kind: "text",
+    text: "こんにちは",
+  };
+  const toast = screen.getByRole("button", { name: /^チャットを開く:/ });
+  await screen.rerender({ recentChat: [message] });
+  await expect.element(toast).not.toBeInTheDocument();
+  await screen.rerender({ recentChat: [{ ...message, id: "next", playerId: "player0002" }] });
+  await expect.element(toast).toBeVisible();
+});
+
+test("あいさつを送れてから印を付け、対局が終わると文を切り替える", async () => {
+  await page.viewport(1280, 800);
+  const stamp = vi.fn<(id: string) => boolean>().mockReturnValueOnce(false).mockReturnValue(true);
+  const screen = await render(RoomFrame, { ...props, view, snapshot, stamp });
+  const start = screen.getByRole("button", { name: "よろしくお願いします", exact: true });
+  await start.click();
+  expect(stamp).toHaveBeenCalledWith("greeting_start");
+  await expect.element(start).toBeEnabled();
+  await start.click();
+  await expect
+    .element(screen.getByRole("button", { name: "よろしくお願いします（送りました）" }))
+    .toBeDisabled();
+  await screen.rerender({ snapshot: finished });
+  const end = screen.getByRole("button", { name: "ありがとうございました", exact: true });
+  await end.click();
+  expect(stamp).toHaveBeenLastCalledWith("greeting_end");
+  await expect.element(start).toBeEnabled();
 });
 
 test("引いたプロフィールを席の札とチャットに出す", async () => {
