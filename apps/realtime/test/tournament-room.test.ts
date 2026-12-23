@@ -61,6 +61,22 @@ async function indexed(roomId: string) {
     .first();
 }
 
+async function seedPlayingSeats(roomId: string, players: string[], createdAt: number) {
+  const insert = env.DB.prepare(
+    "INSERT INTO playing_seats (account_id, room_id, match_id, created_at) VALUES (?, ?, '', ?)",
+  );
+  await env.DB.batch(players.map((id) => insert.bind(id, roomId, createdAt)));
+}
+
+async function playingSeats(roomId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT account_id, match_id, created_at FROM playing_seats WHERE room_id = ? ORDER BY account_id",
+  )
+    .bind(roomId)
+    .all<{ account_id: string; match_id: string; created_at: number }>();
+  return results;
+}
+
 test("大会を作る入力を検査し、同じ入力で作り直しても期限を延ばさない", async () => {
   const { now, input, room } = fixture("validation");
   const invalid: Partial<CreateTournamentRoomInput>[] = [
@@ -137,6 +153,8 @@ test("大会を作る入力を検査し、同じ入力で作り直しても期�
 
 test("全員接続で 5 秒の秒読みが始まり、切れると数え直す", async () => {
   const { now, input, room } = fixture("countdown", { seats: [human("a"), human("b"), cpu, cpu] });
+  await seedPlayingSeats(input.roomId, ["a", "b"], now);
+  const original = await playingSeats(input.roomId);
   unwrap(await room.createTournament(input));
   await connect(room, "a");
   expect((await snapshot(room)).startsAt).toBeNull();
@@ -159,11 +177,20 @@ test("全員接続で 5 秒の秒読みが始まり、切れると数え直す",
   vi.setSystemTime(now + 7000);
   await runAlarmLikeProduction(room);
   expect((await snapshot(room)).status).toBe("playing");
+  expect(original).toEqual([
+    { account_id: "a", match_id: "", created_at: now },
+    { account_id: "b", match_id: "", created_at: now },
+  ]);
+  expect(await playingSeats(input.roomId)).toEqual(original);
 });
 
 test("期限に未接続の人を CPU に替えて開始し、一覧に載せずに索引に書く", async () => {
   const { now, input, room } = fixture("replace", { cpuLevel: 2 });
+  await seedPlayingSeats(input.roomId, ["a", "b", "c", "d"], now);
   unwrap(await room.createTournament(input));
+  expect(await room.isPlaying({ playerId: "a" })).toBe(true);
+  expect(await room.isPlaying({ playerId: "b" })).toBe(true);
+  expect(await room.isPlaying({ playerId: "spectator" })).toBe(false);
   await connect(room, "a");
   unwrap(await room.leave({ playerId: "d" }));
   expect(await room.ratedEntryStatus({ accountId: "b" })).toBe("playing");
@@ -173,6 +200,9 @@ test("期限に未接続の人を CPU に替えて開始し、一覧に載せず
   // Alarm が鳴る前でも、期限を過ぎてつながっていない人は CPU に替わる人として答える。
   expect(await room.ratedEntryStatus({ accountId: "b" })).toBe("none");
   expect(await room.ratedEntryStatus({ accountId: "a" })).toBe("playing");
+  expect(await room.isPlaying({ playerId: "a" })).toBe(true);
+  expect(await room.isPlaying({ playerId: "b" })).toBe(false);
+  expect(await playingSeats(input.roomId)).toHaveLength(4);
   await runAlarmLikeProduction(room);
   expect(unwrap(await room.snapshot({ playerId: "b" })).tournament?.youReplaced).toBe(true);
   expect(await snapshot(room)).toMatchObject({
@@ -188,6 +218,9 @@ test("期限に未接続の人を CPU に替えて開始し、一覧に載せず
   expect(await room.ratedEntryStatus({ accountId: "a" })).toBe("playing");
   expect(await room.ratedEntryStatus({ accountId: "b" })).toBe("none");
   expect(await indexed(input.roomId)).toEqual({ status: "playing", listed: 0, rated: 0 });
+  expect(await playingSeats(input.roomId)).toEqual([
+    { account_id: "a", match_id: "", created_at: now },
+  ]);
   expect(
     await env.DB.prepare("SELECT account_id FROM open_room_seats WHERE room_id = ?")
       .bind(input.roomId)
@@ -202,6 +235,7 @@ test.each(["nobody", "ended", "paused"] as const)(
   async (reason) => {
     const { now, input, room } = fixture(reason, { seats: [human("a"), cpu, cpu, cpu] });
     const endsAt = reason === "ended" ? now + 6000 : input.endsAt;
+    await seedPlayingSeats(input.roomId, ["a"], now);
     unwrap(await room.createTournament({ ...input, endsAt }));
     const spectator = await connect(room, null);
     const notice = nextMessage(spectator, (message) => message.type === "tournament_aborted");
@@ -221,6 +255,7 @@ test.each(["nobody", "ended", "paused"] as const)(
     );
     expect(await room.ratedEntryStatus({ accountId: "a" })).toBe("room_not_found");
     expect(await indexed(input.roomId)).toBeNull();
+    expect(await playingSeats(input.roomId)).toEqual([]);
   },
 );
 
