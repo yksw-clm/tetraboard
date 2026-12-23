@@ -9,7 +9,7 @@
   import { lobbyGame } from "#lib/lobby/catalog.ts";
   import { avatarImage } from "#lib/profile/avatars.ts";
   import type { DetailedStats, Ending, EndingKind } from "../detailed-stats.ts";
-  import { headlineRate, joinedMonth, type MatchResult } from "../records.ts";
+  import { headlineRate, joinedMonth, resultLabel, type MatchResult } from "../records.ts";
   import ResultsBar from "../ResultsBar.svelte";
   import RatingChart from "./RatingChart.svelte";
   import { seatMarks } from "./seat-marks.ts";
@@ -111,7 +111,9 @@
       {#each stats.turns as { order, results } (order)}
         {@const mark = marks?.[order - 1]}
         {@const total = sum(results)}
-        {@const weighted = results.reduce((n, { result, count }) => n + Number(result) * count, 0)}
+        {@const placed = results.filter(({ result }) => typeof result === "number")}
+        {@const weighted = placed.reduce((n, { result, count }) => n + Number(result) * count, 0)}
+        {@const placedTotal = sum(placed)}
         <li>
           <div class="row-head">
             {#if mark}
@@ -129,7 +131,7 @@
             {/if}
             <span>{total}局</span>
             <span class="row-rate">
-              {#if ranked}平均 <b>{total ? (weighted / total).toFixed(2) : "–"}</b>位
+              {#if ranked}平均 <b>{placedTotal ? (weighted / placedTotal).toFixed(2) : "–"}</b>位
               {:else}勝率 <b>
                   {total < 5 ? "–" : headlineRate(game?.seats ?? 2, stats.mode, results).value}
                 </b>{/if}
@@ -142,7 +144,7 @@
             </span>
           {:else}
             <span class="visually-hidden">
-              {results.map(({ result, count }) => `${result}位 ${count}局`).join("、")}
+              {results.map(({ result, count }) => `${resultLabel(result)} ${count}局`).join("、")}
             </span>
           {/if}
         </li>
@@ -155,6 +157,9 @@
             <span class="legend-dot" style:background={`var(${color})`}></span>{index + 1}位
           </li>
         {/each}
+        {#if countOf(stats.results, "draw") > 0}
+          <li><span class="legend-dot" style:background="var(--c-chip)"></span>引き分け</li>
+        {/if}
       </ul>
     {/if}
     {#if unknownTurns > 0}

@@ -4,7 +4,7 @@ import { GET as getGameMatches } from "../../../routes/api/games/[gameId]/matche
 import { readTactics } from "./tactics.ts";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { env, withEnv } from "cloudflare:workers";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { countD1Trips } from "../../../../test/d1-trips.ts";
 import type { MatchPage } from "#lib/mypage/records.ts";
 import { GET } from "../../../routes/api/account/matches/+server";
@@ -12,7 +12,15 @@ import { GET as getAccountTactics } from "../../../routes/api/account/tactics/+s
 import { GET as getPublicMatches } from "../../../routes/api/users/[id]/matches/+server";
 import type { Session } from "./session";
 import { readMypage, readRecentMatches } from "./mypage";
-import { countedMatch, countedMatchAggregate, countedKind } from "./own-matches.ts";
+import { badgeCounts } from "#lib/badges/catalog.ts";
+import { allSameRank } from "#lib/mypage/records.ts";
+import {
+  countedMatch,
+  countedMatchAggregate,
+  countedKind,
+  drawnMatch,
+  drawnMatchAggregate,
+} from "./own-matches.ts";
 
 vi.mock("@tetraboard/rating/public", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tetraboard/rating/public")>();
@@ -600,6 +608,80 @@ test("集計と 1 局 1 行の戦績の条件は、同じ局を数える", async
     { kind: "rated", seatKind: "rated" },
     { kind: "rated", seatKind: "rated" },
   ]);
+});
+
+test("4 人の個人戦で全員が同じ順位の局は、旧版から移した局も含めて引き分けに数える", async () => {
+  // ゲームの最近の対局を読むほかのテストに残さない。
+  onTestFinished(async () => {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM match_players WHERE match_id LIKE 'tie-%'"),
+      env.DB.prepare("DELETE FROM matches WHERE id LIKE 'tie-%'"),
+    ]);
+  });
+  const owner = "tie-owner";
+  const game = "four-gomoku";
+  const others = ["tie-a", "tie-b", "tie-c"];
+  const ranked = (ranks: number[]) =>
+    ranks.map((rank, seat) => person(seat === 0 ? owner : others[seat - 1]!, rank));
+  const matches = {
+    "tie-all": [1, 1, 1, 1],
+    "tie-legacy": [1, 1, 1, 1],
+    "tie-part": [1, 1, 3, 4],
+    "tie-none": [2, 1, 3, 4],
+  };
+  await env.DB.batch([
+    ...Object.entries(matches).flatMap(([id, ranks], index) =>
+      saveMatch(id, 900 + index, ranked(ranks), game),
+    ),
+    ...saveMatch("tie-two", 905, [person(owner, 1), person("tie-a", 1)], "gomoku"),
+    env.DB.prepare("UPDATE matches SET origin = 'legacy', room_id = NULL WHERE id = 'tie-legacy'"),
+  ]);
+  const page = await readMypage(env.DB, owner);
+  expect(
+    page.standings
+      .filter((row) => row.gameId === game)
+      .toSorted((a, b) => String(a.result).localeCompare(String(b.result))),
+  ).toEqual([
+    { gameId: game, mode: "singles", result: 1, count: 1 },
+    { gameId: game, mode: "singles", result: 2, count: 1 },
+    { gameId: game, mode: "singles", result: "draw", count: 2 },
+  ]);
+  expect(page.standings.find((row) => row.gameId === "gomoku")?.result).toBe("draw");
+  expect(badgeCounts(game, page).wins).toBe(1);
+  expect(
+    Object.fromEntries(page.recent.matches.map(({ publicId, result }) => [publicId, result])),
+  ).toEqual({
+    "public-tie-all": "draw",
+    "public-tie-legacy": "draw",
+    "public-tie-part": 1,
+    "public-tie-none": 2,
+    "public-tie-two": "draw",
+  });
+  const listed = await readGameMatches(env.DB, game, owner);
+  const all = listed.matches.find(({ publicId }) => publicId === "public-tie-legacy");
+  expect(all?.players.map(({ result }) => result)).toEqual(["draw", "draw", "draw", "draw"]);
+
+  // 席ごとに集めた形、ある席から確かめる形、TS の形が同じ局を引き分けにする。
+  const ids = Object.keys(matches);
+  const aggregate = await env.DB.prepare(`
+    SELECT p.match_id AS id FROM match_players p WHERE p.match_id IN (${ids.map(() => "?").join()})
+    GROUP BY p.match_id HAVING ${drawnMatchAggregate("p")} ORDER BY p.match_id
+  `)
+    .bind(...ids)
+    .all<{ id: string }>();
+  const single = await env.DB.prepare(`
+    SELECT p.match_id AS id FROM match_players p
+    WHERE p.seat = 0 AND p.match_id IN (${ids.map(() => "?").join()}) AND ${drawnMatch("p")}
+    ORDER BY p.match_id
+  `)
+    .bind(...ids)
+    .all<{ id: string }>();
+  const expected = Object.entries(matches)
+    .filter(([, ranks]) => allSameRank(ranks))
+    .map(([id]) => ({ id }))
+    .toSorted((a, b) => a.id.localeCompare(b.id));
+  expect(aggregate.results).toEqual(expected);
+  expect(single.results).toEqual(expected);
 });
 
 test("統合元と本人が参加した大会をゲームごとに重複なく数える", async () => {

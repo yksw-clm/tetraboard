@@ -193,6 +193,45 @@ test("四人戦はモード別に読み、シングルスの順位と本人の�
   expect(doubles).toMatchObject({ total: 1, averageRank: null, rating: null });
 });
 
+const others = (ranks: number[]) =>
+  ranks.map((rank, index) => ({ id: `detailed-tie-${index}`, rank }));
+
+test("4 人の個人戦で全員が同じ順位の局は引き分けにし、平均順位と連続 1 位に入れない", async () => {
+  const own = "detailed-tie-own";
+  await env.DB.batch([
+    ...saveMatch("detailed-tie-a", "four-reversi", now - 3, {}, [
+      { id: own, rank: 2, order: 1 },
+      ...others([1, 3, 4]),
+    ]),
+    ...saveMatch("detailed-tie-b", "four-reversi", now - 2, {}, [
+      { id: own, rank: 1, order: 1 },
+      ...others([1, 1, 1]),
+    ]),
+    ...saveMatch("detailed-tie-c", "four-reversi", now - 1, {}, [
+      { id: own, rank: 1, order: 2 },
+      ...others([1, 3, 4]),
+    ]),
+    ...saveMatch("detailed-tie-d", "four-reversi", now, {}, [
+      { id: own, rank: 1, order: 2 },
+      ...others([2, 3, 4]),
+    ]),
+  ]);
+  const stats = await readDetailedStats(env.DB, own, {
+    ...shogiQuery,
+    gameId: "four-reversi",
+  });
+  expect(stats).toMatchObject({ total: 4, averageRank: 4 / 3, bestStreak: 2 });
+  expect(stats.results).toEqual([
+    { result: 1, count: 2 },
+    { result: 2, count: 1 },
+    { result: 3, count: 0 },
+    { result: 4, count: 0 },
+    { result: "draw", count: 1 },
+  ]);
+  expect(stats.turns[0]?.results.map(({ result }) => result)).toEqual([1, 2, 3, 4, "draw"]);
+  expect(stats.turns[1]?.results.map(({ result }) => result)).toEqual([1, 2, 3, 4]);
+});
+
 test("レートの期間、認定局数、公開値、同じ最高値の最初の時刻を読む", async () => {
   const own = "detailed-rated";
   await env.DB.batch([
