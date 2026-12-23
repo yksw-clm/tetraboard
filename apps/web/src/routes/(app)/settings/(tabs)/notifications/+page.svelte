@@ -3,6 +3,7 @@
   import Button from "@tetraboard/ui/Button";
   import Segmented from "@tetraboard/ui/Segmented";
   import { notificationSettings, type NotificationSetting } from "#lib/notifications/types.ts";
+  import PushSettings from "#lib/push/PushSettings.svelte";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import type { PageProps } from "./$types";
 
@@ -68,6 +69,10 @@
     <Button href="/login?returnTo=%2Fsettings%2Fnotifications">ログイン</Button>
   {/if}
 </div>
+
+{#key data.vapidPublicKey}
+  <PushSettings publicKey={data.vapidPublicKey} hasSession={data.canSave} />
+{/key}
 
 <style>
   h2 {

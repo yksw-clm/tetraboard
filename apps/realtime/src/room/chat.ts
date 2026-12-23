@@ -6,6 +6,7 @@ import {
   type ChatStampId,
   type PlayerId,
   type RoomResult,
+  type StoredChatMessage,
 } from "@tetraboard/realtime-api";
 import { activeSeatOf, type LoadedRoom } from "./room.ts";
 
@@ -14,6 +15,7 @@ type ChatRow = {
   player_id: PlayerId;
   seat: number;
   sent_at: number;
+  hidden_at: number | null;
 } & ({ kind: "text"; body: string } | { kind: "stamp"; body: ChatStampId });
 
 function toMessage(row: ChatRow): ChatMessage {
@@ -24,15 +26,29 @@ function toMessage(row: ChatRow): ChatMessage {
 
 export function readChatMessages(sql: SqlStorage): ChatMessage[] {
   return sql
-    .exec<ChatRow>("SELECT * FROM chat_messages ORDER BY seq DESC LIMIT 100")
+    .exec<ChatRow>(
+      "SELECT * FROM chat_messages WHERE hidden_at IS NULL ORDER BY seq DESC LIMIT 100",
+    )
     .toArray()
     .toReversed()
     .map(toMessage);
 }
 
-export function readChatMessage(sql: SqlStorage, id: string): ChatMessage | null {
+export function readChatMessage(sql: SqlStorage, id: string): StoredChatMessage | null {
   const [row] = sql.exec<ChatRow>("SELECT * FROM chat_messages WHERE id = ?", id);
-  return row === undefined ? null : toMessage(row);
+  return row === undefined ? null : { ...toMessage(row), hiddenAt: row.hidden_at };
+}
+
+export function hideChatMessage(sql: SqlStorage, messageId: string, hidden: boolean, now: number) {
+  const [row] = sql.exec<{ hiddenAt: number | null }>(
+    `UPDATE chat_messages
+      SET hidden_at = CASE WHEN ? THEN COALESCE(hidden_at, ?) ELSE NULL END
+      WHERE id = ? RETURNING hidden_at AS hiddenAt`,
+    hidden ? 1 : 0,
+    now,
+    messageId,
+  );
+  return row ?? null;
 }
 
 /** 呼び出す側で transactionSync に入れる。 */

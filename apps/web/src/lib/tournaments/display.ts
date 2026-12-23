@@ -1,4 +1,3 @@
-import type { TimeControl } from "@tetraboard/game-core";
 import { POINT_UNIT } from "@tetraboard/tournament";
 import type { PlayerProfile } from "#lib/profile/players.ts";
 
@@ -15,12 +14,7 @@ export type StandingRow = {
   previousWinner?: boolean;
 };
 
-export function clockLabel({ mainMs, byoyomiMs }: TimeControl): string {
-  const main = `${mainMs / 60_000}分`;
-  const byoyomi = `秒読み${byoyomiMs / 1000}秒`;
-  if (byoyomiMs === 0) return `${main}・切れ負け`;
-  return mainMs === 0 ? byoyomi : `${main}＋${byoyomi}`;
-}
+export { clockLabel } from "@tetraboard/tournament";
 
 export const pointsLabel = (units: number) => String(Number((units / POINT_UNIT).toFixed(2)));
 export const averageLabel = (rankSum: number, games: number) => `${(rankSum / games).toFixed(2)}位`;

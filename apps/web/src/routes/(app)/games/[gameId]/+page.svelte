@@ -3,6 +3,7 @@
   import { rulesPath } from "#lib/how-to-play/pages.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import EmptyPanel from "#lib/shell/EmptyPanel.svelte";
+  import OfficialX from "#lib/shell/OfficialX.svelte";
   import { lobbyMeta } from "#lib/shell/page-meta.ts";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import GreenBand from "@tetraboard/ui/GreenBand";
@@ -18,6 +19,7 @@
   import CreateRoom from "#lib/lobby/CreateRoom.svelte";
   import GameMatchList from "#lib/records/GameMatchList.svelte";
   import GameArt from "#lib/lobby/GameArt.svelte";
+  import GameIntro from "#lib/lobby/GameIntro.svelte";
   import RoomList from "#lib/lobby/RoomList.svelte";
   import RankingLink from "#lib/lobby/RankingLink.svelte";
   import type { lobbySettings } from "#lib/lobby/catalog.ts";
@@ -181,6 +183,8 @@
       <GameMatchList matches={data.recent.matches} now={data.now} />
     </section>
   {/if}
+  <GameIntro intro={data.intro} />
+  <div class="official"><OfficialX /></div>
 </main>
 
 {#if practice}
@@ -214,7 +218,8 @@
 
 <style>
   section,
-  .ranking {
+  .ranking,
+  .official {
     max-width: var(--app-lobby-width);
     margin-inline: auto;
   }
@@ -284,6 +289,10 @@
   }
   section {
     padding: var(--s5) var(--s4) var(--s6);
+  }
+  .official {
+    padding: var(--s3) var(--s4) var(--s5);
+    text-align: center;
   }
   .heading {
     display: flex;

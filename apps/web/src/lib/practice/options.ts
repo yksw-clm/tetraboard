@@ -1,6 +1,8 @@
 import type { LobbyGame, LobbyMode } from "#lib/lobby/catalog.ts";
 import { cpuOptions } from "#lib/games/shared/presentation.ts";
 
+export const practiceTimeControl = { mainMs: 600_000, byoyomiMs: 30_000 } as const;
+
 /** シートに並べる強さ。値と順はカタログ（ゲームの `cpu.levels` と同じ）から、言葉はルームの CPU と同じものを使う。 */
 export function practiceLevels(game: LobbyGame) {
   return cpuOptions(game.practice.levels);

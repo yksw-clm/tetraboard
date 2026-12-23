@@ -41,6 +41,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     currentAvatar: undefined,
     currentCover: null,
     boardPost: null,
+    chatMessageState: null,
     boardAuthorId: null,
     reports: [],
     actions: [],
@@ -168,6 +169,7 @@ test("書き込みの写しと運営の操作を表示する", async () => {
     currentAvatar: undefined,
     currentCover: null,
     boardPost: { deleted_by: null, title: "今の題", topic_deleted_at: null },
+    chatMessageState: null,
     boardAuthorId: "writer",
     reports: [],
     actions: [],
@@ -205,4 +207,114 @@ test("書き込みの写しと運営の操作を表示する", async () => {
   await expect
     .element(screen.getByRole("dialog").getByText(/理由（本人に見せます）/))
     .not.toBeInTheDocument();
+});
+
+test("発言の状態と欄に応じて操作を出し、伏せる・戻す前に確かめる", async () => {
+  const item = {
+    kind: "chat_message",
+    id: "message",
+    roomId: "0000000001",
+    gameId: "reversi",
+    name: "送った人",
+    playerId: "writer",
+    currentName: undefined,
+    snapshot: { text: "通報された発言", playerId: "writer", status: "waiting" },
+    members: 0,
+    guests: 1,
+    createdAt: 0,
+  } as const;
+  const selected = {
+    ...item,
+    currentAvatar: undefined,
+    currentCover: null,
+    boardPost: null,
+    boardAuthorId: null,
+    reports: [
+      {
+        id: "report",
+        accountId: "viewer",
+        member: false,
+        deleted: false,
+        reason: "spam" as const,
+        note: null,
+        name: "",
+        avatarImage: null,
+        coverImage: null,
+        createdAt: 0,
+      },
+    ],
+    actions: [],
+  };
+  const data: PageData = {
+    openCount: 1,
+    testErrorEnabled: false,
+    newFeedbackCount: 0,
+    status: "open",
+    list: [item],
+    selected: { ...selected, chatMessageState: { kind: "shown" } },
+    suspension: null,
+    boardBan: null,
+  };
+  const screen = await render(Reports, { data, params: {}, form: null });
+  const hide = screen.getByRole("button", { name: "発言を伏せる…" });
+  const unhide = screen.getByRole("button", { name: "伏せるのをやめる…" });
+  const dialog = screen.getByRole("dialog");
+  await expect.element(screen.getByText("今の状態 ルームに出ている")).toBeVisible();
+  await expect.element(hide).toHaveClass("danger");
+  await hide.click();
+  await expect
+    .element(dialog.getByRole("heading", { name: "この発言を伏せますか？" }))
+    .toBeVisible();
+  await expect.element(dialog.getByText(item.snapshot.text)).toBeVisible();
+  await expect
+    .element(
+      dialog.getByText(
+        "ルームの全員の画面から、この発言が消えます。あとから入った人とつなぎ直した人にも出ません。",
+      ),
+    )
+    .toBeVisible();
+  await expect.element(dialog.getByText("この発言への通報 1 件を対応済みにします。")).toBeVisible();
+  await expect.element(dialog.getByLabelText("運営メモ（任意）")).toBeVisible();
+  await expect
+    .element(dialog.getByRole("button", { name: "発言を伏せる", exact: true }))
+    .toHaveClass("danger");
+  await dialog.getByRole("button", { name: "戻る" }).click();
+
+  const hidden = { ...selected, chatMessageState: { kind: "hidden", hiddenAt: 0 } } as const;
+  await screen.rerender({ data: { ...data, selected: hidden } });
+  await expect.element(hide).not.toBeInTheDocument();
+  await expect.element(unhide).not.toBeInTheDocument();
+  for (const status of ["resolved", "dismissed"] as const) {
+    await screen.rerender({ data: { ...data, status } });
+    await expect.element(hide).toBeVisible();
+    await screen.rerender({ data: { ...data, status, selected: hidden } });
+    await expect.element(screen.getByText(/今の状態 運営が伏せた（/)).toBeVisible();
+    await expect.element(hide).not.toBeInTheDocument();
+    await unhide.click();
+    await expect
+      .element(dialog.getByRole("heading", { name: "伏せるのをやめますか？" }))
+      .toBeVisible();
+    await expect.element(dialog.getByText(item.snapshot.text)).toBeVisible();
+    await expect
+      .element(dialog.getByText("ルームの全員の画面に、この発言がまた出ます。"))
+      .toBeVisible();
+    await expect.element(dialog.getByLabelText("運営メモ（任意）")).toBeVisible();
+    await expect
+      .element(dialog.getByRole("button", { name: "伏せるのをやめる", exact: true }))
+      .not.toHaveClass("danger");
+    await dialog.getByRole("button", { name: "戻る" }).click();
+  }
+  for (const [kind, label] of [
+    ["room_gone", "ルームが閉じて、発言はもうない"],
+    ["message_gone", "発言はもうルームにない"],
+    ["unknown", "ルームから読めなかった"],
+  ] as const) {
+    await screen.rerender({
+      data: { ...data, selected: { ...selected, chatMessageState: { kind } } },
+    });
+    await expect.element(screen.getByText(`今の状態 ${label}`)).toBeVisible();
+    await expect.element(hide).not.toBeInTheDocument();
+    await expect.element(unhide).not.toBeInTheDocument();
+    await expect.element(screen.getByRole("button", { name: "対応済みにする" })).toBeVisible();
+  }
 });

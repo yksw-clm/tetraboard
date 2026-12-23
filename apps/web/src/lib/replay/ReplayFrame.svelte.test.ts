@@ -195,3 +195,23 @@ test.each([375, 1200])("四人将棋の棋譜の帯に三人攻撃ありを表�
     )
     .toBeVisible();
 });
+
+test("対局に参加していない人にだけゲームを遊ぶリンクを出す", async () => {
+  const { view, snapshot } = replayLayout(2);
+  const screen = await render(ReplayFrame, {
+    publicId: "0123456789",
+    endedAt: 0,
+    view,
+    position: { snapshot, serverTime: 0 },
+    step: 0,
+    last: 1,
+    go: vi.fn<(step: number) => void>(),
+  });
+  const bar = screen.getByRole("region", { name: "このゲームを遊ぶ" });
+  await expect.element(bar).toBeVisible();
+  await expect
+    .element(bar.getByRole("link", { name: "リバーシを遊ぶ" }))
+    .toHaveAttribute("href", "/games/reversi");
+  await screen.rerender({ position: { snapshot: { ...snapshot, yourSeat: 0 }, serverTime: 0 } });
+  await expect.element(bar).not.toBeInTheDocument();
+});

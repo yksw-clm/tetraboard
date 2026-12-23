@@ -16,6 +16,7 @@
     coverEntry={data.coverEntry}
     hasSelectedCover={data.hasSelectedCover}
     account={data.account}
+    details={data.details}
     mypage={data.mypage}
     usedTactics={data.usedTactics}
     now={data.now}

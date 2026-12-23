@@ -56,8 +56,28 @@ Cloudflare の Workers Logs では、決まった項目のエラーを見ます�
 | `guest_cleanup_failed`             | realtime の定期処理          | ゲストの片付けが失敗し、あとの処理（セッションの片付け、毎週の大会の作成）のどれかも失敗したときの、ゲストの片付けの誤り。最後に失敗した処理の誤りは `uncaught_error` で出る（[ADR 0157](adr/0157-guest-cleanup.md)） | なし   |
 | `session_cleanup_failed`           | realtime の定期処理          | セッションの片付けが失敗し、あとの毎週の大会の作成も失敗したときの、セッションの片付けの誤り。セッションの片付けが最後に失敗した処理なら `uncaught_error` で出る                                                      | なし   |
 | `weekly_tournaments_failed`        | realtime の定期処理          | 毎週の大会の作成の誤り。定期処理の最後に流すので、今は `uncaught_error` で出る。あとに処理を足したときに使う（[ADR 0172](adr/0172-tournaments.md)）                                                                   | なし   |
+| `client_error`                     | 画面の受け口                 | ブラウザだけで起きたエラー（[ADR 0205](adr/0205-browser-errors.md)）。見張りに入れるかは決定 8 の提案                                                                                                                 | なし   |
 
 事件を足すときは、この表に行を足し、見張りに入れるかを決めます。
+
+## ブラウザのエラー
+
+ブラウザで起きた例外、ファイルの読み込みの失敗、CSP の違反は、画面の Worker が `client_error` として残します。種類、ルート ID、例外の名前、伏せたメッセージ、ビルドした JS のファイル（`/_app/` の下）の位置、ブラウザの種類と大きい版、端末の区分を残します。IP、User-Agent そのもの、Cookie、セッション、開いていたページのパス、URL の検索部分とハッシュ、関数の名前は残しません。伏せ方と件数の上限は [ADR 0205](adr/0205-browser-errors.md) にあります。
+
+Workers Logs で画面の Worker を開き、`attributes['event'] = 'client_error'` で絞ります。Query Builder では、次のように `route`・`message`・`browser` でまとめて数えると、多い誤りから並びます。時間範囲は画面で選びます。
+
+```sql
+SELECT attributes['route'] AS route, attributes['message'] AS message, attributes['browser'] AS browser, COUNT() AS count
+FROM logs.workersLogs
+WHERE accountTag = '<ACCOUNT_TAG>' AND scriptName = '<画面の Worker 名>'
+  AND attributes['event'] = 'client_error'
+GROUP BY route, message, browser
+ORDER BY count DESC
+```
+
+元の行をたどるには、デプロイしたものと同じコミットを `git worktree` などで取り出します。`apps/web` で `TB_SOURCEMAP=1 bun run build --mode <mode>` を実行します。モードはデプロイした環境に合わせます。`bun scripts/trace-client-error.ts` に、記録の `source` と `stack` の `path:line:col` を引数か標準入力で渡します。source map は調査用のローカルビルドで作ります。
+
+見張り 7 への条件の追加は提案（ADR 0205 の決定 8）です。入れていません。
 
 ## ログの取り込み上限
 

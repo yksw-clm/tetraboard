@@ -48,7 +48,14 @@ export type Failure =
   | "create_failed";
 export type FormationResult =
   | { kind: "matched" }
-  | { kind: "release"; failures: Record<string, Failure>; retryAt?: number; uncertain?: boolean };
+  | {
+      kind: "release";
+      failures: Record<string, Failure>;
+      retryAt?: number;
+      uncertain?: boolean;
+      /** ルームが開始を止めていた（match_start_paused）。 */
+      startPaused?: boolean;
+    };
 
 export type Progress = {
   input: CreateTournamentRoomInput;

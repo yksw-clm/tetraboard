@@ -11,6 +11,7 @@ export type Chair =
       kind: "self" | "other";
       accountId?: string;
       handle?: string | null;
+      message?: string;
       deleted?: boolean;
       recordOnly?: true;
       premium?: true;
@@ -112,6 +113,7 @@ export function readSeats(
         : (seat !== snapshot.yourSeat || ready) && !snapshot.disconnectedSeats.includes(seat),
       accountId: ownPlayer ? undefined : occupant.playerId,
       handle: profile.handle,
+      ...(profile.message ? { message: profile.message } : {}),
       deleted: profile.deleted,
       recordOnly: profile.recordOnly,
       ...(!ownPlayer && profile.premium ? { premium: profile.premium } : {}),

@@ -21,6 +21,8 @@ export const actionLabels = {
   set_image_switch: "画像の全体設定を切り替える",
   reset_room_name: "ルーム名を戻す",
   suspend: "利用を止める",
+  hide_chat_message: "発言を伏せる",
+  unhide_chat_message: "伏せるのをやめる",
   delete_board_post: "書き込みを消す",
   board_ban: "掲示板の投稿を止める",
   board_unban: "掲示板の投稿の停止を解除する",

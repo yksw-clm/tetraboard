@@ -8,6 +8,9 @@
   import Dialog from "@tetraboard/ui/Dialog";
   import FitText from "@tetraboard/ui/FitText";
   import CoverBand from "#lib/players/CoverBand.svelte";
+  import ProfileMessage from "#lib/players/ProfileMessage.svelte";
+  import { messageLength, PROFILE_MESSAGE_MAX, type ProfileDetails } from "#lib/profile/details.ts";
+  import FavoriteGamesField from "./FavoriteGamesField.svelte";
   import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
   import Sheet from "@tetraboard/ui/Sheet";
@@ -30,6 +33,7 @@
   const suspensionNotice = useSuspensionNotice();
   let {
     account,
+    details,
     close,
     handleChange = { windowUsed: 0, totalUsed: 0, nextAt: null, pastHandles: [] },
     avatarUploads = "closed",
@@ -41,6 +45,7 @@
     now = Date.now(),
   }: {
     account: Exclude<Account, { state: "none" }>;
+    details?: ProfileDetails;
     close: () => void;
     handleChange?: HandleChange;
     avatarUploads?: "open" | "closed";
@@ -67,6 +72,12 @@
   let name = $state("");
   let nameFocused = $state(false);
   let handle = $state("");
+  let message = $state("");
+  let messageFocused = $state(false);
+  let favoriteGames = $state<string[]>([]);
+  const previewMessage = $derived(message.trim());
+  const messageCount = $derived(messageLength(message));
+  const messageOver = $derived(messageCount - PROFILE_MESSAGE_MAX);
   let preset = $state<AvatarPresetId>(avatarPresets[0].id);
   let selected = $state<AvatarPresetId | "image">(avatarPresets[0].id);
   let own = $state<OwnImage>();
@@ -76,7 +87,13 @@
   let accountChanged = $state(false);
   let reading = $state(false);
   let confirming = $state(false);
-  let initial: { name: string; handle: string; selected: typeof selected };
+  let initial: {
+    name: string;
+    handle: string;
+    selected: typeof selected;
+    message: string;
+    favoriteGames: string[];
+  };
   let error = $state("");
   let alert = $state<HTMLParagraphElement>();
   $effect(() => {
@@ -128,6 +145,9 @@
     reserved_handle: "この ID は使えません。",
     handle_taken: "この ID はすでに使われています。",
     handle_requires_login: "ID を設定するにはログインしてください。",
+    invalid_message: "ひとことは URL や改行を含まない 30 文字までで入力してください。",
+    invalid_favorite_games: "好きなゲームを選び直してください。",
+    details_require_login: "ひとことと好きなゲームを設定するにはログインしてください。",
     profile_limit: "短い間に保存が続きました。1 分ほど待ってからお試しください。",
     invalid_image: "この画像は使えません。別の画像を選んでください。",
     too_large: "画像が大きすぎます。",
@@ -184,7 +204,17 @@
     preset = avatar.kind === "preset" ? avatar.id : avatar.fallback;
     if (account.state === "member" && avatar.kind === "image") own = { id: avatar.id };
     selected = own ? "image" : preset;
-    initial = { name, handle, selected };
+    if (account.state === "member") {
+      message = details?.message ?? "";
+      favoriteGames = details?.favoriteGames.slice() ?? [];
+    }
+    initial = {
+      name,
+      handle,
+      selected,
+      message: message.trim(),
+      favoriteGames: favoriteGames.slice(),
+    };
 
     const media = matchMedia("(min-width: 1024px)");
     const update = () => (desktop = media.matches);
@@ -291,6 +321,9 @@
     else if (
       name !== initial.name ||
       handle !== initial.handle ||
+      previewMessage !== initial.message ||
+      favoriteGames.length !== initial.favoriteGames.length ||
+      favoriteGames.some((id, index) => id !== initial.favoriteGames[index]) ||
       selected !== initial.selected ||
       coverChange !== undefined ||
       (selected === "image" && own && "blob" in own)
@@ -322,7 +355,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (saving || reading || accountChanged) return;
+    if (saving || reading || accountChanged || messageOver > 0) return;
     const headers = shownAccount.headers();
     saving = true;
     error = "";
@@ -364,7 +397,14 @@
           name,
           avatar: preset,
           cover: coverChange === null ? null : coverChange?.id,
-          ...(account.state === "member" ? { handle, image: image?.id ?? null } : {}),
+          ...(account.state === "member"
+            ? {
+                handle,
+                image: image?.id ?? null,
+                message: previewMessage ? message : null,
+                favoriteGames,
+              }
+            : {}),
         }),
       });
       if (!response.ok) {
@@ -422,7 +462,7 @@
               type="submit"
               size="small"
               variant="primary"
-              disabled={saving || reading || accountChanged}
+              disabled={saving || reading || accountChanged || messageOver > 0}
               onpointerdown={holdInputFocus}
             >
               {freshHandle ? "ID を変えて保存" : "保存"}
@@ -446,13 +486,14 @@
         {/snippet}
         {#snippet details()}
           <h1 class="name">
-            <FitText text={name.trim() || "名前"} /><PremiumNameSuffix {premium} />
+            <FitText text={name.trim() || "名前"} wrap /><PremiumNameSuffix {premium} />
           </h1>
           {#if account.state === "guest"}
             <span class="chip handle">ゲスト</span>
           {:else if displayHandle}
             <span class="handle">@{displayHandle}</span>
           {/if}
+          {#if previewMessage}<ProfileMessage message={previewMessage} />{/if}
         {/snippet}
         {#snippet coverActions()}
           {#if premium}
@@ -628,9 +669,42 @@
               newHandle={freshHandle}
               {now}
             />
+            <ProfileTextField
+              id={`${uid}-message`}
+              label="ひとこと"
+              counter={messageFocused || messageOver > 0
+                ? `${messageCount}/${PROFILE_MESSAGE_MAX}`
+                : undefined}
+              invalid={messageOver > 0}
+            >
+              <input
+                id={`${uid}-message`}
+                type="text"
+                name="message"
+                placeholder="プレイヤーページに出す一文"
+                bind:value={message}
+                onfocus={() => (messageFocused = true)}
+                onblur={() => (messageFocused = false)}
+                aria-invalid={messageOver > 0 || undefined}
+                aria-describedby={messageFocused || messageOver > 0
+                  ? `${uid}-message-help`
+                  : undefined}
+              />
+            </ProfileTextField>
+            {#if messageOver > 0}
+              <p class="error" id={`${uid}-message-help`}>
+                30 文字までです。あと {messageOver} 文字けずってください
+              </p>
+            {:else if messageFocused}
+              <p class="help" id={`${uid}-message-help`}>
+                30 文字まで。URL と改行は使えません。だれでも見られます
+              </p>
+            {/if}
+            <FavoriteGamesField bind:value={favoriteGames} />
           {:else}
             <p class="help">
-              ログインすると、自分の画像と ID を使えます。 <a href="/login">ログイン</a>
+              ログインすると、自分の画像と ID、ひとこと、好きなゲームを使えます。
+              <a href="/login">ログイン</a>
             </p>
           {/if}
           {#if error}<p class="error" role="alert" bind:this={alert}>{error}</p>{/if}

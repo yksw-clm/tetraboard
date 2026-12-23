@@ -225,7 +225,7 @@ test("発言の通報から統合先の利用を止め、対象の通報をま�
       .bind(results[0]!.action_id)
       .first(),
   ).toEqual({ target_id: id, report_count: 2 });
-  expect(await reportDetails(db, "resolved", target, Date.now())).toMatchObject({
+  expect(await reportDetails(db, env.GAME_ROOM, "resolved", target, Date.now())).toMatchObject({
     actions: [{ action: "suspend", admin_id: operator.adminId }],
   });
 });

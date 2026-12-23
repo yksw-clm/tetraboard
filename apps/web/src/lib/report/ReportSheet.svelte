@@ -24,11 +24,15 @@
     roomId,
     targets = [],
     initial,
+    hiddenSenders = [],
+    hideSender,
     close,
   }: {
     roomId?: string;
     targets?: Exclude<ReportTarget, { kind: "chat_message" | "board_post" }>[];
     initial?: ReportTarget;
+    hiddenSenders?: readonly string[];
+    hideSender?: (playerId: string) => void;
     close: () => void;
   } = $props();
 
@@ -46,6 +50,7 @@
   let note = $state("");
   let sending = $state(false);
   let accepted = $state(false);
+  let hiddenAfterReport = $state<string>();
   let error = $state("");
   let heading: HTMLHeadingElement | undefined;
   const subject = $derived(selected ?? initial);
@@ -157,6 +162,24 @@
       <p class="detail">
         <span>運営が内容を確かめます。</span><span>結果のお知らせはしていません。</span>
       </p>
+      {#if subject?.kind === "chat_message" && hideSender}
+        {@const { playerId, label } = subject}
+        <div class="hide-sender">
+          {#if hiddenAfterReport === playerId || hiddenSenders.includes(playerId)}
+            <p class="detail" role="status">{label}の発言を隠しました。</p>
+          {:else}
+            <p class="detail">このルームにいる間、{label}の発言をあなたの画面で隠せます。</p>
+            <Button
+              onclick={() => {
+                hideSender?.(playerId);
+                hiddenAfterReport = playerId;
+              }}
+            >
+              この人の発言を隠す
+            </Button>
+          {/if}
+        </div>
+      {/if}
       <SheetActions><Button variant="primary" onclick={close}>閉じる</Button></SheetActions>
     {:else if subject}
       <form onsubmit={submit}>
@@ -265,6 +288,13 @@
   }
   .detail {
     font-size: var(--fs-note);
+  }
+  .hide-sender {
+    display: grid;
+    justify-items: center;
+    gap: var(--s2);
+    border-block-start: var(--bw) solid var(--c-border);
+    padding-block-start: var(--s3);
   }
   .targets {
     display: grid;

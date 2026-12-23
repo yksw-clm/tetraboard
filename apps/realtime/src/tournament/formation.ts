@@ -50,12 +50,14 @@ export async function formTournamentRoom(
     failures: Record<string, Failure>,
     retryAt?: number,
     uncertain = false,
+    startPaused = false,
   ): Promise<FormationResult> {
     const result = {
       kind: "release" as const,
       failures,
       uncertain,
       ...(retryAt === undefined ? {} : { retryAt }),
+      ...(startPaused ? { startPaused } : {}),
     };
     saveProgress(sql, { ...progress, step: "release", result });
     if (!uncertain) await releasePlayingSeatsStatement(db, { roomId, matchId: "" }).run();
@@ -140,7 +142,8 @@ export async function formTournamentRoom(
         );
         return release({}, Date.now() + retryMs);
       }
-      if (result.error.code === "match_start_paused") return release({}, Date.now() + retryMs);
+      if (result.error.code === "match_start_paused")
+        return release({}, Date.now() + retryMs, false, true);
       if (result.error.code === "tournament_ended")
         return release(Object.fromEntries(accountIds.map((id) => [id, "closed"])));
       logError("unexpected_error", {

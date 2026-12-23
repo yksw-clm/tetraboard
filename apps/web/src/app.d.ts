@@ -4,6 +4,10 @@
 import type { GameRoomRpc, MatchQueueRpc, TournamentQueueRpc } from "@tetraboard/realtime-api";
 
 declare global {
+  interface Window {
+    __tbClientErrors?: import("#lib/client-errors/capture.ts").ClientErrors;
+    __tbRoute?: string;
+  }
   interface CacheStorage {
     readonly default: Cache;
   }
@@ -23,6 +27,8 @@ declare global {
   }
   namespace Cloudflare {
     interface Env {
+      VAPID_PUBLIC_KEY?: string;
+      PUSH_RATE_LIMITER: RateLimit;
       DEPLOY_ENV?: string;
       PREMIUM_CHECKOUT?: string;
       STRIPE_SECRET_KEY?: string;

@@ -15,6 +15,8 @@ export const accountExportTables = [
       "name",
       "username",
       "avatarPresetId",
+      "profileMessage",
+      "favoriteGames",
       "updatedAt",
       "isAnonymous",
       "guestNameCustomized",

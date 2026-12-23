@@ -51,7 +51,9 @@ export const resolveTarget: TargetResolvers = {
         messageId: id,
         playerId,
         seat,
-        ...body,
+        ...(body.kind === "text"
+          ? { kind: body.kind, text: body.text }
+          : { kind: body.kind, stamp: body.stamp }),
         sentAt,
         roomName: name,
         gameId,

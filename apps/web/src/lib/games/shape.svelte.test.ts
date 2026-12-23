@@ -31,6 +31,7 @@ function fourShogiSamples(): RoomSnapshot[] {
     leftSeats: [],
     readySeats: [],
     startsAt: null,
+    lastMatch: null,
     disconnectedSeats: [],
     yourSeat: null,
     version: "v",

@@ -26,9 +26,12 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   localStorage.removeItem(settingsKey);
   localStorage.removeItem("tetraboard:rating-prompt");
   sessionStorage.removeItem("rated-elimination:abc:0");
+  sessionStorage.removeItem("tetraboard:chat-greeting:abc");
+  sessionStorage.removeItem("tetraboard:chat-hidden:abc");
   window.dispatchEvent(
     new StorageEvent("storage", { key: settingsKey, storageArea: localStorage }),
   );
@@ -68,6 +71,7 @@ const snapshot: RoomSnapshot = {
   leftSeats: [],
   readySeats: [],
   startsAt: null,
+  lastMatch: null,
   disconnectedSeats: [],
   pendingSeats: [0],
   version: "v",
@@ -802,6 +806,50 @@ test("自分の発言とチャットを見ている間はトーストを出さ�
   await expect.element(toast).not.toBeInTheDocument();
 });
 
+test("隠した送り手の新着ではトーストを出さない", async () => {
+  await page.viewport(1280, 800);
+  sessionStorage.setItem("tetraboard:chat-hidden:abc", '["player0001"]');
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot,
+    chatPlayerId: "player0000",
+  });
+  await screen.getByRole("tab", { name: "棋譜" }).click();
+  const message: ChatMessage = {
+    id: "hidden",
+    playerId: "player0001",
+    seat: 1,
+    sentAt: 123,
+    kind: "text",
+    text: "こんにちは",
+  };
+  const toast = screen.getByRole("button", { name: /^チャットを開く:/ });
+  await screen.rerender({ recentChat: [message] });
+  await expect.element(toast).not.toBeInTheDocument();
+  await screen.rerender({ recentChat: [{ ...message, id: "next", playerId: "player0002" }] });
+  await expect.element(toast).toBeVisible();
+});
+
+test("あいさつを送れてから印を付け、対局が終わると文を切り替える", async () => {
+  await page.viewport(1280, 800);
+  const stamp = vi.fn<(id: string) => boolean>().mockReturnValueOnce(false).mockReturnValue(true);
+  const screen = await render(RoomFrame, { ...props, view, snapshot, stamp });
+  const start = screen.getByRole("button", { name: "よろしくお願いします", exact: true });
+  await start.click();
+  expect(stamp).toHaveBeenCalledWith("greeting_start");
+  await expect.element(start).toBeEnabled();
+  await start.click();
+  await expect
+    .element(screen.getByRole("button", { name: "よろしくお願いします（送りました）" }))
+    .toBeDisabled();
+  await screen.rerender({ snapshot: finished });
+  const end = screen.getByRole("button", { name: "ありがとうございました", exact: true });
+  await end.click();
+  expect(stamp).toHaveBeenLastCalledWith("greeting_end");
+  await expect.element(start).toBeEnabled();
+});
+
 test("引いたプロフィールを席の札とチャットに出す", async () => {
   await page.viewport(1280, 800);
   const profile = {
@@ -1008,6 +1056,20 @@ test("大会の待合せは準備完了を表示せず、観戦に招待でき�
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await screen.rerender({ snapshot: { ...waiting, tournament: { ...tournament, aborted: true } } });
   await expect.element(screen.getByText("対局を取りやめました")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "次の対局へ" }))
+    .toHaveAttribute("href", "/tournaments/next/winter");
+  await screen.rerender({
+    snapshot: {
+      ...waiting,
+      status: "playing",
+      yourSeat: null,
+      tournament: { ...tournament, youReplaced: true },
+    },
+  });
+  await expect
+    .element(screen.getByRole("link", { name: "次の対局へ" }))
+    .toHaveAttribute("href", "/tournaments/next/winter");
 });
 
 test("バッジは保存後の対象局だけで読み、結果を開き直しても読み直さない", async () => {
@@ -1139,6 +1201,11 @@ test("3 局目の練習で結果を閉じ、ゲストとして星とひとこと
     matchKind: "practice",
     page: location.pathname,
   });
+  await expect
+    .element(region.getByRole("textbox"))
+    .toHaveAccessibleDescription(
+      /星とひとことは、ブラウザの種類、画面の大きさ、このページの場所と一緒に送ります。/,
+    );
   await region.getByRole("textbox").fill(" 楽しい ");
   await region.getByRole("button", { name: "ひとことを送る" }).click();
   expect(requests).toHaveBeenLastCalledWith(
@@ -1205,4 +1272,193 @@ test("大会も数え、次のルームの結果を閉じるまで評価を待�
     .toHaveTextContent("送れませんでした。もう一度押してください。");
   await userEvent.keyboard("{Escape}");
   await expect.element(region).not.toBeInTheDocument();
+});
+
+const lastMatch = {
+  outcome: {
+    placements: [
+      { seat: 0, rank: 1 },
+      { seat: 1, rank: 2 },
+    ],
+    detail: null,
+  },
+  players: snapshot.seats.filter((player) => player !== null),
+  yourSeat: 0,
+  publicId: "abcdefghij",
+};
+test("終局の共有は保存を待ち、待機に戻っても結果を送り、ルームの募集に切り替えられる", async () => {
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: {
+      ...snapshot,
+      gameId: "shogi",
+      status: "finished",
+      outcome: lastMatch.outcome,
+      lastMatch: { ...lastMatch, publicId: null },
+    },
+  });
+  await screen.getByRole("button", { name: "共有", exact: true }).click();
+  const dialog = screen.getByRole("dialog", { name: "共有" });
+  await expect.element(dialog.getByRole("radio", { name: "この対局の結果" })).toBeChecked();
+  const text = "将棋で勝ちました！🏆";
+  await expect.element(dialog.getByText(text)).toBeVisible();
+  await expect.element(dialog.getByRole("status")).toHaveTextContent("棋譜を保存しています…");
+  await expect.element(dialog.getByRole("button", { name: "結果を X で共有" })).toBeDisabled();
+  const copy = dialog.getByRole("button", { name: "棋譜の URL をコピー" });
+  await expect.element(copy).toBeDisabled();
+  const waiting = { ...snapshot, gameId: "shogi", status: "waiting" as const, lastMatch };
+  await screen.rerender({ snapshot: waiting });
+  const url = location.origin + "/matches/abcdefghij";
+  await expect.element(dialog.getByText(url)).toBeVisible();
+  await expect.element(copy).toBeEnabled();
+  const post = dialog.getByRole("link", { name: "結果を X で共有" });
+  await expect
+    .element(post)
+    .toHaveAttribute("href", "https://x.com/intent/post?" + new URLSearchParams({ text, url }));
+  await dialog.getByRole("radio", { name: "ルームに呼ぶ" }).click();
+  await expect
+    .element(dialog.getByText("対局の相手を募集中！ブラウザですぐ遊べます。"))
+    .toBeVisible();
+  await expect.element(dialog.getByText(location.origin + "/rooms/abc")).toBeVisible();
+  await expect.element(dialog.getByRole("link", { name: "X で募集" })).toBeVisible();
+  await screen.rerender({ snapshot });
+  await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+});
+test("待機に戻ったあとの観戦者には棋譜だけを案内する", async () => {
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: {
+      ...snapshot,
+      gameId: "shogi",
+      status: "waiting",
+      lastMatch: { ...lastMatch, yourSeat: null },
+    },
+  });
+  await screen.getByRole("button", { name: "共有", exact: true }).click();
+  const dialog = screen.getByRole("dialog", { name: "共有" });
+  await expect.element(dialog.getByText("棋譜の URL を送ります。")).toBeVisible();
+  await expect
+    .element(dialog.getByText("将棋の対局を観戦しました。棋譜で振り返れます。"))
+    .toBeVisible();
+});
+
+const waiting: RoomSnapshot = {
+  ...snapshot,
+  status: "waiting",
+  pendingSeats: [],
+  seats: [snapshot.seats[0]!, null],
+};
+const guestArrived: RoomSnapshot = { ...waiting, seats: snapshot.seats };
+const ratedWaiting: RoomSnapshot = {
+  ...waiting,
+  rated: { aborted: false, saved: false, startDeadline: null, seats: [], result: null },
+};
+
+function noticeBrowser(permission: NotificationPermission = "granted") {
+  const requestPermission = vi
+    .fn<() => Promise<NotificationPermission>>()
+    .mockResolvedValue(permission);
+  vi.stubGlobal("Notification", { permission, requestPermission });
+  vi.stubGlobal("PushManager", function PushManager() {});
+  const close = vi.fn<() => void>();
+  const showNotification = vi
+    .fn<ServiceWorkerRegistration["showNotification"]>()
+    .mockResolvedValue(undefined);
+  const getNotifications = vi
+    .fn<(options: GetNotificationOptions) => Promise<{ close: () => void }[]>>()
+    .mockResolvedValue([{ close }]);
+  const getRegistration = vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue({
+    active: {},
+    showNotification,
+    getNotifications,
+  } as unknown as ServiceWorkerRegistration);
+  const visibilityState = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  function visibility(value: DocumentVisibilityState) {
+    visibilityState.mockReturnValue(value);
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+  return {
+    requestPermission,
+    getRegistration,
+    showNotification,
+    getNotifications,
+    close,
+    visibility,
+  };
+}
+
+test("非表示中に満席と開始を知らせ、戻ると同じタグの通知を閉じる", async () => {
+  const browser = noticeBrowser();
+  settings.setRoomNotice(true);
+  const screen = await render(RoomFrame, { ...props, view, snapshot: waiting });
+  browser.visibility("hidden");
+  await screen.rerender({ snapshot: guestArrived });
+  await expect.poll(() => browser.showNotification.mock.calls.length).toBe(1);
+  expect(browser.showNotification).toHaveBeenCalledWith("2人そろいました", {
+    body: "準備完了を押すと始まります。",
+    tag: "room-abc",
+    renotify: true,
+    icon: "/apple-touch-icon.png",
+    data: { url: location.pathname },
+  });
+  await screen.rerender({ snapshot: { ...guestArrived, readySeats: [0] } });
+  await screen.rerender({ snapshot });
+  await expect.poll(() => browser.showNotification.mock.calls.length).toBe(2);
+  expect(browser.showNotification).toHaveBeenLastCalledWith(
+    "対局が始まりました",
+    expect.objectContaining({ tag: "room-abc" }),
+  );
+  await screen.rerender({ snapshot: waiting });
+  await screen.rerender({ snapshot: guestArrived });
+  browser.visibility("visible");
+  await expect.poll(() => browser.close.mock.calls.length).toBe(1);
+  expect(browser.getNotifications).toHaveBeenCalledWith({ tag: "room-abc" });
+  expect(browser.showNotification).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  { reason: "表示中", hidden: false },
+  { reason: "ホスト以外", before: { yourSeat: null } },
+  { reason: "設定オフ", enabled: false },
+  { reason: "許可なし", permission: "default" as const },
+  { reason: "レート戦", before: { rated: ratedWaiting.rated } },
+])(
+  "$reason のルームは通知しない",
+  async ({ hidden = true, enabled = true, permission, before }) => {
+    const browser = noticeBrowser(permission);
+    settings.setRoomNotice(enabled);
+    const screen = await render(RoomFrame, { ...props, view, snapshot: { ...waiting, ...before } });
+    if (hidden) browser.visibility("hidden");
+    await screen.rerender({ snapshot: { ...guestArrived, ...before } });
+    expect(browser.getRegistration).not.toHaveBeenCalled();
+  },
+);
+
+test("ホストの通知ボタンは先に許可を聞いてから登録し、オンを表示する", async () => {
+  const browser = noticeBrowser("default");
+  browser.requestPermission.mockResolvedValue("granted");
+  const screen = await render(RoomFrame, { ...props, view, snapshot: waiting });
+  const button = screen.getByRole("button", { name: "人が来たら通知" });
+  await expect.element(button).toHaveAttribute("aria-pressed", "false");
+  await button.click();
+  const on = screen.getByRole("button", { name: "通知：オン" });
+  await expect.element(on).toHaveAttribute("aria-pressed", "true");
+  expect(browser.requestPermission).toHaveBeenCalledBefore(browser.getRegistration);
+  await expect.element(screen.getByText(/このタブは閉じないでください/u)).toBeVisible();
+  await on.click();
+  await expect.element(button).toHaveAttribute("aria-pressed", "false");
+  await screen.rerender({ snapshot: { ...waiting, yourSeat: null } });
+  await expect.element(button).not.toBeInTheDocument();
+});
+
+test("許可が拒否されていてもホストは押して案内を確認できる", async () => {
+  const browser = noticeBrowser("denied");
+  const screen = await render(RoomFrame, { ...props, view, snapshot: waiting });
+  const button = screen.getByRole("button", { name: "人が来たら通知" });
+  await button.click();
+  await expect.element(screen.getByText(/ブラウザの設定で許可してください/u)).toBeVisible();
+  await expect.element(button).toHaveAttribute("aria-pressed", "false");
+  expect(browser.getRegistration).not.toHaveBeenCalled();
 });

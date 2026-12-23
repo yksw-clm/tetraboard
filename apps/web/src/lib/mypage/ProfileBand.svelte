@@ -3,6 +3,8 @@
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import FitText from "@tetraboard/ui/FitText";
   import type { Account } from "#lib/auth.ts";
+  import type { ProfileDetails } from "#lib/profile/details.ts";
+  import ProfileMessage from "#lib/players/ProfileMessage.svelte";
   import ProfileEditor from "./ProfileEditor.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
   import CoverBand from "#lib/players/CoverBand.svelte";
@@ -12,6 +14,7 @@
   const suspensionNotice = useSuspensionNotice();
   let {
     account,
+    details,
     cover = null,
     coverUploads = "closed",
     premium = false,
@@ -24,6 +27,7 @@
     now,
   }: {
     account: Account;
+    details?: ProfileDetails;
     cover?: string | null;
     coverUploads?: "open" | "closed";
     premium?: boolean;
@@ -36,36 +40,46 @@
     now?: number;
   } = $props();
   let editing = $state(false);
+
+  async function openEditor() {
+    if (!(await suspensionNotice?.block("いまはプロフィールを変えられません"))) editing = true;
+  }
 </script>
 
 {#snippet avatar()}
   <span class="avatar-frame"><AccountAvatar {account} /></span>
 {/snippet}
 
-{#snippet details()}
+{#snippet identity()}
   {#if account.state === "none"}
     <h1>マイページ</h1>
     <p>ログインすると、ほかの端末でも記録を続けられます。</p>
     <a class="login" href="/login">ログイン</a>
   {:else}
-    <h1><FitText text={account.profile.name} /><PremiumNameSuffix premium={account.premium} /></h1>
+    <h1>
+      <FitText text={account.profile.name} wrap /><PremiumNameSuffix premium={account.premium} />
+    </h1>
     {#if account.state === "member" && account.profile.handle}<p>
         @{account.profile.handle}
       </p>{/if}
     {#if account.state === "guest"}
       <p>ゲストで遊んでいます</p>
     {/if}
+    {#if account.state === "member"}
+      {#if details?.message}
+        <ProfileMessage message={details.message} />
+      {:else if !details?.favoriteGames.length}
+        <button class="prompt" type="button" onclick={openEditor}>
+          <span aria-hidden="true">＋</span> ひとことと好きなゲームを書く
+        </button>
+      {/if}
+    {/if}
     <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
   {/if}
 {/snippet}
 
 {#snippet actions()}
-  <button
-    type="button"
-    onclick={async () => {
-      if (!(await suspensionNotice?.block("いまはプロフィールを変えられません"))) editing = true;
-    }}
-  >
+  <button type="button" onclick={openEditor}>
     {account.state !== "none" && account.profile.nameSet
       ? "プロフィールを編集"
       : "名前とアイコンを決める"}
@@ -75,11 +89,17 @@
   {/if}
 {/snippet}
 
-<CoverBand {cover} {avatar} {details} actions={account.state === "none" ? undefined : actions} />
+<CoverBand
+  {cover}
+  {avatar}
+  details={identity}
+  actions={account.state === "none" ? undefined : actions}
+/>
 
 {#if editing && account.state !== "none"}
   <ProfileEditor
     {account}
+    {details}
     {handleChange}
     {avatarUploads}
     {now}
@@ -109,6 +129,12 @@
     margin: 0;
     font-size: var(--fs-label);
     color: var(--c-mypage-profile-note);
+  }
+  .prompt {
+    margin-block: var(--s1);
+    border-style: dashed;
+    border-radius: var(--r-pill);
+    background: transparent;
   }
   a.login {
     margin-top: var(--s2);

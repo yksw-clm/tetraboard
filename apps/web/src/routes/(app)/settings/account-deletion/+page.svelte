@@ -42,6 +42,9 @@
         body: JSON.stringify({ confirm: confirmation }),
       });
       if (response.status === 204) {
+        void import("#lib/push/client.ts")
+          .then(({ forgetDevice }) => forgetDevice())
+          .catch(() => {});
         notifySessionEnded();
         try {
           await invalidateAll();

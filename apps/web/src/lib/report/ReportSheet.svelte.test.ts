@@ -110,6 +110,37 @@ test("アイコンとカバー画像の理由を、その画像がある人に�
   await expect.element(coverReason).not.toBeInTheDocument();
 });
 
+test("発言の通報を受け付けたあと、同じ送り手の発言を隠せる", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 201 })),
+  );
+  const hideSender = vi.fn<(playerId: string) => void>();
+  const screen = await render(ReportSheet, {
+    roomId,
+    initial: {
+      kind: "chat_message",
+      messageId: "message",
+      playerId: "player0001",
+      label: "花子",
+      body: "発言",
+    },
+    hideSender,
+    close: vi.fn<() => void>(),
+  });
+  const hide = screen.getByRole("button", { name: "この人の発言を隠す" });
+  await expect.element(hide).not.toBeInTheDocument();
+  await screen.getByRole("radio", { name: "暴言・嫌がらせ" }).click();
+  await screen.getByRole("button", { name: "通報する" }).click();
+  await expect
+    .element(screen.getByText("このルームにいる間、花子の発言をあなたの画面で隠せます。"))
+    .toBeVisible();
+  await hide.click();
+  expect(hideSender).toHaveBeenCalledWith("player0001");
+  await expect.element(screen.getByText("花子の発言を隠しました。")).toBeVisible();
+  await expect.element(hide).not.toBeInTheDocument();
+});
+
 test("書き込みを直接選び、ログインが必要なときに案内する", async () => {
   const send = vi
     .fn<typeof fetch>()

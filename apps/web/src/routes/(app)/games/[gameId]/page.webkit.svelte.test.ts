@@ -12,6 +12,7 @@ test.each([375, 1024])("練習の下にルーム作成を並べる（幅 %i）",
     data: {
       account: { state: "none" },
       game: lobbyGames[0],
+      intro: { name: lobbyGames[0].name, lead: "", questions: [] },
       rooms: [],
       suspension: null,
       bell: { unread: false },

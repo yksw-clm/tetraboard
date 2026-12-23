@@ -25,6 +25,7 @@ test("本人なしの通知設定にはログインの案内を出す", async ()
     data: {
       ...data,
       canSave: false,
+      vapidPublicKey: null,
       member: false,
       settings: { announcements: true, tournaments: true, replies: true },
     },
@@ -35,7 +36,10 @@ test("本人なしの通知設定にはログインの案内を出す", async ()
   await expect
     .element(screen.getByRole("link", { name: "ログイン" }))
     .toHaveAttribute("href", "/login?returnTo=%2Fsettings%2Fnotifications");
-  await expect.element(screen.getByRole("radio", { name: "オン" })).not.toBeInTheDocument();
+  const account = screen.getByRole("group", { name: "通知の種類" });
+  await expect.element(account.getByRole("radio", { name: "オン" })).not.toBeInTheDocument();
+  const device = screen.getByRole("group", { name: "ブラウザ通知（この端末）" });
+  await expect.element(device.getByRole("group", { name: /ルームに人が来た/u })).toBeVisible();
 });
 
 test.each([

@@ -2,12 +2,14 @@ import { fileURLToPath } from "node:url";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineProject } from "vitest/config";
 import { deployConfig, localD1Id } from "../../packages/deploy-env/index.ts";
+import { clientErrorsScript } from "./src/vite/client-errors-script.ts";
 
 const migrations = await readD1Migrations(fileURLToPath(new URL("./migrations", import.meta.url)));
 const { realtimeName, rateLimit } = deployConfig("test");
 
 export default defineProject({
   plugins: [
+    clientErrorsScript(),
     cloudflareTest({
       // 画面の Worker の設定から、お気に入りを含む回数制限の binding を読む。
       config: true,
@@ -52,6 +54,7 @@ export default defineProject({
   test: {
     name: "workers",
     include: ["src/lib/server/**/*.test.ts"],
+    exclude: ["src/lib/server/client-errors/http.test.ts"],
     setupFiles: ["./test/workers-setup.ts"],
     globalSetup: ["./test/build-realtime.ts"],
     provide: { migrations },

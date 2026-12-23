@@ -27,7 +27,16 @@ export function parseChatText(input: unknown): string | null {
   return parsePlainText(input, CHAT_TEXT_MAX);
 }
 
-export const chatStampIds = ["hello", "nice", "thanks", "wow", "gg", "cry"] as const;
+export const chatStampIds = [
+  "hello",
+  "nice",
+  "thanks",
+  "wow",
+  "gg",
+  "cry",
+  "greeting_start",
+  "greeting_end",
+] as const;
 export type ChatStampId = (typeof chatStampIds)[number];
 
 export function isChatStampId(value: unknown): value is ChatStampId {
@@ -45,6 +54,8 @@ export type ChatMessage = {
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "stamp"; readonly stamp: ChatStampId }
 );
+
+export type StoredChatMessage = ChatMessage & { readonly hiddenAt: number | null };
 
 /** 参加者の ID。画面の Worker が決める。資格ではなく、ほかの参加者に見せてよい値。 */
 export type PlayerId = string;
@@ -136,8 +147,20 @@ export interface TournamentTicketInput {
   address: string | null;
 }
 
+export interface LastMatch {
+  /** 棋譜の URL（/matches/{publicId}）に使う ID。保存が済むまで null。 */
+  readonly publicId: string | null;
+  readonly outcome: Outcome<unknown>;
+  /** 対局を始めたときの、席の番号ごとの参加者。 */
+  readonly players: readonly SeatOccupant[];
+  /** 見ている人がその対局で着いていた席。観戦していたなら null。 */
+  readonly yourSeat: Seat | null;
+}
+
 /** 見る人ごとのルームの状態。 */
 export interface RoomSnapshot {
+  /** 直近に終局した対局。終局から次の対局が始まるまで入る（ADR 0198 決定 3）。 */
+  readonly lastMatch: LastMatch | null;
   readonly name: string;
   readonly gameId: string;
   /** ルームの設定。規則の parseSettings を通した値。中身はゲームごとに違い、待機中だけ変更できる。 */
@@ -353,7 +376,11 @@ export interface GameRoomRpc {
   rename(input: { readonly name: string }): Promise<RoomResult<RoomSnapshot>>;
   snapshot(input: { readonly playerId: PlayerId | null }): Promise<RoomResult<RoomSnapshot>>;
   /** 通報の写しに使う発言を読む。 */
-  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<ChatMessage>>;
+  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<StoredChatMessage>>;
+  hideChatMessage(input: {
+    readonly messageId: string;
+    readonly hidden: boolean;
+  }): Promise<RoomResult<{ readonly hiddenAt: number | null }>>;
   /** 始まった対局の棋譜を読む。 */
   record(): Promise<RoomResult<RoomRecord>>;
   /** 参加者または観戦者の使い捨ての入室券を発行する。 */

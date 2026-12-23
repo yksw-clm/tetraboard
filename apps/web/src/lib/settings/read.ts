@@ -3,17 +3,24 @@ export type SoundLevel = "off" | "low" | "medium" | "high";
 export const defaultSound = "medium";
 
 export function readSound(raw: string | null): SoundLevel {
+  const { sound } = readSettings(raw);
+  if (sound === "off" || sound === "low" || sound === "medium" || sound === "high") return sound;
+  return defaultSound;
+}
+
+export function readRoomNotice(raw: string | null): boolean {
+  return readSettings(raw).roomNotice === true;
+}
+
+function readSettings(raw: string | null): Record<string, unknown> {
   try {
     const saved: unknown = JSON.parse(raw ?? "null");
-    if (saved && typeof saved === "object" && "sound" in saved) {
-      const { sound } = saved;
-      if (sound === "off" || sound === "low" || sound === "medium" || sound === "high")
-        return sound;
-    }
+    if (saved && typeof saved === "object" && !Array.isArray(saved))
+      return saved as Record<string, unknown>;
   } catch {
     // 読めない保存値は既定に戻す。
   }
-  return defaultSound;
+  return {};
 }
 
 /**
@@ -21,12 +28,9 @@ export function readSound(raw: string | null): SoundLevel {
  * 新しい版で項目が増えても、古い版のタブが保存し直したときに消さないため。読めない値は捨てる。
  */
 export function writeSound(raw: string | null, sound: SoundLevel): string {
-  let saved: unknown;
-  try {
-    saved = JSON.parse(raw ?? "null");
-  } catch {
-    saved = null;
-  }
-  const base = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
-  return JSON.stringify({ ...base, sound });
+  return JSON.stringify({ ...readSettings(raw), sound });
+}
+
+export function writeRoomNotice(raw: string | null, roomNotice: boolean): string {
+  return JSON.stringify({ ...readSettings(raw), roomNotice });
 }

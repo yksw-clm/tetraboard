@@ -52,7 +52,14 @@
   let settingsNotice = $state<SettingsChange & { readyCleared: boolean }>();
   let finishedSnapshot = $state.raw<RoomSnapshot>();
   let resultDismissed = false;
-  const displayedSnapshot = $derived(finishedSnapshot ?? snapshot);
+  // 結果を出している間に保存が済んだら、棋譜の ID だけは今の状態から渡す（ADR 0198 決定 3）。
+  const displayedSnapshot = $derived(
+    finishedSnapshot &&
+      finishedSnapshot.lastMatch?.publicId == null &&
+      snapshot?.lastMatch?.publicId != null
+      ? { ...finishedSnapshot, lastMatch: snapshot.lastMatch }
+      : (finishedSnapshot ?? snapshot),
+  );
   let ready = $state(false);
   let closed = $state(false);
   let stopped = $state<StopReason>();

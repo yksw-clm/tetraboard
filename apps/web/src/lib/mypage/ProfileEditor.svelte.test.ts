@@ -10,6 +10,7 @@ import type { Account } from "#lib/auth.ts";
 import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { checkImage } from "#lib/images/check.ts";
 import { selectTestImage } from "./avatar-test-image";
+import ShownAccountTestProvider from "#lib/ShownAccountTestProvider.svelte";
 import ProfileEditor from "./ProfileEditor.svelte";
 
 vi.mock("$app/navigation", () => ({
@@ -67,7 +68,7 @@ function pressBackdrop(dialog: Element) {
 }
 
 test("変更したまま幕を押すと、閉じる前に確認を出す", async () => {
-  await page.viewport(375, 548);
+  await page.viewport(375, 750);
   const close = vi.fn<() => void>();
   await render(ProfileEditor, { account, close });
   await page.getByRole("textbox", { name: "名前" }).fill("ねこ棋士");
@@ -247,8 +248,10 @@ test("ゲスト用の画像ボタンは押せず、ログインへ進める", as
   });
   await page.getByRole("button", { name: "アイコンを変える" }).click();
   await expect.element(page.getByRole("button", { name: "画像を選ぶ" })).toBeDisabled();
+  await expect.element(page.getByRole("textbox", { name: "ひとこと" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("region", { name: "好きなゲーム" })).not.toBeInTheDocument();
   await expect
-    .element(page.getByText(/ログインすると、自分の画像と ID を使えます。/))
+    .element(page.getByText(/ログインすると、自分の画像と ID、ひとこと、好きなゲームを使えます。/))
     .toBeVisible();
   await expect
     .element(page.getByRole("link", { name: "ログイン" }))
@@ -530,15 +533,39 @@ test("本人が替わったときは入力を残し、編集を閉じると表�
   vi.mocked(invalidateAll).mockClear().mockReturnValueOnce(invalidation.promise);
   const close = vi.fn<() => void>();
   try {
-    await render(ProfileEditor, { account, close });
+    await render(
+      ProfileEditor,
+      { account, close, details: { message: "よろしく", favoriteGames: ["reversi"] } },
+      {
+        wrapper: ShownAccountTestProvider,
+        wrapperProps: {
+          account: { read: () => account.id, changed: vi.fn<() => Promise<string>>() },
+        },
+      },
+    );
     const name = page.getByRole("textbox", { name: "名前" });
+    const message = page.getByRole("textbox", { name: "ひとこと" });
+    const shogi = page
+      .getByRole("region", { name: "好きなゲーム" })
+      .getByRole("button", { name: "将棋", exact: true });
     const save = page.getByRole("button", { name: "保存", exact: true });
     await name.fill("ねこ棋士");
+    await message.fill("対局募集中");
+    await shogi.click();
     await save.click();
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent("ほかの画面でアカウントが替わりました。閉じると表示を新しくします。");
+    const [url, init] = request.mock.calls.at(-1)!;
+    expect(url).toBe("/api/account/profile");
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      message: "対局募集中",
+      favoriteGames: expect.arrayContaining(["shogi", "reversi"]),
+    });
+    expect(init?.headers).toMatchObject({ "X-TetraBoard-Account": account.id });
     await expect.element(name).toHaveValue("ねこ棋士");
+    await expect.element(message).toHaveValue("対局募集中");
+    await expect.element(shogi).toHaveAttribute("aria-pressed", "true");
     await expect.element(save).toBeDisabled();
     expect(invalidateAll).not.toHaveBeenCalled();
 
@@ -555,4 +582,74 @@ test("本人が替わったときは入力を残し、編集を閉じると表�
     invalidation.resolve();
     request.mockRestore();
   }
+});
+
+test("ひとことの書記素を数え、好きなゲームを一覧の順で送る", async () => {
+  await page.viewport(390, 664);
+  const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({}, { status: 400 }));
+  try {
+    const screen = await render(ProfileEditor, {
+      account,
+      close: () => {},
+      details: { message: "よろしく", favoriteGames: ["reversi"] },
+    });
+    const message = screen.getByRole("textbox", { name: "ひとこと" });
+    const save = screen.getByRole("button", { name: "保存" });
+    await expect.element(message).toHaveValue("よろしく");
+    await expect.element(screen.getByText("4/30")).not.toBeInTheDocument();
+    await message.click();
+    await expect.element(screen.getByText("4/30")).toBeVisible();
+    await expect.element(screen.getByText(/30 文字まで。URL/)).toBeVisible();
+    await message.fill("👩‍👩‍👧‍👦".repeat(31));
+    await expect.element(screen.getByText("31/30")).toBeVisible();
+    await expect.element(save).toBeDisabled();
+
+    const games = screen.getByRole("region", { name: "好きなゲーム" });
+    const shogi = games.getByRole("button", { name: "将棋", exact: true });
+    const gomoku = games.getByRole("button", { name: "五目並べ", exact: true });
+    const fourShogi = games.getByRole("button", { name: "四人将棋" });
+    await shogi.click();
+    await gomoku.click();
+    await expect
+      .element(screen.getByText("30 文字までです。あと 1 文字けずってください"))
+      .toBeVisible();
+    expect(
+      games
+        .getByRole("button", { pressed: false })
+        .elements()
+        .every((button) => button.matches(":disabled")),
+    ).toBe(true);
+    await shogi.click();
+    await fourShogi.click();
+    await expect.element(games.getByText("3/3")).toBeVisible();
+    await message.fill("対局募集中");
+    await expect.element(screen.getByText("対局募集中", { exact: true })).toBeVisible();
+    await save.click();
+    expect(JSON.parse(send.mock.calls[0]![1]!.body as string)).toMatchObject({
+      message: "対局募集中",
+      favoriteGames: ["four-shogi", "gomoku", "reversi"],
+    });
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("好きなゲームやひとことを変えて閉じると確かめる", async () => {
+  const close = vi.fn<() => void>();
+  const screen = await render(ProfileEditor, { account, close });
+  const message = screen.getByRole("textbox", { name: "ひとこと" });
+  const select = screen.getByRole("button", { name: "四人将棋" });
+  const resume = screen.getByRole("button", { name: "編集に戻る" });
+  await message.fill("対局募集中");
+  await userEvent.keyboard("{Escape}");
+  await resume.click();
+  await message.fill("　");
+  await select.click();
+  await expect.element(select).toHaveAttribute("aria-pressed", "true");
+  await userEvent.keyboard("{Escape}");
+  await resume.click();
+  await select.click();
+  await expect.element(select).toHaveAttribute("aria-pressed", "false");
+  await userEvent.keyboard("{Escape}");
+  expect(close).toHaveBeenCalledOnce();
 });

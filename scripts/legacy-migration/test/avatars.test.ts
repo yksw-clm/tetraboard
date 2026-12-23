@@ -107,7 +107,11 @@ test("作り物の画像の変換、再コピー、SQL、投入、検算、後�
   const profile = (index: number) =>
     db.prepare("SELECT * FROM profiles WHERE account_id = ?").get(account(index));
   const prior = [profile(0), profile(11), profile(12)];
-  expect(prior[0]?.avatar_preset).toEqual(expect.any(String));
+  expect(prior[0]).toMatchObject({
+    avatar_preset: expect.any(String),
+    message: "よろしくお願いします",
+    favorite_games: '["four-reversi"]',
+  });
   expect(prior[1]).toBeUndefined();
   expect(prior[2]?.avatar_preset).toBeNull();
   expect(loadAvatars(work, false)).toBe(true);
@@ -146,6 +150,22 @@ test("作り物の画像の変換、再コピー、SQL、投入、検算、後�
     wrong_length: 1,
   });
   objects.set(key, original);
+  // 画像だけで作った行でも、あとでプロフィールを編集したら行を消さない。
+  await cleanupAvatars(work, false);
+  const rollback = readFileSync(join(work, "load-avatars/cleanup.sql"), "utf8");
+  for (const [column, value] of [
+    ["message", "よろしく"],
+    ["favorite_games", '["shogi"]'],
+  ] as const) {
+    db.exec("SAVEPOINT edited_profile");
+    try {
+      db.prepare(`UPDATE profiles SET ${column} = ? WHERE account_id = ?`).run(value, account(11));
+      db.exec(rollback);
+      expect(profile(11)).toHaveProperty(column, value);
+    } finally {
+      db.exec("ROLLBACK TO edited_profile; RELEASE edited_profile");
+    }
+  }
   objects.set("avatars/unrelated.webp", Uint8Array.of(1));
   expect(await cleanupAvatars(work, false, { d1, bucket })).toBe(true);
   expect([...objects.keys()]).toEqual(["avatars/unrelated.webp"]);
