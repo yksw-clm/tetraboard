@@ -1,6 +1,5 @@
-import { avatarKind, coverKind, imageContentType } from "#lib/images/kinds.ts";
+import { avatarKind, coverKind, imageContentType, type ImageKind } from "#lib/images/kinds.ts";
 import { checkImage } from "#lib/images/check.ts";
-import { avatarMaxBytes, avatarSize } from "./avatars";
 import { encodeAvatarPng } from "./avatar-png";
 
 const imageQualities = [0.9, 0.8, 0.7];
@@ -102,33 +101,51 @@ function encode(canvas: HTMLCanvasElement, type: string, quality?: number) {
   return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
-export async function encodeAvatar(canvas: HTMLCanvasElement): Promise<CropResult> {
-  if (canvas.width !== avatarSize.width || canvas.height !== avatarSize.height)
-    return "invalid_image";
+async function encodeImage(canvas: HTMLCanvasElement, kind: ImageKind): Promise<CropResult> {
+  let type = imageContentType("webp");
   for (const quality of imageQualities) {
-    const webp = await encode(canvas, "image/webp", quality);
-    const context = webp?.type === "image/webp" ? null : canvas.getContext("2d");
-    const blob = context
-      ? await encodeAvatarPng(context.getImageData(0, 0, canvas.width, canvas.height))
-      : webp;
-    if (!blob || (!context && blob.type !== "image/webp")) return "invalid_image";
+    let blob = await encode(canvas, type, quality);
+    if (type === "image/webp" && blob?.type !== type) {
+      type = imageContentType("jpeg");
+      if (kind.name === "avatar") {
+        const context = canvas.getContext("2d");
+        if (!context) return "invalid_image";
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        if (pixels.data.some((value, index) => index % 4 === 3 && value !== 255)) {
+          type = imageContentType("png");
+          blob = await encodeAvatarPng(pixels);
+        }
+      }
+      if (type === "image/jpeg") blob = await encode(canvas, type, quality);
+    }
+    if (!blob || blob.type !== type) return "invalid_image";
     const bytes = normalizeImageBytes(new Uint8Array(await blob.arrayBuffer()));
-    const checked = bytes && checkImage(bytes, avatarKind);
-    if (!bytes || !checked) return "invalid_image";
-    if (bytes.length > avatarMaxBytes) {
-      if (context) return "invalid_image";
+    const checked = bytes && checkImage(bytes, kind);
+    if (!bytes || !checked || imageContentType(checked.format) !== type) return "invalid_image";
+    if (bytes.length > kind.maxBytes) {
+      if (type === "image/png") return "invalid_image";
       continue;
     }
-    return {
-      blob: new Blob([bytes], { type: `image/${checked.format}` }),
-      preview: canvas.toDataURL("image/png"),
-    };
+    const image = new Blob([bytes], { type: imageContentType(checked.format) });
+    if (kind.name === "avatar") return { blob: image, preview: canvas.toDataURL("image/png") };
+
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+    }
+    return { blob: image, preview: `data:${type};base64,${btoa(binary)}` };
   }
   return "too_large";
 }
 
+export async function encodeAvatar(canvas: HTMLCanvasElement): Promise<CropResult> {
+  const { width, height } = avatarKind.size;
+  if (canvas.width !== width || canvas.height !== height) return "invalid_image";
+  return encodeImage(canvas, avatarKind);
+}
+
 export async function encodeCover(canvas: HTMLCanvasElement): Promise<CropResult> {
-  const { size, maxBytes } = coverKind;
+  const { size } = coverKind;
   if (canvas.width !== size.width || canvas.height !== size.height) return "invalid_image";
   const context = canvas.getContext("2d");
   if (!context) return "invalid_image";
@@ -137,25 +154,5 @@ export async function encodeCover(canvas: HTMLCanvasElement): Promise<CropResult
   context.fillStyle = "#fff";
   context.fillRect(0, 0, size.width, size.height);
   context.restore();
-
-  let type = imageContentType("webp");
-  for (const quality of imageQualities) {
-    let blob = await encode(canvas, type, quality);
-    if (type === "image/webp" && blob?.type !== type) {
-      type = imageContentType("jpeg");
-      blob = await encode(canvas, type, quality);
-    }
-    if (!blob || blob.type !== type) return "invalid_image";
-    const bytes = normalizeImageBytes(new Uint8Array(await blob.arrayBuffer()));
-    const checked = bytes && checkImage(bytes, coverKind);
-    if (!bytes || !checked || imageContentType(checked.format) !== type) return "invalid_image";
-    if (bytes.length > maxBytes) continue;
-    const image = new Blob([bytes], { type });
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 8192) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
-    }
-    return { blob: image, preview: `data:${type};base64,${btoa(binary)}` };
-  }
-  return "too_large";
+  return encodeImage(canvas, coverKind);
 }
