@@ -191,3 +191,36 @@ test.each(["same-tab", "new-tab"] as const)(
     expect(link.element().getAttribute("rel")).toBe(playerLinks === "new-tab" ? "noopener" : null);
   },
 );
+
+test("ゲストには「閉じる」の下にログインの案内を出し、ボタンは「閉じる」だけにする", async () => {
+  const props = {
+    closed: false,
+    keyboard: false,
+    outcome: {
+      detail: null,
+      placements: [
+        { seat: 0, rank: 1 },
+        { seat: 1, rank: 2 },
+      ],
+    },
+    reason: "対局が終わりました",
+    draw: false,
+    notes: new Map(),
+    chairs,
+    ownSeat: 0,
+    close: vi.fn<() => void>(),
+  };
+  const screen = await render(ResultSheet, {
+    ...props,
+    loginHref: "/login?returnTo=%2Frooms%2Fjyxedzgcnr",
+  });
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  await expect
+    .element(dialog.getByRole("link", { name: "ログインして記録を残す" }))
+    .toHaveAttribute("href", "/login?returnTo=%2Frooms%2Fjyxedzgcnr");
+  expect(dialog.element().querySelectorAll("button")).toHaveLength(1);
+  await screen.rerender({ ...props, loginHref: undefined });
+  await expect
+    .element(dialog.getByRole("link", { name: "ログインして記録を残す" }))
+    .not.toBeInTheDocument();
+});

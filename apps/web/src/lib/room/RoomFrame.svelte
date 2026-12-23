@@ -86,9 +86,12 @@
     stamp,
     practice,
     record,
+    loginReturn,
   }: {
     /** PC の右の列の「棋譜」タブの中身。ないときは準備中と出す。 */
     record?: Snippet;
+    /** ゲストのとき、ログインしたあとに戻るルームのパス。席について終局したら結果のシートに案内を出す。 */
+    loginReturn?: string;
     practice?: {
       player: PracticePlayer;
       rematch: () => void;
@@ -620,6 +623,9 @@
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
       rated={snapshot.rated ? { gameId: snapshot.gameId, info: snapshot.rated } : undefined}
+      loginHref={!practice && loginReturn && ownSeat !== null
+        ? `/login?${new URLSearchParams({ returnTo: loginReturn })}`
+        : undefined}
       close={() => {
         hideResult = true;
         resultClosed?.();

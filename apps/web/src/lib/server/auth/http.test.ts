@@ -22,7 +22,7 @@ import {
 } from "../account/session";
 import { readCookie } from "../account/cookie";
 import { LEGACY_GUEST_COOKIE } from "../account/legacy-guest";
-import { readLogin, safeReturnTo } from "./flow";
+import { readLogin, roomReturnTo, safeReturnTo } from "./flow";
 import type { SessionSockets } from "./end-session";
 import { callback, logout as endLogin, startLogin } from "./http";
 import { beginLink } from "./link";
@@ -273,6 +273,19 @@ test.each(["//example.net", "/\\example.net", "/\t/example.net", "https://exampl
 );
 
 test.each([
+  ["/rooms/jyxedzgcnr", "/rooms/jyxedzgcnr"],
+  ["/rooms/jyxedzgcnr?view=1", null],
+  ["/rooms/jyxedzgcnr/x", null],
+  ["/rooms/not-a-room", null],
+  ["/settings", null],
+  ["https://evil.example/rooms/jyxedzgcnr", null],
+  ["//evil.example/rooms/jyxedzgcnr", null],
+  [undefined, null],
+])("引き継ぎのあとの戻り先は、同じサイトのルームのパスだけ受ける（%j）", (path, expected) => {
+  expect(roomReturnTo(path)).toBe(expected);
+});
+
+test.each([
   ["キャンセル", "cancelled"],
   ["Cookie なし", "expired"],
   ["Cookie が期限切れ", "expired"],
@@ -398,6 +411,26 @@ async function existingLogin(subject: string) {
     mergeCookie: responseCookie(result, "guest-merge"),
   };
 }
+
+test("ルームから来て既にあるアカウントに入ると、確かめの画面にルームを渡す", async () => {
+  await login("merge-room-subject");
+  const source = await guest();
+  const { provider } = fakeGoogle("merge-room-subject");
+  for (const [returnTo, location] of [
+    ["/rooms/jyxedzgcnr", "/login/merge?returnTo=%2Frooms%2Fjyxedzgcnr"],
+    ["/settings", "/login/merge"],
+  ]) {
+    const start = await flow(provider, returnTo);
+    const state = new URL(start.headers.get("Location")!).searchParams.get("state");
+    const incoming = request(
+      `${callbackPath}?state=${state}&code=test-code`,
+      [cookiePair(source.setCookie), responseCookie(start, "login")].join("; "),
+    );
+    const { session } = await resolveSession(db, incoming, now);
+    const result = await callback(db, incoming, session, provider.id, provider, allowLogin, now);
+    expect(result.headers.get("Location")).toBe(location);
+  }
+});
 
 test("統合すると移し先が記録され、ゲストのアカウントと資格が消える", async () => {
   const { member, source, guestCookie, result, sessionCookie, mergeCookie } =
