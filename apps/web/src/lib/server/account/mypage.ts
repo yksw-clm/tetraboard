@@ -1,10 +1,11 @@
+import { matchKinds, type MatchFilter, type MatchKind } from "#lib/records/match-kind.ts";
 import { cpuOptions as fourGomoku } from "#lib/games/four-gomoku/presentation.ts";
 import { cpuOptions as fourReversi } from "#lib/games/four-reversi/presentation.ts";
 import { cpuOptions as fourShogi } from "#lib/games/four-shogi/presentation.ts";
 import { cpuOptions as gomoku } from "#lib/games/gomoku/presentation.ts";
 import { cpuOptions as reversi } from "#lib/games/reversi/presentation.ts";
 import { cpuOptions as shogi } from "#lib/games/shogi/presentation.ts";
-import type { LobbyMode } from "#lib/lobby/catalog.ts";
+import { lobbyGames, type LobbyMode } from "#lib/lobby/catalog.ts";
 import { isPlacement, publicRating } from "@tetraboard/rating/public";
 import { ratingSystem } from "#lib/rating/open-games.ts";
 import type {
@@ -30,7 +31,7 @@ import { premiumUntilSql } from "#lib/server/premium/entitlement.ts";
 
 import { countedMatch, countedMatchAggregate, ownSeats } from "./own-matches.ts";
 
-const cpuOptions = new Map<string, readonly CpuOption[]>([
+export const matchCpuOptions = new Map<string, readonly CpuOption[]>([
   ["four-gomoku", fourGomoku],
   ["four-reversi", fourReversi],
   ["four-shogi", fourShogi],
@@ -39,9 +40,9 @@ const cpuOptions = new Map<string, readonly CpuOption[]>([
   ["shogi", shogi],
 ]);
 const pageSize = 20;
-type Cursor = { endedAt: number; id: string };
+export type MatchCursor = { endedAt: number; id: string };
 
-export function parseMatchCursor(value: string): Cursor | null {
+export function parseMatchCursor(value: string): MatchCursor | null {
   const separator = value.indexOf(".");
   const time = value.slice(0, separator);
   const id = value.slice(separator + 1);
@@ -66,7 +67,7 @@ function statsQuery(db: D1Database, accountId: string) {
           WHEN viewer.rank = 1 THEN 'win'
           ELSE 'loss'
         END AS result,
-        ${countedMatchAggregate("m", "p")} AS eligible
+        ${countedMatchAggregate("m")} AS eligible
       FROM own
       JOIN matches m ON m.id = own.match_id
       JOIN match_players viewer ON viewer.match_id = m.id AND viewer.seat = own.own_seat
@@ -131,7 +132,7 @@ type PlayerRow = {
   | { kind: "cpu"; accountId: null; cpuLevel: string }
 );
 
-function parseCpuLevel(json: string): unknown {
+export function parseCpuLevel(json: string): unknown {
   try {
     return JSON.parse(json);
   } catch {
@@ -170,18 +171,33 @@ export function matchResult(
 }
 
 // 本人と統合元の内部 ID ごとに 21 件に絞ってから、全体で 21 局を選ぶ（ADR 0060 の決定 5）。
-function recentMatchCtes(before?: Cursor) {
+function recentMatchCtes(
+  before: MatchCursor | undefined,
+  slots: readonly (readonly [string, MatchKind])[],
+) {
+  const filtered = slots.length > 0;
   return `
     WITH me(id) AS (
       SELECT ?1 UNION ALL
       SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
     ),
+    ${
+      filtered
+        ? `slots(game_id, kind) AS (VALUES ${slots
+            .map((_, index) => {
+              const offset = (before ? 4 : 2) + index * 2;
+              return `(?${offset}, ?${offset + 1})`;
+            })
+            .join(", ")}),`
+        : ""
+    }
     own AS (
       SELECT mp.match_id, mp.seat, mp.ended_at
-      FROM me
+      FROM me ${filtered ? "CROSS JOIN slots" : ""}
       JOIN match_players mp ON mp.rowid IN (
         SELECT rowid FROM match_players
         WHERE account_id = me.id AND ended_at IS NOT NULL
+          ${filtered ? "AND game_id = slots.game_id AND match_kind = slots.kind" : ""}
           ${before ? "AND ended_at <= ?2 AND (ended_at < ?2 OR match_id < ?3)" : ""}
         ORDER BY ended_at DESC, match_id DESC LIMIT ${pageSize + 1}
       )
@@ -200,10 +216,22 @@ function recentMatchCtes(before?: Cursor) {
 export async function readRecentMatches(
   db: D1Database,
   accountId: string,
-  before?: Cursor,
+  before?: MatchCursor,
+  filter?: MatchFilter,
 ): Promise<MatchPage> {
-  const ctes = recentMatchCtes(before);
-  const parameters = before ? [accountId, before.endedAt, before.id] : [accountId];
+  const game = lobbyGames.find(({ id }) => id === filter?.game);
+  const kind = matchKinds.find((value) => value === filter?.kind);
+  const slots =
+    game || kind
+      ? (game ? [game] : lobbyGames).flatMap(({ id }) =>
+          (kind ? [kind] : matchKinds).map((value) => [id, value] as const),
+        )
+      : [];
+  const ctes = recentMatchCtes(before, slots);
+  const parameters = [
+    ...(before ? [accountId, before.endedAt, before.id] : [accountId]),
+    ...slots.flat(),
+  ];
   const [seatRows, profilesResult] = await db.batch<unknown>([
     db
       .prepare(
@@ -273,7 +301,7 @@ export async function readRecentMatches(
           ...mate,
           name: matchName(
             { kind: "cpu", level: row.level, name: row.name },
-            cpuOptions.get(gameId) ?? [],
+            matchCpuOptions.get(gameId) ?? [],
           ),
         };
       })
@@ -310,7 +338,7 @@ export const emptyMypage: MypageData = {
 export async function readMypage(
   db: D1Database,
   accountId: string,
-  { premium = false }: { premium?: boolean } = {},
+  { premium = false, filter }: { premium?: boolean; filter?: MatchFilter } = {},
 ): Promise<MypageData> {
   const [
     [account, stats, ratings, trends, tournamentWins, knockouts, tournaments, entitlement],
@@ -328,7 +356,7 @@ export async function readMypage(
         ? [db.prepare(`SELECT ${premiumUntilSql("?1")} AS premium_until`).bind(accountId)]
         : []),
     ]),
-    readRecentMatches(db, accountId),
+    readRecentMatches(db, accountId, undefined, filter),
   ]);
   const standings = stats!.results as (Standing & { total: number })[];
   const profile = account!.results[0] as { created_at: number } | undefined;
@@ -340,6 +368,7 @@ export async function readMypage(
     total: standings.reduce((sum, row) => sum + row.total, 0),
     standings: standings.flatMap(({ total: _total, ...row }) => (row.count > 0 ? [row] : [])),
     recent,
+    ...(filter && { recentFilter: filter }),
     ratings: readOwnRatings(ratings!.results),
     trends: readRatingTrend(trends!.results),
     tournamentWins: readTournamentWins(tournamentWins!.results),

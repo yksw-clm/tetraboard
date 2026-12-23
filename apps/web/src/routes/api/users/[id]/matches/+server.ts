@@ -1,3 +1,4 @@
+import { matchFilter } from "#lib/records/match-kind.ts";
 import { env } from "cloudflare:workers";
 import { clientAddress } from "@tetraboard/client-address";
 import { error, json } from "@sveltejs/kit";
@@ -19,6 +20,12 @@ export const GET: RequestHandler = async ({ params, request, url, setHeaders }) 
   if (player.kind !== "player") error(404);
   const value = url.searchParams.get("before");
   const before = value === null ? undefined : parseMatchCursor(value);
-  if (before === null) error(400);
-  return json(await readRecentMatches(env.DB, player.id, before));
+  const filter = matchFilter(url.searchParams);
+  if (
+    before === null ||
+    (url.searchParams.has("kind") && !filter.kind) ||
+    (url.searchParams.has("game") && !filter.game)
+  )
+    error(400);
+  return json(await readRecentMatches(env.DB, player.id, before, filter));
 };

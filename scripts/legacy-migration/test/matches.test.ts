@@ -346,6 +346,7 @@ test("分類、棋譜、席とアカウントを変換し、同じファイル�
     const kifu = JSON.parse(
       String(events.find(({ match_id }) => match_id === match.id)?.events),
     ) as ReversiEvent[];
+    expect(match.moves).toBe(kifu.filter(({ type }) => type !== "passed").length - 1);
     expect(kifu.every(({ at }) => at === match.started_at)).toBe(true);
     const state = replay(reversi, {
       gameId: "reversi",

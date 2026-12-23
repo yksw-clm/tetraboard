@@ -19,6 +19,8 @@ test.each([375, 1024])("練習の下にルーム作成を並べる（幅 %i）",
       ratedOpen: false,
       leader: null,
       ownRating: null,
+      recent: { matches: [], before: null },
+      now: 0,
     },
   });
   const practice = screen.getByRole("button", { name: "CPU と練習" });

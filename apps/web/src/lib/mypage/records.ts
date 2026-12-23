@@ -1,3 +1,4 @@
+import type { MatchFilter } from "#lib/records/match-kind.ts";
 import type { AvatarRef } from "#lib/profile/avatars.ts";
 
 import type { LobbyMode } from "#lib/lobby/catalog.ts";
@@ -12,6 +13,15 @@ export interface Standing {
   result: MatchResult;
   count: number;
 }
+export interface MatchPlayer {
+  seat: number;
+  kind: "human" | "cpu";
+  name: string;
+  avatar?: AvatarRef;
+  premium?: true;
+  accountId?: string;
+}
+
 export interface RecentMatch {
   publicId: string;
   rated: boolean;
@@ -20,15 +30,7 @@ export interface RecentMatch {
   result: MatchResult;
   endedAt: number;
   rating?: { delta: number } | { placement: number };
-  opponents: {
-    seat: number;
-    kind: "human" | "cpu";
-    name: string;
-    avatar?: AvatarRef;
-    premium?: true;
-    accountId?: string;
-    mate?: true;
-  }[];
+  opponents: (MatchPlayer & { mate?: true })[];
 }
 export interface MatchPage {
   matches: RecentMatch[];
@@ -52,6 +54,7 @@ export interface MypageData {
   total: number;
   standings: Standing[];
   recent: MatchPage;
+  recentFilter?: MatchFilter;
   ratings: RatingPoint[];
   trends: RatingPoint[];
   tournamentWins: TournamentWins[];
@@ -61,6 +64,13 @@ export interface MypageData {
 
 export function resultLabel(result: MatchResult) {
   return typeof result === "number" ? `${result}位` : outcomeLabels[result];
+}
+
+export function resultTone(result: MatchResult) {
+  if (result === "win" || result === 1) return "first";
+  if (result === 2) return "second";
+  if (result === 3) return "third";
+  return "rest";
 }
 
 export function rate(count: number, total: number) {

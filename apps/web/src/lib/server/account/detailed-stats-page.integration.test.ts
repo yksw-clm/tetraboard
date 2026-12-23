@@ -46,6 +46,7 @@ test.each([false, true])("マイページのゲストの入口は受付状態で
     { ...env, ...checkout, PREMIUM_CHECKOUT: open ? "open" : "closed" },
     () =>
       loadMypage({
+        url: new URL("https://example.com/account"),
         locals: { session: { accountId: "stats-page-guest", suspension: null } },
         parent: async () => ({ account: { state: "guest" } }),
       } as Parameters<typeof loadMypage>[0]),

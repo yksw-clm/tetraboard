@@ -1,3 +1,4 @@
+import { automaticEvents } from "@tetraboard/gomoku/replay";
 import type { ResultSummary } from "../shared/result-text";
 import type { GomokuEvent, GomokuView } from "@tetraboard/gomoku";
 import { colorNames } from "@tetraboard/stone-ui/colors";
@@ -74,7 +75,7 @@ export function describeResult(
 }
 
 export function isAutomaticEvent(event: { type: string }): boolean {
-  return event.type === "blocked";
+  return automaticEvents.includes(event.type);
 }
 
 export const describeStep: DescribeStep<GomokuEvent, GomokuView> = ({
