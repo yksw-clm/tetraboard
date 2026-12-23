@@ -16,6 +16,10 @@ type TopicRow = {
   last_post_at: number | null;
   source_id: string | null;
   number: number;
+  tournament_number: number | null;
+  tournament_starts_at: number | null;
+  tournament_ends_at: number | null;
+  tournament_cancelled_at: number | null;
 };
 
 export type PostRow = {
@@ -57,7 +61,15 @@ function readTopic(row: TopicRow, viewerId: string | null): BoardTopic {
       row.deleted_at === null && row.match_public_id !== null && row.match_step !== null
         ? { publicId: row.match_public_id, step: row.match_step }
         : null,
-    tournament: null,
+    tournament:
+      row.tournament_number === null
+        ? null
+        : {
+            number: row.tournament_number,
+            startsAt: row.tournament_starts_at!,
+            endsAt: row.tournament_ends_at!,
+            cancelled: row.tournament_cancelled_at !== null,
+          },
     replies: row.live_posts - Number(row.first_body !== null),
     lastPostAt: row.last_post_at,
     sortAt: row.sort_at,
@@ -86,8 +98,11 @@ const topicSelect = `
         THEN (SELECT MAX(created_at) FROM board_posts WHERE topic_id = t.id AND deleted_at IS NULL)
       ELSE t.sort_at
     END AS last_post_at,
-    CASE WHEN t.deleted_at IS NULL THEN t.author_account_id END AS source_id
+    CASE WHEN t.deleted_at IS NULL THEN t.author_account_id END AS source_id,
+    tr.number AS tournament_number, tr.starts_at AS tournament_starts_at,
+    tr.ends_at AS tournament_ends_at, tr.cancelled_at AS tournament_cancelled_at
   FROM board_topics t
+  LEFT JOIN tournaments tr ON tr.id = t.tournament_id
   LEFT JOIN board_posts first ON first.topic_id = t.id AND first.seq = 1
     AND first.deleted_at IS NULL AND t.kind <> 'tournament'
 `;
@@ -101,6 +116,7 @@ export function listTopicsStatement(
   game: string | null,
   before: [number, number] | null,
   limit: number,
+  posted = false,
 ) {
   return profileRows(
     db,
@@ -109,6 +125,7 @@ export function listTopicsStatement(
       WHERE t.sort_at <= ?1
         AND (t.live_posts > 0 OR t.kind = 'tournament')
         AND (t.live_posts > 0 OR (t.kind = 'tournament' AND t.empty_until > ?1))
+        ${posted ? "AND t.live_posts > 0" : ""}
         ${game === null ? "" : "AND t.game_id = ?2"}
         ${before === null ? "" : "AND (t.sort_at, t.id) < (?3, ?4)"}
       ORDER BY t.sort_at DESC, t.id DESC LIMIT ?5`,
@@ -131,6 +148,12 @@ export async function listTopics(
     topics,
     nextBefore: last && results.length > limit ? `${last.sortAt}-${last.number}` : null,
   };
+}
+
+/** ロビーに出す、書き込みのある話題を新しく動いた順に 3 つ（ADR 0175 の決定 15 の 5）。 */
+export async function lobbyTopics(db: D1Database, now: number, viewerId: string | null) {
+  const { results } = await listTopicsStatement(db, now, null, null, 3, true).all<TopicRow>();
+  return results.slice(0, 3).map((row) => readTopic(row, viewerId));
 }
 
 export async function getTopic(

@@ -4,7 +4,7 @@ import { assetSize, initialAssets, kib, practiceRoutes } from "./perf/initial-as
 // 練習の画面は、ゲームごとのルートに同じ上限を当てる。いちばん重い四人将棋に合わせる。
 const practiceLimit = 159_150; // 2026-12-23、TB-181 で掲示板を足したあとの四人将棋の計測値 + 3 KiB
 const limits = new Map([
-  ["/(app)", 97_964], // 2026-12-23、TB-121 の通常ビルドの計測値 + 3 KiB
+  ["/(app)", 101_916], // 2026-12-23、TB-181 でロビーに掲示板を足したあとの計測値 + 3 KiB
   ...practiceRoutes().map((id) => [id, practiceLimit] as const),
 ]);
 

@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { gameEntry, gameIds } from "#lib/games/index.ts";
+import { lobbyTopics } from "#lib/server/board/read.ts";
 import { lobbyAnnouncement } from "#lib/server/announcements/reads.ts";
 import { openRoomsDependency } from "#lib/lobby/open-rooms.ts";
 import { favoritesStatement, readFavorites } from "#lib/server/lobby/favorites.ts";
@@ -13,7 +14,8 @@ import type { PageServerLoad } from "./$types";
 export const load: PageServerLoad = async ({ locals, depends }) => {
   depends(openRoomsDependency);
   const accountId = locals.session?.accountId ?? null;
-  const [rooms, previous, [favorites, ratings], announcement] = await Promise.all([
+  const now = Date.now();
+  const [rooms, previous, [favorites, ratings], announcement, boardTopics] = await Promise.all([
     readOpenRooms(env.DB, accountId, gameIds()),
     accountId === null
       ? null
@@ -29,8 +31,13 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
             ? [ownRatingsStatement(env.DB, accountId, { membersOnly: true })]
             : []),
         ]),
-    lobbyAnnouncement(env.DB, Date.now()).catch((cause: unknown) => {
+    lobbyAnnouncement(env.DB, now).catch((cause: unknown) => {
       console.error("ロビーのお知らせを読み込めませんでした", cause);
+      return null;
+    }),
+    // 掲示板が読めなくても、ロビーは開く。
+    lobbyTopics(env.DB, now, accountId).catch((cause: unknown) => {
+      console.error("ロビーの掲示板を読み込めませんでした", cause);
       return null;
     }),
   ]);
@@ -43,6 +50,8 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
     },
     rooms,
     previous,
+    now,
+    boardTopics,
     favorites: readFavorites(favorites?.results ?? []),
     ratings: readOwnRatings(ratings?.results ?? []),
   };

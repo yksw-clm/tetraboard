@@ -15,6 +15,7 @@
   import GameCard from "#lib/lobby/GameCard.svelte";
   import { createFavorites } from "#lib/lobby/favorites.svelte.ts";
   import type { PreviousMatch } from "#lib/lobby/previous-match.ts";
+  import LobbyBoard from "#lib/board/LobbyBoard.svelte";
   import LobbyAnnouncement from "#lib/announcements/LobbyAnnouncement.svelte";
   import RoomList from "#lib/lobby/RoomList.svelte";
   import { createRoom } from "#lib/lobby/create-room.ts";
@@ -221,6 +222,7 @@
       </ul>
     {/if}
   </section>
+  {#if data.boardTopics}<LobbyBoard topics={data.boardTopics} now={data.now} />{/if}
 </main>
 
 <style>
