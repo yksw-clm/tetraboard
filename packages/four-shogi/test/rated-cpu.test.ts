@@ -6,6 +6,7 @@ import { sides } from "../src/engine/types.ts";
 import { readWork } from "../src/engine/work.ts";
 import { fourShogi, type FourShogiView } from "../src/index.ts";
 import { ratedCandidates } from "../src/rated-cpu/index.ts";
+import { ratedCpuNames } from "../src/rated-cpu/names.ts";
 import { initial } from "./cpu-helpers.ts";
 import { fixture } from "./helpers.ts";
 
@@ -18,6 +19,10 @@ test("レート戦の段の表が正しく、未知の ID は例外になる", (
   expect(ratedCpuProblems(fourShogi)).toEqual([]);
   const view = fourShogi.view(initial("singles", true), viewer(2));
   expect(() => choose(view, 2, "four-shogi-rated-1-v2", seededRandom(0))).toThrow(Error);
+});
+
+test("レート戦の段のすべての ID に名前がある", () => {
+  for (const { id } of tiers) expect(ratedCpuNames[id]).toBeTruthy();
 });
 
 function select(view: FourShogiView, seat: number, candidate: (typeof candidates)[number]) {

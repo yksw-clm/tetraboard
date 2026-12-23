@@ -88,7 +88,7 @@
     {#snippet trigger(attributes)}
       <button
         type="button"
-        aria-label={premium && !cpu ? name + "（Premium）" : name}
+        aria-label={cpu ? `${name}（CPU）` : premium ? `${name}（Premium）` : name}
         {disabled}
         bind:this={triggerButton}
         {...attributes}

@@ -16,7 +16,7 @@ import type {
 } from "#lib/mypage/records.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
 import { playerProfile } from "#lib/profile/players.ts";
-import { matchName, type CpuOption } from "#lib/room/presentation.ts";
+import { matchName, ratedCpuNames, type CpuOption } from "#lib/room/presentation.ts";
 import {
   ownRatingsStatement,
   ratingTrendStatement,
@@ -176,7 +176,8 @@ export async function readRecentMatches(
   const parameters = before ? [accountId, before.endedAt, before.id] : [accountId];
   const [seatRows, profilesResult] = await db.batch<unknown>([
     db
-      .prepare(`
+      .prepare(
+        `
     ${ctes}
     SELECT m.id, m.public_id AS publicId, m.game_id AS gameId, m.ended_at AS endedAt,
       page.ended_at AS ownEndedAt, page.own_seat AS ownSeat,
@@ -190,7 +191,8 @@ export async function readRecentMatches(
     LEFT JOIN account_merges merges ON merges.source_account_id = p.account_id
     LEFT JOIN rating_changes rc ON rc.match_id = m.id AND rc.account_id = p.account_id
     ORDER BY page.ended_at DESC, page.match_id DESC, p.seat
-  `)
+  `,
+      )
       .bind(...parameters),
     profileRows(
       db,
@@ -210,7 +212,13 @@ export async function readRecentMatches(
     if (seat !== ownSeat) continue;
     const rows = players.filter((row) => row.id === id);
     const rating = recentRating(own);
-    const opponents = rows
+    const occupants = rows.map((row) => ({
+      ...row,
+      level: row.kind === "cpu" ? parseCpuLevel(row.cpuLevel) : undefined,
+    }));
+    const names = ratedCpuNames(gameId, occupants);
+    const opponents = occupants
+      .map((row, index) => ({ ...row, name: names[index] }))
       .filter((row) => row.seat !== ownSeat && row.accountId !== accountId)
       .map((row) => {
         const mate = own.team !== null && row.team === own.team ? { mate: true as const } : {};
@@ -234,7 +242,7 @@ export async function readRecentMatches(
           kind: row.kind,
           ...mate,
           name: matchName(
-            { kind: "cpu", level: parseCpuLevel(row.cpuLevel) },
+            { kind: "cpu", level: row.level, name: row.name },
             cpuOptions.get(gameId) ?? [],
           ),
         };

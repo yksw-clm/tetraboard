@@ -348,12 +348,75 @@ test("レート戦の秒読みで対局者を紹介し、開始後は CPU の札
     .not.toBeInTheDocument();
   await screen.rerender({ snapshot: { ...rated, status: "playing", startsAt: null } });
   await expect.element(intro).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "CPU", exact: true }).click();
+  await screen.getByRole("button", { name: "CPU（CPU）", exact: true }).click();
   const menu = screen.getByRole("group", { name: "プレイヤー" });
   await expect.element(menu.getByText("レート戦の CPU")).toBeVisible();
   await expect.element(menu.getByText("1550")).toBeVisible();
   await expect.element(menu.getByRole("link")).not.toBeInTheDocument();
   expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/rating?"))).toBe(false);
+});
+
+test("四人将棋のレート戦では紹介・席札・手番・カード・結果に同じ CPU 名を出す", async () => {
+  await page.viewport(390, 664);
+  const rated: RoomSnapshot = {
+    ...snapshot,
+    gameId: "four-shogi",
+    seatCount: 4,
+    status: "waiting",
+    startsAt: 4000,
+    seats: [
+      snapshot.seats[0]!,
+      { kind: "cpu", level: { rated: "four-shogi-rated-3-v1" } },
+      { kind: "cpu", level: { rated: "four-shogi-rated-3-v1" } },
+      { kind: "cpu", level: { rated: "four-shogi-rated-5-v1" } },
+    ],
+    pendingSeats: [2],
+    rated: { aborted: false, saved: false, startDeadline: null, seats: [], result: null },
+  };
+  const screen = await render(RoomFrame, {
+    ...props,
+    view: {
+      ...view,
+      seatCount: 4,
+      seats: { order: [0, 1, 2, 3], notes: [] },
+      result: {
+        summary: { kind: "loss", cause: "resigned", loser: 0, winner: { seat: 2 }, fallback: "" },
+        notes: new Map(),
+        draw: false,
+      },
+    },
+    snapshot: rated,
+  });
+  const intro = screen.getByRole("region", { name: "対局者の紹介" });
+  await expect.element(intro.getByText(/^ヨツメ 2\s*（CPU）$/)).toBeVisible();
+  await screen.rerender({ snapshot: { ...rated, status: "playing", startsAt: null } });
+  for (const name of ["ヨツメ 1", "ヨツメ 2", "カコイ 3"]) {
+    await expect.element(screen.getByText(name, { exact: true })).toBeVisible();
+  }
+  await expect.element(screen.getByText("ヨツメ 2さんの番です")).toBeVisible();
+  const trigger = screen.getByRole("button", { name: "ヨツメ 2（CPU）", exact: true });
+  await trigger.click();
+  const menu = screen.getByRole("group", { name: "プレイヤー" });
+  await expect.element(menu.getByText("ヨツメ 2", { exact: true })).toBeVisible();
+  await trigger.click();
+  await screen.rerender({
+    snapshot: {
+      ...rated,
+      status: "finished",
+      startsAt: null,
+      pendingSeats: [],
+      outcome: {
+        detail: null,
+        placements: [
+          { seat: 2, rank: 1 },
+          { seat: 0, rank: 2 },
+        ],
+      },
+    },
+  });
+  const result = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(result.getByText("ヨツメ 2", { exact: true })).toBeVisible();
+  await expect.element(result.getByText(/ヨツメ 2さんの勝ちです/)).toBeVisible();
 });
 
 test("ふつうの対局は札を開いたときだけレートを取得し、結果が出るまでメニューを保つ", async () => {

@@ -69,6 +69,7 @@
     <div class="info">
       <div class="name" class:wrapped>
         <FitText text={name} wrap maxLines={2} bind:wrapped />
+        {#if cpu && !name.includes("CPU")}<span class="visually-hidden">（CPU）</span>{/if}
         <PremiumNameSuffix premium={premium && !cpu && !empty} />
         {#if typeof cpu === "string" && cpu}<span class="chip level">{cpu}</span>{/if}
       </div>
@@ -105,6 +106,14 @@
 </div>
 
 <style>
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .card {
     --card-bg: var(--c-surface);
     --avatar-ring-w: 1.75px;
