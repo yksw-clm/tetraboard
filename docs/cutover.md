@@ -16,7 +16,7 @@
 - 本番の設定（`production` の mode の D1 の ID と route）とデプロイの workflow（ADR 0086 の決定 1、2、4）。
 - 画面の Worker が `http:` の要求を `https:` へ 308 で転送すること（ADR 0086 の決定 4）。
 - 旧版の Cookie の付け替えと「戻す判断の期間の終わり」の設定（ADR 0028 の決定 7）。設定の入れ方と確かめ方は「[旧版のゲストの Cookie](#旧版のゲストの-cookie)」にある。
-- 旧版の URL の転送。棋譜の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` は [ADR 0047](adr/0047-match-replay.md)、ほかは [ADR 0088](adr/0088-search-and-legacy-urls.md)。プレイヤーの `/players/<公開参照 UUID>` の対応（`legacy_profile_ids`）は TB-94 の道具が入れる。
+- 旧版の URL の転送。棋譜の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` は [ADR 0047](adr/0047-match-replay.md)、ほかは [ADR 0088](adr/0088-search-and-legacy-urls.md) と [ADR 0204](adr/0204-remaining-legacy-urls.md)。プレイヤーの `/players/<公開参照 UUID>` の対応（`legacy_profile_ids`）は TB-94 の道具が入れる。
   - ランキングの旧 URL `/games/<ゲーム>?lobbyTab=rankings` は、レート戦を開いたゲームだけ `/games/<ゲーム>/ranking` へ 301 で転送する（[ADR 0122](adr/0122-rating-display.md)）。
 - 利用規約とプライバシーポリシーのページ（TB-78）。旧版の `/terms` と `/privacy` を同じ URL のまま新版が答える（ADR 0088）。
 

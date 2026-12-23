@@ -22,6 +22,7 @@ export default defineConfig({
           filename.split(/[/\\]/).includes("node_modules") ? undefined : true,
       },
       adapter: adapter(),
+      serviceWorker: { register: false },
       csp: {
         mode: "auto",
         directives: {

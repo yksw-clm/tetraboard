@@ -14,12 +14,20 @@ export default defineConfig(({ mode }) => {
       triggers: [
         ...(config.realtimeRoute ? [triggers.fetch(config.realtimeRoute)] : []),
         triggers.scheduled({ schedule: "23 * * * *" }),
+        triggers.scheduled({ schedule: "*/5 * * * *" }),
       ],
       env: {
         DB: bindings.d1(config.database),
         WEEKLY_TOURNAMENTS: bindings.text(config.weeklyTournaments),
         ...(config.usageDataset
           ? { USAGE_EVENTS: bindings.analyticsEngineDataset({ name: config.usageDataset }) }
+          : {}),
+        // 鍵が未設定でもデプロイでき、公開鍵を設定した場合は秘密鍵の置き忘れを検出する。
+        ...(config.vapidPublicKey
+          ? {
+              VAPID_PUBLIC_KEY: bindings.text(config.vapidPublicKey),
+              VAPID_PRIVATE_KEY: bindings.secret(),
+            }
           : {}),
         START_SWITCH_KEY: bindings.secret(),
         START_SWITCH_RATE_LIMITER: bindings.rateLimit({
@@ -32,6 +40,7 @@ export default defineConfig(({ mode }) => {
         }),
       },
       exports: {
+        TournamentQueue: exports.durableObject({ storage: "sqlite" }),
         MatchQueue: exports.durableObject({ storage: "sqlite" }),
         GameRoom: exports.durableObject({ storage: "sqlite" }),
         StartSwitch: exports.durableObject({ storage: "sqlite" }),

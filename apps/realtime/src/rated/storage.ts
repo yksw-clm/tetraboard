@@ -1,5 +1,5 @@
-import type { CreateRatedRoomInput, RatedTicketInput } from "@tetraboard/realtime-api";
-import { isQueueTicket } from "./open.ts";
+import type { CreateRatedRoomInput } from "@tetraboard/realtime-api";
+import { ticketSchema } from "../queue/tickets.ts";
 import type { Candidate } from "./pairing.ts";
 
 const migrations = [
@@ -14,7 +14,7 @@ const migrations = [
    CREATE INDEX players_room ON players(room_id);
    CREATE TABLE groups_pending (room_id TEXT PRIMARY KEY, progress TEXT NOT NULL);
    CREATE TABLE recent (account_id TEXT PRIMARY KEY, matched_at INTEGER NOT NULL);
-   CREATE TABLE tickets (token TEXT PRIMARY KEY, issued_at INTEGER NOT NULL, data TEXT NOT NULL);`,
+   ${ticketSchema}`,
 ];
 
 export function migrate(storage: DurableObjectStorage) {
@@ -49,42 +49,4 @@ export type Progress =
 
 export function saveProgress(sql: SqlStorage, roomId: string, progress: Progress) {
   sql.exec("INSERT OR REPLACE INTO groups_pending VALUES (?, ?)", roomId, JSON.stringify(progress));
-}
-
-export function issue(sql: SqlStorage, input: RatedTicketInput) {
-  const now = Date.now();
-  const random = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-  const token = String(now + 60_000).padStart(13, "0") + random;
-  sql.exec("DELETE FROM tickets WHERE token < ?", String(now + 1).padStart(13, "0"));
-  sql.exec("INSERT INTO tickets VALUES (?, ?, ?)", token, now, JSON.stringify(input));
-  return token;
-}
-
-export function deleteTickets(
-  sql: SqlStorage,
-  accountId: string,
-  session?: string,
-  exceptSession?: string,
-): void {
-  sql.exec(
-    "DELETE FROM tickets WHERE json_extract(data, '$.accountId') = ?1 AND (?2 IS NULL OR json_extract(data, '$.session') = ?2) AND (?3 IS NULL OR json_extract(data, '$.session') IS NOT ?3)",
-    accountId,
-    session ?? null,
-    exceptSession ?? null,
-  );
-}
-
-export function consume(sql: SqlStorage, token: string) {
-  if (!isQueueTicket(token)) return null;
-  const [row] = sql
-    .exec<{ issued_at: number; data: string }>(
-      "DELETE FROM tickets WHERE token = ? RETURNING issued_at, data",
-      token,
-    )
-    .toArray();
-  if (!row || row.issued_at + 60_000 <= Date.now()) return null;
-  return { ...(JSON.parse(row.data) as RatedTicketInput), issuedAt: row.issued_at };
 }

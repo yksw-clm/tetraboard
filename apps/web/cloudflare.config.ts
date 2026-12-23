@@ -78,6 +78,14 @@ export default defineConfig(({ mode }) => {
           simple: { limit: 60, period: 60 },
         }),
         // period を変えたら、フィードバック API の Retry-After も合わせる。
+        ...(config.vapidPublicKey
+          ? { VAPID_PUBLIC_KEY: bindings.text(config.vapidPublicKey) }
+          : {}),
+        // period を変えたら API の Retry-After も合わせる。
+        PUSH_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.push,
+          simple: { limit: 20, period: 60 },
+        }),
         FEEDBACK_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.feedback,
           simple: { limit: 5, period: 60 },
@@ -100,6 +108,11 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.premium,
           simple: { limit: 10, period: 60 },
         }),
+        TOURNAMENT_TICKET_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.tournamentTicket,
+          simple: { limit: 30, period: 60 },
+        }),
+        TOURNAMENT_QUEUE: bindings.durableObject(config.tournamentQueue),
         MATCH_QUEUE: bindings.durableObject(config.matchQueue),
         GAME_ROOM: bindings.durableObject(config.gameRoom),
         PROFILE_RATE_LIMITER: bindings.rateLimit({

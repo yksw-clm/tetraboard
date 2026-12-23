@@ -113,6 +113,7 @@ export function replayPosition<T extends GameTypes>(
       leftSeats: [],
       readySeats: [],
       startsAt: null,
+      lastMatch: null,
       disconnectedSeats: [],
       yourSeat: record.viewerSeat,
       pendingSeats: def.pendingSeats(state),

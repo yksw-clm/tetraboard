@@ -1,0 +1,93 @@
+import { noPushGames, type PushGameId } from "./games.ts";
+import { pushSupport } from "./support.ts";
+
+export function pushDevice(publicKey: () => string) {
+  let support = $state<ReturnType<typeof pushSupport>>();
+  let permission = $state<NotificationPermission>("default");
+  let games = $state(noPushGames);
+  let ready = $state(false);
+  let saving = $state(false);
+  let failed = $state(false);
+  let readFailed = false;
+
+  function start() {
+    support = pushSupport();
+    if (support !== "ok") return;
+    permission = Notification.permission;
+    let active = true;
+    async function read() {
+      try {
+        const client = await import("./client.ts");
+        const current = await client.readGames(publicKey());
+        if (active) {
+          games = current ?? noPushGames;
+          ready = true;
+        }
+      } catch {
+        if (active) {
+          readFailed = true;
+          failed = true;
+          ready = true;
+        }
+      }
+    }
+    const idle = typeof window.requestIdleCallback === "function";
+    const handle = idle
+      ? window.requestIdleCallback(() => void read(), { timeout: 3000 })
+      : window.setTimeout(() => void read(), 0);
+    return () => {
+      active = false;
+      if (idle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+    };
+  }
+
+  async function choose(game: PushGameId, enabled: boolean) {
+    const requested =
+      enabled && Notification.permission !== "granted"
+        ? Notification.requestPermission()
+        : undefined;
+    saving = true;
+    failed = false;
+    try {
+      if (requested) {
+        permission = await requested;
+        if (permission === "denied") support = "denied";
+        if (permission !== "granted") return;
+      }
+      const client = await import("./client.ts");
+      if (readFailed) {
+        games = (await client.readGames(publicKey())) ?? noPushGames;
+        readFailed = false;
+      }
+      games = (await client.setGames(publicKey(), { ...games, [game]: enabled })) ?? noPushGames;
+    } catch {
+      failed = true;
+    } finally {
+      saving = false;
+    }
+  }
+
+  return {
+    get support() {
+      return support;
+    },
+    get permission() {
+      return permission;
+    },
+    get games() {
+      return games;
+    },
+    get ready() {
+      return ready;
+    },
+    get saving() {
+      return saving;
+    },
+    get failed() {
+      return failed;
+    },
+    start,
+    choose,
+  };
+}

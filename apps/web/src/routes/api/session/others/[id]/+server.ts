@@ -10,6 +10,7 @@ export const DELETE: RequestHandler = ({ locals, params }) =>
     {
       rooms: env.GAME_ROOM,
       queues: env.MATCH_QUEUE,
+      tournaments: env.TOURNAMENT_QUEUE,
       waitUntil,
     },
     params.id,

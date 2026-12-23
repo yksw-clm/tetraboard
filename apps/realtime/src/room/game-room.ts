@@ -28,6 +28,7 @@ import {
   activeSuspensionSql,
   gameVersion,
   type ChatMessage,
+  type StoredChatMessage,
   type ClientMessage,
   type CreateRatedRoomInput,
   type CreateTournamentRoomInput,
@@ -51,7 +52,7 @@ import {
   tournamentRoomSaved,
   tournamentRoomStarted,
 } from "../tournament/notifications.ts";
-import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
+import { hideChatMessage, postChat, readChatMessage, readChatMessages } from "./chat.ts";
 import { tournamentPoints } from "../tournament/points.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch, type RatedArchive } from "./archive.ts";
@@ -96,6 +97,7 @@ import {
   roomDeadline,
   startRoom,
   type LoadedRoom,
+  type SavedMatch,
   type RoomDecision,
 } from "./room.ts";
 import { checkHeartbeats, connectedHumans, HEARTBEAT_TIMEOUT_MS } from "./presence.ts";
@@ -225,7 +227,10 @@ function decideContext(): DecideContext {
   };
 }
 
-function loadRoom(sql: SqlStorage): LoadedRoom | null {
+const savedMatchKey = "lastMatch";
+
+function loadRoom(storage: DurableObjectStorage): LoadedRoom | null {
+  const { sql } = storage;
   const values = readRoom(sql);
   if (values === null) return null;
   const game = findGame(values.gameId);
@@ -244,6 +249,7 @@ function loadRoom(sql: SqlStorage): LoadedRoom | null {
   const rated = readRatedRoom(sql);
   const tournament = rated === null ? readTournamentRoom(sql) : null;
   const table = fixedTable({ rated, tournament });
+  const match = readMatch(sql);
   return {
     values,
     game,
@@ -251,7 +257,9 @@ function loadRoom(sql: SqlStorage): LoadedRoom | null {
     rated,
     tournament,
     fixed: table === null ? null : readFixedRoom(sql, table),
-    fixedSaved: table !== null && readMatch(sql)?.archived_at != null,
+    matchId: match?.id ?? null,
+    savedMatch: storage.kv.get<SavedMatch>(savedMatchKey) ?? null,
+    fixedSaved: table !== null && match?.archived_at != null,
     startsAt: readStartsAt(sql),
     droppedSeats,
     matchPlayers,
@@ -313,7 +321,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         return;
       }
       migrate(ctx.storage);
-      this.#room = loadRoom(ctx.storage.sql);
+      this.#room = loadRoom(ctx.storage);
       const room = this.#room;
       if (room !== null && room.matchPlayers.length > 0) {
         const outcome = room.game.outcome(room.state);
@@ -620,7 +628,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     });
   }
 
-  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<ChatMessage>> {
+  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<StoredChatMessage>> {
     return guard("GameRoom.chatMessage", () => {
       const { messageId } = input;
       if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
@@ -628,6 +636,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       return message === null
         ? { ok: false, error: { code: "chat_message_not_found" } }
         : { ok: true, value: message };
+    });
+  }
+
+  hideChatMessage(input: {
+    readonly messageId: string;
+    readonly hidden: boolean;
+  }): Promise<RoomResult<{ readonly hiddenAt: number | null }>> {
+    return guard("GameRoom.hideChatMessage", () => {
+      if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
+      const sql = this.ctx.storage.sql;
+      const value = hideChatMessage(sql, input.messageId, input.hidden, Date.now());
+      if (value === null) return { ok: false, error: { code: "chat_message_not_found" } };
+      this.#broadcast(readChatMessages(sql), true);
+      return { ok: true, value };
     });
   }
 
@@ -1373,6 +1395,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (match.archive_retry_at === null || match.archive_retry_at > now) return;
 
     let rated: RatedArchive | undefined;
+    let savedMatch: SavedMatch;
     try {
       const outcome = room.game.outcome(room.state);
       if (outcome === null) throw new Error("保存待ちの対局が終局していない");
@@ -1386,7 +1409,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       }
       const eventsJson = "[" + events.map(({ event }) => event).join(",") + "]";
       const archivedEvents = JSON.parse(eventsJson);
-      await archiveMatch(this.env.DB, {
+      const publicId = await archiveMatch(this.env.DB, {
         ...(rated === undefined ? {} : { rated }),
         id: match.id,
         roomId,
@@ -1411,6 +1434,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           room.game.tactics?.({ settings: JSON.parse(settings), events: archivedEvents }) ?? null,
         outcome,
       });
+      savedMatch = { matchId: match.id, publicId, outcome, players: room.matchPlayers };
     } catch (error) {
       const attempts = match.archive_attempts + 1;
       const delay = retryDelay(attempts);
@@ -1430,6 +1454,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const archivedAt = Math.max(Date.now(), now);
     if (readMatch(sql)?.id !== match.id) return;
     this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.kv.put(savedMatchKey, savedMatch);
       sql.exec("UPDATE match SET archived_at = ? WHERE id = ?", archivedAt, match.id);
       if (rated?.exclusion === "rating_conflict") {
         sql.exec("UPDATE rated SET exclusion = ? WHERE exclusion IS NULL", rated.exclusion);
@@ -1443,6 +1468,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       if (current?.fixed == null) return;
       this.#room = {
         ...current,
+        savedMatch,
         fixedSaved: true,
         rated:
           rated?.exclusion === "rating_conflict" && current.rated !== null
@@ -1473,7 +1499,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         now,
       );
       sql.exec("UPDATE room SET starts_at = NULL, updated_at = ? WHERE id = 1", now);
-      const loaded = loadRoom(sql);
+      const loaded = loadRoom(storage);
       if (loaded === null) throw new Error("待機に戻すルームが見つからない");
       const room = updateCountdown(settleHost(loaded), now);
       sql.exec(
@@ -1834,11 +1860,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     return result.ok ? { ok: true, value: null } : result;
   }
 
-  #broadcast(messages?: readonly ChatMessage[]): void {
+  #broadcast(messages?: readonly ChatMessage[], replace = false): void {
     for (const ws of this.ctx.getWebSockets()) {
       try {
         if (messages !== undefined) {
-          sendRoomMessage(ws, { type: "chat", replace: false, messages });
+          sendRoomMessage(ws, { type: "chat", replace, messages });
           continue;
         }
         const { playerId } = ws.deserializeAttachment() as RoomAttachment;
@@ -1925,6 +1951,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
               );
             }
             if (write.kind === "start") {
+              if (storage.kv.get(savedMatchKey) !== undefined) storage.kv.delete(savedMatchKey);
               if (storage.kv.get(startedKey) !== true) {
                 firstMatch = storage.kv.get(createdKey) === true;
                 storage.kv.put(startedKey, true);

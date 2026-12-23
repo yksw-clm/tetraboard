@@ -32,6 +32,7 @@ export default defineProject({
             // 画面の Worker と同じ ID の D1 を使う。
             d1Databases: { DB: localD1Id },
             durableObjects: {
+              TournamentQueue: { className: "TournamentQueue", useSQLite: true },
               MatchQueue: { className: "MatchQueue", useSQLite: true },
               GameRoom: { className: "GameRoom", useSQLite: true },
               StartSwitch: { className: "StartSwitch", useSQLite: true },

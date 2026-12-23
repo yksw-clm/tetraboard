@@ -89,7 +89,13 @@ test("運営の削除は本人の削除と同じ集計になり、未対応の�
       detail: '{"topicId":1,"seq":1}',
     }),
   ]);
-  const details = await reportDetails(env.DB, "resolved", { kind: "board_post", id: postId }, now);
+  const details = await reportDetails(
+    env.DB,
+    env.GAME_ROOM,
+    "resolved",
+    { kind: "board_post", id: postId },
+    now,
+  );
   expect(details?.boardPost).toMatchObject({ deleted_by: "admin", title: null });
   expect(details?.reports).toHaveLength(2);
   expect(details?.actions).toHaveLength(1);
@@ -136,7 +142,7 @@ test("掲示板の投稿を止め、期間を変え、解除する", async () =>
     active: { endsAt: now + 1 + 30 * day, memo: "期間を変更", startsAt: now + 1 },
     count: 1,
   });
-  const details = await reportDetails(env.DB, "resolved", report, now + 1);
+  const details = await reportDetails(env.DB, env.GAME_ROOM, "resolved", report, now + 1);
   expect(details?.reports).toHaveLength(1);
   expect(details?.actions).toEqual([
     expect.objectContaining({
@@ -159,7 +165,9 @@ test("掲示板の投稿を止め、期間を変え、解除する", async () =>
     active: null,
     count: 1,
   });
-  expect((await reportDetails(env.DB, "open", report, now + 2))?.reports).toHaveLength(1);
+  expect(
+    (await reportDetails(env.DB, env.GAME_ROOM, "open", report, now + 2))?.reports,
+  ).toHaveLength(1);
   expect(await findAdminUser(env.DB, id, "received", "", now + 2)).toMatchObject({
     content: {
       rows: [

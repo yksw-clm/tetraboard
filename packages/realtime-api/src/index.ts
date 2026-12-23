@@ -27,7 +27,16 @@ export function parseChatText(input: unknown): string | null {
   return parsePlainText(input, CHAT_TEXT_MAX);
 }
 
-export const chatStampIds = ["hello", "nice", "thanks", "wow", "gg", "cry"] as const;
+export const chatStampIds = [
+  "hello",
+  "nice",
+  "thanks",
+  "wow",
+  "gg",
+  "cry",
+  "greeting_start",
+  "greeting_end",
+] as const;
 export type ChatStampId = (typeof chatStampIds)[number];
 
 export function isChatStampId(value: unknown): value is ChatStampId {
@@ -45,6 +54,8 @@ export type ChatMessage = {
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "stamp"; readonly stamp: ChatStampId }
 );
+
+export type StoredChatMessage = ChatMessage & { readonly hiddenAt: number | null };
 
 /** 参加者の ID。画面の Worker が決める。資格ではなく、ほかの参加者に見せてよい値。 */
 export type PlayerId = string;
@@ -104,6 +115,12 @@ export type TournamentAbortReason = "nobody" | "left" | "ended" | "paused";
 
 /** 大会の待ち合わせ（TournamentQueue）が受ける、ルームからの知らせ（ADR 0179 決定 5）。 */
 export interface TournamentQueueRpc {
+  issueTicket(
+    input: TournamentTicketInput,
+  ): Promise<
+    { ok: true; value: { ticket: string } } | { ok: false; error: { code: "tournament_closed" } }
+  >;
+  endSession(input: EndSessionInput): Promise<void>;
   tournamentRoomStarted(input: { roomId: string; replaced: readonly PlayerId[] }): Promise<void>;
   tournamentRoomAborted(input: {
     roomId: string;
@@ -113,8 +130,37 @@ export interface TournamentQueueRpc {
   tournamentRoomSaved(input: { roomId: string; matchId: string }): Promise<void>;
 }
 
+export interface TournamentQueueInfo {
+  id: string;
+  gameId: string;
+  startsAt: number;
+  endsAt: number;
+  settings: CreateTournamentRoomInput["settings"];
+}
+
+export interface TournamentTicketInput {
+  tournament: TournamentQueueInfo;
+  accountId: PlayerId;
+  session: string;
+  mu: number;
+  /** 接続元（IPv6 は /64 にそろえた値）。待ち合わせが鍵つきのハッシュにしてから持つ（ADR 0199 決定 2）。 */
+  address: string | null;
+}
+
+export interface LastMatch {
+  /** 棋譜の URL（/matches/{publicId}）に使う ID。保存が済むまで null。 */
+  readonly publicId: string | null;
+  readonly outcome: Outcome<unknown>;
+  /** 対局を始めたときの、席の番号ごとの参加者。 */
+  readonly players: readonly SeatOccupant[];
+  /** 見ている人がその対局で着いていた席。観戦していたなら null。 */
+  readonly yourSeat: Seat | null;
+}
+
 /** 見る人ごとのルームの状態。 */
 export interface RoomSnapshot {
+  /** 直近に終局した対局。終局から次の対局が始まるまで入る（ADR 0198 決定 3）。 */
+  readonly lastMatch: LastMatch | null;
   readonly name: string;
   readonly gameId: string;
   /** ルームの設定。規則の parseSettings を通した値。中身はゲームごとに違い、待機中だけ変更できる。 */
@@ -330,7 +376,11 @@ export interface GameRoomRpc {
   rename(input: { readonly name: string }): Promise<RoomResult<RoomSnapshot>>;
   snapshot(input: { readonly playerId: PlayerId | null }): Promise<RoomResult<RoomSnapshot>>;
   /** 通報の写しに使う発言を読む。 */
-  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<ChatMessage>>;
+  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<StoredChatMessage>>;
+  hideChatMessage(input: {
+    readonly messageId: string;
+    readonly hidden: boolean;
+  }): Promise<RoomResult<{ readonly hiddenAt: number | null }>>;
   /** 始まった対局の棋譜を読む。 */
   record(): Promise<RoomResult<RoomRecord>>;
   /** 参加者または観戦者の使い捨ての入室券を発行する。 */
@@ -426,6 +476,29 @@ export type RatedQueueMessage =
   | { type: "waiting"; others: number; paused: boolean; cpuFill?: boolean }
   | { type: "matched"; roomId: string }
   | { type: "rated_in_progress"; roomId: string; status: "playing" | "finished" };
+
+export const tournamentQueueClose = {
+  heartbeat_timeout: ratedQueueClose.heartbeat_timeout,
+  replaced: ratedQueueClose.replaced,
+  matching: ratedQueueClose.matching,
+  cancelled: ratedQueueClose.cancelled,
+  account_deleted: ratedQueueClose.account_deleted,
+  account_suspended: ratedQueueClose.account_suspended,
+  create_failed: ratedQueueClose.create_failed,
+  playing_elsewhere: 4011,
+  closed: 4012,
+} as const;
+
+export type TournamentQueueMessage =
+  | {
+      type: "waiting";
+      people: number;
+      nextDepartureAt: number | null;
+      lastDepartureAt: number | null;
+      paused: boolean;
+      serverNow: number;
+    }
+  | { type: "matched"; roomId: string };
 
 export interface RatedTicketInput {
   gameId: string;

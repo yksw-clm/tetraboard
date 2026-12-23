@@ -101,6 +101,7 @@ export function snapshotOf(match: PracticeMatch): RoomSnapshot {
     leftSeats: [],
     readySeats: [],
     startsAt: null,
+    lastMatch: null,
     disconnectedSeats: [],
     pendingSeats: outcome === null ? game.pendingSeats(state) : [],
     game: view,

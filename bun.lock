@@ -47,6 +47,7 @@
         "@tetraboard/short-id": "workspace:*",
         "@tetraboard/tournament": "workspace:*",
         "@tetraboard/usage-events": "workspace:*",
+        "@tetraboard/web-push": "workspace:*",
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "^2.0.3",
@@ -79,6 +80,7 @@
         "@tetraboard/tournament": "workspace:*",
         "@tetraboard/ui": "workspace:*",
         "@tetraboard/usage-events": "workspace:*",
+        "@tetraboard/web-push": "workspace:*",
       },
       "devDependencies": {
         "@cloudflare/vitest-plugin": "^1.11.3",
@@ -298,6 +300,13 @@
       "dependencies": {
         "@tetraboard/error-log": "workspace:*",
       },
+      "devDependencies": {
+        "typescript": "^6.0.3",
+        "vitest": "^5.1.2",
+      },
+    },
+    "packages/web-push": {
+      "name": "@tetraboard/web-push",
       "devDependencies": {
         "typescript": "^6.0.3",
         "vitest": "^5.1.2",
@@ -977,6 +986,8 @@
     "@tetraboard/usage-events": ["@tetraboard/usage-events@workspace:packages/usage-events"],
 
     "@tetraboard/web": ["@tetraboard/web@workspace:apps/web"],
+
+    "@tetraboard/web-push": ["@tetraboard/web-push@workspace:packages/web-push"],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 

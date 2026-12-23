@@ -44,6 +44,7 @@ const playing: RoomSnapshot = {
   leftSeats: [],
   readySeats: [],
   startsAt: null,
+  lastMatch: null,
   disconnectedSeats: [],
   pendingSeats: [0],
   version: "playing",
