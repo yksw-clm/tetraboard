@@ -49,6 +49,7 @@
     <div class="row" class:mine={chair.kind === "self"}>
       <span class="number">席{seat + 1}</span>
       <Avatar
+        ringSpace
         {premium}
         {...avatarImage(
           chair?.kind === "self" || chair?.kind === "other" ? chair.avatar : undefined,
@@ -182,11 +183,10 @@
   .row {
     --avatar-ring-w: 1.75px;
     --avatar-ring-gap: 1px;
-    --card-bg: var(--c-surface);
     position: relative;
     display: flex;
     align-items: center;
-    gap: var(--s2);
+    gap: var(--s1);
     flex: 0 1 var(--wait-row);
     min-height: var(--wait-row-min);
     margin-inline: calc(-1 * var(--s2));
@@ -198,7 +198,6 @@
     margin-top: 4px;
   }
   .mine {
-    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   .ready-mark {

@@ -591,10 +591,9 @@ test("プロフィールと API は資格のある人にだけ Premium を返し
       premium: true,
     });
     for (const id of [expired, free]) {
-      expect(await findPublicPlayer(env.DB, id, false, now)).toMatchObject({
-        kind: "player",
-        premium: false,
-      });
+      const player = await findPublicPlayer(env.DB, id, false, now);
+      expect(player.kind).toBe("player");
+      expect(player).not.toHaveProperty("premium");
     }
     expect(await findPublicPlayer(env.DB, retired, false, now)).toEqual({ kind: "deleted" });
   } finally {

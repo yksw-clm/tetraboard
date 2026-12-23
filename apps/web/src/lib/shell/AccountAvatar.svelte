@@ -7,6 +7,7 @@
 
 <span class:empty={account.state === "none"} class:profile={account.state !== "none"}>
   <Avatar
+    ringSpace={account.state !== "none"}
     premium={account.state !== "none" && account.premium}
     {...avatarImage(account.state === "none" ? undefined : account.profile.avatar)}
   />
@@ -17,10 +18,6 @@
     display: inline-grid;
     flex: none;
     place-items: center;
-    width: var(--avatar-size);
-    height: var(--avatar-size);
-    border-radius: 50%;
-    background: var(--c-avatar);
   }
   span:not(.profile) :global(.avatar) {
     --avatar-size: var(--app-avatar-icon, var(--s6));
@@ -30,6 +27,9 @@
     border-radius: 0;
   }
   .empty {
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    border-radius: 50%;
     border: var(--bw-strong) dashed var(--c-empty);
     background: var(--c-surface);
   }

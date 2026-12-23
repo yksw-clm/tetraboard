@@ -49,7 +49,7 @@ export async function findPublicPlayer(
     avatar,
     handle,
     guest: !member,
-    premium: isPremium(row.premium_until ?? null, now),
+    ...(isPremium(row.premium_until ?? null, now) ? { premium: true as const } : {}),
     segment,
   } as const;
 }

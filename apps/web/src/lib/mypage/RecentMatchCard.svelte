@@ -55,6 +55,7 @@
         <li>
           {#snippet player()}
             <Avatar
+              ringSpace
               kind={opponent.kind}
               premium={opponent.premium}
               {...avatarImage(opponent.avatar)}
@@ -211,9 +212,6 @@
     max-width: 100%;
     --avatar-size: var(--seat-badge-size);
     --fit-base: var(--fs-label);
-  }
-  li :global(.avatar) {
-    margin: var(--avatar-ring-out);
   }
   li :global(.label) {
     font-weight: var(--fw-ui);

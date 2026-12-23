@@ -84,10 +84,9 @@
   .profile {
     display: flex;
     align-items: center;
-    gap: var(--s4);
+    gap: var(--s2);
   }
   .avatar-frame {
-    --card-bg: var(--c-lobby-green);
     --avatar-size: var(--mypage-avatar);
     --app-avatar-icon: var(--mypage-avatar-icon);
     display: inline-grid;

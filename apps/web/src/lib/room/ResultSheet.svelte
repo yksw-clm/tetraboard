@@ -93,6 +93,7 @@
       {#if !grouped && !twoPlayer}<b class:first={rank === 1}>{rank}</b>{/if}
       <div class="player-avatar">
         <Avatar
+          ringSpace
           {premium}
           {...avatarImage(
             chair?.kind === "self" || chair?.kind === "other" ? chair.avatar : undefined,
@@ -238,7 +239,6 @@
     --column-space: 10px;
   }
   li {
-    --card-bg: var(--c-row);
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: subgrid;
@@ -264,7 +264,7 @@
   .player-avatar {
     grid-column: 2;
     display: flex;
-    padding-right: var(--column-space);
+    padding-inline-end: var(--s1);
   }
   .player-name {
     position: relative;
@@ -304,7 +304,6 @@
     grid-column: 1 / 4;
   }
   .mine {
-    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   b {

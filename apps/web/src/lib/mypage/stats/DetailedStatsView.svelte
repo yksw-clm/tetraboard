@@ -234,6 +234,7 @@
               <li>
                 <div class="player">
                   <Avatar
+                    ringSpace
                     kind="human"
                     premium={opponent.premium}
                     {...avatarImage(opponent.avatar)}
@@ -497,9 +498,6 @@
     gap: var(--s2);
     min-width: 0;
     --avatar-size: var(--stats-opponent-avatar);
-  }
-  .player :global(.avatar) {
-    margin-inline-start: var(--avatar-ring-out);
   }
   .name {
     min-width: 0;

@@ -230,10 +230,9 @@
     font-size: var(--fs-lobby-title);
   }
   .greeting {
-    --card-bg: var(--c-lobby-green);
     display: flex;
     align-items: center;
-    gap: var(--s2);
+    gap: var(--s1);
     --avatar-size: var(--app-avatar-size);
     margin: 0;
     --fit-base: var(--fs-lobby-greeting);

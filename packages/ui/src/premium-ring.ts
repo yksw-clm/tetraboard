@@ -6,9 +6,15 @@ export function synchronizePremiumRing(element: Element) {
 
 let observer: IntersectionObserver | undefined;
 
+export function resetPremiumRingObserverForTest() {
+  observer = undefined;
+}
+
 export function premiumRing(calm: boolean) {
   return (element: HTMLElement) => {
-    if (typeof IntersectionObserver === "undefined") return;
+    if (typeof IntersectionObserver === "undefined" || !("getAnimations" in Element.prototype)) {
+      return;
+    }
     const rings = (observer ??= new IntersectionObserver((entries) => {
       for (const { target, isIntersecting } of entries) {
         target.toggleAttribute("data-ring-live", isIntersecting);

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { observeResize } from "@tetraboard/ui/observe-resize";
   import {
     CHAT_TEXT_MAX,
@@ -100,8 +99,8 @@
       {@const { name, avatar, premium } = playerProfile(message.playerId, players)}
       <li class="message" class:own={message.playerId === playerId}>
         <div class="byline">
-          <Avatar {premium} {...avatarImage(avatar)} />
-          <strong><FitText text={name} /><PremiumNameSuffix {premium} /></strong>
+          <Avatar ringSpace {premium} {...avatarImage(avatar)} />
+          <strong><FitText text={name} /></strong>
           <time datetime={new Date(message.sentAt).toISOString()}>
             {clock.format(message.sentAt)}
           </time>
@@ -210,14 +209,12 @@
     list-style: none;
   }
   .message {
-    --card-bg: var(--c-row);
     margin-block-end: var(--s1);
     padding: var(--s2);
     border-radius: var(--r-button);
     background: var(--c-row);
   }
   .own {
-    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   p {
@@ -231,9 +228,6 @@
     gap: var(--s1);
     overflow-wrap: anywhere;
     font-size: var(--fs-label);
-  }
-  .byline :global(.avatar) {
-    margin: var(--avatar-ring-out);
   }
   time {
     flex: none;

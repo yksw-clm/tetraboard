@@ -62,7 +62,7 @@
   .who {
     display: flex;
     align-items: center;
-    gap: var(--s3);
+    gap: var(--s2);
     min-width: 0;
   }
   .details {

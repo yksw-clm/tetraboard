@@ -34,6 +34,7 @@
           {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
           <div class="card" class:mine={chair.kind === "self"}>
             <Avatar
+              ringSpace
               {premium}
               kind={chair.kind === "cpu" ? "cpu" : "human"}
               {...avatarImage(chair.kind === "cpu" ? undefined : chair.avatar)}
@@ -92,18 +93,16 @@
     grid-auto-rows: 1fr;
   }
   .card {
-    --card-bg: var(--c-row);
     display: grid;
     align-content: center;
     justify-items: center;
-    gap: var(--s2);
-    padding: var(--s3) var(--s2);
+    gap: var(--s1);
+    padding: var(--s2);
     border-radius: var(--r-panel);
     background: var(--c-row);
     --avatar-size: 56px;
   }
   .mine {
-    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   .identity {
@@ -149,7 +148,6 @@
   }
   @media (height < 700px), (width < 480px) {
     .card {
-      --card-bg: var(--c-row);
       grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
       justify-items: start;

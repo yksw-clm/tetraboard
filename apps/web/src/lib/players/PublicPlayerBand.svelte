@@ -19,7 +19,7 @@
       avatar: AvatarRef;
       handle: string | null;
       guest: boolean;
-      premium?: boolean;
+      premium?: true;
     };
     createdAt: number | null;
     total: number;
@@ -32,7 +32,7 @@
 <GreenBand compact>
   <div class="profile">
     <span class="avatar-frame">
-      <Avatar kind="human" premium={player.premium} {...avatarImage(player.avatar)} />
+      <Avatar ringSpace kind="human" premium={player.premium} {...avatarImage(player.avatar)} />
     </span>
     <div class="details">
       <h1><FitText text={player.name} wrap /><PremiumNameSuffix premium={player.premium} /></h1>
@@ -68,10 +68,9 @@
   .profile {
     display: flex;
     align-items: center;
-    gap: var(--s4);
+    gap: var(--s2);
   }
   .avatar-frame {
-    --card-bg: var(--c-lobby-green);
     --avatar-size: var(--mypage-avatar);
     display: inline-grid;
     flex: none;

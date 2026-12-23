@@ -53,6 +53,7 @@
 >
   {#if name}
     <Avatar
+      ringSpace
       {image}
       {fallback}
       {premium}
@@ -104,7 +105,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--s2);
     padding: var(--s1) var(--s3) var(--s1) 6px;
     height: 100%;
     background: var(--card-bg);
@@ -203,8 +204,8 @@
   }
   @media (max-width: 1023px) {
     .card {
-      padding-inline: calc(var(--s1) + 0.5px) var(--s2);
-      gap: calc(var(--s2) - 0.5px);
+      gap: calc(var(--s2) - var(--s1) / 2);
+      padding-inline: var(--s1) var(--s2);
     }
   }
 </style>

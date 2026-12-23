@@ -1,3 +1,7 @@
+<!--
+  枠が出ることがある場所では premium と一緒に ringSpace を渡す。
+  ringSpace は契約の有無にかかわらず枠の幅と隙間を外側の余白に取り、並びをそろえる。
+-->
 <script lang="ts" module>
   /**
    * 画像が読めなかったときに呼ぶ。サーバーで描いた画像は、画面が動き出す前に読み終えていることがあるので、
@@ -25,11 +29,13 @@
     image,
     fallback,
     premium = false,
+    ringSpace = false,
     calm = false,
   }: {
     kind?: "human" | "cpu" | "empty";
     host?: boolean;
     premium?: boolean;
+    ringSpace?: boolean;
     calm?: boolean;
     children?: Snippet;
     image?: string;
@@ -55,6 +61,7 @@
   class:cpu={kind === "cpu"}
   class:empty={kind === "empty"}
   class:premium={showRing}
+  class:ring-space={ringSpace}
 >
   {#if showRing}
     <span class="ring-effects" aria-hidden="true" {@attach premiumRing(calm)}>
@@ -127,6 +134,9 @@
   .presence {
     z-index: 2;
   }
+  .ring-space {
+    margin: var(--avatar-ring-out);
+  }
   .crown {
     position: absolute;
     display: flex;
@@ -168,6 +178,7 @@
   }
 
   .ring-effects,
+  .ring-effects::before,
   .ring,
   .fx,
   .fx > i,
@@ -178,21 +189,37 @@
   .ring-effects {
     inset: 0;
   }
+  .ring-effects::before,
   .ring,
   .fx {
     inset: calc(-1 * var(--avatar-ring-out));
     border-radius: 50%;
   }
-  .ring {
+  .ring-effects::before {
+    content: "";
     z-index: -2;
-    background: var(--c-premium-ring);
     box-shadow: var(--shadow-premium-ring);
   }
-  .premium > img,
-  .premium > svg {
-    box-shadow:
-      0 0 0 var(--ring-gap) var(--card-bg, var(--c-surface)),
-      0 0 0 calc(var(--ring-gap) + 0.8px) var(--c-premium-ring-edge);
+  .ring,
+  .fx {
+    --ring-inner: calc(100% - var(--ring-width));
+    --ring-mask: radial-gradient(
+      closest-side,
+      transparent calc(var(--ring-inner) - 0.5px),
+      #000 var(--ring-inner)
+    );
+    -webkit-mask: var(--ring-mask);
+    mask: var(--ring-mask);
+  }
+  .ring {
+    z-index: -2;
+    background:
+      radial-gradient(
+        closest-side,
+        var(--c-premium-ring-edge) var(--ring-inner),
+        transparent calc(var(--ring-inner) + 0.8px)
+      ),
+      var(--c-premium-ring);
   }
   .fx {
     z-index: -1;

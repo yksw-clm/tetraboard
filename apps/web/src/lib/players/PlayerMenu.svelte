@@ -102,7 +102,7 @@
     {/snippet}
     {#snippet children(close)}
       <div class="player">
-        <Avatar {premium} kind={cpu ? "cpu" : "human"} {...avatarImage(avatar)} />
+        <Avatar ringSpace {premium} kind={cpu ? "cpu" : "human"} {...avatarImage(avatar)} />
         <div class="identity">
           <FitText text={name} wrap />
           <PremiumNameSuffix premium={premium && !cpu} />
@@ -159,7 +159,7 @@
   .player {
     display: flex;
     align-items: center;
-    gap: var(--s2);
+    gap: var(--s1);
     margin-bottom: var(--s2);
     --avatar-size: var(--app-avatar-size);
   }

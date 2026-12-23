@@ -32,7 +32,7 @@
     {entry.rank}
   </strong>
   <span class="avatar">
-    <Avatar premium={entry.player.premium} {...avatarImage(entry.player.avatar)} />
+    <Avatar ringSpace premium={entry.player.premium} {...avatarImage(entry.player.avatar)} />
   </span>
   <span class="player">
     <FitText text={entry.player.name} wrap />
@@ -47,10 +47,10 @@
   .row {
     display: grid;
     grid-template-columns:
-      minmax(calc(var(--fs-count) * 2), max-content) var(--lobby-room-avatar)
+      minmax(calc(var(--fs-count) * 2), max-content) max-content
       minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--s3);
+    gap: var(--s2);
     padding: var(--s2) var(--s4);
     color: inherit;
     text-decoration: none;
@@ -64,7 +64,6 @@
     }
   }
   .own {
-    --card-bg: var(--c-own);
     background: var(--c-own);
   }
   .avatar {

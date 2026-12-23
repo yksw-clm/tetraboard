@@ -1,5 +1,18 @@
+import { commands } from "vitest/browser";
 import { expect, test, vi } from "vitest";
-import { premiumRing, synchronizePremiumRing } from "./premium-ring";
+import { render } from "vitest-browser-svelte";
+import Avatar from "./Avatar.svelte";
+import {
+  premiumRing,
+  resetPremiumRingObserverForTest,
+  synchronizePremiumRing,
+} from "./premium-ring";
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    setReducedMotion: (value: "reduce" | "no-preference") => Promise<void>;
+  }
+}
 
 function addRing() {
   const element = document.createElement("span");
@@ -13,7 +26,8 @@ function addRing() {
   return { element, glint, animation };
 }
 
-test("先に出た枠、後から出た枠、周期を変更した枠をページの時刻に合わせる", () => {
+function stubRingObserver() {
+  resetPremiumRingObserverForTest();
   let report!: IntersectionObserverCallback;
   const observe = vi.fn<(element: Element) => void>();
   const unobserve = vi.fn<(element: Element) => void>();
@@ -29,6 +43,16 @@ test("先に出た枠、後から出た枠、周期を変更した枠をペー�
   );
   const visibility = (target: Element, isIntersecting: boolean) =>
     report([{ target, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+  return { observe, unobserve, visibility };
+}
+
+function restoreRingObserver() {
+  resetPremiumRingObserverForTest();
+  vi.unstubAllGlobals();
+}
+
+test("先に出た枠、後から出た枠、周期を変更した枠をページの時刻に合わせる", () => {
+  const { observe, unobserve, visibility } = stubRingObserver();
   const first = addRing();
   const second = addRing();
   try {
@@ -70,6 +94,59 @@ test("先に出た枠、後から出た枠、周期を変更した枠をペー�
   } finally {
     first.element.remove();
     second.element.remove();
-    vi.unstubAllGlobals();
+    restoreRingObserver();
+  }
+});
+
+test("Avatar の光と星を表示中に同期し、getAnimations がなければ止まった金を出す", async () => {
+  const { observe, visibility } = stubRingObserver();
+  const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations")!;
+  try {
+    await commands.setReducedMotion("no-preference");
+    const screen = await render(Avatar, { premium: true });
+    const ring = screen.container.querySelector(".ring-effects")!;
+    const animations = () => ring.getAnimations({ subtree: true });
+    const expectAnimations = (names: string[], duration: number) =>
+      expect
+        .poll(() =>
+          animations()
+            .map((animation) => ({
+              name: (animation as CSSAnimation).animationName,
+              duration: animation.effect?.getTiming().duration,
+              startTime: animation.startTime,
+            }))
+            .toSorted((a, b) => a.name.localeCompare(b.name)),
+        )
+        .toEqual(
+          names.map((name) => ({
+            name: expect.stringMatching(new RegExp(`(?:^|-)${name}$`)),
+            duration,
+            startTime: 0,
+          })),
+        );
+
+    expect(observe).toHaveBeenLastCalledWith(ring);
+    visibility(ring, true);
+    await expectAnimations(["glint", "spark"], 6000);
+    await screen.rerender({ calm: true });
+    expect(observe).toHaveBeenCalledTimes(2);
+    visibility(ring, true);
+    await expectAnimations(["glint-calm", "spark-calm"], 30000);
+    visibility(ring, false);
+    expect(animations()).toHaveLength(0);
+    await screen.unmount();
+
+    observe.mockClear();
+    expect(Reflect.deleteProperty(Element.prototype, "getAnimations")).toBe(true);
+    const fallback = await render(Avatar, { premium: true });
+    const fallbackRing = fallback.container.querySelector(".ring-effects")!;
+    expect(fallbackRing.querySelector(".ring")).not.toBeNull();
+    expect(fallbackRing.hasAttribute("data-ring-live")).toBe(false);
+    expect(observe).not.toHaveBeenCalled();
+    await fallback.unmount();
+  } finally {
+    Object.defineProperty(Element.prototype, "getAnimations", descriptor);
+    restoreRingObserver();
+    await commands.setReducedMotion("reduce");
   }
 });
