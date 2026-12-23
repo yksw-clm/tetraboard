@@ -68,3 +68,10 @@ test("staging の D1 ID がなければ設定の評価で失敗する", () => {
     /D1_DATABASE_ID.*staging/,
   );
 });
+
+test("公開鍵が空白だけなら VAPID binding を宣言しない", async () => {
+  vi.stubEnv("VAPID_PUBLIC_KEY", " \t\n ");
+  const { worker } = await realtimeConfig({ mode: "production", isPreview: false });
+  expect(worker.env).not.toHaveProperty("VAPID_PUBLIC_KEY");
+  expect(worker.env).not.toHaveProperty("VAPID_PRIVATE_KEY");
+});

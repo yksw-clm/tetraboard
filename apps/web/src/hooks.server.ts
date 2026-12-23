@@ -103,7 +103,6 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   const usage = event.route?.id === "/api/usage";
   const skipSession =
     publicImage ||
-    pathname === "/api/push/subscription" ||
     usage ||
     stripeWebhook ||
     (imageUpload && (env[imageUpload.binding] !== "open" || !originAllowed));

@@ -4,9 +4,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { handle } from "../../../hooks.server";
 import { DELETE, PUT } from "../../../routes/api/push/subscription/+server";
 
+import { createGuest } from "../account/session";
+
 const origin = "https://next.tetraboard.net";
-const endpoint = "https://fcm.googleapis.com/push/example";
-const replacement = "https://web.push.apple.com/push/replacement";
+const endpoint = "https://fcm.googleapis.com/wp/example";
+const replacement = "https://web.push.apple.com/replacement";
 const keys = {
   p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
   auth: "BTBZMqHH6r4Tts7J_aSIgg",
@@ -15,6 +17,8 @@ const games = { "four-shogi": true, "four-reversi": false };
 const off = { "four-shogi": false, "four-reversi": false };
 const valid = { endpoint, keys, games };
 
+let guest: Awaited<ReturnType<typeof createGuest>>;
+
 function setup(enabled = true, max = 20) {
   const counts = new Map<string, number>();
   const limit = vi.fn<RateLimit["limit"]>(async ({ key }) => {
@@ -22,12 +26,13 @@ function setup(enabled = true, max = 20) {
     counts.set(key, count);
     return { success: count <= max };
   });
-  function send(body: unknown, method = "PUT", from = origin) {
+  function send(body: unknown, method = "PUT", from = origin, signedIn = true) {
     const url = new URL("/api/push/subscription", origin);
     const request = new Request(url, {
       method,
       headers: {
         Origin: from,
+        ...(signedIn ? { Cookie: guest.setCookie.split(";")[0]! } : {}),
         "Content-Type": "application/json",
         "CF-Connecting-IP": "192.0.2.1",
       },
@@ -51,6 +56,7 @@ const row = () => env.DB.prepare("SELECT * FROM push_subscriptions").first();
 
 beforeEach(async () => {
   await env.DB.prepare("DELETE FROM push_subscriptions").run();
+  guest = await createGuest(env.DB, new Request(origin), Date.now());
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -117,6 +123,7 @@ test("購読を作り、更新し、両方オフまたは DELETE で消す", asy
     four_shogi: 1,
     four_reversi: 0,
     fail_count: 0,
+    owner_id: guest.accountId,
   });
   await env.DB.prepare("UPDATE push_subscriptions SET fail_count = 5").run();
   expect((await send({ ...valid, games: { ...games, "four-reversi": true } })).status).toBe(200);
@@ -141,7 +148,11 @@ test("games なしで新規作成せず、既存の購読は時刻と送り先�
   const saved = await row();
   expect(await (await send({ endpoint, keys })).json()).toEqual({ games });
   expect(Number((await row())?.seen_at)).toBeGreaterThan(0);
-  expect(await (await send({ endpoint: replacement, replaces: endpoint, keys })).json()).toEqual({
+  expect(
+    await (
+      await send({ endpoint: replacement, replaces: endpoint, keys }, "PUT", origin, false)
+    ).json(),
+  ).toEqual({
     games,
   });
   expect(await row()).toMatchObject({ id: saved?.id, endpoint: replacement });
@@ -150,4 +161,39 @@ test("games なしで新規作成せず、既存の購読は時刻と送り先�
   expect(
     await env.DB.prepare("SELECT COUNT(*) AS count FROM push_subscriptions").first("count"),
   ).toBe(1);
+});
+
+test("セッションなしではオンにできず、オフと削除はできる", async () => {
+  const { send } = setup();
+  const anonymous = (body: unknown, method = "PUT") => send(body, method, origin, false);
+  expect((await anonymous(valid)).status).toBe(401);
+  expect(await row()).toBeNull();
+  await send({ ...valid, games: { ...games, "four-reversi": true } });
+  expect(await (await anonymous(valid)).json()).toEqual({ games });
+  expect((await anonymous({ ...valid, games: { ...games, "four-reversi": true } })).status).toBe(
+    401,
+  );
+  expect(await (await anonymous({ ...valid, games: off })).json()).toEqual({ games: off });
+  expect(await row()).toBeNull();
+  await send(valid);
+  expect((await anonymous({ endpoint }, "DELETE")).status).toBe(204);
+  expect(await row()).toBeNull();
+});
+
+test("持ち主ごとの上限を超えると seen_at が最も古い購読を消す", async () => {
+  const { send } = setup();
+  await send(valid);
+  const firstOwner = guest;
+  guest = await createGuest(env.DB, new Request(origin), Date.now());
+  await send({ ...valid, endpoint: replacement });
+  guest = firstOwner;
+  const endpoints = Array.from({ length: 5 }, (_, i) => `${endpoint}-${i}`);
+  for (const url of endpoints) expect((await send({ ...valid, endpoint: url })).status).toBe(200);
+  await env.DB.prepare("UPDATE push_subscriptions SET seen_at = 0 WHERE endpoint = ?")
+    .bind(endpoints[0])
+    .run();
+  const newer = `${endpoint}-new`;
+  expect((await send({ ...valid, endpoint: newer })).status).toBe(200);
+  const saved = (await env.DB.prepare("SELECT endpoint FROM push_subscriptions").raw()).flat();
+  expect(new Set(saved)).toEqual(new Set([replacement, ...endpoints.slice(1), newer]));
 });

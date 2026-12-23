@@ -11,6 +11,7 @@ vi.mock("./client.ts", () => ({
 }));
 vi.mock("./support.ts", () => ({ pushSupport: vi.fn<typeof pushSupport>() }));
 
+const loginUrl = "/login?returnTo=%2Ftournaments%2F1";
 const key =
   "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
 const off = { "four-shogi": false, "four-reversi": false };
@@ -32,7 +33,12 @@ afterEach(() => {
 });
 
 test("大会では許可を聞いたあとゲームをオンにし、止めるとオフに戻す", async () => {
-  const screen = await render(TournamentPush, { game: "four-shogi", publicKey: key });
+  const screen = await render(TournamentPush, {
+    game: "four-shogi",
+    publicKey: key,
+    canSave: true,
+    loginUrl,
+  });
   await screen.getByRole("button", { name: "毎週の開始を知らせる" }).click();
   expect(requestPermission).toHaveBeenCalledOnce();
   await expect.element(screen.getByText("毎週土曜 19:50 に知らせます")).toBeVisible();
@@ -51,6 +57,8 @@ test("許可を断ると購読せず、許可の案内が出る", async () => {
   const screen = await render(TournamentPush, {
     game: "four-shogi",
     publicKey: key,
+    canSave: true,
+    loginUrl,
     special: true,
   });
   await screen.getByRole("button", { name: "開始を知らせる" }).click();
@@ -62,7 +70,12 @@ test("許可を断ると購読せず、許可の案内が出る", async () => {
 
 test("iOS のタブでは、押すと追加手順が開く", async () => {
   vi.mocked(pushSupport).mockReturnValue("ios-tab");
-  const screen = await render(TournamentPush, { game: "four-reversi", publicKey: key });
+  const screen = await render(TournamentPush, {
+    game: "four-reversi",
+    publicKey: key,
+    canSave: true,
+    loginUrl,
+  });
   await screen.getByRole("button", { name: "ホーム画面に追加する方法 ›" }).click();
   await expect
     .element(screen.getByRole("dialog", { name: "ホーム画面に追加して通知を受け取る" }))
@@ -72,7 +85,12 @@ test("iOS のタブでは、押すと追加手順が開く", async () => {
 
 test("非対応ブラウザでは Chrome や Safari を案内する", async () => {
   vi.mocked(pushSupport).mockReturnValue("unsupported");
-  const screen = await render(TournamentPush, { game: "four-shogi", publicKey: key });
+  const screen = await render(TournamentPush, {
+    game: "four-shogi",
+    publicKey: key,
+    canSave: true,
+    loginUrl,
+  });
   await expect
     .element(
       screen.getByText("このブラウザは通知に対応していません。Chrome や Safari で開いてください。"),
@@ -80,7 +98,7 @@ test("非対応ブラウザでは Chrome や Safari を案内する", async () =
     .toBeVisible();
 });
 
-function settings(vapidPublicKey: string | null) {
+function settings(vapidPublicKey: string | null, canSave = true) {
   return render(NotificationsPage, {
     params: {},
     form: null,
@@ -90,14 +108,14 @@ function settings(vapidPublicKey: string | null) {
       bell: { unread: false },
       availableProviders: [],
       vapidPublicKey,
-      canSave: false,
+      canSave,
       member: false,
       settings: { tournaments: true, replies: true, announcements: true },
     },
   });
 }
 
-test("公開鍵があれば本人なしにも端末の設定を出し、まだ許可を聞いていなければ案内を出す", async () => {
+test("公開鍵があれば端末の設定を出し、まだ許可を聞いていなければ案内を出す", async () => {
   const screen = await settings(key);
   await expect
     .element(screen.getByRole("heading", { name: "ブラウザ通知（この端末）" }))
@@ -140,4 +158,29 @@ test("公開鍵がなければ端末の設定は出ない", async () => {
     .element(screen.getByRole("heading", { name: "ブラウザ通知（この端末）" }))
     .not.toBeInTheDocument();
   expect(readGames).not.toHaveBeenCalled();
+});
+
+test("セッションがなければ大会ページと通知設定で切り替えを無効にする", async () => {
+  const tournament = await render(TournamentPush, {
+    game: "four-shogi",
+    publicKey: key,
+    canSave: false,
+    loginUrl,
+  });
+  await expect
+    .element(tournament.getByRole("button", { name: "毎週の開始を知らせる" }))
+    .toBeDisabled();
+  await expect
+    .element(tournament.getByRole("link", { name: "ログイン" }))
+    .toHaveAttribute("href", loginUrl);
+  const settingsPage = await settings(key, false);
+  const card = settingsPage.getByRole("group", { name: "ブラウザ通知（この端末）" });
+  await expect
+    .element(card.getByText("ログインするか、ゲストで遊び始めると選べます。"))
+    .toBeVisible();
+  await expect
+    .element(card.getByRole("link", { name: "ログイン" }))
+    .toHaveAttribute("href", "/login?returnTo=%2Fsettings%2Fnotifications");
+  const shogi = card.getByRole("group", { name: /四人将棋大会の開始/u });
+  await expect.element(shogi.getByRole("radio", { name: "オン" })).toBeDisabled();
 });

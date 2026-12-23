@@ -100,6 +100,8 @@ test("VAPID の公開鍵の前後の空白を除き、形が違うときは値�
     "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
   vi.stubEnv("VAPID_PUBLIC_KEY", ` ${publicKey}  `);
   expect(deployConfig("production").vapidPublicKey).toBe(publicKey);
+  vi.stubEnv("VAPID_PUBLIC_KEY", "  \t\n ");
+  expect(deployConfig("production").vapidPublicKey).toBeUndefined();
   vi.stubEnv("VAPID_PUBLIC_KEY", "invalid-public-key");
   expect(() => deployConfig("production")).toThrow(
     /^VAPID_PUBLIC_KEY の形が違います（[^a-z]*[^）]*）$/u,

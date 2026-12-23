@@ -72,7 +72,7 @@
 
 {#if data.vapidPublicKey}
   {#key data.vapidPublicKey}
-    <PushSettings publicKey={data.vapidPublicKey} />
+    <PushSettings publicKey={data.vapidPublicKey} canSave={data.canSave} />
   {/key}
 {/if}
 

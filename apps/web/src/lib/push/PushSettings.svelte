@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { TOURNAMENT_NOTICE_MINUTES, weeklyTournamentNoticeLabel } from "@tetraboard/tournament";
+  import Button from "@tetraboard/ui/Button";
   import { onMount } from "svelte";
   import Segmented from "@tetraboard/ui/Segmented";
   import InstallHelp from "./InstallHelp.svelte";
   import { pushDevice } from "./device.svelte.ts";
   import { pushGameIds, pushGameLabels, type PushGameId } from "./games.ts";
 
-  let { publicKey }: { publicKey: string } = $props();
+  let { publicKey, canSave }: { publicKey: string; canSave: boolean } = $props();
   const device = pushDevice(() => publicKey);
   const options = [
     { value: "on", label: "オン" },
@@ -29,7 +31,10 @@
 
 <h2 id="browser-push-heading">ブラウザ通知（この端末）</h2>
 <div class="card" role="group" aria-labelledby="browser-push-heading">
-  {#if device.support}
+  {#if !canSave}
+    <p>ログインするか、ゲストで遊び始めると選べます。</p>
+    <Button href="/login?returnTo=%2Fsettings%2Fnotifications">ログイン</Button>
+  {:else if device.support}
     <div class="status" class:unavailable>
       {#if device.support === "denied"}
         このブラウザで、TetraBoard
@@ -47,10 +52,16 @@
     </div>
   {/if}
   {#each pushGameIds as game (game)}
-    <fieldset class:unavailable disabled={!device.ready || device.saving || unavailable}>
+    <fieldset
+      class:unavailable
+      disabled={!canSave || !device.ready || device.saving || unavailable}
+    >
       <legend>
         {pushGameLabels[game].name}大会の開始
-        <small>毎週{pushGameLabels[game].day} 19:50（開始の 10 分前）</small>
+        <small>
+          毎週{pushGameLabels[game].day}
+          {weeklyTournamentNoticeLabel(game)}（開始の {TOURNAMENT_NOTICE_MINUTES} 分前）
+        </small>
       </legend>
       <Segmented
         name={`push-${game}`}

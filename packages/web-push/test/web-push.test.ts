@@ -29,7 +29,7 @@ async function derive(
 
 const utf8 = new TextEncoder();
 const curve = { name: "ECDH", namedCurve: "P-256" };
-const endpoint = "https://fcm.googleapis.com/send/example";
+const endpoint = "https://fcm.googleapis.com/fcm/send/example";
 const publicKey =
   "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
 const subscription = {
@@ -43,11 +43,25 @@ test.each([
   endpoint,
   "https://updates.push.services.mozilla.com/wpush/v2/token",
   "HTTPS://WEB.PUSH.APPLE.COM/token",
-  "https://a.b.notify.windows.com/token",
+  "https://a.b.notify.windows.com/w/?token=Ab%2Fcd%3D",
+  "https://fcm.googleapis.com/wp/abc:def",
+  "https://updates.push.services.mozilla.com/wpush/v1/token==",
+  "https://na.push.apple.com/token",
 ])("既知の push service を受け付ける %s", (url) => expect(isPushEndpoint(url)).toBe(true));
 
 test.each([
-  "http://fcm.googleapis.com/send/x",
+  "http://fcm.googleapis.com/fcm/send/x",
+  "https://fcm.googleapis.com/wp/",
+  "https://fcm.googleapis.com/fcm/send/token?extra=1",
+  "https://fcm.googleapis.com/wp/token#",
+  "https://updates.push.services.mozilla.com/wpush/v3/token",
+  "https://updates.push.services.mozilla.com/wpush/v2/token/subpath",
+  "https://web.push.apple.com/..",
+  "https://web.push.apple.com/token%2Fpath",
+  "https://a.notify.windows.com/w/?token=a&extra=1",
+  "https://a.notify.windows.com/w/?token=%zz",
+  "https://a.notify.windows.com/w/?token=a#fragment",
+  "https://a.notify.windows.com/token",
   "https://fcm.googleapis.com:8443/x",
   "https://fcm.googleapis.com:443/x",
   "https://user@fcm.googleapis.com/x",

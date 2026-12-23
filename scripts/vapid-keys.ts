@@ -54,13 +54,19 @@ export async function configureVapidKeys(env: string, rotate: boolean, run: Run)
   } catch {
     throw new Error("GitHub CLI を用意して gh auth login を実行してください。");
   }
-  let names: { name: string }[];
+  let secrets: { name: string }[];
+  let variables: { name: string }[];
   try {
-    names = JSON.parse(await run(["gh", "secret", "list", "--env", env, "--json", "name"]));
+    secrets = JSON.parse(await run(["gh", "secret", "list", "--env", env, "--json", "name"]));
+    variables = JSON.parse(await run(["gh", "variable", "list", "--env", env, "--json", "name"]));
   } catch {
-    throw new Error("環境のシークレットを確認できませんでした。");
+    throw new Error("環境のシークレットと変数を確認できませんでした。");
   }
-  if (names.some(({ name }) => name === "VAPID_PRIVATE_KEY") && !rotate) {
+  if (
+    !rotate &&
+    (secrets.some(({ name }) => name === "VAPID_PRIVATE_KEY") ||
+      variables.some(({ name }) => name === "VAPID_PUBLIC_KEY"))
+  ) {
     throw new Error(
       "もうあります。替えると今の購読がすべて使えなくなります。替えるときだけ --rotate を付けてください。",
     );

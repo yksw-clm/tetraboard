@@ -24,15 +24,19 @@ test("VAPID の鍵を保存する順序と秘密鍵の渡し方", async () => {
   ).toBe(true);
 });
 
-test("既存の秘密鍵は --rotate があるときだけ替える", async () => {
+test.each([
+  ["secret", "VAPID_PRIVATE_KEY"],
+  ["variable", "VAPID_PUBLIC_KEY"],
+])("既存の %s は --rotate があるときだけ替える", async (kind, name) => {
   const run = mock(async (argv: string[]) =>
-    argv.includes("list") ? '[{"name":"VAPID_PRIVATE_KEY"}]' : "",
+    argv.includes("list") ? JSON.stringify(argv[1] === kind ? [{ name }] : []) : "",
   );
   await expect(configureVapidKeys("staging", false, run)).rejects.toThrow("--rotate");
   expect(run.mock.calls.map(([argv]) => argv.slice(0, 3))).toEqual([
     ["gh", "--version"],
     ["gh", "auth", "status"],
     ["gh", "secret", "list"],
+    ["gh", "variable", "list"],
   ]);
 });
 

@@ -2,12 +2,19 @@ const encoder = new TextEncoder();
 
 export function isPushEndpoint(value: string): boolean {
   if (value.length > 1024 || /[\\\s\p{Cc}]/u.test(value)) return false;
-  const authority = /^https:\/\/([^/?#]+)/iu.exec(value)?.[1]?.toLowerCase();
-  if (!authority || !/^[a-z0-9.-]+$/u.test(authority)) return false;
+  const match = /^https:\/\/([a-z0-9.-]+)(\/.*)$/iu.exec(value);
+  const [, host, path] = match ?? [];
+  if (!host || !path) return false;
+  const authority = host.toLowerCase();
+  if (authority === "fcm.googleapis.com")
+    return /^\/(?:fcm\/send|wp)\/[A-Za-z0-9_:-]+$/u.test(path);
+  if (authority === "updates.push.services.mozilla.com")
+    return /^\/wpush\/v[12]\/[A-Za-z0-9_-]+=*$/u.test(path);
+  if (/^(?:[a-z0-9-]+\.)+push\.apple\.com$/u.test(authority))
+    return /^\/[A-Za-z0-9_-]+$/u.test(path);
   return (
-    authority === "fcm.googleapis.com" ||
-    authority === "updates.push.services.mozilla.com" ||
-    /^(?:[a-z0-9-]+\.)+(?:push\.apple\.com|notify\.windows\.com)$/u.test(authority)
+    /^(?:[a-z0-9-]+\.)+notify\.windows\.com$/u.test(authority) &&
+    /^\/w\/\?token=(?:[A-Za-z0-9_.~+=-]|%[A-Fa-f0-9]{2})+$/u.test(path)
   );
 }
 
@@ -79,7 +86,7 @@ export async function encryptPayload(
   const curve = { name: "ECDH", namedCurve: "P-256" };
   const server =
     options?.serverKeys ??
-    ((await crypto.subtle.generateKey(curve, true, ["deriveBits"])) as CryptoKeyPair);
+    ((await crypto.subtle.generateKey(curve, false, ["deriveBits"])) as CryptoKeyPair);
   const recipientKey = await crypto.subtle.importKey("raw", recipient, curve, false, []);
   const sender = new Uint8Array(
     (await crypto.subtle.exportKey("raw", server.publicKey)) as ArrayBuffer,
@@ -113,7 +120,7 @@ interface VapidKeys {
   privateKey: string;
 }
 
-export async function vapidAuthorization({
+async function signVapidToken({
   endpoint,
   subject,
   publicKey,
@@ -122,7 +129,7 @@ export async function vapidAuthorization({
 }: VapidKeys & {
   endpoint: string;
   expiresAt: number;
-}): Promise<string> {
+}) {
   const point = decodePublicKey(publicKey);
   decodeBase64url(privateKey, 32);
   let key: CryptoKey;
@@ -153,7 +160,37 @@ export async function vapidAuthorization({
     key,
     encoder.encode(token),
   );
-  return `vapid t=${token}.${encodeBase64url(new Uint8Array(signature))}, k=${publicKey}`;
+  return { token, signature };
+}
+
+export async function vapidAuthorization(options: Parameters<typeof signVapidToken>[0]) {
+  const { token, signature } = await signVapidToken(options);
+  return `vapid t=${token}.${encodeBase64url(new Uint8Array(signature))}, k=${options.publicKey}`;
+}
+
+export async function verifyVapidKeys(vapid: VapidKeys, now: number): Promise<void> {
+  const { token, signature } = await signVapidToken({
+    ...vapid,
+    endpoint: "https://fcm.googleapis.com",
+    expiresAt: Math.floor(now / 1000) + 43_200,
+  });
+  const key = await crypto.subtle.importKey(
+    "raw",
+    decodePublicKey(vapid.publicKey),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["verify"],
+  );
+  if (
+    !(await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      key,
+      signature,
+      encoder.encode(token),
+    ))
+  ) {
+    throw new Error("Invalid VAPID key pair");
+  }
 }
 
 export function createVapidSigner(vapid: VapidKeys, now: number) {

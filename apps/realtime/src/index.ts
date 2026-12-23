@@ -3,7 +3,7 @@ import { type ErrorEvent, guard, logError } from "@tetraboard/error-log";
 import { cleanupGuests } from "./guest-cleanup.ts";
 import { cleanupNotifications } from "./notification-cleanup.ts";
 import { cleanupPushSubscriptions } from "./push/cleanup.ts";
-import { sendTournamentStarts } from "./push/tournament-start.ts";
+import { sendTournamentStarts, TOURNAMENT_PUSH_BUDGET_MS } from "./push/tournament-start.ts";
 import { cleanupSessions } from "./session-cleanup.ts";
 import { createWeeklyTournaments } from "./weekly-tournaments.ts";
 import { handleRequest } from "./ws-route.ts";
@@ -44,9 +44,8 @@ export default {
               const counts = await sendTournamentStarts(env.DB, now, {
                 vapid: { subject: "https://tetraboard.net", publicKey, privateKey },
                 fetcher: (input, init) => fetch(input, init),
-                deadline: now + 600_000,
+                deadline: controller.scheduledTime + TOURNAMENT_PUSH_BUDGET_MS,
               }).catch(() => {
-                // 誤りの中身に送り先が入らないよう、名前だけの誤りにして runScheduledTasks に記録させる。
                 throw new Error("Tournament push failed");
               });
               console.log("tournament push", counts);
@@ -123,5 +122,10 @@ async function runScheduledTasks(
   // 最後の誤りは guard が記録する。先の誤りも処理ごとの名前で残す（ADR 0157 決定 2）。
   const lastFailure = failures.pop();
   for (const { event, entry, error } of failures) logError(event, { entry }, error);
-  if (lastFailure) throw lastFailure.error;
+  if (lastFailure) {
+    if (lastFailure.event === "tournament_push_failed") {
+      logError(lastFailure.event, { entry: lastFailure.entry }, lastFailure.error);
+    }
+    throw lastFailure.error;
+  }
 }

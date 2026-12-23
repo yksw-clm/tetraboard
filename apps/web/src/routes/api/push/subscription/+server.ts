@@ -3,10 +3,11 @@ import { env } from "cloudflare:workers";
 import { subscriptionResponse } from "#lib/server/push/subscription.ts";
 import type { RequestHandler } from "./$types";
 
-export const PUT: RequestHandler = async ({ request }) => {
+export const PUT: RequestHandler = async ({ request, locals }) => {
   try {
     return await subscriptionResponse(request, {
       db: env.DB,
+      ownerId: locals.session?.accountId,
       publicKey: env.VAPID_PUBLIC_KEY,
       limiter: env.PUSH_RATE_LIMITER,
       now: Date.now,

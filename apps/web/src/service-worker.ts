@@ -1,17 +1,8 @@
 /// <reference lib="webworker" />
 
-const worker = self as unknown as ServiceWorkerGlobalScope;
+import { localPath } from "./lib/push/local-path";
 
-function localPath(value: unknown): string {
-  if (
-    typeof value !== "string" ||
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    /[\\\p{Cc}]/u.test(value)
-  )
-    return "/";
-  return value;
-}
+const worker = self as unknown as ServiceWorkerGlobalScope;
 
 worker.addEventListener("install", (event) => event.waitUntil(worker.skipWaiting()));
 worker.addEventListener("activate", (event) => event.waitUntil(worker.clients.claim()));

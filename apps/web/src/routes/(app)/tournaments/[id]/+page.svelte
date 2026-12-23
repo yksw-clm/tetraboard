@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from "$app/state";
   import { PLACE_UNITS } from "@tetraboard/tournament";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import Trophy from "@tetraboard/ui/Trophy";
@@ -89,6 +90,8 @@
                 game={current.gameId}
                 publicKey={data.vapidPublicKey}
                 special={current.kind === "special"}
+                canSave={data.account.state !== "none"}
+                loginUrl={`/login?returnTo=${encodeURIComponent(page.url.pathname + page.url.search)}`}
               />
             {/key}
           {/if}

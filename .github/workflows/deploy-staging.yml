@@ -81,6 +81,7 @@ jobs:
           apps/web/node_modules/.bin/cf d1 migrations apply "$D1_DATABASE_ID" --dir apps/web/migrations
 
           max_delay=$(bun -e 'import { deployConfig } from "./packages/deploy-env/index.ts"; console.log(deployConfig("staging").realtimeCodeUpdateMaxDelaySeconds);')
+          vapid_enabled=$(bun -e 'import { deployConfig } from "./packages/deploy-env/index.ts"; if (deployConfig("staging").vapidPublicKey) console.log("yes");')
           for app in realtime web; do
             worker=$(bun -e 'import { deployConfig } from "./packages/deploy-env/index.ts"; console.log(deployConfig("staging")[process.argv[1] + "Name"]);' "$app")
             (
@@ -127,7 +128,7 @@ jobs:
                 fi
                 upload_args+=(--message "realtime-fingerprint:$fingerprint")
               fi
-              if [[ "$app" == realtime && -n "${VAPID_PUBLIC_KEY-}" ]]; then
+              if [[ "$app" == realtime && "$vapid_enabled" == yes ]]; then
                 if [[ -z "$vapid_private" ]]; then
                   echo '::error::VAPID_PUBLIC_KEY があるのに VAPID_PRIVATE_KEY がありません（docs/deploy.md）'
                   exit 1

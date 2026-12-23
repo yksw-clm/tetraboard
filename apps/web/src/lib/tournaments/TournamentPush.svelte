@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TOURNAMENT_NOTICE_MINUTES, weeklyTournamentNoticeLabel } from "@tetraboard/tournament";
   import { onMount } from "svelte";
   import Button from "@tetraboard/ui/Button";
   import InstallHelp from "#lib/push/InstallHelp.svelte";
@@ -10,16 +11,31 @@
     game,
     publicKey,
     special = false,
-  }: { game: PushGameId; publicKey: string; special?: boolean } = $props();
+    canSave,
+    loginUrl,
+  }: {
+    game: PushGameId;
+    publicKey: string;
+    special?: boolean;
+    canSave: boolean;
+    loginUrl: string;
+  } = $props();
+  const noticeTime = $derived(weeklyTournamentNoticeLabel(game));
   const device = pushDevice(() => publicKey);
   const g = $derived(pushGameLabels[game]);
   const o = $derived(pushGameLabels[game === "four-shogi" ? "four-reversi" : "four-shogi"]);
   onMount(device.start);
 </script>
 
-{#if device.support && (device.support !== "ok" || device.ready)}
+{#if !canSave || (device.support && (device.support !== "ok" || device.ready))}
   <div class="push">
-    {#if device.support === "ios-tab"}
+    {#if !canSave}
+      <Button variant="band-primary" size="large" disabled>
+        {special ? "開始を知らせる" : "毎週の開始を知らせる"}
+      </Button>
+      <p>ログインするか、ゲストで遊び始めると選べます。</p>
+      <div><Button variant="band-primary" href={loginUrl}>ログイン</Button></div>
+    {:else if device.support === "ios-tab"}
       <p>
         iPhone と iPad
         では、この画面をホーム画面に追加して、そこから開いたときだけ通知を受け取れます。
@@ -37,7 +53,7 @@
       <div class="enabled">
         <span class="bell filled"><AppIcon icon="bell" /></span>
         <strong>
-          {special ? `${g.name}大会の開始を知らせます` : `毎週${g.day} 19:50 に知らせます`}
+          {special ? `${g.name}大会の開始を知らせます` : `毎週${g.day} ${noticeTime} に知らせます`}
         </strong>
         <button type="button" disabled={device.saving} onclick={() => device.choose(game, false)}>
           止める
@@ -63,12 +79,11 @@
       </Button>
       {#if special}
         <p>
-          開始の 10 分前に、このブラウザに知らせます。毎週の{g.name}大会も届きます。ログインしていなくても届きます。
+          開始の {TOURNAMENT_NOTICE_MINUTES} 分前に、このブラウザに知らせます。毎週の{g.name}大会も届きます。
         </p>
       {:else}
         <p>
-          毎週{g.day}の 19:50（開始の 10
-          分前）に、このブラウザに知らせます。ログインしていなくても届きます。
+          毎週{g.day}の {noticeTime}（開始の {TOURNAMENT_NOTICE_MINUTES} 分前）に、このブラウザに知らせます。
         </p>
       {/if}
     {/if}

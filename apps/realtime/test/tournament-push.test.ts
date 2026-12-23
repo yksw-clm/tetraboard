@@ -2,11 +2,17 @@ import { createScheduledController } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import worker from "../src/index.ts";
-import { sendTournamentStarts } from "../src/push/tournament-start.ts";
+import {
+  MAX_SENDS_PER_RUN,
+  sendTournamentStarts,
+  TOURNAMENT_PUSH_BUDGET_MS,
+} from "../src/push/tournament-start.ts";
 
 const now = Date.parse("2026-12-26T10:50:00Z");
 const day = 86_400_000;
-const deadline = now + 600_000;
+const start = now + 600_000;
+const deadline = now + TOURNAMENT_PUSH_BUDGET_MS;
+const next = now + 300_000;
 const p256dh =
   "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
 const auth = "BTBZMqHH6r4Tts7J_aSIgg";
@@ -84,7 +90,7 @@ async function vapidKeys() {
 
 function tournament(
   number: number,
-  start: number,
+  startsAt: number,
   game = "four-shogi",
   cancelled: number | null = null,
 ) {
@@ -95,26 +101,34 @@ function tournament(
     `push-${number}`,
     number,
     game,
-    start,
-    start + 7_200_000,
+    startsAt,
+    startsAt + 7_200_000,
     '{"timeControl":{"mainMs":300000,"byoyomiMs":0}}',
     cancelled,
   );
 }
 
-function subscription(id: number, shogi = 1, reversi = 0, failures = 0, seenAt = now) {
+function subscription(
+  id: number,
+  shogi = 1,
+  reversi = 0,
+  failures = 0,
+  seenAt = now,
+  rejected = 0,
+) {
   return env.DB.prepare(`
-    INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, four_shogi, four_reversi, created_at, seen_at, fail_count)
-    VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+    INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, four_shogi, four_reversi, created_at, seen_at, fail_count, rejected_count, owner_id)
+    VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'test-owner')
   `).bind(
     id,
-    `https://fcm.googleapis.com/push/${id}`,
+    `https://fcm.googleapis.com/wp/${id}`,
     p256dh,
     auth,
     shogi,
     reversi,
     seenAt,
     failures,
+    rejected,
   );
 }
 
@@ -140,11 +154,11 @@ afterEach(() => {
 
 test("時間とゲームで絞り、大会の文を送り、完了した回を送り直さない", async () => {
   await env.DB.batch([
-    tournament(50, deadline),
-    tournament(51, deadline + 1),
+    tournament(50, start),
+    tournament(51, start + 1),
     tournament(52, now),
-    tournament(53, deadline, "four-shogi", now),
-    tournament(54, deadline, "four-reversi"),
+    tournament(53, start, "four-shogi", now),
+    tournament(54, start, "four-reversi"),
     subscription(1),
     subscription(2, 0, 1),
   ]);
@@ -172,29 +186,30 @@ test("時間とゲームで絞り、大会の文を送り、完了した回を�
 
 test("100 件目まで送ったところで打ち切り、次の回で続きを送る", async () => {
   await env.DB.batch([
-    tournament(50, deadline),
+    tournament(50, start),
     ...Array.from({ length: 106 }, (_, i) => subscription(i + 1)),
   ]);
   const vapid = await vapidKeys();
-  let sent = 0;
+  vi.mocked(Date.now).mockReturnValue(now + 60_000);
+  expect(deadline).toBeLessThan(next);
   const fetcher = vi.fn<typeof fetch>(async () => {
-    if (++sent === 100) vi.mocked(Date.now).mockReturnValue(deadline);
+    if (fetcher.mock.calls.length === 100) vi.mocked(Date.now).mockReturnValue(deadline);
     return new Response(null, { status: 201 });
   });
-  expect((await sendTournamentStarts(env.DB, now, { vapid, fetcher, deadline })).sent).toBe(100);
+  vi.stubGlobal("fetch", fetcher);
+  await runCron(now, vapid);
+  expect(fetcher).toHaveBeenCalledTimes(100);
   expect(await progress()).toEqual([["push-50", 100, null]]);
-  const next = now + 300_000;
   vi.mocked(Date.now).mockReturnValue(next);
-  expect(
-    (await sendTournamentStarts(env.DB, next, { vapid, fetcher, deadline: next + 600_000 })).sent,
-  ).toBe(6);
+  await runCron(next, vapid);
+  expect(fetcher).toHaveBeenCalledTimes(106);
   expect(await progress()).toEqual([["push-50", 106, next]]);
   expect(new Set(fetcher.mock.calls.map(([url]) => url)).size).toBe(106);
 });
 
 test("切れた購読と 10 回失敗した購読を消し、成功で失敗回数を戻す", async () => {
   await env.DB.batch([
-    tournament(50, deadline),
+    tournament(50, start),
     subscription(1),
     subscription(2),
     subscription(3, 1, 0, 9),
@@ -221,7 +236,7 @@ test("切れた購読と 10 回失敗した購読を消し、成功で失敗回�
 
 test("毎時は片付けだけ、5 分ごとは鍵があるときだけ送り、ログに購読の値を入れない", async () => {
   await env.DB.batch([
-    tournament(50, deadline),
+    tournament(50, start),
     subscription(1),
     subscription(2, 1, 0, 0, now - 180 * day - 1),
   ]);
@@ -265,4 +280,97 @@ test("毎時は片付けだけ、5 分ごとは鍵があるときだけ送り、
       (value) => !logged.includes(value),
     ),
   ).toBe(true);
+});
+
+function runCron(scheduledTime: number, vapid: Awaited<ReturnType<typeof vapidKeys>>) {
+  return worker.scheduled(createScheduledController({ scheduledTime, cron: "*/5 * * * *" }), {
+    ...env,
+    VAPID_PUBLIC_KEY: vapid.publicKey,
+    VAPID_PRIVATE_KEY: vapid.privateKey,
+  });
+}
+
+test("VAPID の組が合わなければ送らず、失敗を記録する", async () => {
+  await env.DB.batch([tournament(50, start), subscription(1, 1, 0, 9)]);
+  const vapid = await vapidKeys();
+  const wrong = await vapidKeys();
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetcher);
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(runCron(now, { ...vapid, privateKey: wrong.privateKey })).rejects.toThrow(
+    "Tournament push failed",
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(await check()).toEqual([[1, 9]]);
+  expect(await progress()).toEqual([]);
+  expect(JSON.stringify(error.mock.calls)).toContain("tournament_push_failed");
+});
+
+test("最初の組が全件 403 なら進み具合や失敗回数を書かずに止める", async () => {
+  await env.DB.batch([tournament(50, start), subscription(1, 1, 0, 9), subscription(2)]);
+  const vapid = await vapidKeys();
+  const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 403 }));
+  await expect(sendTournamentStarts(env.DB, now, { vapid, fetcher, deadline })).rejects.toThrow(
+    "First tournament push group failed",
+  );
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(await check()).toEqual([
+    [1, 9],
+    [2, 0],
+  ]);
+  expect(await progress()).toEqual([]);
+  expect(
+    await env.DB.prepare("SELECT rejected_count FROM push_subscriptions ORDER BY id").raw(),
+  ).toEqual([[0], [0]]);
+});
+
+test("最初の組に成功があれば、後続の 403 を数えて 3 回目で消す", async () => {
+  await env.DB.batch([
+    tournament(50, start),
+    ...Array.from({ length: 6 }, (_, i) => subscription(i + 1)),
+    subscription(7, 1, 0, 0, now, 1),
+    subscription(8, 1, 0, 0, now, 2),
+  ]);
+  const vapid = await vapidKeys();
+  const fetcher = vi.fn<typeof fetch>(
+    async (url) => new Response(null, { status: String(url).endsWith("/1") ? 201 : 403 }),
+  );
+  expect(await sendTournamentStarts(env.DB, now, { vapid, fetcher, deadline })).toMatchObject({
+    sent: 1,
+    failed: 7,
+  });
+  expect(await progress()).toEqual([["push-50", 8, now]]);
+  expect(
+    await env.DB.prepare("SELECT id, rejected_count FROM push_subscriptions WHERE id >= 7").raw(),
+  ).toEqual([[7, 2]]);
+});
+
+test("期限より遅れて起動した Cron は送らない", async () => {
+  await env.DB.batch([tournament(50, start), subscription(1)]);
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetcher);
+  vi.mocked(Date.now).mockReturnValue(deadline);
+  await runCron(now, await vapidKeys());
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(await progress()).toEqual([]);
+});
+
+test("実行の上限まで送り、残りを次の回に回す", async () => {
+  await env.DB.batch([
+    tournament(50, start),
+    ...Array.from({ length: MAX_SENDS_PER_RUN + 1 }, (_, i) => subscription(i + 1)),
+  ]);
+  const vapid = await vapidKeys();
+  const fetcher = vi.fn<typeof fetch>(async () => new Response(null, { status: 201 }));
+  await sendTournamentStarts(env.DB, now, { vapid, fetcher, deadline });
+  expect(fetcher).toHaveBeenCalledTimes(MAX_SENDS_PER_RUN);
+  expect(await progress()).toEqual([["push-50", MAX_SENDS_PER_RUN, null]]);
+  vi.mocked(Date.now).mockReturnValue(next);
+  await sendTournamentStarts(env.DB, next, {
+    vapid,
+    fetcher,
+    deadline: next + TOURNAMENT_PUSH_BUDGET_MS,
+  });
+  expect(fetcher).toHaveBeenCalledTimes(MAX_SENDS_PER_RUN + 1);
+  expect(await progress()).toEqual([["push-50", MAX_SENDS_PER_RUN + 1, next]]);
 });
