@@ -152,7 +152,7 @@
         bind:checked={values.showInLobby}
         onchange={(event) => {
           if (event.currentTarget.checked && !values.lobbyDate) {
-            values.lobbyDate = defaultAnnouncementLobbyDate(Date.now());
+            values.lobbyDate = defaultAnnouncementLobbyDate(now);
           }
         }}
       />
@@ -179,7 +179,7 @@
   </form>
 
   <div class="previews">
-    <section class="admin-panel">
+    <section class="admin-panel" aria-label="表示の見本">
       <h2>表示の見本</h2>
       <AnnouncementArticle
         date={values.date}
@@ -189,7 +189,7 @@
       />
     </section>
     {#if latest}
-      <section class="admin-panel">
+      <section class="admin-panel" aria-label="いま保存されている内容">
         <h2>いま保存されている内容</h2>
         <AnnouncementArticle
           date={latest.date}

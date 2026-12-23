@@ -29,11 +29,18 @@ export function publishedAnnouncement(db: D1Database, id: string) {
     .first<PublishedAnnouncement>();
 }
 
-export function lobbyAnnouncement(db: D1Database, now: number) {
+/** ロビーの 1 件を読む文。部分索引で期限内の記事だけを読む（ADR 0174 の決定 4）。 */
+export function lobbyAnnouncementStatement(db: D1Database, now: number) {
+  // 統計のない SQLite は並びの索引を選び、公開中の記事を全部読むので、索引を指定する。
   return db
     .prepare(
-      `SELECT ${columns} FROM announcements WHERE published = 1 AND lobby_until > ? ORDER BY ${order} LIMIT 1`,
+      `SELECT ${columns} FROM announcements INDEXED BY announcements_lobby
+      WHERE published = 1 AND lobby_until IS NOT NULL AND lobby_until > ?
+      ORDER BY ${order} LIMIT 1`,
     )
-    .bind(now)
-    .first<PublishedAnnouncement>();
+    .bind(now);
+}
+
+export function lobbyAnnouncement(db: D1Database, now: number) {
+  return lobbyAnnouncementStatement(db, now).first<PublishedAnnouncement>();
 }

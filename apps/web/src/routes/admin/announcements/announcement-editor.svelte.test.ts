@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 import EditPage from "./[id]/+page.svelte";
 import type { PageProps } from "./[id]/$types";
+import NewPage from "./new/+page.svelte";
+import type { PageProps as NewPageProps } from "./new/$types";
 
 test("入力を見本に反映し、競合したら保存済みの記事と並べる", async () => {
   const now = Date.parse("2026-12-23T00:00:00+09:00");
@@ -70,4 +72,31 @@ test("入力を見本に反映し、競合したら保存済みの記事と並�
   await expect
     .element(screen.container.querySelector<HTMLInputElement>('input[name="version"]'))
     .toHaveValue("2");
+});
+
+test("本文の HTML の形の文字はそのまま文字で出し、期限の既定はサーバーの時刻から決める", async () => {
+  // 端末の時計と違う日にして、既定の期限がサーバーの時刻から決まることを確かめる。
+  const now = Date.parse("2027-03-01T12:00:00+09:00");
+  const data = {
+    values: {
+      title: "",
+      body: "",
+      kind: "other",
+      date: "2027-03-01",
+      published: "0",
+      showInLobby: false,
+      lobbyDate: "",
+    },
+    now,
+    openCount: 0,
+    newFeedbackCount: 0,
+    testErrorEnabled: false,
+  } satisfies NewPageProps["data"];
+  const screen = await render(NewPage, { data, params: {}, form: null });
+  await screen.getByRole("textbox", { name: "本文" }).fill("<b>太字</b>");
+  const preview = screen.getByRole("region", { name: "表示の見本" });
+  await expect.element(preview.getByText("<b>太字</b>")).toBeVisible();
+  expect(preview.element().querySelector("b")).toBeNull();
+  await screen.getByRole("checkbox", { name: "ロビーの上に出す" }).click();
+  await expect.element(screen.getByLabelText("ロビーの期限")).toHaveValue("2027-03-08");
 });
