@@ -3,6 +3,7 @@ import {
   TICKET_PROTOCOL_PREFIX,
   type RatedQueueMessage,
 } from "@tetraboard/realtime-api";
+import { holdSessionRefresh } from "../session-refresh";
 import { onSessionEnded } from "../session-signal";
 import { isSuspensionResponse } from "#lib/suspension/context.ts";
 import {
@@ -22,6 +23,8 @@ const initialDelay = 1000;
 
 export function connectRatedQueue(gameId: string, events: { state: (state: QueueState) => void }) {
   const id = encodeURIComponent(gameId);
+  // 並んでいる間（つなぎ直しを待つ間も）は、ほかのタブの知らせで画面を読み直さない。
+  const releaseRefresh = holdSessionRefresh();
   let socket: WebSocket | undefined;
   let request: AbortController | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -52,6 +55,7 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
   }
 
   function cancel() {
+    releaseRefresh();
     unsubscribeSessionEnded();
     disconnect(true);
   }
@@ -72,6 +76,7 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
     }
     if (action.state.type === "waiting") delay = initialDelay;
     else {
+      releaseRefresh();
       unsubscribeSessionEnded();
       disconnect();
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createGuestSession } from "#lib/guest-session.ts";
   import { afterNavigate, invalidateAll } from "$app/navigation";
   import Button from "@tetraboard/ui/Button";
   import Segmented from "@tetraboard/ui/Segmented";
@@ -65,7 +66,7 @@
     error = "";
     try {
       if (data.account.state === "none") {
-        const guest = await post("/api/session/guest");
+        const guest = await createGuestSession();
         if (!guest.ok) {
           error = sendError(guest.status);
           return;

@@ -2,6 +2,9 @@ import { expect, test } from "vitest";
 import { allowsOrigin } from "./origin";
 
 test.each([
+  ["PATCH", "/api/feedback/id", undefined, false],
+  ["PATCH", "/api/feedback/id", "https://other.example", false],
+  ["PATCH", "/api/feedback/id", "https://example.com", true],
   ["POST", "/api/session/guest", undefined, false],
   ["POST", "/api/session/guest", "https://other.example", false],
   ["POST", "/api/session/guest", "https://example.com", true],
