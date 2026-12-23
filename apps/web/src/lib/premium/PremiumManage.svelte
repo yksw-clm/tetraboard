@@ -108,7 +108,7 @@
     <form
       class="actions"
       method="POST"
-      action="/settings?/portal"
+      action="/settings/account?/portal"
       use:enhance={submit}
       aria-busy={busy}
     >

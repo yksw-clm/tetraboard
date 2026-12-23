@@ -47,7 +47,7 @@ test("契約ごとの案内とポータルのボタン、メニューの入口�
   await expect.element(button("支払いと解約")).toBeVisible();
   expect(button("支払いと解約").element().closest("form")?.getAttribute("method")).toBe("POST");
   expect(button("支払いと解約").element().closest("form")?.getAttribute("action")).toBe(
-    "/settings?/portal",
+    "/settings/account?/portal",
   );
 
   await screen.rerender({
@@ -118,10 +118,10 @@ test("契約ごとの案内とポータルのボタン、メニューの入口�
   await expect.element(entry).toHaveAttribute("href", "/premium");
   await menu.rerender({ account, premiumMenu: "member" });
   await expect.element(entry).toHaveAccessibleName(/入っています/);
-  await expect.element(entry).toHaveAttribute("href", "/settings");
+  await expect.element(entry).toHaveAttribute("href", "/settings/account");
   await menu.rerender({ account, premiumMenu: "payment" });
   await expect.element(entry).toHaveAccessibleName(/支払いを確かめてください/);
-  await expect.element(entry).toHaveAttribute("href", "/settings");
+  await expect.element(entry).toHaveAttribute("href", "/settings/account");
   await menu.rerender({ account, premiumMenu: undefined });
   await expect.element(entry).not.toBeInTheDocument();
 });

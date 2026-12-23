@@ -56,7 +56,7 @@ test("本人なし、ゲスト、ログイン中のプロフィールを出す",
     },
   });
   await expect.element(screen.getByRole("heading", { name: "プレイヤーmber" })).toBeVisible();
-  await expect.element(screen.getByText("Google でログイン中")).toBeVisible();
+  await expect.element(screen.getByText(/でログイン中/)).not.toBeInTheDocument();
   await expect.element(screen.getByRole("link", { name: /ログイン/ })).not.toBeInTheDocument();
 });
 

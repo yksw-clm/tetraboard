@@ -164,7 +164,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者】CPU の補充を含むレート戦を 1 局指し、レートが変わる。
 - [ ] 【作業者】旧版の `/matches/<旧 ID>` と `/account/matches/<旧 ID>` が新版の棋譜へ 301 で転送される。`/players/<公開参照 UUID>` と `/users/@<ID>` が開く。`www.tetraboard.net` が `https://tetraboard.net` へ転送される。`http://tetraboard.net` は同じパスとクエリのまま 308 で転送され、転送先に `Strict-Transport-Security: max-age=86400` が 1 つだけ付く（ゾーンの HSTS が切れている）。
 - [ ] 【作業者】`profiles`、`handle_history`、`legacy_profile_ids` の検算が通っている（[アカウントの検算](legacy-migration.md#アカウントの検算)）。旧版で @ID を持っていた人、持っていなかった人、統合したゲストの `/players/<公開参照 UUID>` を 1 件ずつ開き、今のプレイヤーページへ 1 回で転送される。@ID を持っていた人（統合したゲストは統合先）は旧版と同じ @ID の `/users/@<@ID>` へ 302、持っていなかった人は `/users/<内部 ID>` へ 301 になる（[ADR 0088](adr/0088-search-and-legacy-urls.md)）。
-- [ ] 【作業者】旧版の `/how-to-play` が `/` へ 301、`/tournaments` が 410 の画面になる。
+- [ ] 【作業者】旧版の `/how-to-play` が `/` へ 301、`/tournaments` が新版の大会の一覧になる。
 - [ ] 【作業者】トップに `X-Robots-Tag` がなく、`robots.txt` に `Sitemap: https://tetraboard.net/sitemap.xml` の行が出る。`/sitemap.xml` が開く。
 - [ ] 【オーナー】Search Console で `https://tetraboard.net` のプロパティを確かめ、`https://tetraboard.net/sitemap.xml` を送る。数日後に、ページの登録状況と、転送と 404 のエラーを確かめる。
 - [ ] 【作業者】本番の見張り A・B・4・6・7 が有効で、しきい値を緩めた SQL で本番の件数を数えていることを確かめた（[本番への付け替え](monitoring.md#本番への付け替え)の 4）。切り替えのあとに鳴り続けていない。
@@ -231,7 +231,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 
 ## 毎週の大会を開く
 
-本番は `packages/deploy-env/index.ts` の `weeklyTournaments` を `"closed"` のままデプロイする。本番の realtime の定期処理のログに `weekly tournaments: closed` が出る。ステージングと手元は開いた状態で使う。
+本番は `packages/deploy-env/index.ts` の `weeklyTournaments` を `"closed"` のままデプロイする。同じ設定で web の特別な回の作成も閉じる。本番の realtime の定期処理のログに `weekly tournaments: closed` が出る。ステージングと手元は開いた状態で使う。
 
 - **いつ:** 対局の段で旧版の大会を移し、「[切り替えのあとに確かめること](#切り替えのあとに確かめること)」が済んでから開く。大会の番号を旧版の続きにするためである。先に作ると旧版の大会の番号とぶつかる。開く PR は、閉じた状態で毎週の大会の作成を入れる PR より先にマージしない。上の条件を満たすまでもマージしない。本番は `main` から手でデプロイするため、先に入っていると旧版の大会を移す前に番号を取る。
 - **開く前に確かめる:** 【作業者】次の順に流す。1 つ目が 0、2 つ目が旧版の大会の最大の番号と同じ、3 つ目が 1 行であることを確かめる。
@@ -242,7 +242,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
   SELECT name FROM d1_migrations WHERE name = '0044_tournaments.sql';
   ```
 
-- **開く:** 【作業者】`packages/deploy-env/index.ts` の本番の `weeklyTournaments` を `"open"` にし、`apps/realtime/test/cloudflare.config.test.ts` の期待も直す PR を出す。【オーナー】マージしたら、[realtime のデプロイ](deploy.md#realtime-のデプロイ)の手順で本番の realtime を上げる。
+- **開く:** 【作業者】`packages/deploy-env/index.ts` の本番の `weeklyTournaments` を `"open"` にし、`apps/realtime/test/cloudflare.config.test.ts` と `apps/web/src/deploy-env.test.ts` の期待も直す PR を出す。【オーナー】マージしたら、[realtime のデプロイ](deploy.md#realtime-のデプロイ)の手順で本番の realtime を上げる。画面の Worker も上げて、特別な回の作成を開く。
 - **開いたあと:** 【作業者】次の毎時 23 分の定期処理のログに `weekly tournaments created: N` が出ることを確かめる。次の文を流し、新版の最小の番号が旧版の最大の番号 + 1 であることを確かめる。
 
   ```sql
