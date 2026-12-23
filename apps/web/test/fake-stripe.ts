@@ -62,9 +62,10 @@ export function fakeStripe() {
       const row = records.get(id);
       if (row) return Response.json(row);
     }
-    if (method === "DELETE" && path.startsWith("/v1/customers/") && customers.has(id)) {
-      // Stripe は顧客を消すと、その顧客の契約をすぐに止める。
-      customers.delete(id);
+    const live = (row: object | undefined) => row && !(row as { deleted?: boolean }).deleted;
+    if (method === "DELETE" && path.startsWith("/v1/customers/") && live(customers.get(id))) {
+      // Stripe は顧客を消すと、その顧客の契約をすぐに止める。消した顧客は deleted: true で返す。
+      customers.set(id, { id, deleted: true });
       for (const [subscriptionId, row] of subscriptions) {
         const subscription = row as { customer?: string; status?: string };
         if (subscription.customer === id && subscription.status !== "canceled") {

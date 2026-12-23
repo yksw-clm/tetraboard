@@ -53,14 +53,12 @@ function customerFor(db: D1Database, accountId: string) {
     .first<string>("stripe_customer_id");
 }
 
-/** 行の顧客が Stripe でもう消えているか。404 か `deleted: true` のときだけ消えたとみなし、ほかの失敗は投げる。 */
+/**
+ * 行の顧客が Stripe で消されたか。200 で `deleted: true` が返ったときだけ消えたとみなす。
+ * 404 は鍵や環境の取り違えでも起きるので、作り直さずに失敗として投げる。
+ */
 async function customerGone(stripe: CheckoutContext["stripe"], customer: string) {
-  try {
-    return stripeObject(await stripe.get(`/v1/customers/${customer}`))?.deleted === true;
-  } catch (error) {
-    if (error instanceof StripeApiError && error.status === 404) return true;
-    throw error;
-  }
+  return stripeObject(await stripe.get(`/v1/customers/${customer}`))?.deleted === true;
 }
 
 /**

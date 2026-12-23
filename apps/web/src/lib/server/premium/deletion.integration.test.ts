@@ -119,7 +119,7 @@ test.each([
     "GET /v1/checkout/sessions",
     `DELETE /v1/customers/${customer}`,
   ]);
-  expect(fake.customers.has(customer)).toBe(false);
+  expect(fake.customers.get(customer)).toEqual({ id: customer, deleted: true });
   const after = fake.subscriptions.get(subscriptionId) as { status?: string } | undefined;
   expect(after?.status).toBe(status ? "canceled" : undefined);
   expect(fake.refunds.size).toBe(0);
@@ -192,7 +192,7 @@ test("Stripe では顧客が消えたのに応答が届かなかったら断り�
   const { cookie, accountId } = await member("premium-deletion-lost");
   prepareStripe(fake, "active");
   // Stripe では消えたが、応答は失敗として届いた場合。
-  fake.customers.delete(customer);
+  fake.customers.set(customer, { id: customer, deleted: true });
   fake.respondNext(
     Response.json({ error: { type: "api_error" } }, { status: 500 }),
     `/v1/customers/${customer}`,

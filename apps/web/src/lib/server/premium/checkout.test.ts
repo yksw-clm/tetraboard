@@ -247,37 +247,29 @@ async function savedCustomer() {
     .first<string>("stripe_customer_id");
 }
 
-test.each([
-  ["404", undefined],
-  ["deleted", { id: customer, deleted: true }],
-])(
-  "退会の途中で Stripe の顧客だけが消えた人（%s）は、別の冪等キーで作り直して申し込める",
-  async (_, gone) => {
-    const { fake, start } = setup();
-    await member(true);
-    if (gone) fake.customers.set(customer, gone);
-    else fake.customers.delete(customer);
-    expect(await start()).toMatchObject({ kind: "redirect" });
-    const replaced = await savedCustomer();
-    expect(replaced).not.toBe(customer);
-    const created = fake.requests.filter(({ path }) => path === "/v1/customers");
-    expect(created.map(({ headers }) => headers.get("Idempotency-Key"))).toEqual([
-      `tb-customer-local-${accountId}-${customer}`,
-    ]);
-    const session = fake.requests.find(({ path }) => path === "/v1/checkout/sessions");
-    expect(new URLSearchParams(session?.body).get("customer")).toBe(replaced);
-  },
-);
+test("退会の途中で Stripe の顧客だけが消えた人は、別の冪等キーで作り直して申し込める", async () => {
+  const { fake, start } = setup();
+  await member(true);
+  fake.customers.set(customer, { id: customer, deleted: true });
+  expect(await start()).toMatchObject({ kind: "redirect" });
+  const replaced = await savedCustomer();
+  expect(replaced).not.toBe(customer);
+  const created = fake.requests.filter(({ path }) => path === "/v1/customers");
+  expect(created.map(({ headers }) => headers.get("Idempotency-Key"))).toEqual([
+    `tb-customer-local-${accountId}-${customer}`,
+  ]);
+  const session = fake.requests.find(({ path }) => path === "/v1/checkout/sessions");
+  expect(new URLSearchParams(session?.body).get("customer")).toBe(replaced);
+});
 
 test("消えた顧客の作り直しが同時に 2 回来ても、顧客は 1 つだけ", async () => {
   const { fake, start } = setup();
   await member(true);
-  fake.customers.delete(customer);
+  fake.customers.set(customer, { id: customer, deleted: true });
   const results = await Promise.all([start(), start()]);
   expect(results.map(({ kind }) => kind)).toEqual(["redirect", "redirect"]);
-  expect(fake.customers.size).toBe(1);
   const replaced = await savedCustomer();
-  expect([...fake.customers.keys()]).toEqual([replaced]);
+  expect([...fake.customers.keys()]).toEqual([customer, replaced]);
   const sessions = fake.requests.filter(({ path }) => path === "/v1/checkout/sessions");
   expect(sessions.map(({ body }) => new URLSearchParams(body).get("customer"))).toEqual([
     replaced,
@@ -285,15 +277,18 @@ test("消えた顧客の作り直しが同時に 2 回来ても、顧客は 1 �
   ]);
 });
 
-test("顧客を確かめられないほかの失敗では、作り直さない", async () => {
+test.each([
+  ["404", 404],
+  ["500", 500],
+])("顧客の確かめが %s で失敗したら、作り直さず行も置き換えない", async (_, status) => {
   const { fake, start, portal } = setup();
   await member(true);
   for (const open of [start, portal]) {
     fake.respondNext(
-      Response.json({ error: { type: "api_error" } }, { status: 500 }),
+      Response.json({ error: { type: "api_error" } }, { status }),
       `/v1/customers/${customer}`,
     );
-    await expect(open()).rejects.toMatchObject({ status: 500 });
+    await expect(open()).rejects.toMatchObject({ status });
   }
   expect(fake.requests.some(({ method }) => method === "POST")).toBe(false);
   expect(await savedCustomer()).toBe(customer);
@@ -302,7 +297,7 @@ test("顧客を確かめられないほかの失敗では、作り直さない",
 test("顧客が消えていたら、作り直してから管理画面を開く", async () => {
   const { fake, portal } = setup();
   await member(true);
-  fake.customers.delete(customer);
+  fake.customers.set(customer, { id: customer, deleted: true });
   expect(await portal()).toMatchObject({ kind: "redirect" });
   const replaced = await savedCustomer();
   expect(replaced).not.toBe(customer);

@@ -127,7 +127,7 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     () => vi.unstubAllGlobals(),
   );
   expect(response.status).toBe(204);
-  expect(stripe.customers.has("cus_deletion")).toBe(false);
+  expect(stripe.customers.get("cus_deletion")).toEqual({ id: "cus_deletion", deleted: true });
   expect(response.headers.getSetCookie()).toEqual([
     "__Host-session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
     "__Host-guest-merge=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
