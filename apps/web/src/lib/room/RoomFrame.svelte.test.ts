@@ -56,6 +56,7 @@ const snapshot: RoomSnapshot = {
   settings: null,
   hostId: "player0000",
   rated: null,
+  tournament: null,
   seatCount: 2,
   seats: [
     { kind: "human", playerId: "player0000" },
@@ -800,6 +801,7 @@ test("練習では本人名と棋譜・ルームのタブを出し、共有・�
       ...snapshot,
       hostId: "practice-host",
       rated: null,
+      tournament: null,
       seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }],
     },
     chat: () => true,
@@ -916,4 +918,29 @@ test("練習の結果を閉じると帯から次の対局を始められる", as
   await expect.element(screen.getByRole("button", { name: "結果を見る" })).toBeVisible();
   await screen.getByRole("button", { name: "対局を始める" }).click();
   expect(rematch).toHaveBeenCalledOnce();
+});
+
+test("大会の待合せは準備完了を表示せず、観戦に招待できる", async () => {
+  const tournament = {
+    tournamentId: "winter",
+    endsAt: 60_000,
+    startDeadline: 30_000,
+    aborted: false,
+    saved: false,
+  };
+  const waiting: RoomSnapshot = { ...snapshot, status: "waiting", hostId: null, tournament };
+  const screen = await render(RoomFrame, { ...props, view, snapshot: waiting });
+  await expect.element(screen.getByText("対局者がそろうと始まります")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "準備完了" })).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "外す", exact: true }))
+    .not.toBeInTheDocument();
+  await screen.getByRole("banner").getByRole("button", { name: "観戦に呼ぶ" }).click();
+  const dialog = screen.getByRole("dialog", { name: "観戦に呼ぶ" });
+  await expect
+    .element(dialog.getByText("対局の大会を観戦できます。ブラウザですぐ見られます。"))
+    .toBeVisible();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await screen.rerender({ snapshot: { ...waiting, tournament: { ...tournament, aborted: true } } });
+  await expect.element(screen.getByText("対局を取りやめました")).toBeVisible();
 });

@@ -11,6 +11,7 @@ import {
   type ChatMessage,
   type ClientMessage,
   type CreateRatedRoomInput,
+  type CreateTournamentRoomInput,
   type CreateRoomInput,
   type GameRoomRpc,
   type PlayerId,
@@ -26,6 +27,12 @@ import {
 import { readTicket } from "../ticket-request.ts";
 import { calculateRatedResult } from "../rated/result.ts";
 import { ratedAborted, ratedStarted } from "../rated/notifications.ts";
+import {
+  tournamentRoomAborted,
+  tournamentRoomSaved,
+  tournamentRoomStarted,
+} from "../tournament/notifications.ts";
+import { deliverRoomNotice } from "./notifications.ts";
 import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch, type RatedArchive } from "./archive.ts";
@@ -42,7 +49,13 @@ import {
   canStart,
   createRoom,
   createRatedRoom,
-  ratedStartExpired,
+  createTournamentRoom,
+  fixedStartExpired,
+  fixedRoomError,
+  tournamentStartAt,
+  replaceLeavingTournamentPlayer,
+  replaceTournamentSeats,
+  type FixedRoom,
   ratedEntryStatus,
   type RatedRoom,
   disconnectDeadline,
@@ -81,7 +94,11 @@ import {
   appendEvents,
   insertMatchPlayers,
   insertRoom,
-  insertRatedRoom,
+  fixedTable,
+  insertFixedRoom,
+  readFixedRoom,
+  readTournamentRoom,
+  writeTournamentReplacements,
   readRatedRoom,
   writeSeat,
   writeDeparture,
@@ -171,7 +188,8 @@ function decideContext(): DecideContext {
   };
 }
 
-function loadRoom(sql: SqlStorage): LoadedRoom | null {
+function loadRoom(storage: DurableObjectStorage): LoadedRoom | null {
+  const { sql } = storage;
   const values = readRoom(sql);
   if (values === null) return null;
   const game = findGame(values.gameId);
@@ -188,12 +206,16 @@ function loadRoom(sql: SqlStorage): LoadedRoom | null {
   const matchPlayers = readMatchPlayers(sql);
   const droppedSeats = readDroppedSeats(sql);
   const rated = readRatedRoom(sql);
+  const tournament = rated === null ? readTournamentRoom(storage) : null;
+  const table = fixedTable({ rated, tournament });
   return {
     values,
     game,
     ...seats,
     rated,
-    ratedSaved: rated !== null && readMatch(sql)?.archived_at != null,
+    tournament,
+    fixed: table === null ? null : readFixedRoom(sql, table),
+    fixedSaved: table !== null && readMatch(sql)?.archived_at != null,
     startsAt: readStartsAt(sql),
     droppedSeats,
     matchPlayers,
@@ -255,7 +277,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         return;
       }
       migrate(ctx.storage);
-      this.#room = loadRoom(ctx.storage.sql);
+      this.#room = loadRoom(ctx.storage);
       const room = this.#room;
       if (room !== null && room.matchPlayers.length > 0) {
         const outcome = room.game.outcome(room.state);
@@ -322,6 +344,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     });
   }
 
+  createTournament(input: CreateTournamentRoomInput): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.createTournament", async () => {
+      const name = this.ctx.id.name;
+      if (input.roomId.length === 0 || (name !== undefined && name !== input.roomId)) {
+        throw new Error("createTournament に渡されたルームの ID が正しくありません");
+      }
+      if (this.#room === null && (await this.#matchStartPaused("GameRoom.createTournament"))) {
+        return { ok: false, error: { code: "match_start_paused" } };
+      }
+      const now = Date.now();
+      return this.#save(createTournamentRoom(this.#room, input, now), now);
+    });
+  }
+
   isPlaying({ playerId }: Parameters<GameRoomRpc["isPlaying"]>[0]): Promise<boolean> {
     return guard("GameRoom.isPlaying", () => {
       const room = this.#room;
@@ -334,7 +370,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   ratedEntryStatus({ accountId }: { readonly accountId: PlayerId }): Promise<RoomEntryStatus> {
     return guard("GameRoom.ratedEntryStatus", () => {
       const room = this.#room;
-      const archived = room?.rated != null && readMatch(this.ctx.storage.sql)?.archived_at != null;
+      const archived = room?.fixed != null && readMatch(this.ctx.storage.sql)?.archived_at != null;
       return ratedEntryStatus(room, accountId, archived, decideContext());
     });
   }
@@ -380,8 +416,22 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   #leave(playerId: PlayerId, ctx: DecideContext): RoomResult<RoomSnapshot> {
     const room = this.#room;
-    if (room?.rated != null && room.rated.startedAt === null) {
-      if (activeSeatOf(room, playerId) !== null) this.#abortRated(room, "left", ctx.now, playerId);
+    if (room?.fixed != null && room.fixed.startedAt === null) {
+      if (room.fixed.abortedAt !== null || activeSeatOf(room, playerId) === null) {
+        return readSnapshot(room, playerId);
+      }
+      if (room.tournament === null) {
+        this.#abortFixed(room, "left", ctx.now, playerId);
+      } else {
+        const decision = replaceLeavingTournamentPlayer(room, playerId, ctx.now);
+        if (!decision.ok || decision.value.change === undefined)
+          return this.#save(decision, ctx.now);
+        const next = decision.value.change.room;
+        if (next.seats.some((occupant) => occupant?.kind === "human")) {
+          return this.#save(decision, ctx.now);
+        }
+        this.#abortFixed(next, "left", ctx.now);
+      }
       return readSnapshot(this.#room, playerId);
     }
     return this.#save(leaveRoom(room, playerId, ctx), ctx.now);
@@ -521,14 +571,14 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           return;
         }
 
-        const { rated, startsAt } = this.#room;
+        const { fixed, startsAt, tournament } = this.#room;
         const now = Date.now();
         // 期限内の秒読みを、Alarm の遅れで切れた心拍より先に処理する（ADR 0121 決定 3）。
         if (
-          rated === null ||
+          fixed === null ||
           startsAt === null ||
-          startsAt > rated.deadlineAt ||
-          now < rated.deadlineAt
+          startsAt > fixed.deadlineAt ||
+          now < Math.min(fixed.deadlineAt, tournament?.endsAt ?? Infinity)
         ) {
           this.#closeStaleConnections(now);
         }
@@ -537,8 +587,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         const movedAt = await this.#playCpuTurn();
         this.#processDisconnects();
         await this.#startDueMatch();
-        if (this.#room.rated?.abortedAt != null) {
-          await this.#releaseRatedEntries();
+        if (this.#room.fixed?.abortedAt != null) {
+          await this.#releaseFixedEntries();
           if (await this.#writeDueIndex()) return;
           await this.#scheduleAlarm();
           return;
@@ -560,7 +610,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   async #matchStartPaused(
-    entry: "GameRoom.ready" | "GameRoom.alarm" | "GameRoom.createRated",
+    entry:
+      | "GameRoom.ready"
+      | "GameRoom.alarm"
+      | "GameRoom.createRated"
+      | "GameRoom.createTournament",
   ): Promise<boolean> {
     const roomId = this.#room?.values.roomId ?? null;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -584,30 +638,50 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   async #startDueMatch(): Promise<void> {
     const current = this.#room;
     if (current === null) return;
-    const { startsAt, rated } = current;
+    const { startsAt, fixed, tournament } = current;
     const now = Date.now();
+    if (fixed !== null && (fixed.startedAt !== null || fixed.abortedAt !== null)) return;
     // 期限内に終わった秒読みは、Alarm が遅れても有効（ADR 0121 決定 3）。
-    if (rated !== null && rated.abortedAt === null && ratedStartExpired(current, now)) {
-      this.#abortRated(current, "deadline", now);
+    const expired = fixedStartExpired(current, now);
+    if (tournament === null && expired) {
+      this.#abortFixed(current, "deadline", now);
       return;
     }
-    if (startsAt === null || startsAt > now) return;
+    const dueAt =
+      tournament === null || fixed === null ? startsAt : tournamentStartAt(fixed, startsAt);
+    if (dueAt === null) return;
+    if (tournament !== null && now >= tournament.endsAt && dueAt >= tournament.endsAt) {
+      this.#abortFixed(current, "ended", now);
+      return;
+    }
+    if (dueAt > now) return;
+
     // 席の表はルームが後から書くので、開始の前にも確かめる。スイッチと並べて読む。
     const [paused, suspended] = await Promise.all([
       this.#matchStartPaused("GameRoom.alarm"),
-      canStart(current) ? this.#readSeatSuspensions(current) : new Set<PlayerId>(),
+      expired || canStart(current) ? this.#readSeatSuspensions(current) : new Set<PlayerId>(),
     ]);
     const room = this.#room;
-    if (room?.startsAt !== startsAt) return;
+    if (
+      room === null ||
+      room.startsAt !== startsAt ||
+      (fixed !== null && (room.fixed !== fixed || room.seats !== current.seats))
+    )
+      return;
+    const ctx = decideContext();
+    const connected = tournament !== null && expired ? this.#connectedHumans(room) : null;
+    if (connected?.size === 0) {
+      this.#abortFixed(room, "nobody", ctx.now);
+      return;
+    }
     if (!paused && suspended.size) {
-      if (room.seats === current.seats) this.#suspendPlayers(suspended, decideContext());
+      if (room.seats === current.seats) this.#suspendPlayers(suspended, ctx);
       return;
     }
 
-    const ctx = decideContext();
     if (paused) {
-      if (room.rated !== null) {
-        this.#abortRated(room, "paused", ctx.now);
+      if (fixed !== null) {
+        this.#abortFixed(room, "paused", ctx.now);
         return;
       }
       const { storage } = this.ctx;
@@ -617,11 +691,28 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       });
       this.#room = { ...room, readySeats: new Set(), startsAt: null };
     } else {
-      const decision = startRoom(room, ctx, crypto.randomUUID());
+      let starting = room;
+      if (connected !== null) {
+        const missing = room.seats.flatMap((occupant) =>
+          occupant?.kind === "human" && !connected.has(occupant.playerId)
+            ? [occupant.playerId]
+            : [],
+        );
+        starting = { ...replaceTournamentSeats(room, new Set(missing), ctx.now), startsAt: dueAt };
+      }
+      const decision = startRoom(starting, ctx, crypto.randomUUID());
       if (decision !== null) {
         this.#save(decision, ctx.now, false);
-        if (room.rated !== null && room.values.roomId !== null)
-          await ratedStarted(room.values.roomId);
+        const roomId = room.values.roomId;
+        if (roomId !== null) {
+          if (room.rated !== null) await ratedStarted(roomId);
+          if (starting.tournament !== null) {
+            const { tournamentId, replaced } = starting.tournament;
+            await deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomStarted", () =>
+              tournamentRoomStarted(tournamentId, { roomId, replaced }),
+            );
+          }
+        }
         return;
       }
       const next = updateCountdown(room, ctx.now);
@@ -658,18 +749,21 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
   }
 
-  #abortRated(
+  #abortFixed(
     room: LoadedRoom,
-    reason: NonNullable<RatedRoom["abortReason"]>,
+    reason: NonNullable<FixedRoom["abortReason"]>,
     now: number,
     leaving?: PlayerId,
   ): void {
-    if (room.rated === null || room.rated.abortedAt !== null) return;
+    const { fixed } = room;
+    const table = fixedTable(room);
+    if (fixed === null || table === null || fixed.abortedAt !== null) return;
     const returnees = [...this.#connectedHumans(room)].filter((id) => id !== leaving);
     const { storage } = this.ctx;
     storage.transactionSync(() => {
+      if (this.#room !== null) writeTournamentReplacements(storage.sql, this.#room, room, now);
       storage.sql.exec(
-        "UPDATE rated SET aborted_at = ?, abort_reason = ?, returnees = ?, release_retry_at = ?",
+        `UPDATE ${table} SET aborted_at = ?, abort_reason = ?, returnees = ?, release_retry_at = ?`,
         now,
         reason,
         JSON.stringify(returnees),
@@ -680,57 +774,75 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     this.#room = {
       ...room,
       startsAt: null,
-      rated: { ...room.rated, abortedAt: now, abortReason: reason, returnees, releaseRetryAt: now },
+      fixed: { ...fixed, abortedAt: now, abortReason: reason, returnees, releaseRetryAt: now },
     };
-    this.#recordUsage({
-      name: "rated_aborted",
-      gameId: usageGame(room.values.gameId),
-      reason,
-      returnees: returnees.length,
-    });
+    if (table === "rated" && (reason === "deadline" || reason === "paused" || reason === "left"))
+      this.#recordUsage({
+        name: "rated_aborted",
+        gameId: usageGame(room.values.gameId),
+        reason,
+        returnees: returnees.length,
+      });
     this.#broadcast();
     this.#scheduleAlarmInBackground();
   }
 
-  async #releaseRatedEntries(): Promise<void> {
+  async #releaseFixedEntries(): Promise<void> {
     const room = this.#room;
-    const rated = room?.rated;
-    const roomId = room?.values.roomId;
+    if (room === null) return;
+    const { fixed, tournament } = room;
+    const table = fixedTable(room);
+    const roomId = room.values.roomId;
     if (
-      rated == null ||
-      roomId == null ||
-      rated.releaseRetryAt === null ||
-      rated.releaseRetryAt > Date.now() ||
-      rated.releasedAt !== null
+      table === null ||
+      fixed === null ||
+      roomId === null ||
+      fixed.releaseRetryAt === null ||
+      fixed.releaseRetryAt > Date.now() ||
+      fixed.releasedAt !== null
     )
       return;
     const { sql } = this.ctx.storage;
     try {
-      await releaseRoomEntriesStatement(this.env.DB, roomId).run();
+      if (table === "rated") await releaseRoomEntriesStatement(this.env.DB, roomId).run();
     } catch (error) {
-      const attempts = rated.releaseAttempts + 1;
+      const attempts = fixed.releaseAttempts + 1;
       const retryAt = Date.now() + retryDelay(attempts);
-      sql.exec("UPDATE rated SET release_attempts = ?, release_retry_at = ?", attempts, retryAt);
+      sql.exec(`UPDATE ${table} SET release_attempts = ?, release_retry_at = ?`, attempts, retryAt);
       if (this.#room !== null) {
         this.#room = {
           ...this.#room,
-          rated: { ...rated, releaseAttempts: attempts, releaseRetryAt: retryAt },
+          fixed: { ...fixed, releaseAttempts: attempts, releaseRetryAt: retryAt },
         };
       }
       logError("rated_release_failed", { roomId, attempts }, error);
       return;
     }
     const releasedAt = Date.now();
-    sql.exec("UPDATE rated SET released_at = ?, release_retry_at = NULL", releasedAt);
-    if (this.#room !== null)
+    sql.exec(`UPDATE ${table} SET released_at = ?, release_retry_at = NULL`, releasedAt);
+    if (this.#room !== null) {
       this.#room = {
         ...this.#room,
-        rated: { ...rated, releasedAt, releaseRetryAt: null },
+        fixed: { ...fixed, releasedAt, releaseRetryAt: null },
       };
-    await ratedAborted(roomId, rated.returnees);
+    }
+    if (tournament === null) {
+      await ratedAborted(roomId, fixed.returnees);
+    } else {
+      const { abortReason, returnees } = fixed;
+      if (abortReason !== null && abortReason !== "deadline") {
+        await deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomAborted", () =>
+          tournamentRoomAborted(tournament.tournamentId, {
+            roomId,
+            reason: abortReason,
+            returnees,
+          }),
+        );
+      }
+    }
     for (const ws of this.ctx.getWebSockets()) {
       try {
-        sendRoomMessage(ws, { type: "rated_aborted" });
+        sendRoomMessage(ws, { type: tournament === null ? "rated_aborted" : "tournament_aborted" });
       } catch {
         // 接続が閉じていても、ほかの接続への通知と片付けを続ける（ADR 0121 決定 3）。
       }
@@ -744,8 +856,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   #listed(room: LoadedRoom, now: number): number {
+    if (room.tournament !== null) return 0;
     if (room.matchPlayers.length > 0) return 1;
-    if (room.rated !== null) return 0;
+    if (room.fixed !== null) return 0;
     this.#lastPresenceCheck = now;
     return Number(this.#connectedHumans(room).size > 0);
   }
@@ -833,7 +946,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (changed || stale.length > 0) this.#syncPresence(now);
     if (
       stale.length > 0 &&
-      room.rated != null &&
+      room.fixed != null &&
       readMatch(this.ctx.storage.sql)?.archived_at != null
     ) {
       this.#markVacatedIfEmpty(now);
@@ -991,7 +1104,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   #hasDueCpuTurn(): boolean {
     const room = this.#room;
-    if (room === null || (room.rated === null && room.game.cpu === undefined)) return false;
+    if (room === null || (room.fixed === null && room.game.cpu === undefined)) return false;
     const now = Date.now();
     return [...this.#cpuTurns].some(
       ([seat, turn]) =>
@@ -1017,7 +1130,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     // I/O のあとなので、ここで読む時刻は本番でも新しい。
     const flushedAt = Date.now();
     const room = this.#room;
-    if (room === null || (room.rated === null && room.game.cpu === undefined)) return;
+    if (room === null || (room.fixed === null && room.game.cpu === undefined)) return;
     const ctx = decideContext();
     const due = [...this.#cpuTurns]
       .toSorted(([left], [right]) => left - right)
@@ -1040,7 +1153,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     try {
       action = await chooseCpuAction(room.game, view, seat, occupant.level, ctx.random);
     } catch (error) {
-      if (room.rated === null) throw error;
+      if (room.fixed === null) throw error;
     }
 
     const current = this.#room;
@@ -1048,7 +1161,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
     const afterThinking = decideContext();
     const allHumansOut =
-      current.rated !== null &&
+      current.fixed !== null &&
       current.matchPlayers.every(
         (player, index) => player.kind === "cpu" || !hasActiveSeat(current, index, afterThinking),
       );
@@ -1063,7 +1176,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const ctxAfterWait = decideContext();
     const moveCtx = { ...ctxAfterWait, now: Math.max(ctxAfterWait.now, target) };
     const deadline = this.#gameDeadline(this.#room);
-    if (deadline !== null && deadline <= moveCtx.now && (action !== null || room.rated === null)) {
+    if (deadline !== null && deadline <= moveCtx.now && (action !== null || room.fixed === null)) {
       // 次の Alarm で、着手より先にこの期限を処理する。
       return;
     }
@@ -1129,7 +1242,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const now = Math.max(Date.now(), movedAt ?? 0);
     if (match === undefined || match.ended_at === null) return;
     if (match.archived_at !== null) {
-      if (room.rated === null) this.#returnToWaiting(now);
+      if (room.fixed === null) this.#returnToWaiting(now);
       return;
     }
     if (match.archive_retry_at === null || match.archive_retry_at > now) return;
@@ -1186,26 +1299,31 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (readMatch(sql)?.id !== match.id) return;
     this.ctx.storage.transactionSync(() => {
       sql.exec("UPDATE match SET archived_at = ? WHERE id = ?", archivedAt, match.id);
-      if (room.rated !== null) {
-        if (rated?.exclusion === "rating_conflict") {
-          sql.exec("UPDATE rated SET exclusion = ? WHERE exclusion IS NULL", rated.exclusion);
-        }
-        this.#markVacatedIfEmpty(archivedAt);
+      if (rated?.exclusion === "rating_conflict") {
+        sql.exec("UPDATE rated SET exclusion = ? WHERE exclusion IS NULL", rated.exclusion);
       }
+      if (room.fixed !== null) this.#markVacatedIfEmpty(archivedAt);
     });
     this.#recordUsage(matchEnded(room, match.started_at, match.ended_at));
-    if (room.rated === null) this.#returnToWaiting(archivedAt);
+    if (room.fixed === null) this.#returnToWaiting(archivedAt);
     else {
       const current = this.#room;
-      if (current?.rated == null) return;
+      if (current?.fixed == null) return;
       this.#room = {
         ...current,
-        ratedSaved: true,
+        fixedSaved: true,
         rated:
-          rated?.exclusion === "rating_conflict"
+          rated?.exclusion === "rating_conflict" && current.rated !== null
             ? { ...current.rated, exclusion: rated.exclusion }
             : current.rated,
       };
+      const roomId = room.values.roomId;
+      if (room.tournament !== null && roomId !== null) {
+        const { tournamentId } = room.tournament;
+        await deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomSaved", () =>
+          tournamentRoomSaved(tournamentId, { roomId, matchId: match.id }),
+        );
+      }
       this.#broadcast();
     }
   }
@@ -1225,7 +1343,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         now,
       );
       sql.exec("UPDATE room SET starts_at = NULL, updated_at = ? WHERE id = 1", now);
-      const loaded = loadRoom(sql);
+      const loaded = loadRoom(storage);
       if (loaded === null) throw new Error("待機に戻すルームが見つからない");
       const room = updateCountdown(settleHost(loaded), now);
       sql.exec(
@@ -1251,6 +1369,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   /** 計測を入れたあとに作られ、対局を一度も始めなかったルームを、片付けるときに数える。 */
   #recordClosedUnstarted(room: LoadedRoom): void {
+    if (room.fixed !== null) return;
     try {
       const { kv, sql } = this.ctx.storage;
       if (kv.get(createdKey) !== true || kv.get(startedKey) === true) return;
@@ -1265,8 +1384,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const room = this.#room;
     if (room === null) return null;
     const { sql } = this.ctx.storage;
-    if (room.rated?.abortedAt != null) return room.rated.releasedAt;
-    if (room.rated !== null && room.rated.startedAt === null) return null;
+    if (room.fixed?.abortedAt != null) return room.fixed.releasedAt;
+    if (room.fixed !== null && room.fixed.startedAt === null) return null;
     if (room.matchPlayers.length > 0 && readMatch(sql)?.archived_at == null) return null;
     const { updated_at, vacated_at } = sql
       .exec<{ updated_at: number; vacated_at: number | null }>(
@@ -1306,11 +1425,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       ...cpuTimes,
       retryAt,
       room.startsAt,
-      room.rated?.startedAt === null && room.rated.abortedAt === null
-        ? room.rated.deadlineAt
+      room.fixed?.startedAt === null && room.fixed.abortedAt === null
+        ? Math.min(room.fixed.deadlineAt, room.tournament?.endsAt ?? Infinity)
         : null,
-      room.rated?.releaseRetryAt ?? null,
-      room.rated === null && match?.archived_at != null && match.ended_at !== null ? now : null,
+      room.fixed?.releaseRetryAt ?? null,
+      room.fixed === null && match?.archived_at != null && match.ended_at !== null ? now : null,
       indexAt,
       cleanup,
       this.#presenceCheckAt(index.index_listed),
@@ -1513,7 +1632,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const room = this.#room;
     const { playerId } = ws.deserializeAttachment() as RoomAttachment;
     const seated = room !== null && activeSeatOf(room, playerId) !== null;
-    if (seated && room?.rated != null && readMatch(this.ctx.storage.sql)?.archived_at != null) {
+    if (seated && room?.fixed != null && readMatch(this.ctx.storage.sql)?.archived_at != null) {
       this.#markVacatedIfEmpty(now);
     }
     if (this.#syncPresence(now) || changed || seated) this.#scheduleAlarmInBackground();
@@ -1530,7 +1649,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
 
     if (input.type === "chat" || input.type === "stamp") {
-      if (this.#room?.rated?.abortedAt != null) return { ok: false, error: { code: "rated_room" } };
+      if (this.#room?.fixed?.abortedAt != null) {
+        return { ok: false, error: { code: fixedRoomError(this.#room) } };
+      }
       const { storage } = this.ctx;
       const message =
         input.type === "chat"
@@ -1601,14 +1722,18 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         switch (write.kind) {
           case "create":
             insertRoom(storage.sql, room.values, write.settingsJson, now);
-            if (room.rated === null) {
+            if (room.fixed === null) {
               storage.kv.put(createdKey, true);
             } else {
-              insertRatedRoom(storage.sql, room.rated);
+              insertFixedRoom(storage, room);
               for (const [seat, occupant] of room.seats.entries()) {
                 writeSeat(storage.sql, seat, occupant, now);
               }
             }
+            break;
+          case "replaceTournamentSeats":
+            if (this.#room !== null)
+              writeTournamentReplacements(storage.sql, this.#room, room, now);
             break;
           case "rename":
             storage.sql.exec("UPDATE room SET name = ? WHERE id = 1", room.values.name);
@@ -1648,7 +1773,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
                 firstMatch = storage.kv.get(createdKey) === true;
                 storage.kv.put(startedKey, true);
               }
-              if (room.rated !== null) storage.sql.exec("UPDATE rated SET started_at = ?", now);
+              const table = fixedTable(room);
+              if (table !== null) storage.sql.exec(`UPDATE ${table} SET started_at = ?`, now);
+              if (this.#room !== null)
+                writeTournamentReplacements(storage.sql, this.#room, room, now);
               insertMatchPlayers(storage.sql, room.matchPlayers);
               storage.sql.exec("UPDATE seats SET ready_at = NULL WHERE ready_at IS NOT NULL");
               // 開始で付け直した切断の時刻（startRoom が決める）を、そのまま書く。
@@ -1679,7 +1807,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", room.startsAt);
         }
         if (
-          (room.rated === null || room.rated.startedAt !== null) &&
+          (room.fixed === null || room.fixed.startedAt !== null) &&
           ((write.kind !== "events" && write.kind !== "drop" && write.kind !== "ready") ||
             snapshot.status === "finished")
         )
@@ -1703,8 +1831,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       });
       const previous = this.#room;
       this.#room = rated === room.rated ? room : { ...room, rated };
-      if (write.kind === "create" && room.rated === null) this.#recordUsage(roomCreated(room));
-      if (write.kind === "seat") this.#recordUsage(roomSeated(previous, room, write.occupant));
+      if (write.kind === "create" && room.fixed === null) this.#recordUsage(roomCreated(room));
+      if (write.kind === "seat" && room.fixed === null)
+        this.#recordUsage(roomSeated(previous, room, write.occupant));
       if (write.kind === "start") this.#recordUsage(matchStarted(room, firstMatch));
       const connectionsChanged = this.#syncConnections(now);
       if (write.kind === "leave") this.#markVacatedIfEmpty(now);

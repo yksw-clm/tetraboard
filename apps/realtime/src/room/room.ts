@@ -1,10 +1,12 @@
 import type { RatingChange, RatingExclusion } from "@tetraboard/rating-store";
-import { ratedCpuTier } from "@tetraboard/game-core";
+import { parseTimeControl, ratedCpuTier } from "@tetraboard/game-core";
 import { publicEloRating, publicSkillRating, skillPolicy } from "@tetraboard/rating/public";
 import type { DecideContext, Seat } from "@tetraboard/game-core";
 import { gameVersion, parseRoomName, PLAYING_DISCONNECT_MS } from "@tetraboard/realtime-api";
 import type {
   CreateRatedRoomInput,
+  CreateTournamentRoomInput,
+  TournamentAbortReason,
   CreateRoomInput,
   RoomEntryStatus,
   PlayerId,
@@ -15,6 +17,8 @@ import type {
   SeatOccupant,
 } from "@tetraboard/realtime-api";
 import { findGame, type AnyGame } from "../games.ts";
+
+import { tournamentSettings } from "../tournament/games.ts";
 
 export interface RoomValues {
   readonly name: string;
@@ -31,8 +35,8 @@ export interface RoomValues {
 
 /** 全員がそろってから対局を始めるまでの秒読みの長さ（ADR 0085 の決定 2）。 */
 export const COUNTDOWN_MS = 3000;
-export const RATED_COUNTDOWN_MS = 5000;
-const RATED_DEADLINE_MS = 30_000;
+export const FIXED_COUNTDOWN_MS = 5000;
+const FIXED_DEADLINE_MS = 30_000;
 const OUTSIDE_PLAY_DISCONNECT_MS = 180_000;
 
 export type RatedSeat = {
@@ -42,22 +46,36 @@ export type RatedSeat = {
   readonly games: number | null;
 };
 
-export interface RatedRoom {
+export interface FixedRoom {
   readonly deadlineAt: number;
   readonly startedAt: number | null;
   readonly abortedAt: number | null;
-  readonly abortReason: "deadline" | "left" | "paused" | null;
+  readonly abortReason: "deadline" | TournamentAbortReason | null;
   readonly returnees: readonly PlayerId[];
   readonly releaseRetryAt: number | null;
   readonly releaseAttempts: number;
   readonly releasedAt: number | null;
+}
+
+export interface RatedRoom {
   readonly seats: readonly RatedSeat[];
   readonly exclusion: RatingExclusion | null;
   readonly result: readonly (RatingChange | null)[] | null;
 }
 
+export interface TournamentRoom {
+  readonly tournamentId: string;
+  readonly endsAt: number;
+  readonly cpuLevel: unknown;
+  readonly replaced: readonly PlayerId[];
+  /** CPU への交代後も作成の呼び直しを照合できるように残す。 */
+  readonly originalSeats: readonly SeatOccupant[];
+}
+
 export interface LoadedRoom {
-  readonly ratedSaved: boolean;
+  readonly fixed: FixedRoom | null;
+  readonly fixedSaved: boolean;
+  readonly tournament: TournamentRoom | null;
   readonly rated: RatedRoom | null;
   readonly values: RoomValues;
   readonly game: AnyGame;
@@ -75,6 +93,7 @@ export interface LoadedRoom {
 
 type Write =
   | { readonly kind: "rename" }
+  | { readonly kind: "replaceTournamentSeats" }
   | { readonly kind: "ready"; readonly seat: Seat; readonly ready: boolean }
   | { readonly kind: "removePlayer"; readonly seat: Seat }
   | { readonly kind: "create"; readonly settingsJson: string }
@@ -152,10 +171,11 @@ export function isStarted(room: LoadedRoom): boolean {
 }
 
 export function canStart(room: LoadedRoom): boolean {
-  if (room.rated !== null) {
+  if (room.fixed !== null) {
     return (
       !isStarted(room) &&
-      room.rated.abortedAt === null &&
+      room.fixed.abortedAt === null &&
+      room.seats.some((occupant) => occupant?.kind === "human") &&
       room.seats.every(
         (occupant, seat) =>
           occupant?.kind === "cpu" ||
@@ -176,7 +196,7 @@ export function canStart(room: LoadedRoom): boolean {
 }
 
 export function updateCountdown(room: LoadedRoom, now: number): LoadedRoom {
-  const countdown = room.rated === null ? COUNTDOWN_MS : RATED_COUNTDOWN_MS;
+  const countdown = room.fixed === null ? COUNTDOWN_MS : FIXED_COUNTDOWN_MS;
   const startsAt = canStart(room) ? (room.startsAt ?? now + countdown) : null;
   return startsAt === room.startsAt ? room : { ...room, startsAt };
 }
@@ -186,7 +206,7 @@ export function disconnectedSeats(room: LoadedRoom): readonly Seat[] {
 }
 
 function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot {
-  const { values, state, seats, game, rated } = room;
+  const { values, state, seats, game, fixed, rated, tournament } = room;
   const publicRating = game.rating === "elo" ? publicEloRating : publicSkillRating;
   const yourSeat = seatOf(room, playerId);
   const started = isStarted(room);
@@ -194,18 +214,32 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
   const view = started
     ? game.view(state, yourSeat === null ? { kind: "spectator" } : { kind: "seat", seat: yourSeat })
     : null;
+  const fixedInfo =
+    fixed === null
+      ? null
+      : {
+          startDeadline: started || fixed.abortedAt !== null ? null : fixed.deadlineAt,
+          aborted: fixed.abortedAt !== null,
+          saved: room.fixedSaved,
+        };
   return {
     name: values.name,
     gameId: values.gameId,
     settings: values.settings,
     hostId: values.hostId,
-    rated:
-      rated === null
+    tournament:
+      tournament === null || fixedInfo === null
         ? null
         : {
-            startDeadline: started || rated.abortedAt !== null ? null : rated.deadlineAt,
-            aborted: rated.abortedAt !== null,
-            saved: room.ratedSaved,
+            ...fixedInfo,
+            tournamentId: tournament.tournamentId,
+            endsAt: tournament.endsAt,
+          },
+    rated:
+      rated === null || fixedInfo === null
+        ? null
+        : {
+            ...fixedInfo,
             seats: rated.seats.map(({ rating, games }) => ({
               rating: publicRating(rating),
               games,
@@ -233,7 +267,7 @@ function makeSnapshot(room: LoadedRoom, playerId: PlayerId | null): RoomSnapshot
     seats,
     status: !started ? "waiting" : outcome === null ? "playing" : "finished",
     readySeats:
-      started || room.rated !== null
+      started || room.fixed !== null
         ? []
         : seats.flatMap((occupant, seat) =>
             occupant?.kind === "cpu" || room.readySeats.has(seat) ? [seat] : [],
@@ -299,7 +333,7 @@ export function passDeadline(room: LoadedRoom, ctx: DecideContext): RoomDecision
 }
 
 function disconnectExpirations(room: LoadedRoom) {
-  if (room.rated !== null && !isStarted(room)) return { playing: false, seats: [] };
+  if (room.fixed !== null && !isStarted(room)) return { playing: false, seats: [] };
   const playing = isStarted(room) && room.game.outcome(room.state) === null;
   const delay = playing ? PLAYING_DISCONNECT_MS : OUTSIDE_PLAY_DISCONNECT_MS;
   const seats = room.seats.flatMap((occupant, seat) => {
@@ -340,6 +374,7 @@ export function passDisconnect(room: LoadedRoom, ctx: DecideContext): RoomDecisi
 
 export function renameRoom(room: LoadedRoom | null, name: string): RoomDecision {
   if (!room) return reject("room_not_found");
+  if (room.tournament !== null) return reject("tournament_room");
   const parsed = parseRoomName(name);
   if (parsed === null) return reject("invalid_room_name");
   if (parsed === room.values.name) return ok({ snapshot: makeSnapshot(room, null) });
@@ -378,8 +413,10 @@ export function createRoom(room: LoadedRoom | null, input: CreateRoomInput): Roo
         cpuMoveDelayMs,
       },
       game,
-      ratedSaved: false,
+      fixed: null,
+      fixedSaved: false,
       rated: null,
+      tournament: null,
       seats: Array.from({ length: seatCount }, () => null),
       seatJoinedAt: Array.from({ length: seatCount }, () => null),
       leftSeats: new Set(),
@@ -455,12 +492,26 @@ export function createRatedRoom(
   }
   if (accounts.size === 0) return reject("invalid_rated_room");
 
+  return createFixedRoom(input.roomId, game, settings, seats, now, {
+    rated: { seats: ratedSeats, exclusion: null, result: null },
+    tournament: null,
+  });
+}
+
+function createFixedRoom(
+  roomId: string,
+  game: AnyGame,
+  settings: unknown,
+  seats: readonly SeatOccupant[],
+  now: number,
+  mode: { rated: RatedRoom; tournament: null } | { rated: null; tournament: TournamentRoom },
+): RoomDecision {
   const settingsJson = encodeJson(settings);
   return changed(
     {
       values: {
-        name: "レート戦",
-        roomId: input.roomId,
+        name: mode.rated === null ? "大会" : "レート戦",
+        roomId,
         gameId: game.id,
         rulesVersion: game.rulesVersion,
         settings: JSON.parse(settingsJson),
@@ -470,9 +521,10 @@ export function createRatedRoom(
         cpuMoveDelayMs: 1000,
       },
       game,
-      ratedSaved: false,
-      rated: {
-        deadlineAt: now + RATED_DEADLINE_MS,
+      fixedSaved: false,
+      ...mode,
+      fixed: {
+        deadlineAt: now + FIXED_DEADLINE_MS,
         startedAt: null,
         abortedAt: null,
         abortReason: null,
@@ -480,9 +532,6 @@ export function createRatedRoom(
         releaseRetryAt: null,
         releaseAttempts: 0,
         releasedAt: null,
-        seats: ratedSeats,
-        exclusion: null,
-        result: null,
       },
       seats,
       seatJoinedAt: seats.map(() => now),
@@ -500,33 +549,157 @@ export function createRatedRoom(
   );
 }
 
-/**
- * 応答が失われて待ち行列が呼び直したときは、同じ入力なら作ったルームをそのまま返す（ADR 0121 決定 1）。
- * 期限と取りやめの状態は最初に作ったときのまま。
- */
+/** 応答が失われて呼び直したときは、同じ入力なら今のスナップショットを返す。 */
 function sameRatedRoom(room: LoadedRoom, input: CreateRatedRoomInput, now: number): boolean {
   if (room.rated === null) return false;
   const fresh = createRatedRoom(null, input, now);
   const created = fresh.ok ? fresh.value.change?.room : undefined;
-  if (created?.rated == null) return false;
   return (
-    room.values.roomId === created.values.roomId &&
-    room.values.gameId === created.values.gameId &&
-    JSON.stringify(room.values.settings) === JSON.stringify(created.values.settings) &&
-    JSON.stringify(room.seats) === JSON.stringify(created.seats) &&
-    JSON.stringify(room.rated.seats) === JSON.stringify(created.rated.seats)
+    created?.rated != null &&
+    sameFixedRoom(
+      room,
+      created.values.roomId,
+      created.values.gameId,
+      created.values.settings,
+      created.seats,
+    ) &&
+    sameJson(room.rated.seats, created.rated.seats)
+  );
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function sameFixedRoom(
+  room: LoadedRoom,
+  roomId: string | null,
+  gameId: string,
+  settings: unknown,
+  seats: readonly (SeatOccupant | null)[],
+): boolean {
+  return (
+    room.values.roomId === roomId &&
+    room.values.gameId === gameId &&
+    sameJson(room.values.settings, settings) &&
+    sameJson(room.tournament?.originalSeats ?? room.seats, seats)
+  );
+}
+
+export function createTournamentRoom(
+  room: LoadedRoom | null,
+  input: CreateTournamentRoomInput,
+  now: number,
+): RoomDecision {
+  if (room !== null && room.tournament === null) return reject("room_exists");
+  const invalid = room === null ? "invalid_tournament_room" : "room_exists";
+  const game = findGame(input.gameId);
+  const settingsForClock = tournamentSettings.get(input.gameId);
+  const timeControl = parseTimeControl(input.settings?.timeControl);
+  if (
+    game === null ||
+    settingsForClock === undefined ||
+    timeControl === null ||
+    typeof input.tournamentId !== "string" ||
+    input.tournamentId.length === 0 ||
+    !Number.isInteger(input.endsAt) ||
+    !Array.isArray(input.seats) ||
+    input.seats.length !== game.seats.max
+  )
+    return reject(invalid);
+  const settings = game.parseSettings(settingsForClock(timeControl));
+  if (settings === null) return reject(invalid);
+  const levelJson = cpuLevelJson(game, input.cpuLevel, true);
+  if (levelJson === undefined) return reject(invalid);
+  const cpuLevel: unknown = JSON.parse(levelJson);
+  const accounts = new Set<PlayerId>();
+  const seats: SeatOccupant[] = [];
+  for (const seat of input.seats) {
+    if (seat?.kind === "cpu") {
+      seats.push({ kind: "cpu", level: cpuLevel });
+    } else if (
+      seat?.kind === "human" &&
+      typeof seat.playerId === "string" &&
+      seat.playerId.length > 0 &&
+      !accounts.has(seat.playerId)
+    ) {
+      accounts.add(seat.playerId);
+      seats.push({ kind: "human", playerId: seat.playerId });
+    } else {
+      return reject(invalid);
+    }
+  }
+  if (accounts.size === 0) return reject(invalid);
+
+  const { tournamentId, endsAt } = input;
+  if (room?.tournament != null) {
+    const existing = room.tournament;
+    return sameFixedRoom(room, input.roomId, game.id, settings, seats) &&
+      existing.tournamentId === tournamentId &&
+      existing.endsAt === endsAt &&
+      sameJson(existing.cpuLevel, cpuLevel)
+      ? ok({ snapshot: makeSnapshot(room, null) })
+      : reject("room_exists");
+  }
+  if (now + FIXED_COUNTDOWN_MS >= endsAt) return reject("tournament_ended");
+  return createFixedRoom(input.roomId, game, settings, seats, now, {
+    rated: null,
+    tournament: { tournamentId, endsAt, cpuLevel, originalSeats: seats, replaced: [] },
+  });
+}
+
+export function replaceTournamentSeats(
+  room: LoadedRoom,
+  players: ReadonlySet<PlayerId>,
+  now: number,
+): LoadedRoom {
+  const { tournament } = room;
+  if (tournament === null) return room;
+  const replaced = [...tournament.replaced];
+  const disconnectedAt = [...room.disconnectedAt];
+  const seatJoinedAt = [...room.seatJoinedAt];
+  const seats = room.seats.map((occupant, seat): SeatOccupant | null => {
+    if (occupant?.kind !== "human" || !players.has(occupant.playerId)) return occupant;
+    replaced.push(occupant.playerId);
+    disconnectedAt[seat] = null;
+    seatJoinedAt[seat] = now;
+    return { kind: "cpu", level: tournament.cpuLevel };
+  });
+  return replaced.length === tournament.replaced.length
+    ? room
+    : { ...room, tournament: { ...tournament, replaced }, seats, disconnectedAt, seatJoinedAt };
+}
+
+export function replaceLeavingTournamentPlayer(
+  room: LoadedRoom,
+  playerId: PlayerId,
+  now: number,
+): RoomDecision {
+  return changed(
+    updateCountdown(replaceTournamentSeats(room, new Set([playerId]), now), now),
+    playerId,
+    { kind: "replaceTournamentSeats" },
   );
 }
 
 /** 始まらないまま期限を過ぎ、期限より前に終わる秒読みもないか（ADR 0121 決定 3、5）。 */
-export function ratedStartExpired(room: LoadedRoom, now: number): boolean {
-  const { rated, startsAt } = room;
+export function fixedStartExpired(room: LoadedRoom, now: number): boolean {
+  const { fixed, startsAt } = room;
   return (
-    rated !== null &&
+    fixed !== null &&
     !isStarted(room) &&
-    now >= rated.deadlineAt &&
-    (startsAt === null || startsAt > rated.deadlineAt)
+    now >= fixed.deadlineAt &&
+    (startsAt === null || startsAt > fixed.deadlineAt)
   );
+}
+
+/** 大会は秒読みが期限に間に合わなければ、期限の時刻に始める（ADR 0179）。 */
+export function tournamentStartAt(fixed: FixedRoom, startsAt: number | null): number {
+  return Math.min(startsAt ?? Infinity, fixed.deadlineAt);
+}
+
+export function fixedRoomError(room: LoadedRoom): "rated_room" | "tournament_room" {
+  return room.tournament === null ? "rated_room" : "tournament_room";
 }
 
 export function ratedEntryStatus(
@@ -536,12 +709,21 @@ export function ratedEntryStatus(
   ctx: DecideContext,
 ): RoomEntryStatus {
   if (room === null) return "room_not_found";
-  const { rated, game, state } = room;
-  if (rated === null || rated.abortedAt !== null || archived) return "none";
-  const seat = rated.seats.findIndex(({ accountId: id }) => id === accountId);
+  const { fixed, game, state } = room;
+  if (fixed === null || fixed.abortedAt !== null || archived) return "none";
+  const seat = room.seats.findIndex(
+    (occupant) => occupant?.kind === "human" && occupant.playerId === accountId,
+  );
   if (seat === -1) return "none";
   // 取りやめの Alarm が遅れたり止まったりしても、期限を過ぎた印を片付けられるようにする。
-  if (!isStarted(room)) return ratedStartExpired(room, ctx.now) ? "none" : "playing";
+  if (!isStarted(room)) {
+    if (room.tournament === null) return fixedStartExpired(room, ctx.now) ? "none" : "playing";
+    const { endsAt } = room.tournament;
+    // 期限の処理までは、接続して大会に残る可能性がある。交代後は席の検索で除かれる。
+    return ctx.now >= endsAt && tournamentStartAt(fixed, room.startsAt) >= endsAt
+      ? "none"
+      : "playing";
+  }
   if (game.outcome(state) !== null) return "finished";
   return hasActiveSeat(room, seat, ctx) ? "playing" : "finished";
 }
@@ -560,7 +742,7 @@ export function joinRoom(
   now: number,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
-  if (room.rated !== null) return reject("rated_room");
+  if (room.fixed !== null) return reject(fixedRoomError(room));
   if (isStarted(room)) return reject("already_started");
   const seated = seatOf(room, playerId);
   if (seated !== null) {
@@ -654,10 +836,25 @@ function isHost(room: LoadedRoom, playerId: PlayerId): boolean {
 
 function waitingHost(room: LoadedRoom | null, playerId: PlayerId): RoomResult<LoadedRoom> {
   if (room === null) return reject("room_not_found");
-  if (room.rated !== null) return reject("rated_room");
+  if (room.fixed !== null) return reject(fixedRoomError(room));
   if (!isHost(room, playerId)) return reject("not_host");
   if (isStarted(room)) return reject("already_started");
   return ok(room);
+}
+
+function cpuLevelJson(game: AnyGame, level: unknown, allowRated = false): string | undefined {
+  try {
+    const json = JSON.stringify(level);
+    if (json === undefined) return undefined;
+    if (allowRated && typeof level === "object" && level !== null && "rated" in level) {
+      return typeof level.rated === "string" && ratedCpuTier(game, level.rated) !== null
+        ? json
+        : undefined;
+    }
+    return game.cpu?.levels.some((allowed) => JSON.stringify(allowed) === json) ? json : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function addCpuToRoom(
@@ -673,18 +870,8 @@ export function addCpuToRoom(
   if (!waiting.ok) return waiting;
   const { cpu } = waiting.value.game;
   if (cpu === undefined) return reject("cpu_unavailable");
-  let levelJson: string | undefined;
-  try {
-    levelJson = JSON.stringify(level);
-  } catch {
-    return reject("invalid_cpu_level");
-  }
-  if (
-    levelJson === undefined ||
-    !cpu.levels.some((allowed) => JSON.stringify(allowed) === levelJson)
-  ) {
-    return reject("invalid_cpu_level");
-  }
+  const levelJson = cpuLevelJson(waiting.value.game, level);
+  if (levelJson === undefined) return reject("invalid_cpu_level");
   const open = openSeat(waiting.value, seat);
   if (!open.ok) return open;
   return changeSeat(
@@ -718,7 +905,7 @@ export function setReady(
   now: number,
 ): RoomDecision {
   if (room === null) return reject("room_not_found");
-  if (room.rated !== null) return reject("rated_room");
+  if (room.fixed !== null) return reject(fixedRoomError(room));
   const seat = seatOf(room, playerId);
   if (seat === null) return reject("not_seated");
   if (isStarted(room)) return reject("already_started");
@@ -779,7 +966,7 @@ export function startRoom(
     {
       ...room,
       matchPlayers,
-      rated: room.rated === null ? null : { ...room.rated, startedAt: ctx.now },
+      fixed: room.fixed === null ? null : { ...room.fixed, startedAt: ctx.now },
       readySeats: new Set(),
       startsAt: null,
       // 待機中から続く切断は、開始の時刻から猶予を数え直す（ADR 0044 決定 5）。
@@ -794,7 +981,7 @@ export function startRoom(
 }
 
 function playingSeat(room: LoadedRoom, playerId: PlayerId): RoomResult<Seat> {
-  if (room.rated?.abortedAt != null) return reject("rated_room");
+  if (room.fixed?.abortedAt != null) return reject(fixedRoomError(room));
   if (!isStarted(room)) return reject("not_started");
   const seat = seatOf(room, playerId);
   if (seat === null) return reject("not_seated");
@@ -837,7 +1024,7 @@ function actAtSeat(
   const { game, state } = room;
   const parsed = game.parseAction(action);
   if (parsed === null) return reject("invalid_action");
-  if (room.rated !== null && game.ratedRejects?.(parsed)) return reject("rated_room");
+  if (room.fixed !== null && game.ratedRejects?.(parsed)) return reject(fixedRoomError(room));
 
   if (version !== undefined && version !== gameVersion(game.view(state, { kind: "seat", seat }))) {
     return reject("stale");

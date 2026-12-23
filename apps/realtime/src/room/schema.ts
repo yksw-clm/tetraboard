@@ -111,6 +111,21 @@ const migrations = [
     sigma REAL,
     games INTEGER
   );`,
+  `CREATE TABLE IF NOT EXISTS tournament (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    tournament_id TEXT NOT NULL,
+    ends_at INTEGER NOT NULL,
+    cpu_level TEXT NOT NULL,
+    replaced TEXT NOT NULL DEFAULT '[]',
+    deadline_at INTEGER NOT NULL,
+    started_at INTEGER,
+    aborted_at INTEGER,
+    abort_reason TEXT CHECK (abort_reason IN ('nobody', 'left', 'ended', 'paused')),
+    returnees TEXT,
+    release_retry_at INTEGER,
+    release_attempts INTEGER NOT NULL DEFAULT 0,
+    released_at INTEGER
+  );`,
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {

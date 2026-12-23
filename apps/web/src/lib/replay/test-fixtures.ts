@@ -27,6 +27,7 @@ export function replayLayout(seatCount: number) {
     seatCount,
     hostId: "",
     rated: null,
+    tournament: null,
     yourSeat: null,
     seats: Array.from({ length: seatCount }, (_, seat) => ({
       kind: "human",

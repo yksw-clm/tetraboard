@@ -204,7 +204,8 @@ export function statusText({
   myTurn,
   detail,
   currentName,
-  rated = false,
+  fixedSeats = false,
+  tournamentAborted = false,
 }: {
   /** 退室やトップへ移る途中か。ほかのどの文よりも先に出す（ADR 0162）。 */
   leaving?: boolean;
@@ -229,13 +230,15 @@ export function statusText({
   myTurn: boolean;
   detail?: string;
   currentName?: string;
-  /** レート戦のルームか。席は決まっていて、準備完了なしに、対局者がそろうと始まる（ADR 0121）。 */
-  rated?: boolean;
+  /** 席が決まっていて、準備完了なしに、対局者がそろうと始まるルームか。 */
+  fixedSeats?: boolean;
+  tournamentAborted?: boolean;
 }): string {
   if (leaving) return LEAVING_TEXT;
   if (closed) return ROOM_CLOSED_TEXT;
   if (stopped) return STOPPED_TEXT[stopped].text;
   if (error) return error;
+  if (tournamentAborted) return "対局を取りやめました";
   if (!ready) return snapshotStatus ? "つなぎ直しています…" : "";
   const prefix = spectator ? "観戦中・" : "";
   if (snapshotStatus === "finished") return `${prefix}対局終了`;
@@ -243,7 +246,7 @@ export function statusText({
     if (startsAt !== null) {
       return `${prefix}${countdownSeconds(startsAt, serverTime)} 秒後に始まります`;
     }
-    if (rated) return `${prefix}対局者がそろうと始まります`;
+    if (fixedSeats) return `${prefix}対局者がそろうと始まります`;
     if (!allSeated) return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると始められます`;
     if (ownReady) return `ほかの人を待っています（${readyCount}/${seatCount}人）`;
     return `${prefix}${waitingReady}`;

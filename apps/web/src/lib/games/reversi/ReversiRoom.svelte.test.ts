@@ -46,6 +46,7 @@ const waiting: RoomSnapshot = {
   settings: null,
   hostId: "player0000",
   rated: null,
+  tournament: null,
   seatCount: 2,
   seats: [
     { kind: "human", playerId: "player0000" },
