@@ -47,14 +47,12 @@ function quartet(first: Candidate, rest: Candidate[], width: number) {
   return best;
 }
 
+/** ADR 0164。不安定な人がいても、CPU の強さを卓の人に合わせるため、μ の最大差が 2β 以内の人だけを入れる。 */
 function fillQuartet(first: Candidate, rest: Candidate[]) {
-  const pool = [first, ...rest];
-  if (pool.some(unstable)) return pool.slice(0, 4);
-
   const group = [first];
   let min = first.rating;
   let max = first.rating;
-  for (const other of pool.slice(1)) {
+  for (const other of rest) {
     const nextMin = Math.min(min, other.rating);
     const nextMax = Math.max(max, other.rating);
     if (nextMax - nextMin > 2 * skillPolicy.beta) continue;
@@ -91,7 +89,7 @@ export type Group = { accountIds: string[] } & (
   | { cpuCount: number; tierId: string }
 );
 
-/** ADR 0125 決定 5、0156 決定 2・3。1 ゲームの waiting の行を通し番号順に受け取る。 */
+/** ADR 0125 決定 5、0156 決定 2・3、0164。1 ゲームの waiting の行を通し番号順に受け取る。 */
 export function pairPlayers(
   rows: readonly Candidate[],
   seats: 2 | 4,
