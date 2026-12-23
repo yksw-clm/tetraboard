@@ -83,6 +83,7 @@
   look: look(),
   header: { title: shape.title, icon: shape.icon, subtitle: labels.subtitle, chips: labels.chips },
   waiting: {
+    settings: labels.waitingSettings,
     subtitle: labels.waitingSubtitle,
     note: "石の色（黒・白）は始めるときに抽選で決まります。",
     ready: "全員が準備完了になると、石の色を決めて対局が始まります",

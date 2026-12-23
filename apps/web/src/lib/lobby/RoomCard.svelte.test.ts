@@ -104,3 +104,11 @@ test("ほかの対局中はロビーのカードに戻る先を出す", async ()
     .element(screen.getByRole("link", { name: "対局へ戻る" }))
     .toHaveAttribute("href", "/rooms/in-play");
 });
+
+test("三人攻撃ありのシングルスだけはカードの設定に付記する", async () => {
+  const allowed = { ...room, threePlayerAttackProhibited: false };
+  const screen = await render(RoomCard, { room: allowed, account });
+  await expect.element(screen.getByText("シングルス・5分＋30秒・三人攻撃あり")).toBeVisible();
+  await screen.rerender({ room: { ...allowed, mode: "doubles" } });
+  await expect.element(screen.getByText("ダブルス・5分＋30秒", { exact: true })).toBeVisible();
+});

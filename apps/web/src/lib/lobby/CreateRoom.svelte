@@ -38,6 +38,7 @@
   let name = $state(untrack(() => initialName));
   let invalidName = $derived(!validRoomName(name));
   let mode = $state<LobbyMode>("singles");
+  let threePlayerAttackProhibited = $state(true);
   let main = $state(5);
   let byoyomi = $state(30);
   let error = $state(false);
@@ -50,7 +51,12 @@
     playingRoomId = undefined;
     try {
       const result = await create(
-        lobbySettings(game, mode, { mainMs: main * 60_000, byoyomiMs: byoyomi * 1_000 }),
+        lobbySettings(
+          game,
+          mode,
+          { mainMs: main * 60_000, byoyomiMs: byoyomi * 1_000 },
+          threePlayerAttackProhibited,
+        ),
         name,
       );
       playingRoomId = result?.roomId;
@@ -71,6 +77,8 @@
     </div>
     <RoomSettingsFields
       modes={game.modes}
+      showThreePlayerAttack={game.id === "four-shogi"}
+      bind:threePlayerAttackProhibited
       defaultName={initialName}
       {invalidName}
       bind:name

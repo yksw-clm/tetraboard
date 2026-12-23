@@ -16,7 +16,7 @@ const stoneSides = { first: "黒（先手）", second: "白（後手）" } as co
 
 /**
  * ロビーに並べる 6 ゲーム（ADR 0030 の決定 2）。`fixed` は、作成のシートで選ばせない
- * ゲームごとの設定。四人将棋の三人攻撃禁止と、五目並べの禁手（黒だけ、ADR 0024）は有効にする。
+ * ゲームごとの設定。五目並べの禁手（黒だけ、ADR 0024）は有効にする。
  */
 export const lobbyGames = [
   {
@@ -26,7 +26,7 @@ export const lobbyGames = [
     seats: 4,
     modes: both,
     canAddCpu: true,
-    fixed: { threePlayerAttackProhibited: true },
+    fixed: {},
     practice: { levels },
   },
   {
@@ -88,6 +88,16 @@ export function lobbyGame(id: string) {
 }
 
 /** 作成のシートで選んだ値と、ゲームの固定の設定を合わせる。モードはモードのあるゲームにだけ入れる。 */
-export function lobbySettings(game: LobbyGame, mode: LobbyMode, timeControl: TimeControl) {
-  return { ...game.fixed, ...(game.modes.length > 1 ? { mode } : {}), timeControl };
+export function lobbySettings(
+  game: LobbyGame,
+  mode: LobbyMode,
+  timeControl: TimeControl,
+  threePlayerAttackProhibited = true,
+) {
+  return {
+    ...game.fixed,
+    ...(game.modes.length > 1 ? { mode } : {}),
+    ...(game.id === "four-shogi" ? { threePlayerAttackProhibited } : {}),
+    timeControl,
+  };
 }

@@ -5,6 +5,7 @@
   import Button from "@tetraboard/ui/Button";
   import Menu from "@tetraboard/ui/Menu";
   import FitText from "@tetraboard/ui/FitText";
+  import type { WaitingSetting } from "#lib/games/shared/presentation.ts";
   import type { SettingsChange } from "#lib/games/shared/room-settings.ts";
   import type { RoomCommand } from "./connection";
   import { chairName, cpuLabel, type Chair, type CpuOption } from "./presentation";
@@ -12,8 +13,7 @@
     roomName,
     chairs,
     note,
-    modeLabel,
-    timeLabel,
+    settings,
     settingsNotice,
     editSettings,
     options,
@@ -29,8 +29,7 @@
     roomName: string;
     chairs: readonly Chair[];
     note: string;
-    modeLabel?: string;
-    timeLabel: string;
+    settings: readonly WaitingSetting[];
     settingsNotice?: SettingsChange & { readyCleared: boolean };
     editSettings?: (event: MouseEvent) => void;
     options: readonly CpuOption[];
@@ -53,15 +52,14 @@
       {filled}/{chairs.length}人
     </span>
   </h2>
-  {#if modeLabel || timeLabel || editSettings}
+  {#if settings.length || editSettings}
     <div class="settings">
       <div class="chips">
-        {#if modeLabel}<span class="chip" class:changed={settingsNotice?.modeChanged}>
-            {modeLabel}
-          </span>{/if}
-        {#if timeLabel}<span class="chip" class:changed={settingsNotice?.timeChanged}>
-            {timeLabel}
-          </span>{/if}
+        {#each settings as { key, label } (key)}
+          <span class="chip" class:changed={settingsNotice?.changedKeys.includes(key)}>
+            {label}
+          </span>
+        {/each}
       </div>
       {#if editSettings}
         <div class="edit">
@@ -336,6 +334,13 @@
     .panel:has(.settings) {
       padding: var(--s2) var(--s3);
       --wait-row-min: var(--control-sm);
+    }
+    /* 375×500 でも、外した局のチップ 3 つと「設定を変える」を 1 行に収める。 */
+    .chip {
+      padding-inline: var(--s1);
+    }
+    .edit :global(.button) {
+      padding-inline: var(--s2);
     }
     .row + .row {
       margin-top: 2px;

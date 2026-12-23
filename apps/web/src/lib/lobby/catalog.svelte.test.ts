@@ -36,11 +36,13 @@ describe("ロビーのゲームの一覧", () => {
   it("6 ゲームすべてで、作成のシートが作る設定がそのゲームの規則を通る", () => {
     expect(lobbyGames.map(({ id }) => id).toSorted()).toEqual([...rules.keys()].toSorted());
     const cases = lobbyGames.flatMap((game) =>
-      game.modes.map((mode) => ({
-        game: game.id,
-        mode,
-        settings: lobbySettings(game, mode, timeControl),
-      })),
+      game.modes.flatMap((mode) =>
+        (game.id === "four-shogi" ? [true, false] : [undefined]).map((restriction) => ({
+          game: game.id,
+          mode,
+          settings: lobbySettings(game, mode, timeControl, restriction),
+        })),
+      ),
     );
     expect(
       cases.map(({ game, mode, settings }) => ({
