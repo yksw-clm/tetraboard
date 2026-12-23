@@ -88,6 +88,7 @@
   {@const note = notes.get(seat)}
   {@const change = ratedSeatResult(rated?.info, seat)}
   {#if chair}
+    {@const name = chairName(chair)}
     {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
     <li class:mine={seat === ownSeat}>
       {#if !grouped && !twoPlayer}<b class:first={rank === 1}>{rank}</b>{/if}
@@ -105,7 +106,10 @@
         </Avatar>
       </div>
       <div class="player-name">
-        <FitText text={chairName(chair)} wrap={!!rated} maxLines={2} />
+        <FitText text={name} wrap={!!rated} maxLines={2} />
+        {#if chair.kind === "cpu" && !name.includes("CPU")}<span class="visually-hidden">
+            （CPU）
+          </span>{/if}
         <PremiumNameSuffix {premium} />
         {#if seat !== ownSeat && playerLinks && (chair.kind === "self" || chair.kind === "other") && chair.accountId && !chair.deleted && !chair.recordOnly}
           <PlayerMenu
@@ -190,6 +194,14 @@
 </Overlay>
 
 <style>
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   section {
     --result-row: 44px;
     --result-avatar: 28px;
