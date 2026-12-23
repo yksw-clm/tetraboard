@@ -88,11 +88,31 @@ export type DisplayClock = {
   running: { seat: number; since: number } | null;
   timeControl: { byoyomiMs: number };
 };
-export function remainingTime(clock: DisplayClock, seat: number, serverTime: number): number {
+function remainingMainTime(clock: DisplayClock, seat: number, serverTime: number): number {
   const main = clock.remainingMs[seat] ?? 0;
-  if (clock.running?.seat !== seat) return main || clock.timeControl.byoyomiMs;
-  const remaining = main - Math.max(0, serverTime - clock.running.since);
-  return remaining > 0 ? remaining : Math.max(0, clock.timeControl.byoyomiMs + remaining);
+  if (clock.running?.seat !== seat) return main;
+  return main - Math.max(0, serverTime - clock.running.since);
+}
+
+function visibleTime(main: number, byoyomiMs: number): number {
+  return main > 0 ? main : Math.max(0, byoyomiMs + main);
+}
+
+export function remainingTime(clock: DisplayClock, seat: number, serverTime: number): number {
+  return visibleTime(remainingMainTime(clock, seat, serverTime), clock.timeControl.byoyomiMs);
+}
+
+export function lowTime(clock: DisplayClock, seat: number, serverTime: number): boolean {
+  const main = remainingMainTime(clock, seat, serverTime);
+  return isLowTime(main, clock.timeControl.byoyomiMs);
+}
+
+function isLowTime(main: number, byoyomiMs: number): boolean {
+  return visibleTime(main, byoyomiMs) <= (main > 0 ? 30_000 : 5_000);
+}
+
+export function startingLowTime(timeControl: { mainMs: number; byoyomiMs: number }): boolean {
+  return isLowTime(timeControl.mainMs, timeControl.byoyomiMs);
 }
 /** 始まる前の席の札に出す時間。持ち時間がなければ秒読みを出す（remainingTime と同じ考え）。 */
 export function startingTime(timeControl: { mainMs: number; byoyomiMs: number }): number {

@@ -15,6 +15,7 @@
     chairName,
     cpuLabel,
     formatTime,
+    lowTime,
     remainingTime,
     seatAt,
     seatPositions,
@@ -151,7 +152,7 @@
     note={note?.kind === "info" ? note.label : undefined}
     badge={snapshot && !waiting && seats.badge ? badge : undefined}
     clock={chair?.kind === "empty" || ms === undefined ? undefined : formatTime(ms)}
-    low={ms !== undefined && ms <= 30000}
+    low={seats.clock ? lowTime(seats.clock, seat, serverTime) : waiting && view.waiting.startingLow}
     ready={waiting && snapshot?.readySeats.includes(seat)}
     turn={!!snapshot?.pendingSeats.includes(seat)}
     host={chair?.kind === "self" || chair?.kind === "other" ? chair.host : false}

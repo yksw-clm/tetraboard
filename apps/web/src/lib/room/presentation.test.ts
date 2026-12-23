@@ -3,10 +3,12 @@ import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { autoAvatar, avatarPresets } from "#lib/profile/avatars.ts";
 import {
   formatTime,
+  lowTime,
   ratedIntroCountdown,
   ratedIntroSeats,
   readSeats,
   remainingTime,
+  startingLowTime,
   startingTime,
   statusText,
 } from "./presentation";
@@ -134,6 +136,38 @@ test("持ち時間から秒読みに切り替え、0 で止める", () => {
 test("始まる前の時間は、持ち時間がなければ秒読みにする", () => {
   expect(startingTime({ mainMs: 600_000, byoyomiMs: 0 })).toBe(600_000);
   expect(startingTime({ mainMs: 0, byoyomiMs: 30_000 })).toBe(30_000);
+});
+
+test("持ち時間は 30 秒、使い切ったあとの秒読みは 5 秒から赤くする", () => {
+  const clock = {
+    remainingMs: [60_000],
+    running: { seat: 0, since: 0 },
+    timeControl: { byoyomiMs: 30_000 },
+  };
+  expect(lowTime(clock, 0, 29_999)).toBe(false);
+  expect(lowTime(clock, 0, 30_000)).toBe(true);
+  expect(lowTime(clock, 0, 60_000)).toBe(false);
+  expect(lowTime(clock, 0, 84_999)).toBe(false);
+  expect(lowTime(clock, 0, 85_000)).toBe(true);
+});
+
+test("秒読みだけの時計は残り 5 秒から赤くする", () => {
+  const clock = {
+    remainingMs: [0, 0],
+    running: { seat: 0, since: 0 },
+    timeControl: { byoyomiMs: 30_000 },
+  };
+  expect(lowTime(clock, 0, 24_999)).toBe(false);
+  expect(lowTime(clock, 0, 25_000)).toBe(true);
+  expect(lowTime(clock, 1, 25_000)).toBe(false);
+});
+
+test("始まる前も表示する時間に応じた境目で赤くする", () => {
+  expect(startingLowTime({ mainMs: 30_001, byoyomiMs: 0 })).toBe(false);
+  expect(startingLowTime({ mainMs: 30_000, byoyomiMs: 0 })).toBe(true);
+  expect(startingLowTime({ mainMs: 0, byoyomiMs: 30_000 })).toBe(false);
+  expect(startingLowTime({ mainMs: 0, byoyomiMs: 5_001 })).toBe(false);
+  expect(startingLowTime({ mainMs: 0, byoyomiMs: 5_000 })).toBe(true);
 });
 
 const statusDefaults = {

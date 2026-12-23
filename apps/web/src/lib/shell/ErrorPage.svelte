@@ -1,15 +1,25 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
 
-  let { status, roomNotFound = false }: { status: number; roomNotFound?: boolean } = $props();
+  let {
+    status,
+    roomNotFound = false,
+    matchPublicId,
+  }: {
+    status: number;
+    roomNotFound?: boolean;
+    matchPublicId?: string;
+  } = $props();
   const title = $derived(
-    roomNotFound
-      ? "ルームが見つかりません"
-      : status === 404
-        ? "ページが見つかりません"
-        : status === 410
-          ? "このページはなくなりました"
-          : "問題が起きました",
+    matchPublicId
+      ? "対局は終わりました"
+      : roomNotFound
+        ? "ルームが見つかりません"
+        : status === 404
+          ? "ページが見つかりません"
+          : status === 410
+            ? "このページはなくなりました"
+            : "問題が起きました",
   );
 </script>
 
@@ -18,21 +28,38 @@
 <main>
   <h1>{title}</h1>
   <p>
-    {roomNotFound
-      ? "ルームが終わったか、URL が違います。"
-      : status === 404
-        ? "URL が正しいか確認してください。"
-        : status === 410
-          ? "ロビーからゲームを選んで遊べます。"
-          : "しばらくしてから、もう一度お試しください。"}
+    {matchPublicId
+      ? "ルームは閉じました。棋譜で結果と手順を見られます。"
+      : roomNotFound
+        ? "ルームが終わったか、URL が違います。"
+        : status === 404
+          ? "URL が正しいか確認してください。"
+          : status === 410
+            ? "ロビーからゲームを選んで遊べます。"
+            : "しばらくしてから、もう一度お試しください。"}
   </p>
-  <Button href="/" variant="primary">ロビーへ</Button>
+  {#if matchPublicId}
+    <div class="actions">
+      <Button href={`/matches/${encodeURIComponent(matchPublicId)}`} variant="primary">
+        棋譜を見る
+      </Button>
+      <Button href="/">ロビーへ</Button>
+    </div>
+  {:else}
+    <Button href="/" variant="primary">ロビーへ</Button>
+  {/if}
 </main>
 
 <style>
   main {
     padding: var(--s8) var(--s4);
     text-align: center;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--s3);
   }
   h1 {
     margin: 0;

@@ -167,6 +167,7 @@
     closed || stopped || !ready ? null : ratedIntroCountdown(snapshot, serverTime),
   );
   // レート戦のルームは準備完了を受けない（ADR 0121 の決定 2）。
+  const inviteLabel = $derived(snapshot?.rated ? "観戦に呼ぶ" : "友達を呼ぶ");
   const statusReady = $derived(waiting && !closed && ownSeat !== null && !snapshot?.rated);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
@@ -414,6 +415,7 @@
     {ready}
     {join}
     invite={canInvite ? invite : undefined}
+    {inviteLabel}
     {send}
   />
 {/snippet}
@@ -482,6 +484,7 @@
     header={view.header}
     roomName={practice ? "CPU と練習" : snapshot?.name}
     share={canInvite ? invite : undefined}
+    shareAriaLabel={inviteLabel}
     {roomId}
     {waiting}
     waitingSubtitle={view.waiting.subtitle}
@@ -571,11 +574,14 @@
 
 {#if shareOpen && canInvite && snapshot}
   <ShareSheet
-    label="友達を呼ぶ"
-    lead="URL を送ると、友達がこのルームに入れます。"
+    label={inviteLabel}
+    lead={snapshot.rated
+      ? "URL を送ると、友達がこの対局を観戦できます。"
+      : "URL を送ると、友達がこのルームに入れます。"}
     url={shareUrl}
-    text={shareText(view.header.title)}
-    note={shareNote(snapshot.status, allSeated)}
+    xLabel={snapshot.rated ? "X で共有" : undefined}
+    text={shareText(view.header.title, !!snapshot.rated)}
+    note={shareNote(snapshot.status, allSeated, !!snapshot.rated)}
     close={() => (shareOpen = false)}
   />
 {/if}

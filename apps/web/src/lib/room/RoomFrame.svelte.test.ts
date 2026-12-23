@@ -259,6 +259,27 @@ test("作った直後に共有のシートを一度開き、満室になった�
   await expect.element(dialog.getByText("対局中のため、今は観戦だけできます。")).toBeVisible();
 });
 
+test("レート戦の共有シートは観戦に誘う文を出す", async () => {
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: {
+      ...snapshot,
+      rated: { aborted: false, saved: false, startDeadline: null, seats: [], result: null },
+    },
+  });
+  await screen.getByRole("button", { name: "観戦に呼ぶ" }).click();
+  const dialog = screen.getByRole("dialog", { name: "観戦に呼ぶ" });
+  await expect
+    .element(dialog.getByText("URL を送ると、友達がこの対局を観戦できます。"))
+    .toBeVisible();
+  await expect
+    .element(dialog.getByText("対局のレート戦を観戦できます。ブラウザですぐ見られます。"))
+    .toBeVisible();
+  await expect.element(dialog.getByText(/今は観戦だけできます/)).not.toBeInTheDocument();
+  await expect.element(dialog.getByRole("link", { name: "X で共有" })).toBeVisible();
+});
+
 const finished: RoomSnapshot = {
   ...snapshot,
   status: "finished",
