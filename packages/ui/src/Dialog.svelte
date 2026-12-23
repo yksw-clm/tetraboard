@@ -118,7 +118,7 @@
   $effect(() => {
     const wantModal = modal;
     if (dialog.open) dialog.close();
-    // 非モーダルも幕で後ろを覆うので、後ろのページを止める（ADR 0158）。
+    // 非モーダルも幕で後ろを覆うので、後ろのページを止める（ADR 0159）。
     const unlock = lockPageScroll();
     if (wantModal) dialog.showModal();
     else dialog.show();
