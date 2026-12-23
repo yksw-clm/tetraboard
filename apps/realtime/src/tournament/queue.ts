@@ -498,6 +498,13 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     const { roomId } = progress.input;
     const outcome = await formTournamentRoom(this.env.DB, this.#sql, progress, recover);
     const now = Date.now();
+    // ルームが開始を止めているあいだは、例外のときと同じく間隔を延ばしてやり直す（最長 30 秒）。
+    let releaseAt = outcome.kind === "release" ? outcome.retryAt : undefined;
+    if (outcome.kind === "release" && outcome.startPaused) {
+      const streak = (this.ctx.storage.kv.get<number>("start_paused") ?? 0) + 1;
+      this.ctx.storage.kv.put("start_paused", streak);
+      releaseAt = now + Math.min(retryMs * 2 ** (streak - 1), 30_000);
+    } else if (outcome.kind === "matched") this.ctx.storage.kv.delete("start_paused");
     const rows = this.#sql
       .exec<Player>("SELECT * FROM players WHERE room_id = ?", roomId)
       .toArray();
@@ -549,7 +556,7 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
             `UPDATE players SET state = 'waiting', room_id = NULL, disconnected_at = ?, retry_at = ?
              WHERE account_id = ?`,
             ws ? null : (row.disconnected_at ?? now),
-            outcome.kind === "release" ? (outcome.retryAt ?? null) : now + retryMs,
+            outcome.kind === "release" ? (releaseAt ?? null) : now + retryMs,
             id,
           );
           continue;

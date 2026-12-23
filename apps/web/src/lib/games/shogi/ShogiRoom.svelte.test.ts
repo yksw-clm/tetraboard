@@ -194,6 +194,34 @@ test("終局の文と負けた側の印を表示する", async () => {
   expect(screen.container.querySelector(".bottom-card")?.textContent).toContain("投了");
 });
 
+test("結果を出している間に保存が済むと、共有に棋譜の URL が出る", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  const finished = shogi.apply(start(), {
+    type: "forfeited",
+    at: Date.now(),
+    seat: 1,
+    reason: "resigned",
+  });
+  const ended = snapshotOf(finished);
+  const lastMatch = {
+    publicId: null,
+    outcome: ended.outcome!,
+    players: ended.seats.flatMap((seat) => (seat === null ? [] : [seat])),
+    yourSeat: 1,
+  };
+  transport.receive?.({ ...ended, lastMatch });
+  await expect.element(screen.getByRole("dialog", { name: "対局終了" })).toBeVisible();
+  transport.receive?.({
+    ...waiting,
+    yourSeat: 1,
+    lastMatch: { ...lastMatch, publicId: "k3m9x2p7qa" },
+  });
+  await screen.getByRole("button", { name: "共有", exact: true }).first().click();
+  const sheet = screen.getByRole("dialog", { name: "共有" });
+  await expect.element(sheet.getByText(location.origin + "/matches/k3m9x2p7qa")).toBeVisible();
+  await expect.element(screen.getByRole("dialog", { name: "対局終了" })).toBeVisible();
+});
+
 test("王手は玉の升と状態の帯に出し、駒の選択中は行き先の文を優先する", async () => {
   await page.viewport(390, 664);
   const screen = await render(RoomView, { roomId: "abc" });

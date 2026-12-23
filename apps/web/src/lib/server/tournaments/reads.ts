@@ -1,4 +1,4 @@
-import { parseTournamentSettings, tournamentStatus } from "@tetraboard/tournament";
+import { entryClosesAt, parseTournamentSettings, tournamentStatus } from "@tetraboard/tournament";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import { playerProfile } from "#lib/profile/players.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
@@ -53,6 +53,8 @@ function current(row: CurrentRow, now: number) {
     date: dateLabel(row.starts_at, now),
     start: timeLabel(row.starts_at),
     end: timeLabel(row.ends_at),
+    // 最後に対局を始める時刻（ADR 0199）。
+    lastStart: timeLabel(entryClosesAt(row.starts_at, row.ends_at)),
     clock: settings ? clockLabel(settings.timeControl) : null,
     countdown: status === "upcoming" ? countdown(row.starts_at, now) : null,
   };
@@ -215,8 +217,16 @@ export async function readTournament(
   const legacyRow = old!.results[0] as LegacyRow | undefined;
   const nextRow = next!.results[0] as CurrentRow | undefined;
   const nextTournament = nextRow ? current(nextRow, now) : null;
-  if (currentRow)
-    return { version: "current" as const, event: current(currentRow, now), next: nextTournament };
+  if (currentRow) {
+    const event = current(currentRow, now);
+    return {
+      version: "current" as const,
+      event,
+      next: nextTournament,
+      entryClosesAt:
+        event.status === "running" ? entryClosesAt(currentRow.starts_at, currentRow.ends_at) : null,
+    };
+  }
   if (!legacyRow) return null;
 
   const rows = result!.results as ResultRow[];

@@ -92,6 +92,7 @@ test.each([
       leftSeats: [],
       readySeats: cpuSeats,
       startsAt: null,
+      lastMatch: null,
       disconnectedSeats: [],
       pendingSeats: [],
       game: null,

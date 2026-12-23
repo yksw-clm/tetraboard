@@ -14,6 +14,7 @@
   import type { PageData } from "./$types";
 
   let { data }: { data: PageData } = $props();
+  const TournamentPlay = $derived(data.TournamentPlay);
   const event = $derived(data.event);
   const game = $derived(lobbyGame(event.gameId));
   const current = $derived(data.version === "current" ? data.event : null);
@@ -108,6 +109,18 @@
         {/each}
       {/if}
     </div>
+    {#if TournamentPlay && data.version === "current" && data.entryClosesAt !== null}
+      <div class="tournament-play">
+        {#key data.event.number}
+          <TournamentPlay
+            number={data.event.number}
+            account={data.account}
+            entryClosesAt={data.entryClosesAt}
+            suspended={data.suspended}
+          />
+        {/key}
+      </div>
+    {/if}
   </GreenBand>
 
   <div class="body">
@@ -149,7 +162,7 @@
             CPU が入ります。
           </p>
           <p>
-            {current.end} までに始まった対局は、最後まで指して点になります。大会の対局ではレートは動きません。
+            {current.lastStart} までに始まった対局は、最後まで指して点になります。大会の対局ではレートは動きません。
           </p>
         </section>
         {#if current.status === "finished"}
@@ -303,7 +316,17 @@
   .points :is(span, small) {
     font-size: var(--fs-small);
   }
+  /* 開催中は、帯の右の列（スマホは下）に待つカードを置く（ADR 0199）。 */
+  main :global(.body:has(> .tournament-play)) {
+    display: grid;
+    align-items: start;
+    gap: var(--s3);
+  }
   @media (min-width: 1024px) {
+    main :global(.body:has(> .tournament-play)) {
+      grid-template-columns: minmax(0, 1fr) var(--lobby-resume-actions);
+      gap: var(--s5);
+    }
     .columns {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

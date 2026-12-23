@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { lazy } from "#lib/sheet/lazy.ts";
 
+  const resultShareSheet = lazy(() => import("./ResultShareSheet.svelte"));
   const chatSheet = lazy(() => import("#lib/chat/ChatSheet.svelte"));
   const reportSheet = lazy(() => import("#lib/report/ReportSheet.svelte"));
   const settingsSheet = lazy(() => import("./RoomSettingsSheet.svelte"));
@@ -586,12 +587,18 @@
     hideResult = false;
     resultShown?.();
   }
-  let shareOpen = $state(false);
+  let shareOpen = $state<"result" | "room" | null>(null);
+  function closeShare() {
+    shareOpen = null;
+  }
+  $effect(() => {
+    if (shareOpen === "result" && !snapshot?.lastMatch) closeShare();
+  });
   let shareUrl = $state("");
   const canInvite = $derived(!practice && !closed && !!snapshot);
   function invite() {
     shareUrl = location.origin + "/rooms/" + roomId;
-    shareOpen = true;
+    shareOpen = snapshot?.lastMatch ? "result" : "room";
   }
   // 作った直後の 1 回だけ、最初のスナップショットが来たら開く（ADR 0075 の決定 2）。
   let arrivalDone = false;
@@ -670,6 +677,10 @@
     {ownReady}
     {reviewSettings}
     {myTurn}
+    tournamentNext={snapshot?.tournament &&
+    (snapshot.tournament.aborted || snapshot.tournament.youReplaced)
+      ? `/tournaments/next/${encodeURIComponent(snapshot.tournament.tournamentId)}`
+      : undefined}
     actions={statusActions}
     toggleReady={statusReady ? () => send({ type: "ready", ready: !ownReady }) : undefined}
     rematch={finished && hideResult ? practice?.rematch : undefined}
@@ -711,7 +722,7 @@
     header={view.header}
     roomName={practice ? "CPU と練習" : snapshot?.name}
     share={canInvite ? invite : undefined}
-    shareAriaLabel={inviteLabel}
+    shareAriaLabel={snapshot?.lastMatch ? "共有" : inviteLabel}
     {roomId}
     {waiting}
     waitingSubtitle={view.waiting.subtitle}
@@ -791,6 +802,7 @@
       {chairs}
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
+      tournament={snapshot.tournament}
       rated={snapshot.rated ? { gameId: snapshot.gameId, info: snapshot.rated } : undefined}
       loginHref={!practice && loginReturn && ownSeat !== null
         ? `/login?${new URLSearchParams({ returnTo: loginReturn })}`
@@ -816,17 +828,33 @@
 {/if}
 
 {#if shareOpen && canInvite && snapshot}
-  <ShareSheet
-    label={inviteLabel}
-    lead={fixedSeats
+  {@const invitation = {
+    label: inviteLabel,
+    lead: fixedSeats
       ? "URL を送ると、友達がこの対局を観戦できます。"
-      : "URL を送ると、友達がこのルームに入れます。"}
-    url={shareUrl}
-    xLabel={fixedSeats ? "X で共有" : undefined}
-    text={shareText(view.header.title, !!snapshot.rated, !!snapshot.tournament)}
-    note={shareNote(snapshot.status, allSeated, fixedSeats)}
-    close={() => (shareOpen = false)}
-  />
+      : "URL を送ると、友達がこのルームに入れます。",
+    url: shareUrl,
+    xLabel: fixedSeats ? "X で共有" : undefined,
+    text: shareText(view.header.title, !!snapshot.rated, !!snapshot.tournament),
+    note: shareNote(snapshot.status, allSeated, fixedSeats),
+    close: closeShare,
+  }}
+  {#if shareOpen === "room"}
+    <ShareSheet {...invitation} />
+  {:else if snapshot.lastMatch}
+    {@const match = snapshot.lastMatch}
+    <LazyMount load={resultShareSheet.load} failed={closeShare}>
+      {#snippet children({ default: ResultShareSheet })}
+        <ResultShareSheet
+          {match}
+          gameId={snapshot.gameId}
+          rated={!!snapshot.rated}
+          tournament={!!snapshot.tournament}
+          invite={invitation}
+        />
+      {/snippet}
+    </LazyMount>
+  {/if}
 {/if}
 
 {#if chatOpen}

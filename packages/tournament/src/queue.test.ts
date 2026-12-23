@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   departureTimes,
   entryClosesAt,
+  entryClosesAtFromEnd,
   formTournamentGroups,
   lastDepartureAt,
   nextDepartureAt,
@@ -72,4 +73,11 @@ test("起点を進めるたびに続く 15 人から選び直す", () => {
 test("CPU の基準には人間の μ の中央値を使う", () => {
   expect(tournamentCpuMedian([42, 19, 24])).toBe(24);
   expect(tournamentCpuMedian([42, 18, 24, 20])).toBe(22);
+});
+
+test("ルームが持つ終わりの時刻から受け付けを閉じる時刻を求める", () => {
+  const endsAt = 3 * interval;
+  expect(entryClosesAtFromEnd(endsAt)).toBe(2 * interval);
+  expect(entryClosesAtFromEnd(endsAt, "last_departure")).toBe(2 * interval);
+  expect(entryClosesAtFromEnd(endsAt, "end")).toBe(endsAt);
 });
