@@ -17,7 +17,8 @@ import type {
   SeatOccupant,
 } from "@tetraboard/realtime-api";
 import { findGame, type AnyGame } from "../games.ts";
-import { tournamentSettings } from "../tournament/games.ts";
+import type { TournamentPoint } from "../tournament/points.ts";
+import { tournamentGames } from "../tournament/games.ts";
 
 export interface RoomValues {
   readonly name: string;
@@ -64,6 +65,7 @@ export interface RatedRoom {
 
 export interface TournamentRoom {
   readonly tournamentId: string;
+  readonly points: readonly TournamentPoint[] | null;
   readonly endsAt: number;
   readonly cpuLevel: unknown;
   readonly replaced: readonly PlayerId[];
@@ -593,7 +595,7 @@ export function createTournamentRoom(
   if (room !== null && room.tournament === null) return reject("room_exists");
   const invalid = room === null ? "invalid_tournament_room" : "room_exists";
   const game = findGame(input.gameId);
-  const settingsForClock = tournamentSettings.get(input.gameId);
+  const settingsForClock = tournamentGames.get(input.gameId)?.settings;
   const timeControl = parseTimeControl(input.settings?.timeControl);
   if (
     game === null ||
@@ -643,7 +645,14 @@ export function createTournamentRoom(
   if (now + FIXED_COUNTDOWN_MS >= endsAt) return reject("tournament_ended");
   return createFixedRoom(input.roomId, game, settings, seats, now, {
     rated: null,
-    tournament: { tournamentId, endsAt, cpuLevel, originalSeats: seats, replaced: [] },
+    tournament: {
+      tournamentId,
+      endsAt,
+      cpuLevel,
+      originalSeats: seats,
+      replaced: [],
+      points: null,
+    },
   });
 }
 

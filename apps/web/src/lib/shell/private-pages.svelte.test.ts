@@ -36,6 +36,7 @@ test.each([
             trends: [],
             tournamentWins: [],
             knockouts: [],
+            tournaments: [],
             recent: { matches: [], before: null },
           },
         },

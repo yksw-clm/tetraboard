@@ -26,6 +26,7 @@ test.each([375, 390])("%ipx で長い名前や日時がカードからはみ出�
       trends: [],
       tournamentWins: [],
       knockouts: [],
+      tournaments: [],
       recent: {
         before: null,
         matches: [

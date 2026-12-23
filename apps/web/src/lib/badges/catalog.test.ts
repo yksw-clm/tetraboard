@@ -26,17 +26,48 @@ test("シングルスの局を数え、4 人では 1 位、2 人では勝ちを�
       { gameId: "shogi", mode: "singles", result: "draw", count: 3 },
     ],
     knockouts: [{ gameId: "four-shogi", games: 63, knockouts: 9, perfect: 2 }],
+    tournaments: [
+      { gameId: "four-shogi", count: 5 },
+      { gameId: "four-reversi", count: 1 },
+    ],
   };
-  expect(badgeCounts("four-shogi", data)).toEqual({ games: 63, wins: 2, knockouts: 9, perfect: 2 });
-  expect(badgeCounts("shogi", data)).toEqual({ games: 19, wins: 6, knockouts: 0, perfect: 0 });
+  expect(badgeCounts("four-shogi", data)).toEqual({
+    games: 63,
+    wins: 2,
+    knockouts: 9,
+    perfect: 2,
+    tournaments: 5,
+  });
+  expect(badgeCounts("shogi", data)).toEqual({
+    games: 19,
+    wins: 6,
+    knockouts: 0,
+    perfect: 0,
+    tournaments: 0,
+  });
+  expect(badgeProgress("four-shogi", data).at(-1)).toMatchObject({
+    def: { kind: "tournaments" },
+    count: 5,
+    tier: 2,
+    next: 20,
+  });
+  expect(badgeProgress("four-reversi", data).at(-1)).toMatchObject({
+    def: { kind: "tournaments" },
+    count: 1,
+    tier: 1,
+    next: 5,
+  });
   const [games] = badgeProgress("four-shogi", data);
   expect(games).toMatchObject({ def: { kind: "games" }, count: 63, tier: 2, next: 100 });
 });
 
-test("撃破数と完全優勝は四人将棋だけに出る", () => {
+test("撃破数と完全優勝は四人将棋、大会参加は四人将棋と四人リバーシに出る", () => {
   for (const game of lobbyGames) {
-    expect(badgeDefs(game.id).map(({ kind }) => kind)).toEqual(
-      game.id === "four-shogi" ? ["games", "wins", "knockouts", "perfect"] : ["games", "wins"],
-    );
+    expect(badgeDefs(game.id).map(({ kind }) => kind)).toEqual([
+      "games",
+      "wins",
+      ...(game.id === "four-shogi" ? ["knockouts", "perfect"] : []),
+      ...(game.id === "four-shogi" || game.id === "four-reversi" ? ["tournaments"] : []),
+    ]);
   }
 });

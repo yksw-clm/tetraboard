@@ -226,6 +226,15 @@ test("書き出しの時点で片付けられるゲストだけを違いから�
   expect(() => checkExport(source, target, 86400011)).toThrow(/accounts/u);
 });
 
+test("点の表を足す前の書き出しでも、片付けられるゲストを違いから外す", () => {
+  const { source, restored, target } = exportAndTarget();
+  source.exec(
+    "DROP TABLE tournament_points; INSERT INTO guest_cleanup VALUES (1, 'on', 10, '', 20)",
+  );
+  restored.exec("DROP TABLE tournament_points; INSERT INTO accounts VALUES ('guest', 11)");
+  expect(() => checkExport(source, target, 86400011)).not.toThrow();
+});
+
 test.each([
   ["期限切れのセッション", "INSERT INTO sessions VALUES ('tok', 'guest', 11, 12, 1)"],
   [
@@ -274,6 +283,7 @@ test.each([
     "INSERT INTO legacy_tournaments (id, name, game_id, starts_at, ends_at, finalized_at) VALUES ('t', '大会', 'four-shogi', NULL, NULL, 11)",
     "INSERT INTO legacy_tournament_results VALUES ('t', 'guest', 1, 12, 1)",
   ],
+  ["大会の点", "INSERT INTO tournament_points VALUES ('m', 'guest', 't', 4, 0, NULL)"],
   [
     "画像",
     "INSERT INTO avatar_images (id, account_id, format, state, created_at) VALUES ('i', 'guest', 'png', 'active', 11)",
