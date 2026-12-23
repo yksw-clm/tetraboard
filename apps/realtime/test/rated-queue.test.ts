@@ -3,12 +3,14 @@ import { env, exports } from "cloudflare:workers";
 import { ratedQueueSettings } from "@tetraboard/rating/public";
 import {
   ratedQueueClose,
+  TICKET_PROTOCOL,
   type MatchQueueRpc,
   type RatedQueueMessage,
   type GameRoomRpc,
 } from "@tetraboard/realtime-api";
 import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { ratedEntryGraceMs, resolveRatedEntries } from "@tetraboard/rating-store";
+import { findGame } from "../src/games.ts";
 import { saveProgress, type Player } from "../src/rated/storage.ts";
 import { MatchQueue } from "../src/rated/match-queue.ts";
 import { GameRoom } from "../src/room/game-room.ts";
@@ -16,14 +18,17 @@ import { START_SWITCH_NAME } from "../src/start-switch.ts";
 import { handleRequest } from "../src/ws-route.ts";
 import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
 import { snapshot, connect, pendingPlayer } from "./rated-room-fixture.ts";
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 
-vi.hoisted(() => vi.resetModules());
+const openGames = vi.hoisted(() => {
+  vi.resetModules();
+  return new Set(["reversi", "shogi", "gomoku", "four-reversi", "four-shogi"]);
+});
 vi.mock("@tetraboard/rating/public", async (importOriginal) => {
-  const games = ["reversi", "shogi", "gomoku", "four-reversi"];
   return {
     ...(await importOriginal<typeof import("@tetraboard/rating/public")>()),
-    ratedOpenGames: games,
-    isRatedOpen: (id: string) => games.includes(id),
+    ratedOpenGames: [...openGames],
+    isRatedOpen: (id: string) => openGames.has(id),
   };
 });
 
@@ -74,7 +79,7 @@ function fetchTicket(token: string, gameId = "reversi") {
   return queue.fetch("https://example.com/ws/rated/" + gameId, {
     headers: {
       Upgrade: "websocket",
-      "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${token}`,
+      ...ticketProtocolHeaders(token),
     },
   });
 }
@@ -113,12 +118,12 @@ async function match() {
   expect(second?.room_id).toBe(roomId);
   await Promise.all([a.closed, b.closed]);
   expect(a.messages).toEqual([
-    { type: "waiting", others: 0, paused: false },
-    { type: "waiting", others: 1, paused: false },
+    { type: "waiting", others: 0, paused: false, cpuFill: false },
+    { type: "waiting", others: 1, paused: false, cpuFill: false },
     { type: "matched", roomId },
   ]);
   expect(b.messages).toEqual([
-    { type: "waiting", others: 1, paused: false },
+    { type: "waiting", others: 1, paused: false, cpuFill: false },
     { type: "matched", roomId },
   ]);
   expect(await entries()).toEqual(
@@ -144,28 +149,24 @@ test("券はゲームを確かめて 60 秒、1 回だけ受け付ける", async
   expect((await fetchTicket(expired)).status).toBe(401);
 });
 
-test.each(["protocol", "query"])("Worker から待ち行列につながる（%s）", async (via) => {
-  const fetchSocket = (token: string) => {
-    const url = new URL("https://example.com/ws/rated/reversi");
-    const headers = new Headers({ Upgrade: "websocket" });
-    if (via === "protocol") {
-      headers.set("Sec-WebSocket-Protocol", `tetraboard.v1, tetraboard.ticket.${token}`);
-    } else {
-      url.searchParams.set("ticket", token);
-    }
-    return handleRequest(new Request(url, { headers }), {
-      limiter: { limit: async () => ({ success: true }) },
-      rooms: exports.GameRoom,
-      queues: { getByName: () => queue },
-    });
+function fetchWorkerSocket(path: string, token?: string) {
+  const headers = {
+    Upgrade: "websocket",
+    ...(token === undefined ? {} : ticketProtocolHeaders(token)),
   };
+  return handleRequest(new Request(`https://example.com${path}`, { headers }), {
+    limiter: { limit: async () => ({ success: true }) },
+    rooms: exports.GameRoom,
+    queues: { getByName: () => queue },
+  });
+}
 
+test("Worker から待ち行列につながる", async () => {
+  const path = "/ws/rated/reversi";
   const token = await ticket("a");
-  const response = await fetchSocket(token);
+  const response = await fetchWorkerSocket(path, token);
   expect(response.status).toBe(101);
-  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(
-    via === "protocol" ? "tetraboard.v1" : null,
-  );
+  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(TICKET_PROTOCOL);
   const ws = response.webSocket;
   assert(ws);
   const message = new Promise<MessageEvent>((resolve) =>
@@ -177,11 +178,24 @@ test.each(["protocol", "query"])("Worker から待ち行列につながる（%s�
     type: "waiting",
     others: 0,
     paused: false,
+    cpuFill: false,
   });
-  expect((await fetchSocket(token)).status).toBe(401);
+  expect((await fetchWorkerSocket(path, token)).status).toBe(401);
   const expired = await ticket("b");
   vi.setSystemTime(Date.now() + 60_000);
-  expect((await fetchSocket(expired)).status).toBe(401);
+  expect((await fetchWorkerSocket(path, expired)).status).toBe(401);
+});
+
+test("クエリだけの待ち行列の券は 401 になり、サブプロトコルでまだ使える", async () => {
+  const token = await ticket("a");
+  const rejected = await fetchWorkerSocket(`/ws/rated/reversi?ticket=${token}`);
+  expect(rejected.status).toBe(401);
+  const accepted = await fetchWorkerSocket("/ws/rated/reversi", token);
+  expect(accepted.status).toBe(101);
+  const ws = accepted.webSocket;
+  assert(ws);
+  ws.accept();
+  onTestFinished(() => ws.close());
 });
 
 test("休止後も指定のセッションと旧版の接続を閉じ、待ち行列では切断として扱う", async () => {
@@ -360,10 +374,14 @@ test("止めた期間が過ぎた人は組む", async () => {
 test("参加と cancel を待っている人に知らせる", async () => {
   const a = await join("a");
   const b = await join("b");
-  await expect.poll(() => a.messages.at(-1)).toEqual({ type: "waiting", others: 1, paused: false });
+  await expect
+    .poll(() => a.messages.at(-1))
+    .toEqual({ type: "waiting", others: 1, paused: false, cpuFill: false });
   b.ws.send("cancel");
   expect(await b.closed).toMatchObject({ reason: "cancelled" });
-  await expect.poll(() => a.messages.at(-1)).toEqual({ type: "waiting", others: 0, paused: false });
+  await expect
+    .poll(() => a.messages.at(-1))
+    .toEqual({ type: "waiting", others: 0, paused: false, cpuFill: false });
 });
 
 test("スイッチで止めている間は 30 秒待つ", async () => {
@@ -374,7 +392,9 @@ test("スイッチで止めている間は 30 秒待つ", async () => {
   expect(await readAlarm(queue)).toBe(Date.now() + 30_000);
   expect(await entries()).toEqual([]);
   for (const { messages } of [a, b]) {
-    await expect.poll(() => messages.at(-1)).toEqual({ type: "waiting", others: 1, paused: true });
+    await expect
+      .poll(() => messages.at(-1))
+      .toEqual({ type: "waiting", others: 1, paused: true, cpuFill: false });
   }
   await startSwitch().resume();
   vi.setSystemTime(Date.now() + 30_000);
@@ -638,4 +658,278 @@ test("ルームが設定を断ったら行と印を消して記録する", async
   expect(await entries()).toEqual([]);
   expect(await a.closed).toMatchObject({ code: 1011 });
   expect(log).toHaveBeenCalledWith(expect.objectContaining({ code: "invalid_rated_room" }));
+});
+
+const fillMs = ratedQueueSettings["four-shogi"].fillAfterMs;
+const fourShogiTier = "four-shogi-rated-5-v1";
+
+async function expectSeats(ids: string[], cpuCount: number, tierId = fourShogiTier) {
+  const [first] = await rows();
+  assert(first?.room_id);
+  const roomId = first.room_id;
+  expect(await rows()).toMatchObject(
+    ids.map((id) => ({ account_id: prefix + id, state: "matched", room_id: roomId })),
+  );
+  expect(await entries()).toEqual(ids.map((id) => ({ account_id: prefix + id, room_id: roomId })));
+  const game = room(roomId);
+  const { seats, startsAt } = await snapshot(game);
+  expect(seats).toHaveLength(ids.length + cpuCount);
+  expect(seats.filter((seat) => seat?.kind === "cpu")).toEqual(
+    Array.from({ length: cpuCount }, () => ({ kind: "cpu", level: { rated: tierId } })),
+  );
+  expect(
+    seats.flatMap((seat) => (seat?.kind === "human" ? [seat.playerId] : [])).toSorted(),
+  ).toEqual(ids.map((id) => prefix + id));
+  expect(startsAt).toBeNull();
+  return game;
+}
+
+test.each([["a"], ["a", "b"], ["a", "b", "c"]].map((ids) => [ids] as const))(
+  "四人将棋で人間 %j の席を 20 秒で補充する",
+  async (ids) => {
+    const now = Date.now();
+    for (const id of ids) await join(id, "four-shogi");
+    await tick();
+    expect(await readAlarm(queue)).toBe(now + fillMs);
+    vi.setSystemTime(now + fillMs - 1);
+    expect(await entries()).toEqual([]);
+    vi.setSystemTime(now + fillMs);
+    expect(await runAlarmLikeProduction(queue)).toBe(true);
+    await expectSeats(ids, 4 - ids.length);
+  },
+);
+
+test("補充の組の記録から起き直すと、席順と段をそのまま使う", async () => {
+  const a = await join("a", "four-shogi");
+  const id = crypto.randomUUID();
+  const accountId = prefix + "a";
+  const tierId = "four-shogi-rated-4-v1";
+  await runInDurableObject(queue, (_, { storage }) => {
+    storage.sql.exec("UPDATE players SET state='matching',room_id=?", id);
+    saveProgress(storage.sql, id, {
+      step: "entries",
+      gameId: "four-shogi",
+      settings: ratedQueueSettings["four-shogi"].settings,
+      accountIds: [accountId],
+      order: [null, accountId, null, null],
+      tierId,
+    });
+  });
+  await evictDurableObject(queue);
+  await tick();
+  await a.closed;
+  const game = await expectSeats(["a"], 3, tierId);
+  expect((await snapshot(game)).seats[1]).toEqual({ kind: "human", playerId: accountId });
+});
+
+test.each([1, 0])("補充の %i ミリ秒前に 4 人目が並ぶと人間どうしで組む", async (before) => {
+  const now = Date.now();
+  for (const id of ["a", "b", "c"]) await join(id, "four-shogi");
+  await tick();
+  vi.setSystemTime(now + fillMs - before);
+  await join("d", "four-shogi");
+  vi.setSystemTime(now + fillMs);
+  expect(await runAlarmLikeProduction(queue)).toBe(true);
+  await expectSeats(["a", "b", "c", "d"], 0);
+});
+
+// ルームを作る直前で止め、待ち行列側の操作を割り込ませる。
+async function duringCpuCreate(interleave: (roomId: string) => Promise<void>) {
+  const createRated = GameRoom.prototype.createRated;
+  let id: string | undefined;
+  let resumed = false;
+  const spy = vi.spyOn(GameRoom.prototype, "createRated").mockImplementationOnce(async function (
+    this: GameRoom,
+    input,
+  ) {
+    id = input.roomId;
+    // 別の Durable Object で作った Promise を待たず、同じ部屋の文脈で続ける。
+    await vi.waitFor(() => assert(resumed), { interval: 1 });
+    return createRated.call(this, input);
+  });
+  vi.setSystemTime(Date.now() + fillMs);
+  const alarm = runAlarmLikeProduction(queue);
+  try {
+    await vi.waitFor(() => assert(id), { interval: 1 });
+    assert(id);
+    await interleave(id);
+  } finally {
+    resumed = true;
+    expect(await alarm).toBe(true);
+  }
+  expect(spy).toHaveBeenCalledTimes(1);
+  return id;
+}
+
+test("補充の組を作っている間に並んだ人は別に待つ", async () => {
+  await join("a", "four-shogi");
+  const id = await duringCpuCreate(async (roomId) => {
+    await join("b", "four-shogi");
+    expect(await rows()).toMatchObject([
+      { account_id: prefix + "a", state: "matching", room_id: roomId },
+      { account_id: prefix + "b", state: "waiting", room_id: null },
+    ]);
+  });
+  await tick();
+  expect(await rows()).toMatchObject([
+    { account_id: prefix + "a", state: "matched", room_id: id },
+    { account_id: prefix + "b", state: "waiting", room_id: null },
+  ]);
+  expect(await entries()).toEqual([{ account_id: prefix + "a", room_id: id }]);
+});
+
+test("補充の組を作っている間の cancel は、開始前の退室で取りやめる", async () => {
+  queue = exports.MatchQueue.getByName("rated");
+  const a = await join("a", "four-shogi");
+  const id = await duringCpuCreate(async () => {
+    a.ws.send("cancel");
+    expect(await a.closed).toMatchObject({ reason: "cancelled" });
+  });
+  const game = room(id);
+  expect((await snapshot(game)).rated?.aborted).toBe(true);
+  await runAlarmLikeProduction(game);
+  expect((await rows()).filter((row) => row.account_id === prefix + "a")).toEqual([]);
+  expect(await entries()).toEqual([]);
+});
+
+test("補充の組を作っている間に切れたら、ルームの期限で取りやめる", async () => {
+  queue = exports.MatchQueue.getByName("rated");
+  const a = await join("a", "four-shogi");
+  const id = await duringCpuCreate(async () => {
+    a.ws.close();
+    await expect
+      .poll(async () => (await rows()).find((row) => row.account_id === prefix + "a"))
+      .toMatchObject({ state: "matching", disconnected_at: Date.now() });
+  });
+  const game = room(id);
+  const { rated } = await snapshot(game);
+  assert(rated?.startDeadline);
+  expect(rated.aborted).toBe(false);
+  expect(await entries()).toEqual([{ account_id: prefix + "a", room_id: id }]);
+  vi.setSystemTime(rated.startDeadline);
+  expect(await runAlarmLikeProduction(game)).toBe(true);
+  expect(await game.ratedEntryStatus({ accountId: prefix + "a" })).toBe("room_not_found");
+  expect((await rows()).filter((row) => row.account_id === prefix + "a")).toEqual([]);
+  expect(await entries()).toEqual([]);
+});
+
+test.each(["退会", "利用停止"])("補充の組で %s の人を外し、その組の印を消す", async (reason) => {
+  const accountId = prefix + "b";
+  if (reason === "退会") {
+    await env.DB.prepare("INSERT INTO deleted_accounts (account_id,deleted_at) VALUES (?,0)")
+      .bind(accountId)
+      .run();
+  } else {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(accountId),
+      env.DB.prepare(
+        "INSERT INTO account_suspensions (account_id, reason, starts_at, admin_id) VALUES (?, 'other', 0, 'admin')",
+      ).bind(accountId),
+    ]);
+  }
+
+  const a = await join("a", "four-shogi");
+  const b = await join("b", "four-shogi");
+  const create = vi.spyOn(GameRoom.prototype, "createRated");
+  vi.setSystemTime(Date.now() + fillMs);
+  expect(await runAlarmLikeProduction(queue)).toBe(true);
+  expect(await b.closed).toMatchObject({ reason: "account_deleted" });
+  expect(await rows()).toMatchObject([
+    { account_id: prefix + "a", state: "waiting", room_id: null },
+  ]);
+  expect(create).not.toHaveBeenCalled();
+  expect(await entries()).toEqual([]);
+  a.ws.send("cancel");
+  await a.closed;
+});
+
+test("開始の停止中は補充せず、解除後に補充する", async () => {
+  await startSwitch().pause(Date.now() + 60_000);
+  const a = await join("a", "four-shogi");
+  vi.setSystemTime(Date.now() + fillMs);
+  expect(await runAlarmLikeProduction(queue)).toBe(true);
+  await expect
+    .poll(() => a.messages.at(-1))
+    .toEqual({
+      type: "waiting",
+      others: 0,
+      paused: true,
+      cpuFill: true,
+    });
+  expect(await entries()).toEqual([]);
+  // 心拍の期限より先の再試行まで待てるようにつなぎ直す。
+  await join("a", "four-shogi");
+  await startSwitch().resume();
+  vi.setSystemTime(Date.now() + 30_000);
+  expect(await runAlarmLikeProduction(queue)).toBe(true);
+  await expectSeats(["a"], 3);
+});
+
+test("入口を閉じても補充中の組は終わり、その後の補充は止める", async () => {
+  await join("a", "four-shogi");
+  try {
+    const id = await duringCpuCreate(async () => {
+      await join("b", "four-shogi");
+      openGames.delete("four-shogi");
+    });
+    vi.setSystemTime(Date.now() + fillMs);
+    expect(await runAlarmLikeProduction(queue)).toBe(true);
+    expect(await entries()).toEqual([{ account_id: prefix + "a", room_id: id }]);
+    expect(await rows()).toMatchObject([
+      { account_id: prefix + "a", state: "matched", room_id: id },
+      { account_id: prefix + "b", state: "waiting", room_id: null },
+    ]);
+  } finally {
+    openGames.add("four-shogi");
+  }
+});
+
+test("段の表によって cpuFill を知らせ、段のない四人リバーシでは 20 秒たっても待つ", async () => {
+  const shogi = await join("a", "four-shogi");
+  const reversi = await join("b", "four-reversi");
+  await expect
+    .poll(() => shogi.messages.at(-1))
+    .toEqual({
+      type: "waiting",
+      others: 0,
+      paused: false,
+      cpuFill: true,
+    });
+  await expect
+    .poll(() => reversi.messages.at(-1))
+    .toEqual({
+      type: "waiting",
+      others: 0,
+      paused: false,
+      cpuFill: false,
+    });
+  vi.setSystemTime(Date.now() + fillMs);
+  expect(await runAlarmLikeProduction(queue)).toBe(true);
+  expect(await rows()).toMatchObject([
+    { account_id: prefix + "a", state: "matched" },
+    { account_id: prefix + "b", state: "waiting", room_id: null },
+  ]);
+  expect(await entries()).toMatchObject([{ account_id: prefix + "a" }]);
+});
+
+test("2 人用の段を待ち行列とルームの両方が同じゲームの定義から読む", async () => {
+  const game = findGame("reversi");
+  assert(game);
+  const tierId = "reversi-rated-1-v1";
+  Object.defineProperty(game, "ratedCpu", {
+    configurable: true,
+    value: { tiers: [{ id: tierId, rating: 1600 }], choose: () => null },
+  });
+  try {
+    const now = Date.now();
+    await join("a");
+    await tick();
+    const at = now + ratedQueueSettings.reversi.fillAfterMs;
+    expect(await readAlarm(queue)).toBe(at);
+    vi.setSystemTime(at);
+    expect(await runAlarmLikeProduction(queue)).toBe(true);
+    await expectSeats(["a"], 1, tierId);
+  } finally {
+    Reflect.deleteProperty(game, "ratedCpu");
+  }
 });

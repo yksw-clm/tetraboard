@@ -59,7 +59,11 @@ test.each([
 
 test("人数と開始停止を知らせ、成立したらルームへ進む", () => {
   const message = { type: "waiting", others: 1, paused: true } as const;
-  expect(queueMessage(message)).toEqual({ type: "state", state: message });
+  expect(queueMessage(message)).toEqual({ type: "state", state: { ...message, cpuFill: false } });
+  expect(queueMessage({ ...message, cpuFill: true })).toEqual({
+    type: "state",
+    state: { ...message, cpuFill: true },
+  });
   expect(queueMessage({ type: "matched", roomId: "room" })).toEqual({
     type: "state",
     state: { type: "room", roomId: "room" },

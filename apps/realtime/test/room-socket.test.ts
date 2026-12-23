@@ -1,16 +1,18 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
-import type {
-  ClientMessage,
-  GameRoomRpc,
-  RoomResult,
-  RoomSnapshot,
-  ServerMessage,
+import {
+  TICKET_PROTOCOL,
+  type ClientMessage,
+  type GameRoomRpc,
+  type RoomResult,
+  type RoomSnapshot,
+  type ServerMessage,
 } from "@tetraboard/realtime-api";
 import { reversi, type ReversiView } from "@tetraboard/reversi";
 import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 
 const hostId = "host";
 const guestId = "guest";
@@ -43,23 +45,16 @@ function fetchPath(path: string, headers: HeadersInit = upgrade, subnet = 0) {
   return exports.default.fetch(`https://example.com${path}`, { headers: requestHeaders });
 }
 
-function fetchSocket(name: string, ticket?: string, subnet = 0, via = "protocol") {
+function fetchSocket(name: string, ticket?: string, subnet = 0) {
   const path = `/ws/rooms/${encodeURIComponent(name)}`;
-  if (ticket === undefined) return fetchPath(path, upgrade, subnet);
-  if (via === "query") return fetchPath(`${path}?ticket=${ticket}`, upgrade, subnet);
-  return fetchPath(
-    path,
-    { ...upgrade, "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${ticket}` },
-    subnet,
-  );
+  const headers = ticket === undefined ? upgrade : { ...upgrade, ...ticketProtocolHeaders(ticket) };
+  return fetchPath(path, headers, subnet);
 }
 
-async function openSocket(name: string, ticket: string, subnet = 0, via = "protocol") {
-  const response = await fetchSocket(name, ticket, subnet, via);
+async function openSocket(name: string, ticket: string, subnet = 0) {
+  const response = await fetchSocket(name, ticket, subnet);
   expect(response.status).toBe(101);
-  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(
-    via === "protocol" ? "tetraboard.v1" : null,
-  );
+  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(TICKET_PROTOCOL);
   const ws = response.webSocket;
   assert(ws);
   const messages: (ServerMessage | "pong")[] = [];
@@ -296,7 +291,7 @@ test("入室券を一度だけ使え、不正な接続を断る", async () => {
   expect((await fetchSocket(name)).status).toBe(401);
   expect((await fetchSocket(name, "a".repeat(43))).status).toBe(401);
   expect((await fetchSocket(name, "a".repeat(2048))).status).toBe(401);
-  const nonUpgrade = await fetchPath(`/ws/rooms/${name}?ticket=${ticket}`, {});
+  const nonUpgrade = await fetchPath(`/ws/rooms/${name}`, ticketProtocolHeaders(ticket));
   expect(nonUpgrade.status).toBe(426);
   for (const path of ["/other", "/ws/rooms/", "/ws/rooms/ticket/extra"]) {
     expect((await fetchPath(path)).status).toBe(404);
@@ -307,10 +302,15 @@ test("入室券を一度だけ使え、不正な接続を断る", async () => {
   expect(reused.status).toBe(401);
   expect(reused.webSocket).toBeNull();
   expect(reused.headers.get("Sec-WebSocket-Protocol")).toBeNull();
+});
 
-  const legacy = unwrap(await room.issueTicket({ playerId: hostId }));
-  const oldTab = await openSocket(name, legacy.ticket, 0, "query");
-  expect((await oldTab.nextSnapshot()).status).toBe("waiting");
+test("クエリだけの入室券は Worker 経由のルームで 401 になる", async () => {
+  const name = "query-only-room-ticket";
+  const { room } = await createRoom(name);
+  const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
+  const response = await fetchPath(`/ws/rooms/${name}?ticket=${ticket}`);
+  expect(response.status).toBe(401);
+  expect(response.webSocket).toBeNull();
 });
 
 test("期限切れの入室券を断り、発行時に残っている期限切れの券を消す", async () => {

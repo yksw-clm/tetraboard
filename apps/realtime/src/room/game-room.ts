@@ -1347,7 +1347,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const source = await connectionSource(this.ctx.storage.kv, request);
       // ここから先は待たずに進める。数えて、受けて、古い接続を閉じるまでを 1 つの処理にする。
       if (this.#room === null) return new Response(null, { status: 401 });
-      const token = readTicket(request)?.token;
+      const token = readTicket(request);
       const ticket = token ? consumeRoomTicket(this.ctx.storage.kv, token) : null;
       if (ticket === null) return new Response(null, { status: 401 });
 

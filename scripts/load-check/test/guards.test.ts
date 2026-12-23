@@ -12,8 +12,8 @@ describe("送り先", () => {
     expect(endpoint("https://next.tetraboard.net", "/api/rooms").href).toBe(
       "https://next.tetraboard.net/api/rooms",
     );
-    expect(endpoint("https://next.tetraboard.net", "/ws/rooms/a", "t").href).toBe(
-      "wss://next.tetraboard.net/ws/rooms/a?ticket=t",
+    expect(endpoint("https://next.tetraboard.net", "/ws/rooms/a", true).href).toBe(
+      "wss://next.tetraboard.net/ws/rooms/a",
     );
   });
 

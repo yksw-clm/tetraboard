@@ -117,7 +117,7 @@ test("券でつなぎ、待っている人数を受け取る。組んでいる�
   first!.open();
   const waiting = { type: "waiting", others: 1, paused: true } as const;
   first!.message(waiting);
-  expect(state).toHaveBeenLastCalledWith(waiting);
+  expect(state).toHaveBeenLastCalledWith({ ...waiting, cpuFill: false });
 
   first!.close(ratedQueueClose.matching, "matching");
   await vi.advanceTimersByTimeAsync(2499);

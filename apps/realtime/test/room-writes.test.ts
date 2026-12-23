@@ -1,3 +1,4 @@
+import { ticketProtocolHeaders } from "./socket-headers.ts";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { fourReversi, type FourReversiView } from "@tetraboard/four-reversi";
@@ -62,8 +63,8 @@ async function createRoom(roomId: string, clockMs = mainMs, cpu = false) {
     unwrap(await room.join({ playerId: guestId }));
   }
   const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
-  const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-    headers: { Upgrade: "websocket" },
+  const { webSocket } = await room.fetch("https://example.com/", {
+    headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
   });
   assert(webSocket);
   webSocket.accept();
@@ -261,8 +262,8 @@ test("Alarm を掛け損ねたら、次の機会に必ず掛け直す", async ()
   // 失敗した時刻を掛けたものと見なさず、次の機会（席の人のつなぎ直し）で掛け直す。
   const writes = await countStorageWrites(room, async () => {
     const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
-    const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
-      headers: { Upgrade: "websocket" },
+    const { webSocket } = await room.fetch("https://example.com/", {
+      headers: { Upgrade: "websocket", ...ticketProtocolHeaders(ticket) },
     });
     assert(webSocket);
     webSocket.accept();
