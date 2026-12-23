@@ -28,6 +28,7 @@ import {
   activeSuspensionSql,
   gameVersion,
   type ChatMessage,
+  type StoredChatMessage,
   type ClientMessage,
   type CreateRatedRoomInput,
   type CreateTournamentRoomInput,
@@ -51,7 +52,7 @@ import {
   tournamentRoomSaved,
   tournamentRoomStarted,
 } from "../tournament/notifications.ts";
-import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
+import { hideChatMessage, postChat, readChatMessage, readChatMessages } from "./chat.ts";
 import { tournamentPoints } from "../tournament/points.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch, type RatedArchive } from "./archive.ts";
@@ -620,7 +621,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     });
   }
 
-  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<ChatMessage>> {
+  chatMessage(input: { readonly messageId: string }): Promise<RoomResult<StoredChatMessage>> {
     return guard("GameRoom.chatMessage", () => {
       const { messageId } = input;
       if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
@@ -628,6 +629,20 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       return message === null
         ? { ok: false, error: { code: "chat_message_not_found" } }
         : { ok: true, value: message };
+    });
+  }
+
+  hideChatMessage(input: {
+    readonly messageId: string;
+    readonly hidden: boolean;
+  }): Promise<RoomResult<{ readonly hiddenAt: number | null }>> {
+    return guard("GameRoom.hideChatMessage", () => {
+      if (this.#room === null) return { ok: false, error: { code: "room_not_found" } };
+      const sql = this.ctx.storage.sql;
+      const value = hideChatMessage(sql, input.messageId, input.hidden, Date.now());
+      if (value === null) return { ok: false, error: { code: "chat_message_not_found" } };
+      this.#broadcast(readChatMessages(sql), true);
+      return { ok: true, value };
     });
   }
 
@@ -1834,11 +1849,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     return result.ok ? { ok: true, value: null } : result;
   }
 
-  #broadcast(messages?: readonly ChatMessage[]): void {
+  #broadcast(messages?: readonly ChatMessage[], replace = false): void {
     for (const ws of this.ctx.getWebSockets()) {
       try {
         if (messages !== undefined) {
-          sendRoomMessage(ws, { type: "chat", replace: false, messages });
+          sendRoomMessage(ws, { type: "chat", replace, messages });
           continue;
         }
         const { playerId } = ws.deserializeAttachment() as RoomAttachment;

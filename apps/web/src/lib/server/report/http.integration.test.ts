@@ -1,4 +1,4 @@
-import type { ChatMessage, RoomResult } from "@tetraboard/realtime-api";
+import type { StoredChatMessage, RoomResult } from "@tetraboard/realtime-api";
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { reportResponse } from "./http";
@@ -180,13 +180,14 @@ test("発言の写しを保存し、重複、自分の発言、消えた発言�
   expect((await room.create({ roomId: chatRoomId, name, gameId, hostId: "player0" })).ok).toBe(
     true,
   );
-  const message: ChatMessage = {
+  const message: StoredChatMessage = {
     id: "message",
     playerId: "player0",
     seat: 0,
     kind: "text",
     text: "保存する本文",
     sentAt: 123,
+    hiddenAt: 456,
   };
   const send = (messageId: string) =>
     reportResponse(
@@ -200,7 +201,7 @@ test("発言の写しを保存し、重複、自分の発言、消えた発言�
         rooms: {
           getByName: () => ({
             snapshot: (input) => room.snapshot(input),
-            async chatMessage({ messageId: requestedId }): Promise<RoomResult<ChatMessage>> {
+            async chatMessage({ messageId: requestedId }): Promise<RoomResult<StoredChatMessage>> {
               if (requestedId === message.id) return { ok: true, value: message };
               if (requestedId === "own")
                 return {

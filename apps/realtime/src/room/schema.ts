@@ -129,6 +129,7 @@ const migrations = [
   );`,
   "ALTER TABLE tournament ADD COLUMN points TEXT",
   "ALTER TABLE rated_seats ADD COLUMN record TEXT;",
+  "ALTER TABLE chat_messages ADD COLUMN hidden_at INTEGER;",
 ];
 
 export function hasRoomSchema(storage: DurableObjectStorage): boolean {
