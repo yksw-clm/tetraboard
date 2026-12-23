@@ -238,6 +238,7 @@ CI の Durable Object のコードの入れ替えは `deferred` で最大 3600 �
 
 - D1 のマイグレーションは、まだ入れ替わっていないかもしれない版（直前 1 時間のうちに上げた版）すべてのコードでも動くようにします。列や表は先に足せます。削除、改名、意味の変更は、古い列や表を使うのをやめる PR を先に出し、その版のデプロイが成功してから 1 時間以上たってから、削除などの PR をマージします。
 - **画面と realtime の Worker から Durable Object を呼ぶ RPC と fetch は、まだ入れ替わっていないかもしれない版（直前 1 時間のうちに上げた版）すべての Durable Object でも動くようにします。** メソッドや引数を足すときは古い版が知らなくても動くようにします。削除や意味の変更は、呼び出し側が使うのをやめた版のデプロイが成功してから 1 時間以上たってから、その PR をマージします。
+- 本番では、使うのをやめる変更と消す変更を同じ 1 回のデプロイに入れません。消す変更は、使うのをやめた版を本番に上げてから 1 時間以上たってから、別のデプロイで上げます。1 時間はステージングと本番のそれぞれで数えます。
 - Durable Object の SQLite にあるルームの表の移行も同じ順序で行います。
 - route やカスタムドメインを変えるとき、Cron の予定（realtime の `triggers` の `scheduled`）を足す・変えるとき、Durable Object の class を追加、改名、削除するとき、ログの設定（`observability`）を変えるときは、オーナーが対象アプリで `cf deploy --mode staging` を実行します。画面では、初回と同じように `bun run build --mode staging` のあと `cf deploy --prebuilt --mode staging` を実行します。CI の `versions create` ではログの設定が反映されないため、[監視とエラーの知らせ](monitoring.md)の設定にはこの手順を使います。CI が Durable Object の class の変更で失敗した場合も、同じ手順で反映します。初回と同じように、先に `--dry-run` で変更を確かめます。
 
@@ -256,6 +257,7 @@ realtime の Worker の版を上げると、ルームの Durable Object が新�
 2. `--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` を付けます。`--durable-objects-code-update-mode immediate` は、すぐ直さないと困る誤りのときだけ使います。そのときは、全部のルームの接続が一度に切れます。
 3. 上げてから 10 分ほど、[監視](monitoring.md)の B と、画面と realtime の Worker の状態コード 429 の数を見ます。上限の binding はダッシュボードに出ないので、429 の数で見ます。
 4. 続けて何度も上げません。
+5. 上げる範囲に、列や表、Durable Object を呼ぶ形を消す変更が入るときは、それを使うのをやめた変更が前の本番のデプロイで入り、その時刻から 1 時間以上たっていることを確かめます。同じ 1 回に両方が入るなら、消す変更の手前までを先に上げ、1 時間以上たってから残りを上げます。
 
 ステージングは `main` にマージするたびに CI が上げます。ステージングで人が対局を試している間は、マージの時刻に気をつけます。
 
