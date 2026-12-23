@@ -355,7 +355,7 @@ test("表示中のカバー画像を通報に写し、画像ごとに重複を�
   const send = (reason = "inappropriate_cover") =>
     reportResponse(
       post({ target: account(player, id), reason }),
-      { accountId: sender, suspension: null },
+      { accountId: sender, tokenHash: "test-session", suspension: null },
       options,
     );
   const choose = (image: string) =>
