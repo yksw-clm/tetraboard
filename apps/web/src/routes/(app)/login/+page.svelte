@@ -7,4 +7,9 @@
 
 <PageMeta title="ログイン | TetraBoard" noindex />
 
-<LoginForm providers={data.availableProviders} error={data.error} returnTo={data.returnTo} />
+<LoginForm
+  providers={data.availableProviders}
+  error={data.error}
+  provider={data.provider}
+  returnTo={data.returnTo}
+/>

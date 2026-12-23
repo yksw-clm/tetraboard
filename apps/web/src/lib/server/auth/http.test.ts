@@ -5,6 +5,10 @@ import { assert, expect, test, vi } from "vitest";
 import { handle } from "../../../hooks.server";
 import { GET as readSession } from "../../../routes/api/session/+server";
 import { POST as merge, DELETE as discard } from "../../../routes/api/account/merge/+server";
+import {
+  POST as startLink,
+  DELETE as unlink,
+} from "../../../routes/api/account/login-methods/[provider]/+server";
 import { POST as logout } from "../../../routes/api/session/logout/+server";
 import { POST as startRoute } from "../../../routes/api/auth/[provider]/+server";
 import { GET as callbackRoute } from "../../../routes/api/auth/callback/[provider]/+server";
@@ -21,6 +25,7 @@ import { LEGACY_GUEST_COOKIE } from "../account/legacy-guest";
 import { readLogin, safeReturnTo } from "./flow";
 import type { SessionSockets } from "./end-session";
 import { callback, logout as endLogin, startLogin } from "./http";
+import { beginLink } from "./link";
 import { completeLogin } from "./login";
 import { canMerge, discardGuest, mergeGuest } from "./merge";
 import { hasSession } from "@tetraboard/account-deletion";
@@ -251,7 +256,7 @@ test("制限を超えたコールバックはプロバイダーを呼ばず手�
   const limit = vi.fn<RateLimit["limit"]>(async () => ({ success: false }));
   const result = await callback(db, incoming, null, provider.id, provider, { limit }, now);
   expect(result.status).toBe(303);
-  expect(result.headers.get("Location")).toBe("/login?error=rate_limited");
+  expect(result.headers.get("Location")).toBe("/login?error=rate_limited&provider=google");
   expect(result.headers.getSetCookie()).toEqual([
     "__Host-login=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
   ]);
@@ -298,7 +303,7 @@ test.each([
     now,
   );
   expect(result.status).toBe(303);
-  expect(result.headers.get("Location")).toBe(`/login?error=${reason}`);
+  expect(result.headers.get("Location")).toBe(`/login?error=${reason}&provider=google`);
   expect(result.headers.get("Cache-Control")).toBe("no-store");
   expect(result.headers.getSetCookie()).toEqual([
     "__Host-login=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
@@ -359,7 +364,7 @@ test("断ったログインは数えず、計測に失敗してもログイン�
   const refused = await login("usage-other", memberCookie, {
     writeDataPoint: (point) => void points.push(point),
   });
-  expect(refused.headers.get("Location")).toBe("/login?error=signed_in");
+  expect(refused.headers.get("Location")).toBe("/login?error=signed_in&provider=google");
   expect(points).toHaveLength(1);
 
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -397,10 +402,12 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
   const { member, source, guestCookie, result, sessionCookie, mergeCookie } =
     await existingLogin("merge-subject");
   await db
-    .prepare(`
+    .prepare(
+      `
     INSERT INTO account_favorite_games VALUES
       (?1, 'shogi', 1), (?1, 'gomoku', 2), (?2, 'shogi', 3)
-  `)
+  `,
+    )
     .bind(source.accountId, member.accountId)
     .run();
   expect(result.headers.get("Location")).toBe("/login/merge");
@@ -431,10 +438,12 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
     tokenHash: await hashSessionToken(readCookie(request("/", sessionCookie), "session")!),
   });
   const { results: favorites } = await db
-    .prepare(`
+    .prepare(
+      `
     SELECT account_id, game_id, created_at FROM account_favorite_games
     WHERE account_id IN (?, ?) ORDER BY game_id
-  `)
+  `,
+    )
     .bind(source.accountId, member.accountId)
     .all();
   expect(favorites).toEqual([
@@ -467,9 +476,11 @@ test("候補の確認後に統合の条件を外れると、お気に入りも�
     await db.prepare("SELECT id FROM accounts WHERE id = ?").bind(source.accountId).first("id"),
   ).toBe(source.accountId);
   const { results } = await db
-    .prepare(`
+    .prepare(
+      `
     SELECT account_id FROM account_favorite_games WHERE account_id IN (?, ?)
-  `)
+  `,
+    )
     .bind(source.accountId, member.accountId)
     .all();
   expect(results).toEqual([{ account_id: source.accountId }]);
@@ -523,9 +534,11 @@ test("引き継がないと、ゲストのアカウントを残してその資�
     tokenHash: await hashSessionToken(readCookie(request("/", sessionCookie), "session")!),
   });
   const { results } = await db
-    .prepare(`
+    .prepare(
+      `
     SELECT account_id FROM account_favorite_games WHERE account_id IN (?, ?)
-  `)
+  `,
+    )
     .bind(source.accountId, member.accountId)
     .all();
   expect(results).toEqual([{ account_id: source.accountId }]);
@@ -538,9 +551,11 @@ test("引き継がないと、ゲストの資格の行は期限を今にして�
   const endSession = vi.fn<(input: EndSessionInput) => Promise<void>>(async () => {});
   await db.batch([
     db
-      .prepare(`INSERT INTO open_rooms
+      .prepare(
+        `INSERT INTO open_rooms
       (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
-      VALUES ('discard-room', 'reversi', 'ルーム', '{}', 'playing', '[]', ?, 0, 0, 0)`)
+      VALUES ('discard-room', 'reversi', 'ルーム', '{}', 'playing', '[]', ?, 0, 0, 0)`,
+      )
       .bind(source.accountId),
     db.prepare("INSERT INTO open_room_seats VALUES ('discard-room', ?)").bind(source.accountId),
   ]);
@@ -604,7 +619,7 @@ test("引き継がないと、ゲストの資格の行は期限を今にして�
     returnTo: "/",
     now: after,
   });
-  expect(promoted.location).toBe("/login?error=signed_in");
+  expect(promoted.location).toBe("/login?error=signed_in&provider=google");
   expect(
     await db
       .prepare("SELECT 1 FROM account_identities WHERE account_id = ?")
@@ -620,7 +635,7 @@ test("ログイン中は未登録の本人 ID を断り、同じ本人または�
   const target = (await resolveSession(db, request("/", other), now)).session;
   assert(current && target);
   const rejected = await login("unregistered-member", first);
-  expect(rejected.headers.get("Location")).toBe("/login?error=signed_in");
+  expect(rejected.headers.get("Location")).toBe("/login?error=signed_in&provider=google");
   expect((await resolveSession(db, request("/", first), now)).session).toEqual(current);
   const renewed = responseCookie(await login("first-member", first), "session");
   expect((await resolveSession(db, request("/", first), now)).session).toBeNull();
@@ -670,7 +685,9 @@ test.each(["同じ本人 ID が別のアカウントに登録", "同じゲスト
       returnTo: "/",
       now,
     });
-    expect(result.location).toBe(sameSubject ? "/login/merge" : "/login?error=signed_in");
+    expect(result.location).toBe(
+      sameSubject ? "/login/merge" : "/login?error=signed_in&provider=google",
+    );
     const row = await db
       .prepare("SELECT max_age_ms FROM sessions WHERE account_id = ?")
       .bind(source.accountId)
@@ -781,9 +798,11 @@ test.each([
     const ratedRoom = crypto.randomUUID();
     await db.batch([
       db
-        .prepare(`INSERT INTO open_rooms
+        .prepare(
+          `INSERT INTO open_rooms
       (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
-      VALUES (?, 'reversi', 'ルーム', '{}', 'waiting', '[]', ?, 0, 0, 0)`)
+      VALUES (?, 'reversi', 'ルーム', '{}', 'waiting', '[]', ?, 0, 0, 0)`,
+        )
         .bind(openRoom, accountId),
       db.prepare("INSERT INTO open_room_seats VALUES (?, ?)").bind(openRoom, accountId),
       db.prepare("INSERT INTO rated_entries VALUES (?, 'shogi', ?, 0)").bind(accountId, ratedRoom),
@@ -1001,3 +1020,314 @@ test.each([false, true])(
     ]);
   },
 );
+
+const methodsPath = "/api/account/login-methods";
+const methodConfig = {
+  ...env,
+  ...settings,
+  ...otherSettings,
+  LOGIN_METHOD_RATE_LIMITER: allowLogin,
+};
+
+async function memberForMethods(subject: string) {
+  const cookie = responseCookie(await login(subject), "session");
+  const { session } = await resolveSession(db, request("/", cookie), now);
+  assert(session);
+  return { cookie, session };
+}
+
+async function addIdentity(accountId: string, provider: string, subject: string) {
+  await db
+    .prepare(
+      "INSERT INTO account_identities (provider, subject, account_id, created_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(provider, subject, accountId, now)
+    .run();
+}
+
+test.each(["linked", "in_use", "duplicate"] as const)(
+  "ログイン方法の追加の結果は %s",
+  async (expected) => {
+    const { cookie, session } = await memberForMethods(`method-member-${expected}`);
+    const discordSubject = `discord-${expected}`;
+    const other = expected === "in_use" ? await memberForMethods("method-other") : null;
+    if (other) await addIdentity(other.session.accountId, "discord", discordSubject);
+    if (expected === "duplicate") await addIdentity(session.accountId, "discord", "456");
+
+    const start = await runRoute(
+      request(`${methodsPath}/discord`, cookie, "POST"),
+      startLink,
+      methodConfig,
+    );
+    expect(start.status).toBe(303);
+    expect(start.headers.getSetCookie()[0]).toContain("; Max-Age=600; Secure");
+    const url = new URL(start.headers.get("Location")!);
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    const subject = vi.fn<() => Promise<string>>(async () => discordSubject);
+    const provider = {
+      ...loginProviders(otherSettings).find(({ id }) => id === "discord")!,
+      subject,
+    };
+    const limit = vi.fn<RateLimit["limit"]>(allowLogin.limit);
+    const usage = { writeDataPoint: vi.fn<UsageDataset["writeDataPoint"]>() };
+    const result = await callback(
+      db,
+      request(
+        `/api/auth/callback/discord?state=${url.searchParams.get("state")}&code=test`,
+        `${cookie}; ${responseCookie(start, "link")}`,
+      ),
+      session,
+      "discord",
+      provider,
+      { limit },
+      now,
+      usage,
+    );
+    expect(result.status).toBe(303);
+    expect(result.headers.get("Location")).toBe(
+      `/settings/account?link=${expected}&provider=discord`,
+    );
+    expect(result.headers.getSetCookie()).toEqual([
+      "__Host-link=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
+    ]);
+    expect(limit).toHaveBeenCalledExactlyOnceWith({ key: "login:unknown" });
+    expect(subject).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        code: "test",
+        codeVerifier: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }),
+    );
+    expect(usage.writeDataPoint).not.toHaveBeenCalled();
+    expect((await resolveSession(db, request("/", cookie), now)).session).toEqual(session);
+    const rows = await db
+      .prepare(
+        "SELECT account_id, subject FROM account_identities WHERE provider = 'discord' AND account_id = ?",
+      )
+      .bind(other?.session.accountId ?? session.accountId)
+      .all();
+    expect(rows.results).toEqual([
+      {
+        account_id: other?.session.accountId ?? session.accountId,
+        subject: expected === "duplicate" ? "456" : discordSubject,
+      },
+    ]);
+    expect(
+      await db
+        .prepare(
+          "SELECT 1 FROM account_merges WHERE source_account_id = ? OR source_account_id = ?",
+        )
+        .bind(session.accountId, other?.session.accountId ?? session.accountId)
+        .first(),
+    ).toBeNull();
+  },
+);
+
+test.each(["state", "cookie", "session", "deleted", "rate", "login", "link"] as const)(
+  "追加のコールバックで %s を判定する",
+  async (scenario) => {
+    const { cookie, session } = await memberForMethods(`method-flow-${scenario}`);
+    const { provider, fakeFetch } = fakeGoogle(
+      scenario === "deleted" ? "fresh-method" : `method-flow-${scenario}`,
+    );
+    const method = scenario === "deleted" ? { ...provider, id: "discord" as const } : provider;
+    const loginStart = await flow(provider);
+    const linkStart = await beginLink(request(), method, session);
+    const loginCookie = responseCookie(loginStart, "login");
+    const linkCookie = responseCookie(linkStart, "link");
+    const start = scenario === "login" ? loginStart : linkStart;
+    const state =
+      scenario === "state"
+        ? "wrong"
+        : new URL(start.headers.get("Location")!).searchParams.get("state");
+    const incoming = request(
+      `/api/auth/callback/${method.id}?state=${state}&code=test`,
+      [cookie, loginCookie, scenario === "cookie" ? "" : linkCookie].filter(Boolean).join("; "),
+    );
+    const current = scenario === "session" ? { ...session, tokenHash: "another-session" } : session;
+    if (scenario === "deleted") {
+      await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(session.tokenHash).run();
+    }
+    const limiter = scenario === "rate" ? { limit: async () => ({ success: false }) } : allowLogin;
+    const result = await callback(db, incoming, current, method.id, method, limiter, now);
+    const expected = {
+      state: "/login?error=expired&provider=google",
+      cookie: "/login?error=expired&provider=google",
+      session: "/settings/account?link=expired&provider=google",
+      deleted: "/settings/account?link=expired&provider=discord",
+      rate: "/settings/account?link=rate_limited&provider=google",
+      login: "/?after=login",
+      link: "/settings/account?link=linked&provider=google",
+    };
+    expect(result.headers.get("Location")).toBe(expected[scenario]);
+    const loginFlow = scenario === "state" || scenario === "cookie" || scenario === "login";
+    const cookies = result.headers.getSetCookie();
+    expect(cookies[0]).toContain(loginFlow ? "__Host-login=;" : "__Host-link=;");
+    expect(cookies.join(" ")).not.toContain(loginFlow ? "__Host-link=" : "__Host-login=");
+    expect(fakeFetch).toHaveBeenCalledTimes(
+      ["deleted", "login", "link"].includes(scenario) ? 1 : 0,
+    );
+  },
+);
+
+async function discordRows(...accountIds: string[]) {
+  const rows = await db
+    .prepare(
+      `SELECT account_id FROM account_identities WHERE provider = 'discord' AND account_id IN (${accountIds.map(() => "?").join(", ")})`,
+    )
+    .bind(...accountIds)
+    .all();
+  return rows.results;
+}
+
+test.each(["logout", "switch"] as const)(
+  "足すのを始めたあとの %s では、hooks の本当のセッションで戻っても手段を足さない",
+  async (scenario) => {
+    const { cookie, session } = await memberForMethods(`method-after-${scenario}`);
+    const start = await runRoute(
+      request(`${methodsPath}/discord`, cookie, "POST"),
+      startLink,
+      methodConfig,
+    );
+    const state = new URL(start.headers.get("Location")!).searchParams.get("state");
+    // logout はログアウトしてから、switch は同じブラウザでもうある別のアカウントにログインし直してから戻る。
+    const other = await memberForMethods(`method-after-other-${scenario}`);
+    const switched =
+      scenario === "switch"
+        ? responseCookie(await login(`method-after-other-${scenario}`, cookie), "session")
+        : null;
+    const loggedOut =
+      scenario === "logout" ? await runRoute(request(logoutPath, cookie, "POST"), logout) : null;
+    expect(loggedOut?.status ?? 204).toBe(204);
+    const current = switched ?? cookie;
+    expect((await resolveSession(db, request("/", current), now)).session?.accountId).toBe(
+      scenario === "switch" ? other.session.accountId : undefined,
+    );
+    const providerFetch = vi.fn<typeof fetch>(async () => {
+      throw new Error("プロバイダーを呼ばない");
+    });
+    vi.stubGlobal("fetch", providerFetch);
+    try {
+      const result = await runRoute(
+        request(
+          `/api/auth/callback/discord?state=${state}&code=test`,
+          `${current}; ${responseCookie(start, "link")}`,
+        ),
+        callbackRoute,
+        { ...methodConfig, LOGIN_RATE_LIMITER: allowLogin },
+      );
+      expect(result.status).toBe(303);
+      expect(result.headers.get("Location")).toBe(
+        "/settings/account?link=expired&provider=discord",
+      );
+      expect(result.headers.getSetCookie()).toContain(
+        "__Host-link=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
+      );
+      expect(providerFetch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await discordRows(session.accountId, other.session.accountId)).toEqual([]);
+  },
+);
+
+test("ほかのオリジンからの足す・外すは断り、手続きの Cookie を出さず、行も消さない", async () => {
+  const { cookie, session } = await memberForMethods("method-cross-origin");
+  await addIdentity(session.accountId, "discord", "cross-origin-discord");
+  for (const method of ["POST", "DELETE"] as const) {
+    const incoming = new Request(`${origin}${methodsPath}/discord`, {
+      method,
+      headers: { Cookie: cookie, Origin: "https://attacker.example" },
+    });
+    const result = await runRoute(incoming, method === "POST" ? startLink : unlink, methodConfig);
+    expect(result.status).toBe(403);
+    expect(result.headers.getSetCookie().join(" ")).not.toContain("link=");
+  }
+  expect(await discordRows(session.accountId)).toEqual([{ account_id: session.accountId }]);
+});
+
+test("追加と解除は同じアカウントの回数制限を使う", async () => {
+  const { cookie, session } = await memberForMethods("method-limit");
+  const limit = vi.fn<RateLimit["limit"]>(async () => ({ success: false }));
+  const config = { ...methodConfig, LOGIN_METHOD_RATE_LIMITER: { limit } };
+  const start = await runRoute(
+    request(`${methodsPath}/discord`, cookie, "POST"),
+    startLink,
+    config,
+  );
+  expect(start.headers.get("Location")).toBe(
+    "/settings/account?link=rate_limited&provider=discord",
+  );
+  const remove = await runRoute(request(`${methodsPath}/google`, cookie, "DELETE"), unlink, config);
+  expect(remove.status).toBe(429);
+  expect(await remove.json()).toEqual({ error: { code: "rate_limited" } });
+  expect(limit.mock.calls).toEqual(
+    Array.from({ length: 2 }, () => [{ key: `login-method:${session.accountId}` }]),
+  );
+});
+
+test("本人なしとゲストはログイン方法を変更できない", async () => {
+  const path = `${methodsPath}/discord`;
+  const start = await runRoute(request(path, "", "POST"), startLink, methodConfig);
+  expect(start.status).toBe(303);
+  expect(start.headers.get("Location")).toBe("/login?returnTo=%2Fsettings%2Faccount");
+  expect((await runRoute(request(path, "", "DELETE"), unlink, methodConfig)).status).toBe(401);
+  const guestCookie = cookiePair((await guest()).setCookie);
+  for (const [method, handler] of [
+    ["POST", startLink],
+    ["DELETE", unlink],
+  ] as const) {
+    const result = await runRoute(request(path, guestCookie, method), handler, methodConfig);
+    expect(result.status).toBe(403);
+    expect(await result.json()).toEqual({ error: { code: "login_required" } });
+  }
+});
+
+test("同時に外してもログイン方法が 1 つ残る", async () => {
+  const { cookie, session } = await memberForMethods("method-concurrent");
+  await addIdentity(session.accountId, "discord", "concurrent-discord");
+  const results = await Promise.all(
+    ["google", "discord"].map((provider) =>
+      runRoute(request(`${methodsPath}/${provider}`, cookie, "DELETE"), unlink, methodConfig),
+    ),
+  );
+  expect(results.map(({ status }) => status).toSorted()).toEqual([204, 409]);
+  const rejected = results.find(({ status }) => status === 409)!;
+  expect(await rejected.json()).toEqual({ error: { code: "last_method" } });
+  const remaining = await db
+    .prepare("SELECT provider FROM account_identities WHERE account_id = ?")
+    .bind(session.accountId)
+    .all();
+  expect(remaining.results).toHaveLength(1);
+  expect((await resolveSession(db, request("/", cookie), now)).session).toEqual(session);
+});
+
+test("利用停止中は追加を始められるが外せない", async () => {
+  const { cookie, session } = await memberForMethods("method-suspended");
+  await addIdentity(session.accountId, "discord", "suspended-discord");
+  await db
+    .prepare("INSERT INTO account_suspensions VALUES (?, 'spam', 0, NULL, 'admin')")
+    .bind(session.accountId)
+    .run();
+  const start = await runRoute(
+    request(`${methodsPath}/x`, cookie, "POST"),
+    startLink,
+    methodConfig,
+  );
+  expect(start.status).toBe(303);
+  expect(start.headers.getSetCookie()[0]).toContain("__Host-link=");
+  const result = await runRoute(
+    request(`${methodsPath}/discord`, cookie, "DELETE"),
+    unlink,
+    methodConfig,
+  );
+  expect(result.status).toBe(403);
+  expect(await result.json()).toEqual({ error: { code: "account_suspended" } });
+  expect(
+    await db
+      .prepare(
+        "SELECT subject FROM account_identities WHERE account_id = ? AND provider = 'discord'",
+      )
+      .bind(session.accountId)
+      .first("subject"),
+  ).toBe("suspended-discord");
+});

@@ -1,9 +1,27 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { testProfile } from "../../../../../../test/profile";
 import type { Account } from "#lib/auth.ts";
 import AccountPage from "./+page.svelte";
 import type { PageProps } from "./$types";
+
+const { page, goto, invalidateAll } = vi.hoisted(() => ({
+  page: {
+    url: new URL("https://tetraboard.net/settings/account"),
+    state: {},
+    shallow: undefined as { url: URL } | undefined,
+  },
+  goto: vi.fn<typeof import("$app/navigation").goto>(async () => {}),
+  invalidateAll: vi.fn<typeof import("$app/navigation").invalidateAll>(async () => {}),
+}));
+vi.mock("$app/state", () => ({ page }));
+vi.mock("$app/navigation", () => ({ goto, invalidateAll }));
+
+beforeEach(() => {
+  page.url = new URL("https://tetraboard.net/settings/account");
+  page.shallow = undefined;
+  vi.clearAllMocks();
+});
 
 const guest = { state: "guest", id: "guest", profile: testProfile("guest") } satisfies Account;
 const member = {
@@ -94,6 +112,16 @@ test("Google だけと 2 つのログイン方法を表示し、2 つのとき�
   await expect.element(rows.nth(2).getByText("X", { exact: true })).toBeVisible();
   await expect.element(rows.nth(2).getByText("つながっていません")).toBeVisible();
   await expect.element(hint).not.toBeInTheDocument();
+  await expect.element(rows.nth(0).getByRole("button", { name: "外す" })).toBeDisabled();
+  await expect.element(screen.getByText("最後のログイン方法は外せません。")).toBeVisible();
+  expect(
+    rows
+      .nth(1)
+      .getByRole("button", { name: "つなぐ" })
+      .element()
+      .closest("form")
+      ?.getAttribute("action"),
+  ).toBe("/api/account/login-methods/discord");
   await expect.element(screen.getByRole("heading", { name: "Premium" })).not.toBeInTheDocument();
   await expect.element(screen.getByRole("heading", { name: "ログアウトと退会" })).toBeVisible();
   await expect.element(screen.getByRole("button", { name: "ログアウト" })).toBeVisible();
@@ -154,4 +182,76 @@ test("ログアウトに失敗したときは行にエラーを表示する", as
   } finally {
     request.mockRestore();
   }
+});
+
+test("外す前に残るログイン方法を伝え、結果を行の下に表示する", async () => {
+  const fetchDelete = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response(null, { status: 204 }));
+  try {
+    const screen = await show({ ...member, providers: ["google", "discord", "x"] });
+    const row = screen.getByRole("listitem").nth(1);
+    await row.getByRole("button", { name: "外す" }).click();
+    const sheet = screen.getByRole("dialog", { name: "Discord を外しますか" });
+    await expect.element(sheet.getByRole("heading")).toHaveTextContent("Discord を外しますか");
+    await expect
+      .element(sheet.getByText("外すと、Discord ではこのアカウントにログインできなくなります。"))
+      .toBeVisible();
+    await expect
+      .element(sheet.getByText(/新しい別のアカウントができます。今の記録は引き継ぎません。/))
+      .toBeVisible();
+    await expect
+      .element(sheet.getByText("このアカウントには、Google または X でログインできます。"))
+      .toBeVisible();
+    await sheet.getByRole("button", { name: "やめる" }).click();
+    expect(fetchDelete).not.toHaveBeenCalled();
+    await row.getByRole("button", { name: "外す" }).click();
+    await sheet.getByRole("button", { name: "外す" }).click();
+    await expect.element(row.getByRole("status")).toHaveTextContent("Discord を外しました。");
+    expect(fetchDelete).toHaveBeenCalledExactlyOnceWith("/api/account/login-methods/discord", {
+      method: "DELETE",
+    });
+    expect(invalidateAll).toHaveBeenCalledOnce();
+  } finally {
+    fetchDelete.mockRestore();
+  }
+});
+
+test("置き換えたあとの URL に結果のクエリがなければ、何も出さない", async () => {
+  page.url.search = "?link=in_use&provider=x";
+  page.shallow = { url: new URL("https://tetraboard.net/settings/account") };
+  const screen = await show(member);
+  await expect.element(screen.getByRole("listitem").nth(2)).toBeVisible();
+  expect(screen.getByRole("alert").elements()).toHaveLength(0);
+  expect(goto).not.toHaveBeenCalled();
+});
+
+test("追加の結果を該当する行に出し、結果のクエリだけを消す", async () => {
+  page.url.search = "?link=in_use&provider=x&keep=1";
+  const screen = await show(member);
+  const row = screen.getByRole("listitem").nth(2);
+  await expect
+    .element(row.getByRole("alert"))
+    .toHaveTextContent("この X は、別のアカウントで使われています。");
+  // 浅い置き換えでは page.url が変わらないので、置き換えたあとの URL を読んで、二度は置き換えない。
+  expect(goto).toHaveBeenCalledExactlyOnceWith(
+    new URL("https://tetraboard.net/settings/account?keep=1"),
+    { state: {}, shallow: true, replace: true },
+  );
+});
+
+test("「つなぎました」は、その方法が今のアカウントにつながっているときだけ出す", async () => {
+  page.url.search = "?link=linked&provider=discord";
+  const missing = await show(member);
+  await expect.element(missing.getByRole("listitem").nth(1)).toBeVisible();
+  expect(missing.getByRole("status").elements()).toHaveLength(0);
+  expect(goto).toHaveBeenCalledOnce();
+  missing.unmount();
+
+  vi.clearAllMocks();
+  page.url = new URL("https://tetraboard.net/settings/account?link=linked&provider=discord");
+  const screen = await show({ ...member, providers: ["google", "discord"] });
+  await expect
+    .element(screen.getByRole("listitem").nth(1).getByRole("status"))
+    .toHaveTextContent("Discord をつなぎました。");
 });

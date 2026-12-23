@@ -15,11 +15,20 @@ export function safeReturnTo(value: unknown): string {
   return url.pathname.startsWith("//") ? "/" : url.pathname + url.search + url.hash;
 }
 
-function redirectUri(request: Request, provider: string): string {
+export function redirectUri(request: Request, provider: string): string {
   return `${new URL(request.url).origin}/api/auth/callback/${provider}`;
 }
 
-export async function beginLogin(request: Request, provider: LoginProvider, returnTo: unknown) {
+export function beginLogin(request: Request, provider: LoginProvider, returnTo: unknown) {
+  return beginAuthorization(request, provider, "login", encodeURIComponent(safeReturnTo(returnTo)));
+}
+
+export async function beginAuthorization(
+  request: Request,
+  provider: LoginProvider,
+  cookie: "login" | "link",
+  context: string,
+) {
   const state = randomToken();
   const verifier = randomToken();
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
@@ -32,10 +41,8 @@ export async function beginLogin(request: Request, provider: LoginProvider, retu
     state,
     codeChallenge,
   });
-  const value = [provider.id, state, verifier, encodeURIComponent(safeReturnTo(returnTo))].join(
-    ".",
-  );
-  return authRedirect(location.href, [setCookie(request, "login", value, 600)]);
+  const value = [provider.id, state, verifier, context].join(".");
+  return authRedirect(location.href, [setCookie(request, cookie, value, 600)]);
 }
 
 export function readLogin(request: Request, provider: string) {
