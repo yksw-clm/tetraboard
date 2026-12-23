@@ -371,7 +371,10 @@
     justify-content: center;
     gap: var(--s1);
     min-width: 0;
-    --fit-base: var(--fs-label);
+    --fit-base: var(--fs-body);
+  }
+  .actions :global(.notice-toggle .box) {
+    flex: 0 1 auto;
   }
   .actions :global(.notice-toggle[aria-pressed="true"]) {
     background: var(--c-accent-soft);
