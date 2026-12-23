@@ -289,6 +289,7 @@ test("版 1 で終局した対局を起動時に保存待ちへ移す", async ()
       DROP TABLE chat_messages;
       DROP TABLE rated_seats;
       DROP TABLE rated;
+      DROP TABLE tournament;
       ALTER TABLE room DROP COLUMN starts_at;
       ALTER TABLE room DROP COLUMN updated_at;
       ALTER TABLE room DROP COLUMN room_id;

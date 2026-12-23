@@ -8,6 +8,7 @@ export type ErrorEvent =
   | "rated_queue_notice_failed"
   | "tournament_queue_notice_failed"
   | "rating_error"
+  | "tournament_points_error"
   | "rating_conflict"
   | "open_room_index_failed"
   | "deadline_left_over"

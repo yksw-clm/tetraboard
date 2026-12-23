@@ -17,9 +17,13 @@
     trends,
     tournamentWins,
     knockouts,
+    tournaments,
     statsEntry,
     badges,
-  }: Pick<MypageData, "standings" | "ratings" | "trends" | "tournamentWins" | "knockouts"> & {
+  }: Pick<
+    MypageData,
+    "standings" | "ratings" | "trends" | "tournamentWins" | "knockouts" | "tournaments"
+  > & {
     badges: BadgeShow;
     statsEntry?: boolean | undefined;
   } = $props();
@@ -29,7 +33,7 @@
     selected ??
       lobbyGames.find(({ id }) => standings.some((row) => row.gameId === id)) ??
       lobbyGames.find(({ id }) =>
-        [...ratings, ...trends, ...tournamentWins].some((row) => row.gameId === id),
+        [...ratings, ...trends, ...tournamentWins, ...tournaments].some((row) => row.gameId === id),
       ) ??
       lobbyGames[0],
   );
@@ -145,9 +149,9 @@
       </p>
     {/if}
   {/if}
-  <p class="note">人どうしの対局とレート戦の記録です。</p>
+  <p class="note">人どうしの対局、レート戦、大会の記録です。</p>
   {#key game.id}
-    <BadgeShelf gameId={game.id} {standings} {knockouts} show={badges} />
+    <BadgeShelf gameId={game.id} {standings} {knockouts} {tournaments} show={badges} />
   {/key}
   {#if statsEntry}
     <a

@@ -41,6 +41,8 @@
     {:else if kind === "perfect"}
       <path d="M7 4.5h10l4 5L12 20 3 9.5z" fill={color} fill-opacity="0.25" />
       <path d="M3 9.5h18M9.5 4.5 8 9.5l4 10.5 4-10.5-1.5-5" />
+    {:else if kind === "tournaments"}
+      <path d="M6 20V4m0 1c5-4 8 4 13 0v9c-5 4-8-4-13 0" />
     {/if}
   </g>
 {/snippet}

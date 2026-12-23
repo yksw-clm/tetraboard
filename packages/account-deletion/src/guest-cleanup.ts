@@ -1,7 +1,12 @@
 // ADR 0157 決定 1・5。別名と時刻のパラメータは呼び出し側で固定した SQL 断片を渡す。
 
 // 期限が来れば消える行がなくても残す条件（作った時刻、記録、画像、ログイン手段、統合先）。
-function lastingGuest(alias: string, now: string, since: string): string {
+function lastingGuest(
+  alias: string,
+  now: string,
+  since: string,
+  hasTournamentPoints = true,
+): string {
   return `
     ${alias}.created_at > ${since} AND ${alias}.created_at <= ${now} - 86400000
     AND NOT EXISTS (SELECT 1 FROM account_identities WHERE account_id = ${alias}.id)
@@ -9,6 +14,7 @@ function lastingGuest(alias: string, now: string, since: string): string {
     AND NOT EXISTS (SELECT 1 FROM match_players WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM rating_changes WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM ratings WHERE account_id = ${alias}.id)
+    ${hasTournamentPoints ? `AND NOT EXISTS (SELECT 1 FROM tournament_points WHERE account_id = ${alias}.id)` : ""}
     AND NOT EXISTS (SELECT 1 FROM legacy_tournament_results WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM avatar_images WHERE account_id = ${alias}.id)
     AND NOT EXISTS (SELECT 1 FROM cover_images WHERE account_id = ${alias}.id)
@@ -38,9 +44,14 @@ export function removableGuest(alias: string, now: string, since: string): strin
  * まだ残っていて、書き出しまでに期限で消えたかもしれないので、それらは見ない。
  * 書き出しの時刻に有効なセッションがある人と、期限で消えない行がある人は外さない。
  */
-export function restoredGuest(alias: string, exportedAt: string, since: string): string {
+export function restoredGuest(
+  alias: string,
+  exportedAt: string,
+  since: string,
+  hasTournamentPoints = true,
+): string {
   return `
-    ${lastingGuest(alias, exportedAt, since)}
+    ${lastingGuest(alias, exportedAt, since, hasTournamentPoints)}
     AND NOT EXISTS (
       SELECT 1 FROM sessions WHERE account_id = ${alias}.id AND expires_at > ${exportedAt}
     )

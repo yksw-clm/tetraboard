@@ -47,6 +47,7 @@ import {
   tournamentRoomStarted,
 } from "../tournament/notifications.ts";
 import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
+import { tournamentPoints } from "../tournament/points.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch, type RatedArchive } from "./archive.ts";
 import { findGame } from "../games.ts";
@@ -172,10 +173,26 @@ function finishMatch(
   room: LoadedRoom,
   outcome: Outcome<unknown>,
   now: number,
-): RatedRoom | null {
-  sql.exec("UPDATE match SET ended_at = ?, archive_retry_at = ? WHERE ended_at IS NULL", now, now);
-  const rated = room.rated;
-  if (rated === null || rated.exclusion !== null || rated.result !== null) return rated;
+): LoadedRoom {
+  const ended = sql.exec(
+    "UPDATE match SET ended_at = ?, archive_retry_at = ? WHERE ended_at IS NULL",
+    now,
+    now,
+  );
+  const { rated, tournament } = room;
+  // 大会の点は保存待ちと同じ transaction で一度だけ出す（ADR 0172 決定 9）。
+  // この列を足す前に終局したルームでは空のままで、保存するときに計算する。
+  if (tournament !== null && tournament.points === null && ended.rowsWritten > 0) {
+    const points = tournamentPoints(
+      readMatch(sql)!.id,
+      room.values.gameId,
+      room.matchPlayers,
+      outcome,
+    );
+    sql.exec("UPDATE tournament SET points = ? WHERE points IS NULL", JSON.stringify(points));
+    return { ...room, tournament: { ...tournament, points } };
+  }
+  if (rated === null || rated.exclusion !== null || rated.result !== null) return room;
 
   // 保存待ちと同じ transaction で一度だけ確定する（ADR 0121 決定 8）。
   let result: RatedRoom["result"] = null;
@@ -191,7 +208,7 @@ function finishMatch(
     result === null ? null : JSON.stringify(result),
     exclusion,
   );
-  return { ...rated, result, exclusion };
+  return { ...room, rated: { ...rated, result, exclusion } };
 }
 
 function decideContext(): DecideContext {
@@ -294,10 +311,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       if (room !== null && room.matchPlayers.length > 0) {
         const outcome = room.game.outcome(room.state);
         if (outcome !== null) {
-          const rated = ctx.storage.transactionSync(() =>
+          this.#room = ctx.storage.transactionSync(() =>
             finishMatch(ctx.storage.sql, room, outcome, Date.now()),
           );
-          this.#room = { ...room, rated };
         }
       }
       const now = Date.now();
@@ -1344,6 +1360,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         id: match.id,
         roomId,
         tournamentId: room.tournament?.tournamentId ?? null,
+        tournamentPoints:
+          room.tournament === null
+            ? []
+            : (room.tournament.points ??
+              tournamentPoints(match.id, gameId, room.matchPlayers, outcome)),
         gameId,
         rulesVersion,
         seatCount,
@@ -1796,7 +1817,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const { storage } = this.ctx;
       if (write.kind === "create") migrate(storage);
       let firstMatch = false;
-      let rated = room.rated;
+      let savedRoom = room;
       const previous = this.#room;
       const departed =
         (write.kind === "events" || write.kind === "drop") &&
@@ -1885,7 +1906,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             write.kind === "drop" ||
             write.kind === "start")
         ) {
-          rated = finishMatch(storage.sql, room, snapshot.outcome, now);
+          savedRoom = finishMatch(storage.sql, room, snapshot.outcome, now);
         }
         if (room.startsAt !== (this.#room?.startsAt ?? null)) {
           storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", room.startsAt);
@@ -1914,7 +1935,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           );
         }
       });
-      this.#room = rated === room.rated ? room : { ...room, rated };
+      this.#room = savedRoom;
       if (write.kind === "create" && room.fixed === null) this.#recordUsage(roomCreated(room));
       if (write.kind === "seat" && room.fixed === null)
         this.#recordUsage(roomSeated(previous, room, write.occupant));
@@ -1927,7 +1948,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       );
       if (scheduleAlarm) this.#scheduleAlarmInBackground();
       this.#broadcast();
-      if (connectionsChanged || rated !== room.rated) {
+      if (connectionsChanged || savedRoom.rated !== room.rated) {
         const occupant = snapshot.yourSeat === null ? null : room.seats[snapshot.yourSeat];
         return readSnapshot(this.#room, occupant?.kind === "human" ? occupant.playerId : null);
       }

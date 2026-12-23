@@ -2,6 +2,7 @@ import { logError } from "@tetraboard/error-log";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { clientAddress } from "@tetraboard/client-address";
 import { writeUsage, type UsageDataset } from "@tetraboard/usage-events";
+import { isProviderId } from "#lib/auth.ts";
 import { getAccount } from "../account/account";
 import { readCookie, setCookie } from "../account/cookie";
 import { legacyGuestHash } from "../account/legacy-guest";
@@ -10,6 +11,7 @@ import { readBody } from "../read-body";
 import { readAccountSeats } from "../room/account-seats";
 import { endSessionInBackground, type SessionSockets } from "./end-session";
 import { authRedirect, beginLogin, readLogin } from "./flow";
+import { completeLink, linkRedirect, readLink } from "./link";
 import { completeLogin } from "./login";
 import type { LoginProvider } from "./providers";
 
@@ -32,11 +34,21 @@ export async function callback(
   sockets?: SessionSockets,
 ) {
   const url = new URL(request.url);
-  const clear = setCookie(request, "login", "", 0);
-  const fail = (reason: string) => authRedirect(`/login?error=${reason}`, [clear]);
+  const state = url.searchParams.get("state");
+  const id = isProviderId(providerId) ? providerId : null;
+  const link = id ? readLink(request, id) : null;
+  const linking = link?.state === state ? link : null;
+  const clear = setCookie(request, linking ? "link" : "login", "", 0);
+  const fail = (reason: "cancelled" | "expired" | "failed" | "rate_limited") =>
+    linking && id
+      ? linkRedirect(id, reason, [clear])
+      : authRedirect(`/login?error=${reason}${id ? `&provider=${id}` : ""}`, [clear]);
+  if (linking && (!session || session.tokenHash !== linking.sessionTokenHash))
+    return fail("expired");
   if (url.searchParams.has("error")) return fail("cancelled");
-  const flow = readLogin(request, providerId);
-  if (!flow || flow.state !== url.searchParams.get("state")) return fail("expired");
+  const login = linking ? null : readLogin(request, providerId);
+  const flow = linking ?? login;
+  if (!flow || flow.state !== state) return fail("expired");
   const code = url.searchParams.get("code");
   if (!code || !provider) return fail("failed");
   try {
@@ -49,6 +61,11 @@ export async function callback(
       codeVerifier: flow.codeVerifier,
       redirectUri: flow.redirectUri,
     });
+    if (!login) {
+      if (!session) return fail("expired");
+      const result = await completeLink(db, session, provider.id, subject, now ?? Date.now());
+      return linkRedirect(provider.id, result, [clear]);
+    }
     const result = await completeLogin({
       db,
       request,
@@ -56,7 +73,7 @@ export async function callback(
       token: readCookie(request, "session"),
       provider: provider.id,
       subject,
-      returnTo: flow.returnTo,
+      returnTo: login.returnTo,
       now: now ?? Date.now(),
       ...(sockets === undefined ? {} : { sockets }),
     });

@@ -15,6 +15,7 @@
     gameId,
     standings,
     knockouts,
+    tournaments,
     show,
   }: BadgeData & {
     gameId: BadgeGameId;
@@ -23,7 +24,7 @@
 
   let openKind = $state<BadgeKind>();
   const gameName = $derived(lobbyGame(gameId)?.name);
-  const progress = $derived(badgeProgress(gameId, { standings, knockouts }));
+  const progress = $derived(badgeProgress(gameId, { standings, knockouts, tournaments }));
   const earned = $derived(progress.filter(({ tier }) => tier > 0));
   const visible = $derived(show === "progress" ? progress : earned);
   const detail = $derived(visible.find(({ def }) => def.kind === openKind));
