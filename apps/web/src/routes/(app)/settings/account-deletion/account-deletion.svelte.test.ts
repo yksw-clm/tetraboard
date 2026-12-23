@@ -59,3 +59,41 @@ test("利用停止中は退会の代わりに運営への連絡を案内する",
     .element(screen.getByRole("button", { name: "退会する", exact: true }))
     .not.toBeInTheDocument();
 });
+
+const premiumLine = "Premium の契約。退会したときに終わり、残りの期間の返金はしません";
+
+test.each([
+  ["member", 1],
+  ["payment", 1],
+  ["offer", 0],
+  [undefined, 0],
+] as const)("Premium の欄が %s なら契約の一言を %i 行出す", async (premiumMenu, count) => {
+  const screen = await render(AccountDeletion, {
+    params: {},
+    data: { ...data, ...(premiumMenu ? { premiumMenu } : {}) },
+  });
+  await expect.element(screen.getByText("消えるもの")).toBeVisible();
+  expect(screen.getByText(premiumLine).elements()).toHaveLength(count);
+});
+
+test("Premium の契約を止められなかったときは、退会していないと伝える", async () => {
+  vi.spyOn(window, "fetch").mockResolvedValue(
+    Response.json({ error: { code: "premium_unavailable" } }, { status: 503 }),
+  );
+  const screen = await render(AccountDeletion, {
+    params: {},
+    data: { ...data, premiumMenu: "member" as const },
+  });
+  await screen
+    .getByRole("textbox", { name: "確かめのため「退会する」と入力してください" })
+    .fill("退会する");
+  await screen.getByRole("button", { name: "退会する", exact: true }).click();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent(
+      "Premium の契約を止められなかったため、退会していません。時間をおいてもう一度お試しください。",
+    );
+  await expect
+    .element(screen.getByRole("heading", { name: "退会しました" }))
+    .not.toBeInTheDocument();
+});

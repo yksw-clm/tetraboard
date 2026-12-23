@@ -2,6 +2,7 @@ import { reversi } from "@tetraboard/reversi";
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { autoAvatar } from "#lib/profile/avatars.ts";
+import { fakeStripe } from "../../../../test/fake-stripe";
 import { DELETE } from "../../../routes/api/account/+server";
 import { isAdmin } from "../admin/auth";
 import { findAdminUser } from "../admin/user-detail";
@@ -112,8 +113,21 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
   await env.DB.prepare("INSERT INTO account_suspensions VALUES (?, 'spam', 0, 1, 'admin')")
     .bind(id)
     .run();
-  const response = await remove(cookie);
+  const stripe = fakeStripe();
+  stripe.customers.set("cus_deletion", { id: "cus_deletion" });
+  vi.stubGlobal("fetch", stripe.fetch);
+  const stripeEnv = {
+    ...env,
+    STRIPE_SECRET_KEY: "sk_test_fake",
+    STRIPE_WEBHOOK_SECRET: "whsec_fake",
+    STRIPE_PRICE_MONTH: "price_month",
+    STRIPE_PRICE_YEAR: "price_year",
+  };
+  const response = await (withEnv(stripeEnv, () => remove(cookie)) as Promise<Response>).finally(
+    () => vi.unstubAllGlobals(),
+  );
   expect(response.status).toBe(204);
+  expect(stripe.customers.has("cus_deletion")).toBe(false);
   expect(response.headers.getSetCookie()).toEqual([
     "__Host-session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
     "__Host-guest-merge=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
