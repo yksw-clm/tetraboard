@@ -4,7 +4,7 @@ import { practiceName } from "#lib/practice/match.ts";
 
 export const ogpWidth = 1200;
 export const ogpHeight = 630;
-export const ogpImageVersion = 3;
+export const ogpImageVersion = 4;
 export const ogpImageExtension = "jpg";
 
 export const homeMeta = {
