@@ -44,7 +44,8 @@
 
 <style>
   .appearance-overlay {
-    --c-scrim: rgb(0 0 0 / 14%);
+    /* 選びながら盤の色を見比べられるよう、後ろを暗くしない。外を押すと閉じるのは今のまま。 */
+    --c-scrim: transparent;
     --app-drawer-width: 360px;
     --dialog-width: 480px;
   }

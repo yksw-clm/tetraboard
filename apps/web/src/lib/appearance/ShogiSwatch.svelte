@@ -26,14 +26,14 @@
   .swatch {
     display: block;
     width: 100%;
-    border: 1px solid var(--c-wood-border);
+    border: 1px solid var(--c-wood-border, #c9a058);
     border-radius: var(--r-chip);
-    background-color: var(--c-wood);
+    background-color: var(--c-wood, #e2a62c);
     background-size: cover;
   }
   path {
     fill: none;
-    stroke: var(--c-wood-line);
+    stroke: var(--c-wood-line, #3a2a10);
     stroke-width: var(--shogi-grid-width, 0.02);
   }
 </style>
