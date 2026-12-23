@@ -1,4 +1,4 @@
-import type { Outcome, Seat } from "@tetraboard/game-core";
+import type { Outcome, Seat, TimeControl } from "@tetraboard/game-core";
 
 import { parsePlainText } from "./text.ts";
 
@@ -75,6 +75,44 @@ export function activeHumanSeatSql(seatsColumn: string): string {
 /** ルームの進行状況。 */
 export type RoomStatus = "waiting" | "playing" | "finished";
 
+/** 大会のルームを作るときの指定（ADR 0179 決定 1）。CPU の強さは、CPU の席と替える席のすべてに使う。 */
+export interface CreateTournamentRoomInput {
+  readonly roomId: string;
+  readonly tournamentId: string;
+  readonly gameId: string;
+  readonly settings: { readonly timeControl: TimeControl };
+  readonly endsAt: number;
+  readonly cpuLevel: unknown;
+  readonly seats: readonly (
+    | { readonly kind: "human"; readonly playerId: PlayerId }
+    | { readonly kind: "cpu" }
+  )[];
+}
+
+export interface TournamentRoomInfo {
+  readonly tournamentId: string;
+  readonly endsAt: number;
+  readonly startDeadline: number | null;
+  readonly aborted: boolean;
+  readonly saved: boolean;
+  /** 見ている人が、始まるまでに席に着かず、CPU に替わった人か（ADR 0179 決定 7）。 */
+  readonly youReplaced: boolean;
+}
+
+/** 大会のルームを取りやめた理由。誰もつながらない、全員退室、終わりの時刻、開始を止めている。 */
+export type TournamentAbortReason = "nobody" | "left" | "ended" | "paused";
+
+/** 大会の待ち合わせ（TournamentQueue）が受ける、ルームからの知らせ（ADR 0179 決定 5）。 */
+export interface TournamentQueueRpc {
+  tournamentRoomStarted(input: { roomId: string; replaced: readonly PlayerId[] }): Promise<void>;
+  tournamentRoomAborted(input: {
+    roomId: string;
+    reason: TournamentAbortReason;
+    returnees: readonly PlayerId[];
+  }): Promise<void>;
+  tournamentRoomSaved(input: { roomId: string; matchId: string }): Promise<void>;
+}
+
 /** 見る人ごとのルームの状態。 */
 export interface RoomSnapshot {
   readonly name: string;
@@ -83,6 +121,7 @@ export interface RoomSnapshot {
   readonly settings: unknown;
   readonly hostId: PlayerId | null;
   readonly rated: RatedRoomInfo | null;
+  readonly tournament: TournamentRoomInfo | null;
   readonly seatCount: number;
   /** 席の番号ごとの参加者。空いている席は null。 */
   readonly seats: readonly (SeatOccupant | null)[];
@@ -121,6 +160,9 @@ export interface RoomRecord {
 export type RoomErrorCode =
   | "rated_room"
   | "invalid_rated_room"
+  | "tournament_room"
+  | "invalid_tournament_room"
+  | "tournament_ended"
   | "room_not_found"
   | "room_exists"
   | "unknown_game"
@@ -224,6 +266,7 @@ export interface GameRoomRpc {
   /** ルームを作る。ホストは席に着かない。 */
   create(input: CreateRoomInput): Promise<RoomResult<RoomSnapshot>>;
   createRated(input: CreateRatedRoomInput): Promise<RoomResult<RoomSnapshot>>;
+  createTournament(input: CreateTournamentRoomInput): Promise<RoomResult<RoomSnapshot>>;
   ratedEntryStatus(input: { readonly accountId: PlayerId }): Promise<RoomEntryStatus>;
   /** 指定の席か、番号が最小の空き席に着く。 */
   join(input: {
@@ -305,6 +348,7 @@ export type ClientMessage =
 /** ルームからブラウザに送る状態または操作の結果。 */
 export type ServerMessage =
   | { readonly type: "rated_aborted" }
+  | { readonly type: "tournament_aborted" }
   | { readonly type: "snapshot"; readonly serverNow: number; readonly snapshot: RoomSnapshot }
   | { readonly type: "chat"; readonly replace: boolean; readonly messages: readonly ChatMessage[] }
   | {

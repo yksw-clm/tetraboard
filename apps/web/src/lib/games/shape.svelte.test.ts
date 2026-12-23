@@ -25,6 +25,7 @@ function fourShogiSamples(): RoomSnapshot[] {
     settings: fourShogi.defaultSettings,
     hostId: "host",
     rated: null,
+    tournament: null,
     seatCount: 4,
     seats: [0, 1, 2, 3].map(() => ({ kind: "cpu" as const, level: 1 })),
     leftSeats: [],
