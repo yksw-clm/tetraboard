@@ -11,7 +11,7 @@ export async function readTactics(db: D1Database, accountId: string): Promise<Ta
        JOIN matches m ON m.id = own.match_id
        JOIN match_players p ON p.match_id = m.id AND p.seat = own.own_seat
        WHERE m.game_id = 'four-shogi' AND p.tactics IS NOT NULL AND p.rank IN (1, 2, 3, 4)
-         AND p.team IS NULL AND (m.tournament_id IS NOT NULL OR ${countedMatch("m")})
+         AND p.team IS NULL AND ${countedMatch("m")}
        GROUP BY p.rank`,
     )
     .bind(accountId)

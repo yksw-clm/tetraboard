@@ -644,7 +644,8 @@ test("戦法は本人と統合元の数えるシングルスだけを順位ご�
   ]);
   expect(await readTactics(env.DB, own)).toEqual([
     { id: "tenshukaku", ranks: [1, 1, 0, 0] },
-    { id: "e-shape", ranks: [0, 1, 0, 1] },
+    // 大会の局は、数える局に大会を足すとき（0172 のタスク 5b）まで数えない。
+    { id: "e-shape", ranks: [0, 1, 0, 0] },
   ]);
   const response = await tacticsRequest({
     accountId: own,
