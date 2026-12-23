@@ -1,6 +1,8 @@
 import { clientAddress } from "@tetraboard/client-address";
+import { TICKET_PROTOCOL } from "@tetraboard/realtime-api";
 import { isQueueOpen, isQueueTicket } from "./rated/open.ts";
 import { START_SWITCH_NAME, START_SWITCH_PAUSE_MS, type StartSwitch } from "./start-switch.ts";
+import { readTicket } from "./ticket-request.ts";
 
 type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
 
@@ -77,6 +79,24 @@ async function handleStartSwitch(
   );
 }
 
+async function forwardSocket(
+  destination: ReturnType<RequestDeps["rooms"]["getByName"]>,
+  request: Request,
+  ticket: ReturnType<typeof readTicket>,
+): Promise<Response> {
+  if (ticket?.via !== "protocol") return destination.fetch(request);
+
+  // クエリから券を読む版の Durable Object にも渡す（ADR 0147）。
+  const url = new URL(request.url);
+  url.searchParams.set("ticket", ticket.token);
+  const response = await destination.fetch(new Request(url, request));
+  if (response.status !== 101) return response;
+
+  const headers = new Headers(response.headers);
+  headers.set("Sec-WebSocket-Protocol", TICKET_PROTOCOL);
+  return new Response(null, { status: 101, webSocket: response.webSocket, headers });
+}
+
 export async function handleRequest(
   request: Request,
   { limiter, rooms, queues, startSwitch }: RequestDeps,
@@ -92,9 +112,9 @@ export async function handleRequest(
   if (rated !== undefined) {
     // 開いているゲームで、券の形が正しいときだけ待ち行列へ渡す（ADR 0125 決定 3）。
     if (request.method !== "GET" || !queues || !isQueueOpen(rated)) return notFound();
-    const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
-    if (!isQueueTicket(ticket)) return new Response(null, { status: 401 });
-    return queues.getByName("rated").fetch(request);
+    const ticket = readTicket(request);
+    if (!ticket || !isQueueTicket(ticket.token)) return new Response(null, { status: 401 });
+    return forwardSocket(queues.getByName("rated"), request, ticket);
   }
   const segment = /^\/ws\/rooms\/([^/]+)$/.exec(path)?.[1];
   if (request.method !== "GET" || segment === undefined) {
@@ -107,5 +127,5 @@ export async function handleRequest(
   } catch {
     return notFound();
   }
-  return rooms.getByName(roomId).fetch(request);
+  return forwardSocket(rooms.getByName(roomId), request, readTicket(request));
 }

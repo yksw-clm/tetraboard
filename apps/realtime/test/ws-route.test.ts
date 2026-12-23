@@ -199,6 +199,33 @@ test("レート戦は上限を確かめてから 1 つの待ち行列に渡す",
   expect(queues.fetch).toHaveBeenCalledExactlyOnceWith(request);
 });
 
+test.each(["/ws/rooms/x", "/ws/rated/reversi"])(
+  "%s の内部要求にはクエリにも券を付ける",
+  async (path) => {
+    const deps = fakeDeps(true);
+    const protocol = `tetraboard.v1,  tetraboard.ticket.${validTicket}`;
+    const request = new Request(`https://example.com${path}?ticket=old&other=1`, {
+      headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": protocol },
+    });
+    expect(await handleRequest(request, { ...deps, queues: deps.rooms })).toBe(deps.response);
+    expect(deps.fetch).toHaveBeenCalledOnce();
+    const forwarded = deps.fetch.mock.calls[0]![0];
+    expect(new URL(forwarded.url).searchParams.getAll("ticket")).toEqual([validTicket]);
+    expect(new URL(forwarded.url).searchParams.get("other")).toBe("1");
+    expect(forwarded.headers.get("Sec-WebSocket-Protocol")).toBe(protocol);
+    expect(forwarded.headers.get("Upgrade")).toBe("websocket");
+  },
+);
+
+test("サブプロトコルの券の形が違うと待ち行列を呼ぶ前に断る", async () => {
+  const deps = fakeDeps(true);
+  const request = new Request(`https://example.com/ws/rated/reversi?ticket=${validTicket}`, {
+    headers: { "Sec-WebSocket-Protocol": "tetraboard.v1, tetraboard.ticket.x" },
+  });
+  expect((await handleRequest(request, { ...deps, queues: deps.rooms })).status).toBe(401);
+  expect(deps.rooms.getByName).not.toHaveBeenCalled();
+});
+
 test.each([
   [`/ws/rated/shogi?ticket=${validTicket}`, 404],
   [`/ws/rated/unknown?ticket=${validTicket}`, 404],

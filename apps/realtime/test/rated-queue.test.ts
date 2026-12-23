@@ -13,6 +13,7 @@ import { saveProgress, type Player } from "../src/rated/storage.ts";
 import { MatchQueue } from "../src/rated/match-queue.ts";
 import { GameRoom } from "../src/room/game-room.ts";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
+import { handleRequest } from "../src/ws-route.ts";
 import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
 import { snapshot, connect, pendingPlayer } from "./rated-room-fixture.ts";
 
@@ -69,8 +70,11 @@ async function ticket(id: string, gameId = "reversi", rating = 1600) {
 }
 
 function fetchTicket(token: string, gameId = "reversi") {
-  return queue.fetch("https://example.com/ws/rated/" + gameId + "?ticket=" + token, {
-    headers: { Upgrade: "websocket" },
+  return queue.fetch("https://example.com/ws/rated/" + gameId, {
+    headers: {
+      Upgrade: "websocket",
+      "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${token}`,
+    },
   });
 }
 
@@ -137,6 +141,46 @@ test("券はゲームを確かめて 60 秒、1 回だけ受け付ける", async
   const expired = await ticket("b");
   vi.setSystemTime(Date.now() + 60_000);
   expect((await fetchTicket(expired)).status).toBe(401);
+});
+
+test.each(["protocol", "query"])("Worker から待ち行列につながる（%s）", async (via) => {
+  const fetchSocket = (token: string) => {
+    const url = new URL("https://example.com/ws/rated/reversi");
+    const headers = new Headers({ Upgrade: "websocket" });
+    if (via === "protocol") {
+      headers.set("Sec-WebSocket-Protocol", `tetraboard.v1, tetraboard.ticket.${token}`);
+    } else {
+      url.searchParams.set("ticket", token);
+    }
+    return handleRequest(new Request(url, { headers }), {
+      limiter: { limit: async () => ({ success: true }) },
+      rooms: exports.GameRoom,
+      queues: { getByName: () => queue },
+    });
+  };
+
+  const token = await ticket("a");
+  const response = await fetchSocket(token);
+  expect(response.status).toBe(101);
+  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(
+    via === "protocol" ? "tetraboard.v1" : null,
+  );
+  const ws = response.webSocket;
+  assert(ws);
+  const message = new Promise<MessageEvent>((resolve) =>
+    ws.addEventListener("message", resolve, { once: true }),
+  );
+  ws.accept();
+  onTestFinished(() => ws.close());
+  expect(JSON.parse(String((await message).data))).toEqual({
+    type: "waiting",
+    others: 0,
+    paused: false,
+  });
+  expect((await fetchSocket(token)).status).toBe(401);
+  const expired = await ticket("b");
+  vi.setSystemTime(Date.now() + 60_000);
+  expect((await fetchSocket(expired)).status).toBe(401);
 });
 
 test("ルームの開始で行が消え、組む前の券は断る", async () => {
