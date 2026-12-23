@@ -4,7 +4,9 @@ import { render } from "vitest-browser-svelte";
 import AccountPage from "../../routes/(app)/account/+page.svelte";
 import LoginPage from "../../routes/(app)/login/+page.svelte";
 import MergePage from "../../routes/(app)/login/merge/+page.svelte";
-import SettingsPage from "../../routes/(app)/settings/+page.svelte";
+import SoundPage from "../../routes/(app)/settings/(tabs)/sound/+page.svelte";
+import AppearancePage from "../../routes/(app)/settings/(tabs)/appearance/+page.svelte";
+import SettingsAccountPage from "../../routes/(app)/settings/(tabs)/account/+page.svelte";
 import DeletionPage from "../../routes/(app)/settings/account-deletion/+page.svelte";
 
 const params = {};
@@ -44,17 +46,29 @@ test.each([
     () => render(LoginPage, { params, form: null, data: { ...data, error: null, returnTo: "/" } }),
   ],
   ["/login/merge", () => render(MergePage)],
+  ["/settings/sound", () => render(SoundPage)],
   [
-    "/settings",
+    "/settings/appearance",
     () =>
-      render(SettingsPage, {
+      render(AppearancePage, {
+        params,
+        form: null,
+        data: {
+          ...data,
+          appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
+          premium: false,
+          canSave: false,
+        },
+      }),
+  ],
+  [
+    "/settings/account",
+    () =>
+      render(SettingsAccountPage, {
         params,
         data: {
           ...data,
           premiumSummary: null,
-          appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
-          premium: false,
-          canSave: false,
           portalAvailable: false,
           offered: false,
           suspended: false,

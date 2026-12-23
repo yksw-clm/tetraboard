@@ -41,6 +41,6 @@ export function lobbyAnnouncementStatement(db: D1Database, now: number) {
     .bind(now);
 }
 
-export function lobbyAnnouncement(db: D1Database, now: number) {
+export async function lobbyAnnouncement(db: D1Database, now: number) {
   return lobbyAnnouncementStatement(db, now).first<PublishedAnnouncement>();
 }

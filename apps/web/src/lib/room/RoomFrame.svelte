@@ -57,7 +57,7 @@
     ready,
     serverTime,
     error,
-    playingRoomId,
+    returnHref,
     closed = false,
     leaving = false,
     stopped,
@@ -95,7 +95,7 @@
     ready: boolean;
     serverTime: number;
     error: string;
-    playingRoomId?: string | undefined;
+    returnHref?: string | undefined;
     closed?: boolean;
     /** 退室やトップへ移る途中か。帯を「退室しています…」にし、退室のボタンを押せなくする（ADR 0162）。 */
     leaving?: boolean;
@@ -168,9 +168,10 @@
   const introSeconds = $derived(
     closed || stopped || !ready ? null : ratedIntroCountdown(snapshot, serverTime),
   );
-  // レート戦のルームは準備完了を受けない（ADR 0121 の決定 2）。
-  const inviteLabel = $derived(snapshot?.rated ? "観戦に呼ぶ" : "友達を呼ぶ");
-  const statusReady = $derived(waiting && !closed && ownSeat !== null && !snapshot?.rated);
+  // 席の決まったルームは準備完了を受けない（ADR 0121 決定 2、ADR 0179）。
+  const fixedSeats = $derived(!!(snapshot?.rated || snapshot?.tournament));
+  const inviteLabel = $derived(fixedSeats ? "観戦に呼ぶ" : "友達を呼ぶ");
+  const statusReady = $derived(waiting && !closed && ownSeat !== null && !fixedSeats);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
@@ -444,10 +445,12 @@
       myTurn,
       detail: play.detail,
       currentName: currentChair && matchName(currentChair, cpuOptions),
-      rated: !!snapshot?.rated,
+      fixedSeats,
+      tournamentAborted: snapshot?.tournament?.aborted,
+      replacedByCpu: snapshot?.tournament?.youReplaced,
     })}
     {waiting}
-    {playingRoomId}
+    {returnHref}
     {ready}
     {ownReady}
     {myTurn}
@@ -578,13 +581,13 @@
 {#if shareOpen && canInvite && snapshot}
   <ShareSheet
     label={inviteLabel}
-    lead={snapshot.rated
+    lead={fixedSeats
       ? "URL を送ると、友達がこの対局を観戦できます。"
       : "URL を送ると、友達がこのルームに入れます。"}
     url={shareUrl}
-    xLabel={snapshot.rated ? "X で共有" : undefined}
-    text={shareText(view.header.title, !!snapshot.rated)}
-    note={shareNote(snapshot.status, allSeated, !!snapshot.rated)}
+    xLabel={fixedSeats ? "X で共有" : undefined}
+    text={shareText(view.header.title, !!snapshot.rated, !!snapshot.tournament)}
+    note={shareNote(snapshot.status, allSeated, fixedSeats)}
     close={() => (shareOpen = false)}
   />
 {/if}

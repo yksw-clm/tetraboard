@@ -4,6 +4,7 @@
 - 一部を [0097](0097-legacy-match-records.md) で変更: 作り物の `legacy_profile_ids` の後片付けの方法を決める
 - 一部を [0122](0122-rating-display.md) で変更: レート戦を開いたゲームの `/games/<ゲーム>?lobbyTab=rankings` を、ランキングのページへ 301 で移す（ほかのクエリは外す）
 - 一部を [0173](0173-tournament-pages.md) で変更: 大会の URL（`/tournaments`、`/tournaments/:番号`）を 410 から、同じ URL のまま新版が答える形にする
+- 一部を [0178](0178-updates-page.md) で変更: お知らせ（`/updates`、`/updates/<ID>`）を 410 から「同じ URL のまま新版が答える」に移す。旧版の記事の ID は新版の 404
 - 日付: 2026-12-22
 
 ## 状況

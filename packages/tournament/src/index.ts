@@ -3,3 +3,4 @@ export * from "./points.ts";
 export * from "./standings.ts";
 export * from "./schedule.ts";
 export * from "./status.ts";
+export * from "./sql.ts";

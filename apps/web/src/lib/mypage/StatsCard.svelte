@@ -1,4 +1,6 @@
 <script lang="ts">
+  import BadgeShelf from "#lib/badges/BadgeShelf.svelte";
+  import type { BadgeShow } from "#lib/badges/catalog.ts";
   import { modeLabels } from "#lib/games/shared/mode.ts";
   import { lobbyGames, type LobbyMode, type LobbyGame } from "#lib/lobby/catalog.ts";
   import { isPlacement, placementGames } from "@tetraboard/rating/public";
@@ -16,7 +18,9 @@
     tournamentWins,
     knockouts,
     statsEntry,
+    badges,
   }: Pick<MypageData, "standings" | "ratings" | "trends" | "tournamentWins" | "knockouts"> & {
+    badges: BadgeShow;
     statsEntry?: boolean | undefined;
   } = $props();
   let selected = $state<LobbyGame>();
@@ -142,6 +146,9 @@
     {/if}
   {/if}
   <p class="note">人どうしの対局とレート戦の記録です。</p>
+  {#key game.id}
+    <BadgeShelf gameId={game.id} {standings} {knockouts} show={badges} />
+  {/key}
   {#if statsEntry}
     <a
       class="detail"

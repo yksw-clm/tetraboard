@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { playingRoomHref } from "#lib/room/playing-elsewhere.ts";
   import Button from "@tetraboard/ui/Button";
   import { observeResize } from "@tetraboard/ui/observe-resize";
   import { onMount } from "svelte";
@@ -7,7 +6,7 @@
 
   let {
     status,
-    playingRoomId,
+    returnHref,
     waiting,
     ready,
     ownReady,
@@ -20,7 +19,8 @@
     reopen,
   }: {
     status: string;
-    playingRoomId?: string | undefined;
+    /** 指している局へ戻る道（ADR 0184）。 */
+    returnHref?: string | undefined;
     waiting: boolean;
     ready: boolean;
     ownReady: boolean;
@@ -50,7 +50,7 @@
   }
   $effect(() => {
     void status;
-    void playingRoomId;
+    void returnHref;
     void actions;
     void rematch;
     void showResult;
@@ -78,8 +78,8 @@
   </span>
   {#if reopen}
     <Button variant="primary" onclick={reopen.onclick}>{reopen.label}</Button>
-  {:else if playingRoomId}
-    <Button variant="primary" href={playingRoomHref(playingRoomId)}>対局へ戻る</Button>
+  {:else if returnHref}
+    <Button variant="primary" href={returnHref}>対局へ戻る</Button>
   {:else if toggleReady}
     <Button
       class="ready"

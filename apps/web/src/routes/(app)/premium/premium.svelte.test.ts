@@ -48,10 +48,10 @@ test("月と年の確認を切り替え、ゲストと利用停止中の案内�
     );
   await expect
     .element(dialog.getByRole("button", { name: "支払いと解約（Stripe）" }))
-    .toHaveAttribute("formaction", "/settings?/portal");
+    .toHaveAttribute("formaction", "/settings/account?/portal");
   await expect
     .element(dialog.getByRole("link", { name: "設定で契約を見る" }))
-    .toHaveAttribute("href", "/settings");
+    .toHaveAttribute("href", "/settings/account");
   await dialog.getByRole("button", { name: "戻る" }).click();
 
   vi.restoreAllMocks();
@@ -68,7 +68,7 @@ test("月と年の確認を切り替え、ゲストと利用停止中の案内�
 });
 
 test.each([
-  ["done", "Premium になりました", "設定を見る", "/settings"],
+  ["done", "Premium になりました", "設定を見る", "/settings/account"],
   ["canceled", "申し込みをやめました。料金はかかっていません。", "ロビーへ", "/"],
 ] as const)(
   "受付を閉じた戻り（%s）では結果と戻り先だけを出す",

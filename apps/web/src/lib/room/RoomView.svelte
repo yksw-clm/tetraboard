@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playingRoomHref } from "#lib/room/playing-elsewhere.ts";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import type { PlayerProfile } from "#lib/profile/players.ts";
   import { goto, invalidateAll, preloadData } from "$app/navigation";
@@ -255,7 +256,7 @@
     {openShareOnArrival}
     arrivalShared={() => (openShareOnArrival = false)}
     {serverTime}
-    {playingRoomId}
+    returnHref={playingRoomId && playingRoomHref(playingRoomId)}
     error={snapshot && !entry ? "このルームのゲームは表示できません。" : error}
     {home}
     {messages}

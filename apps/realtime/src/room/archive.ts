@@ -13,6 +13,8 @@ interface MatchArchive {
   rated?: RatedArchive;
   id: string;
   roomId: string | null;
+  /** 大会の対局なら大会の内部 ID（ADR 0179 決定 6）。 */
+  tournamentId?: string | null;
   gameId: string;
   rulesVersion: number;
   seatCount: number;
@@ -38,8 +40,8 @@ export function archiveMatch(
     db
       .prepare(
         `INSERT INTO matches
-        (id, public_id, room_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail, rated, rating_exclusion)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+        (id, public_id, room_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail, rated, rating_exclusion, tournament_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
       )
       .bind(
         match.id,
@@ -54,6 +56,7 @@ export function archiveMatch(
         JSON.stringify(match.outcome.detail),
         Number(match.rated !== undefined),
         match.rated?.exclusion ?? null,
+        match.tournamentId ?? null,
       ),
     ...match.players.map((occupant, seat) => {
       const placement = placements.get(seat);

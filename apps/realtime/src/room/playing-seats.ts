@@ -83,8 +83,9 @@ export async function leaveOtherWaitingRooms(
   }
 }
 
+/** 待ち行列や待ち合わせが組んで印を書いたルーム（レート戦、大会）。始めるときに印を書かない。 */
 export function hasFixedPlayingSeats(room: LoadedRoom): boolean {
-  return room.rated !== null;
+  return room.fixed !== null;
 }
 
 export function isPlayingBeforeStart(

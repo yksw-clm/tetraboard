@@ -69,7 +69,7 @@
   {#if !data.offered}
     <div>
       {#if data.returned === "done"}
-        <Button href="/settings">設定を見る</Button>
+        <Button href="/settings/account">設定を見る</Button>
       {:else}
         <Button href="/">ロビーへ</Button>
       {/if}
