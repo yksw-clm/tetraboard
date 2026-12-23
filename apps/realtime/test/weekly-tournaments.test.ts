@@ -18,6 +18,7 @@ afterEach(async () => {
     "DROP TRIGGER IF EXISTS fail_guests",
     "DROP TRIGGER IF EXISTS fail_sessions",
     "DROP TRIGGER IF EXISTS fail_tournaments",
+    "DELETE FROM board_topics",
     "DELETE FROM tournaments",
     "DELETE FROM legacy_tournaments",
     "DELETE FROM guest_cleanup",
@@ -191,4 +192,36 @@ test("複数の処理が失敗したら前の誤りも名前を付けて記録�
       error: expect.objectContaining({ message: expect.stringContaining("大会失敗") }),
     }),
   ]);
+});
+
+test("同じ batch で大会の話題を作り、前からある話題のない回にも作る", async () => {
+  await seed(
+    `INSERT INTO tournaments (id, number, game_id, kind, starts_at, ends_at, settings, created_at)
+     VALUES ('old-special', 90, 'four-shogi', 'special', ${now + 2 * dayMs}, ${now + 2 * dayMs + hourMs}, '{}', ${now}),
+       ('old-cancelled', 91, 'four-shogi', 'special', ${now + 3 * dayMs}, ${now + 3 * dayMs + hourMs}, '{}', ${now}),
+       ('old-ended', 92, 'four-shogi', 'special', ${now - 2 * dayMs}, ${now - 2 * dayMs + hourMs}, '{}', ${now - 3 * dayMs})`,
+    `UPDATE tournaments SET cancelled_at = ${now} WHERE id = 'old-cancelled'`,
+  );
+  expect(await createWeeklyTournaments(env.DB, now)).toBe(5);
+  const { results } = await env.DB.prepare(`
+    SELECT t.number, b.game_id, b.listed_at, b.sort_at, b.empty_until, b.live_posts, b.title
+    FROM board_topics b JOIN tournaments t ON t.id = b.tournament_id
+    WHERE b.kind = 'tournament' ORDER BY t.starts_at
+  `).all<{ number: number; listed_at: number; sort_at: number; empty_until: number }>();
+  expect(results.map(({ number }) => number)).toEqual([93, 94, 90, 95, 96, 97]);
+  const topic = results.find(({ number }) => number === 90)!;
+  expect(topic).toMatchObject({
+    game_id: "four-shogi",
+    listed_at: now + 2 * dayMs,
+    sort_at: now + 2 * dayMs,
+    empty_until: now + 2 * dayMs + hourMs + dayMs,
+    live_posts: 0,
+    title: null,
+  });
+
+  expect(await createWeeklyTournaments(env.DB, now + hourMs)).toBe(0);
+  const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM board_topics").first<{
+    n: number;
+  }>();
+  expect(count?.n).toBe(6);
 });

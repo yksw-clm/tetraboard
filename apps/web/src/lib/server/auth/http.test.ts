@@ -28,6 +28,7 @@ import { callback, logout as endLogin, startLogin } from "./http";
 import { beginLink } from "./link";
 import { completeLogin } from "./login";
 import { canMerge, discardGuest, mergeGuest } from "./merge";
+import { tallyStatements } from "@tetraboard/match-tallies";
 import { hasSession } from "@tetraboard/account-deletion";
 import { loginProviders } from "./providers";
 import type { UsageDataPoint, UsageDataset } from "@tetraboard/usage-events";
@@ -451,6 +452,38 @@ test("統合すると移し先が記録され、ゲストのアカウントと�
     { account_id: member.accountId, game_id: "shogi", created_at: 3 },
   ]);
   expect((await runRoute(incoming, merge)).status).toBe(409);
+});
+
+test("統合元と統合先が同じ局にいると、小さい席だけで集計し直す", async () => {
+  const { member, source, sessionCookie, mergeCookie } = await existingLogin("merge-tallies");
+  await db.batch([
+    db.prepare(`
+      INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
+      VALUES ('merge-tally-match', 'merge-tally-match', 'four-shogi', 1, '{}', 2, 0, 1, '{}')
+    `),
+    db
+      .prepare(`
+      INSERT INTO match_players (match_id, seat, kind, account_id, rank, ended_at, knockouts)
+      VALUES ('merge-tally-match', 0, 'human', ?1, 2, 1, 1),
+             ('merge-tally-match', 1, 'human', ?2, 1, 1, 3)
+    `)
+      .bind(source.accountId, member.accountId),
+    ...tallyStatements("all").map((sql) => db.prepare(sql)),
+  ]);
+  const tallies = () =>
+    db
+      .prepare(`
+    SELECT account_id, matches, wins, knockouts FROM match_tallies
+    WHERE account_id IN (?1, ?2) AND period = 'all' AND game_id = 'four-shogi'
+  `)
+      .bind(source.accountId, member.accountId)
+      .all();
+  expect((await tallies()).results).toHaveLength(2);
+  const incoming = request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST");
+  expect((await mergeGuest(db, incoming, member, now)).status).toBe(204);
+  expect((await tallies()).results).toEqual([
+    { account_id: member.accountId, matches: 1, wins: 0, knockouts: 1 },
+  ]);
 });
 
 test("候補の確認後に統合の条件を外れると、お気に入りもゲストもそのまま残す", async () => {

@@ -1,5 +1,5 @@
 import { readdirSync, statSync } from "node:fs";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
@@ -10,11 +10,6 @@ import {
   legacyRedirectMaxAge,
   legacyUrls,
 } from "./legacy-urls.ts";
-
-vi.mock("@tetraboard/rating/public", () => {
-  const ratedOpenGames = ["shogi"];
-  return { ratedOpenGames, isRatedOpen: (id: string) => ratedOpenGames.includes(id) };
-});
 
 const games = lobbyGames.map(({ id }) => id);
 const origin = "https://tetraboard.net";
@@ -40,19 +35,18 @@ const hasStatic = (path: string) =>
 // TB-78（利用規約とプライバシーポリシー）が入るまでルートがない。切り替えの前に要る（docs/cutover.md の前提）。
 const waitingForTb78 = ["/terms", "/privacy"];
 
-test("開いたゲームの旧ランキングはクエリを外して 301 で送る", () => {
+test.each(games)("%s の旧ランキングはクエリを外して 301 で送る", (game) => {
   for (const suffix of ["", "/"]) {
-    const url = new URL(`/games/shogi${suffix}?lobbyTab=rankings&from=old`, origin);
+    const url = new URL(`/games/${game}${suffix}?lobbyTab=rankings&from=old`, origin);
     const response = legacyRedirect(url);
     expect(response?.status).toBe(301);
-    expect(response?.headers.get("Location")).toBe("/games/shogi/ranking");
+    expect(response?.headers.get("Location")).toBe(`/games/${game}/ranking`);
     expect(response?.headers.get("Cache-Control")).toBe(`public, max-age=${legacyRedirectMaxAge}`);
   }
-  expect(hasRoute("/games/shogi/ranking")).toBe(true);
+  expect(hasRoute(`/games/${game}/ranking`)).toBe(true);
 });
 
-test("閉じたゲームの旧ランキングと、ほかのタブは今のゲームページで答える", () => {
-  expect(legacyRedirect(new URL("/games/reversi?lobbyTab=rankings", origin))).toBeNull();
+test("ほかのタブは今のゲームページで答える", () => {
   expect(legacyRedirect(new URL("/games/shogi?lobbyTab=rooms", origin))).toBeNull();
 });
 

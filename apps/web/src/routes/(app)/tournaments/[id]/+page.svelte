@@ -150,11 +150,22 @@
           </section>
         {/if}
       </div>
+      {#if data.boardTopic}
+        <a class="board-link" href={`/board/${data.boardTopic}`}>大会の話題へ ›</a>
+      {/if}
     {/if}
   </div>
 </main>
 
 <style>
+  .board-link {
+    display: inline-flex;
+    width: fit-content;
+    align-items: center;
+    min-height: var(--board-touch);
+    color: var(--c-accent-text);
+    font-size: var(--fs-note);
+  }
   h1,
   h2,
   p {

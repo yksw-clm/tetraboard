@@ -1,6 +1,7 @@
 import {
   NEXT_TOURNAMENT_NUMBER_SQL,
   TOURNAMENT_OVERLAP_SQL,
+  TOURNAMENT_TOPICS_SQL,
   weeklyTournamentsBetween,
 } from "@tetraboard/tournament";
 
@@ -20,6 +21,9 @@ export async function createWeeklyTournaments(db: D1Database, now: number): Prom
         .bind(crypto.randomUUID(), gameId, startsAt, endsAt, JSON.stringify(settings), now),
   );
   if (statements.length === 0) return 0;
-  const results = await db.batch(statements);
-  return results.reduce((count, result) => count + result.meta.changes, 0);
+  // 同じ batch で大会の話題も作る。前に作った回で話題のないものにも作る（ADR 0175 の決定 5）。
+  const results = await db.batch([...statements, db.prepare(TOURNAMENT_TOPICS_SQL).bind(now)]);
+  return results
+    .slice(0, statements.length)
+    .reduce((count, result) => count + result.meta.changes, 0);
 }

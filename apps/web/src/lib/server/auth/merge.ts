@@ -1,3 +1,4 @@
+import { mergeTallyStatements } from "@tetraboard/match-tallies";
 import { activeSuspensionSql } from "@tetraboard/realtime-api";
 import { readCookie, setCookie } from "../account/cookie";
 import { legacyGuestHash } from "../account/legacy-guest";
@@ -67,7 +68,7 @@ export async function mergeGuest(
   `;
   const args = [sourceId, targetId, now, guestHash, memberHash] as const;
   // 同じ batch 内で同じ条件を使う。削除の changes() は直前の統合記録の追加だけを数える。
-  const [, , , insert] = await db.batch([
+  const results = await db.batch([
     db
       .prepare(`INSERT INTO account_favorite_games (account_id, game_id, created_at)
         SELECT ?2, game_id, created_at FROM account_favorite_games
@@ -89,6 +90,7 @@ export async function mergeGuest(
         WHERE account_suspensions.ends_at IS NOT NULL
           AND (excluded.ends_at IS NULL OR excluded.ends_at > account_suspensions.ends_at)`)
       .bind(...args),
+    ...mergeTallyStatements(eligible).map((sql) => db.prepare(sql).bind(...args)),
     db
       .prepare(`INSERT INTO account_merges (source_account_id, target_account_id, merged_at)
         SELECT ?1, ?2, ?3 WHERE ${eligible}`)
@@ -98,7 +100,8 @@ export async function mergeGuest(
       AND EXISTS (SELECT 1 FROM account_merges WHERE source_account_id = ?)`)
       .bind(sourceId, sourceId),
   ]);
-  return new Response(null, { status: insert?.meta.changes ? 204 : 409, headers });
+  const merge = results.at(-2);
+  return new Response(null, { status: merge?.meta.changes ? 204 : 409, headers });
 }
 
 export async function discardGuest(

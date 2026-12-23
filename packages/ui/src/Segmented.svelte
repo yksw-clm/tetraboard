@@ -3,10 +3,12 @@
     name,
     options,
     value = $bindable(),
+    onlink,
   }: {
     name: string;
-    options: readonly { value: T; label: string; disabled?: boolean }[];
+    options: readonly { value: T; label: string; disabled?: boolean; href?: string }[];
     value: T | undefined;
+    onlink?: (event: MouseEvent & { currentTarget: HTMLAnchorElement }) => void;
   } = $props();
   const selected = $derived(options.findIndex((option) => option.value === value));
 </script>
@@ -16,16 +18,26 @@
     <div class="track" aria-hidden="true"><div class="indicator"></div></div>
   {/if}
   {#each options as option (option.value)}
-    <label data-focus-ring>
-      <input
-        type="radio"
-        {name}
-        value={option.value}
-        disabled={option.disabled}
-        bind:group={value}
-      />
-      <span>{option.label}</span>
-    </label>
+    {#if option.href}
+      <a
+        href={option.href}
+        aria-current={option.value === value ? "page" : undefined}
+        onclick={onlink}
+      >
+        <span class="segment-label">{option.label}</span>
+      </a>
+    {:else}
+      <label data-focus-ring>
+        <input
+          type="radio"
+          {name}
+          value={option.value}
+          disabled={option.disabled}
+          bind:group={value}
+        />
+        <span>{option.label}</span>
+      </label>
+    {/if}
   {/each}
 </div>
 
@@ -56,9 +68,17 @@
     transform: translateX(calc(var(--segment-index) * (100% + var(--segment-gap))));
     transition: transform var(--dur-base) var(--ease-move);
   }
+  a,
   label {
     position: relative;
     border-radius: var(--segment-radius);
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  a[aria-current] {
+    font-weight: var(--fw-strong);
   }
   input {
     position: absolute;

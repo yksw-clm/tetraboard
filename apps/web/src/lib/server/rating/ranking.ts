@@ -10,9 +10,10 @@ import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
 import { ratingSystem } from "./reads.ts";
 import type { RatedStanding } from "#lib/rating/standing.ts";
 
-const hasIdentity = "EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = r.account_id)";
+export const hasIdentity =
+  "EXISTS (SELECT 1 FROM account_identities i WHERE i.account_id = r.account_id)";
 
-const notSuspended = `NOT EXISTS (
+export const notSuspended = `NOT EXISTS (
   SELECT 1 FROM account_suspensions s WHERE s.account_id = r.account_id
     AND ${activeSuspensionSql("s.ends_at", "?3")}
 )`;
@@ -217,9 +218,8 @@ export function readRankingResults(gameId: string, results: readonly D1Result[])
 
   const viewerRows = (viewerResult?.results ?? []) as ViewerRow[];
   const [row] = viewerRows;
-  if (!row) return { top, viewer: null };
+  if (!row?.eligible) return { top, viewer: null };
   if (isPlacement(row.games)) return { top, viewer: { placement: row.games } };
-  if (!row.eligible) return { top, viewer: null };
   return {
     top,
     viewer: {

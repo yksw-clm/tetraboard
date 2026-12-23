@@ -1,6 +1,7 @@
 # 0088 検索に出すページと旧版の URL
 
 - 状態: 採用
+- 一部を [0187](0187-count-ranking.md) で変更: 旧版のランキングの URL を 6 ゲームで移す
 - 一部を [0097](0097-legacy-match-records.md) で変更: 作り物の `legacy_profile_ids` の後片付けの方法を決める
 - 一部を [0122](0122-rating-display.md) で変更: レート戦を開いたゲームの `/games/<ゲーム>?lobbyTab=rankings` を、ランキングのページへ 301 で移す（ほかのクエリは外す）
 - 一部を [0173](0173-tournament-pages.md) で変更: 大会の URL（`/tournaments`、`/tournaments/:番号`）を 410 から、同じ URL のまま新版が答える形にする

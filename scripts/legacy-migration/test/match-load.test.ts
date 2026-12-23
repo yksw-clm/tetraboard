@@ -98,7 +98,11 @@ test("分割した棋譜の途中で止まっても、流し直して検算し�
     await load(
       work,
       true,
-      () => ({ local: true as const, query: d1.query, execute }),
+      () => ({
+        ...d1,
+        execute,
+        batch: (sql: readonly string[]) => sql.forEach(execute),
+      }),
       false,
       stage,
     ),
@@ -106,6 +110,10 @@ test("分割した棋譜の途中で止まっても、流し直して検算し�
   for (const sql of Object.values(snapshot(join(work, "load-matches"))))
     expect(new TextEncoder().encode(sql).length).toBeLessThanOrEqual(90_000);
   expect(verify(work, true, d1, stage)).toBe(true);
+  expect(db.prepare("SELECT COUNT(*) AS count FROM matches WHERE tallied = 0").get()).toEqual({
+    count: 0,
+  });
+  expect(db.prepare("SELECT COUNT(*) AS count FROM match_tallies").get()?.count).toBeGreaterThan(0);
   expect(db.prepare("SELECT number FROM legacy_tournaments").all()).toEqual([{ number: 7 }]);
   expect(db.prepare("SELECT rank FROM legacy_tournament_results").all()).toEqual([{ rank: 1 }]);
   db.exec("UPDATE match_events SET events = '[]'");
@@ -118,6 +126,7 @@ test("分割した棋譜の途中で止まっても、流し直して検算し�
   expect(cleanup(work, false, () => d1, stage)).toBe(true);
   expect(readBaseline(work, d1, stage, tables)).toBeUndefined();
   expect(tableCounts(d1, tables)).toEqual(before);
+  expect(db.prepare("SELECT COUNT(*) AS count FROM match_tallies").get()).toEqual({ count: 0 });
   expect(
     db.prepare("SELECT account_id FROM deleted_accounts WHERE account_id = '別の退会'").get(),
   ).toBeDefined();

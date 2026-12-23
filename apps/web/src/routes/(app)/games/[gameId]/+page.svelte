@@ -58,11 +58,11 @@
   async function openRated(keyboard: boolean, again = false) {
     const gameId = game.id;
     if (await suspensionNotice?.block(ratedBlocked)) return;
-    if (game.id === gameId && data.rankingOpen) rated = { gameId, keyboard, again };
+    if (game.id === gameId && data.ratedOpen) rated = { gameId, keyboard, again };
   }
 
   $effect(() => {
-    if (rated && (rated.gameId !== game.id || !data.rankingOpen)) rated = undefined;
+    if (rated && (rated.gameId !== game.id || !data.ratedOpen)) rated = undefined;
   });
 
   $effect(() => {
@@ -73,7 +73,7 @@
     url.searchParams.delete("rated");
     url.searchParams.delete("again");
     void goto(url, { state: page.state, shallow: true, replace: true });
-    if (data.rankingOpen) void openRated(false, again);
+    if (data.ratedOpen) void openRated(false, again);
   });
 
   async function create(settings: ReturnType<typeof lobbySettings>, name: string) {
@@ -109,7 +109,7 @@
           ルールと遊び方 <span aria-hidden="true">›</span>
         </a>
       </div>
-      <div class="actions" class:rated-open={data.rankingOpen}>
+      <div class="actions" class:rated-open={data.ratedOpen}>
         {#if game.canAddCpu}
           <Button
             size="large"
@@ -124,7 +124,7 @@
         <Button variant="band" size="large" aria-haspopup="dialog" onclick={open}>
           ルームを作る
         </Button>
-        {#if data.rankingOpen}
+        {#if data.ratedOpen}
           <Button
             variant="band"
             size="large"
@@ -139,9 +139,13 @@
       </div>
     </div>
   </GreenBand>
-  {#if data.rankingOpen}
-    <div class="ranking"><RankingLink gameId={game.id} leader={data.leader} /></div>
-  {/if}
+  <div class="ranking">
+    <RankingLink
+      gameId={game.id}
+      leader={data.leader}
+      winLabel={game.seats === 4 ? "優勝" : "勝利"}
+    />
+  </div>
   <section aria-labelledby="public-rooms">
     <div class="heading">
       <h2 id="public-rooms">公開ルーム</h2>
@@ -184,7 +188,7 @@
   />
 {/if}
 
-{#if rated?.gameId === game.id && data.rankingOpen}
+{#if rated?.gameId === game.id && data.ratedOpen}
   <RatedSheet
     {game}
     account={data.account}

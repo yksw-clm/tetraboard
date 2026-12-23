@@ -1,3 +1,4 @@
+import { tallyStatements } from "@tetraboard/match-tallies";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tableColumns, tableRows } from "./account-tables.ts";
@@ -10,6 +11,7 @@ import type { D1 } from "./d1.ts";
 import { publishFile, publishStage, stagePath } from "./paths.ts";
 import {
   applyStatements,
+  applyTallyBatch,
   literal,
   matchEventStatements,
   matchEventUpsert,
@@ -113,12 +115,18 @@ export async function load(
         files.push({ name, sql });
       }
     }
+    if (stage === "matches") {
+      writeFileSync(join(directory, "tallies.sql"), tallyStatements("all").join("\n"), {
+        mode: 0o600,
+      });
+    }
   });
   if (d1) {
     const result = preflight(work, d1, rows, requireEmpty, stage, checks);
     if (result !== "ok") return result;
     // 重複を無視する INSERT と、先頭を置き直す upsert、長さを確かめる UPDATE は流し直せる。
     applyStatements(d1, files, "replay-safe");
+    if (stage === "matches") applyTallyBatch(d1, tallyStatements("all"));
   }
   return "ok";
 }

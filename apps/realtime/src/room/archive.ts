@@ -1,4 +1,5 @@
 import { releasePlayingSeatsStatement } from "@tetraboard/playing-seats";
+import { tallyStatements } from "@tetraboard/match-tallies";
 import type { Outcome } from "@tetraboard/game-core";
 import type { SeatOccupant } from "@tetraboard/realtime-api";
 
@@ -105,5 +106,6 @@ export function archiveMatch(
     ...(match.roomId === null
       ? []
       : [releasePlayingSeatsStatement(db, { roomId: match.roomId, matchId: match.id })]),
+    ...tallyStatements("match").map((sql) => db.prepare(sql).bind(match.id)),
   ]);
 }

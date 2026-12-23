@@ -1,11 +1,11 @@
-import { evictDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { fourShogi } from "@tetraboard/four-shogi";
 import type { CreateTournamentRoomInput, GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
 import * as notifications from "../src/tournament/notifications.ts";
-import { runAlarmLikeProduction, runCpuAlarm } from "./alarm.ts";
+import { readAlarm, runAlarmLikeProduction, runCpuAlarm } from "./alarm.ts";
 import { connect, pendingPlayer, snapshot, unwrap } from "./rated-room-fixture.ts";
 
 vi.hoisted(() => vi.resetModules());
@@ -59,6 +59,11 @@ async function indexed(roomId: string) {
   return env.DB.prepare("SELECT status, listed, rated FROM open_rooms WHERE room_id = ?")
     .bind(roomId)
     .first();
+}
+
+/** 対局を続けたまま終えるテストで、Alarm をあとのテストより先の時刻へ移す。 */
+async function parkAlarm(stub: DurableObjectStub) {
+  await runInDurableObject(stub, (_, { storage }) => storage.setAlarm(Date.now() + 86_400_000));
 }
 
 async function seedPlayingSeats(roomId: string, players: string[], createdAt: number) {
@@ -191,7 +196,7 @@ test("期限に未接続の人を CPU に替えて開始し、一覧に載せず
   expect(await room.isPlaying({ playerId: "a" })).toBe(true);
   expect(await room.isPlaying({ playerId: "b" })).toBe(true);
   expect(await room.isPlaying({ playerId: "spectator" })).toBe(false);
-  await connect(room, "a");
+  const socket = await connect(room, "a");
   unwrap(await room.leave({ playerId: "d" }));
   expect(await room.ratedEntryStatus({ accountId: "b" })).toBe("playing");
   expect(await indexed(input.roomId)).toBeNull();
@@ -228,6 +233,14 @@ test("期限に未接続の人を CPU に替えて開始し、一覧に載せず
   ).toEqual({ account_id: "a" });
   await evictDurableObject(room);
   expect(unwrap(await room.createTournament(input)).status).toBe("playing");
+  // 接続を閉じた切断の処理と、それで掛け直す Alarm を、偽の時計のうちに済ませて先へ移す。
+  // テストのあとで閉じると、あとのテストの偽の時計で CPU の Alarm が鳴り、`runCpuAlarm` の数えに混ざる。
+  socket.close();
+  while (!(await snapshot(room)).disconnectedSeats.includes(0)) await scheduler.wait(1);
+  await parkAlarm(room);
+  // 起き直したルームが Alarm を掛け直し終えるまで、偽の時計のまま待つ。偽の時計を戻したあとに
+  // 掛けると、CPU の Alarm が実時間で鳴り、あとのテストの setTimeout の数えに混ざる。
+  expect(await readAlarm(room)).not.toBeNull();
 });
 
 test.each(["nobody", "ended", "paused"] as const)(

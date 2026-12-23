@@ -18,7 +18,7 @@ import {
   resolveRatedEntries,
   type LiveRatedEntry,
 } from "@tetraboard/rating-store";
-import type { CreateRatedRoomInput, GameRoomRpc, RatedTicketInput } from "@tetraboard/realtime-api";
+import type { CreateRatedRoomInput, GameRoomRpc, RatedRecord } from "@tetraboard/realtime-api";
 import { findGame } from "../games.ts";
 import { START_SWITCH_NAME } from "../start-switch.ts";
 import { saveProgress, type Progress } from "./storage.ts";
@@ -60,11 +60,31 @@ async function snapshots(
       ? { rating: eloPolicy.initialRating, sigma: null, games: 0 }
       : { rating: skillPolicy.mu, sigma: skillPolicy.sigma, games: 0 };
   async function human(playerId: string) {
-    const rating = await db
-      .prepare("SELECT rating, sigma, games FROM ratings WHERE account_id = ? AND game_id = ?")
+    const row = await db
+      .prepare(`
+        SELECT r.rating, r.sigma, r.games, COALESCE(t.matches, 0) AS matches,
+          COALESCE(t.wins, 0) AS wins, COALESCE(t.knockouts, 0) AS knockouts
+        FROM (SELECT ?1 AS account_id, ?2 AS game_id) seat
+        LEFT JOIN ratings r USING (account_id, game_id)
+        LEFT JOIN match_tallies t ON t.account_id = seat.account_id
+          AND t.game_id = seat.game_id AND t.period = 'all'
+      `)
       .bind(playerId, gameId)
-      .first<RatedTicketInput["rating"]>();
-    return { kind: "human" as const, playerId, ...(rating ?? initial) };
+      .first<
+        Required<RatedRecord> & {
+          rating: number | null;
+          sigma: number | null;
+          games: number | null;
+        }
+      >();
+    const { rating, sigma, games, matches, wins, knockouts } = row!;
+    return {
+      kind: "human" as const,
+      playerId,
+      ...(rating === null || games === null ? initial : { rating, sigma, games }),
+      // 撃破は、契約の入口 knockouts を持つゲームだけで出す（ゲームの名前で分けない。ADR 0002）。
+      record: { matches, wins, ...(findGame(gameId)?.knockouts ? { knockouts } : {}) },
+    };
   }
 
   const seats = await Promise.all(

@@ -27,8 +27,8 @@ const guest = { state: "guest", id: "guest", profile: testProfile("guest") } sat
 function gamePage(
   account: Account,
   rooms: OpenRoom[] = [],
-  ranking: { rankingOpen: boolean; leader: { name: string; rating: number } | null } = {
-    rankingOpen: false,
+  ranking: { ratedOpen: boolean; leader: { name: string; wins: number } | null } = {
+    ratedOpen: false,
     leader: null,
   },
 ) {
@@ -59,23 +59,22 @@ test("公開ルームがないときは件数と案内を出す", async () => {
     .toHaveAttribute("href", "/games/four-shogi/rules");
   await expect.element(screen.getByText("いま公開されているルームはありません。")).toBeVisible();
   await expect.element(screen.getByText("ルームを作ると、ここに出ます。")).toBeVisible();
-  await expect
-    .element(screen.getByRole("link", { name: /レートランキング/ }))
-    .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("link", { name: "ランキング", exact: true })).toBeVisible();
 });
 
-test("ランキングへの入口に首位の名前とレートを出す", async () => {
-  const leader = { name: "ながい名前のプレイヤー", rating: 12345 };
-  const screen = await gamePage(guest, [], { rankingOpen: true, leader });
-  const card = screen.getByRole("link", { name: /レートランキング/ });
+test("ランキングへの入口に首位の名前と今月の優勝数を出す", async () => {
+  const leader = { name: "ながい名前のプレイヤー", wins: 1234 };
+  const screen = await gamePage(guest, [], { ratedOpen: true, leader });
+  const card = screen.getByRole("link", { name: /ランキング/ });
   await expect.element(card).toHaveAttribute("href", "/games/four-shogi/ranking");
   await expect.element(card.getByText(leader.name, { exact: true })).toBeVisible();
-  await expect.element(card.getByText("12345", { exact: true })).toBeVisible();
+  await expect.element(card.getByText("今月の優勝", { exact: true })).toBeVisible();
+  await expect.element(card.getByText("1234回", { exact: true })).toBeVisible();
 });
 
 test("首位がいないときもランキングへの入口を出す", async () => {
-  const screen = await gamePage(guest, [], { rankingOpen: true, leader: null });
-  const card = screen.getByRole("link", { name: "レートランキング", exact: true });
+  const screen = await gamePage(guest, [], { ratedOpen: true, leader: null });
+  const card = screen.getByRole("link", { name: "ランキング", exact: true });
   await expect.element(card).toHaveAttribute("href", "/games/four-shogi/ranking");
   await expect.element(card.getByText("1位", { exact: true })).not.toBeInTheDocument();
 });
@@ -202,7 +201,7 @@ test.each([
       rooms: [],
       suspension: null,
       availableProviders: [],
-      rankingOpen: false,
+      ratedOpen: false,
       leader: null,
       ownRating: null,
     },
@@ -262,7 +261,7 @@ test("レート戦のシートで人数と停止を知らせ、閉じると探�
   const cancel = vi.fn<() => void>();
   vi.mocked(connectRatedQueue).mockReturnValueOnce({ cancel });
   const member = { ...guest, state: "member", providers: ["google"] } satisfies Account;
-  const ranking = { rankingOpen: true, leader: null };
+  const ranking = { ratedOpen: true, leader: null };
   const path = `/games/${lobbyGames[0].id}`;
   appPage.url = new URL(`${path}?rated=1`, location.origin);
   const screen = await gamePage(member, [], ranking);

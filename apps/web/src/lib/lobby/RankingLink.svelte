@@ -2,19 +2,23 @@
   import FitText from "@tetraboard/ui/FitText";
   import Trophy from "@tetraboard/ui/Trophy";
 
-  let { gameId, leader }: { gameId: string; leader: { name: string; rating: number } | null } =
-    $props();
+  let {
+    gameId,
+    leader,
+    winLabel,
+  }: { gameId: string; winLabel: string; leader: { name: string; wins: number } | null } = $props();
 </script>
 
 <a href={`/games/${gameId}/ranking`}>
   <span class="icon"><Trophy /></span>
   <span class="caption">
-    <strong>レートランキング</strong>
+    <strong>ランキング</strong>
     {#if leader}
+      <small class="period">今月の{winLabel}</small>
       <span class="leader">
         <span>1位</span>
         <span class="name"><FitText text={leader.name} wrap /></span>
-        <span class="rating">{leader.rating}</span>
+        <span class="count">{leader.wins}回</span>
       </span>
     {/if}
   </span>
@@ -67,7 +71,12 @@
     min-width: 0;
     --fit-base: var(--fs-note);
   }
-  .rating {
+  .period {
+    margin-inline-start: var(--s2);
+    color: var(--c-muted);
+    font-size: var(--fs-small);
+  }
+  .count {
     font-variant-numeric: tabular-nums;
   }
   .chevron {
