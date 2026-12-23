@@ -232,7 +232,7 @@ pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- -X POST -H 'Content
 
 CI は D1 のマイグレーションを当て、realtime、画面の順で Worker の版を上げて切り替えます。途中で失敗した場合はそこで止まり、完了した手順の変更は残ります。
 
-realtime のビルド出力の指紋が、いま 100% で動いている版のメッセージと同じなら、CI は realtime を飛ばして画面を上げます。稼働中の版や指紋が読めないときは realtime を上げます。判断と理由は実行の **Summary** に出ます。**Actions → Deploy staging → Run workflow** で `realtime: force` を選ぶと必ず上げます。
+realtime のビルド出力の指紋が、いま 100% で動いている版のメッセージと同じなら、CI は realtime を飛ばして画面を上げます。稼働中の版や指紋が読めないときは realtime を上げます。判断と理由は実行の **Summary** に出ます（[ADR 0140](adr/0140-realtime-deploy-skip-and-delay.md)）。**Actions → Deploy staging → Run workflow** で `realtime: force` を選ぶと必ず上げます。
 
 CI の Durable Object のコードの入れ替えは `deferred` で最大 3600 秒待ちます（Cloudflare の既定は 300 秒）。待っている間、動いているルームは前の版のコードで、画面と realtime の新しい Worker からの呼び出しを受けます。
 
