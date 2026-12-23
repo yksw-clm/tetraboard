@@ -142,6 +142,7 @@
             avatar={chair.avatar}
             {premium}
             handle={chair.handle}
+            message={chair.message}
             newTab={playerLinks === "new-tab"}
             side="above"
           />

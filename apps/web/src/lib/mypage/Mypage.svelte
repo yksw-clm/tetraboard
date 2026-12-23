@@ -2,12 +2,14 @@
   import type { TacticId } from "@tetraboard/four-shogi/tactics-table";
   import type { Account } from "#lib/auth.ts";
   import type { HandleChange } from "#lib/profile/handle-quota.ts";
+  import type { ProfileDetails } from "#lib/profile/details.ts";
   import ProfileBand from "./ProfileBand.svelte";
   import PlayerRecords from "./PlayerRecords.svelte";
   import type { MypageData } from "./records";
 
   let {
     account,
+    details,
     cover = null,
     coverUploads = "closed",
     premium = false,
@@ -21,6 +23,7 @@
     avatarUploads,
   }: {
     account: Account;
+    details?: ProfileDetails;
     cover?: string | null;
     coverUploads?: "open" | "closed";
     premium?: boolean;
@@ -38,6 +41,7 @@
 <main>
   <ProfileBand
     {account}
+    {details}
     {cover}
     {coverUploads}
     {premium}
@@ -52,6 +56,7 @@
   <PlayerRecords
     badges="progress"
     {mypage}
+    favoriteGames={details?.favoriteGames}
     {statsEntry}
     {usedTactics}
     {now}

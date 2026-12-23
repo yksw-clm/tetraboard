@@ -1,5 +1,6 @@
 import { isPremium, premiumUntilSql } from "#lib/server/premium/entitlement.ts";
 import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
+import { readFavoriteGames, readProfileMessage } from "#lib/profile/details.ts";
 import { ownProfile, type ProfileRow } from "./players.ts";
 
 export async function findPublicPlayer(
@@ -21,7 +22,7 @@ export async function findPublicPlayer(
             : "?1"
         } AS id
       )
-      SELECT a.id, p.display_name, image.id AS avatar_image, p.avatar_preset, p.handle,
+      SELECT a.id, p.display_name, image.id AS avatar_image, p.avatar_preset, p.handle, p.message, p.favorite_games,
         ${premiumUntilSql("COALESCE(m.target_account_id, r.id)")} AS premium_until,
         d.account_id IS NOT NULL OR target_deleted.account_id IS NOT NULL AS deleted,
         EXISTS (SELECT 1 FROM account_identities WHERE account_id = a.id) AS member
@@ -36,7 +37,14 @@ export async function findPublicPlayer(
     `,
     )
     .bind(id)
-    .first<ProfileRow & { id: string | null; member: number }>();
+    .first<
+      ProfileRow & {
+        id: string | null;
+        member: number;
+        message: string | null;
+        favorite_games: string | null;
+      }
+    >();
   if (row?.deleted) return { kind: "deleted" } as const;
   if (!row?.id) return { kind: "unknown" } as const;
   const member = Boolean(row.member);
@@ -49,6 +57,8 @@ export async function findPublicPlayer(
     avatar,
     handle,
     guest: !member,
+    message: member ? readProfileMessage(row.message) : null,
+    favoriteGames: member ? readFavoriteGames(row.favorite_games) : [],
     ...(isPremium(row.premium_until ?? null, now) ? { premium: true as const } : {}),
     segment,
   } as const;

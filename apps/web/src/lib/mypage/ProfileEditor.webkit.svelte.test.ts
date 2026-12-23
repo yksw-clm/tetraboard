@@ -393,3 +393,36 @@ test("カバーの位置を合わせて保存し、編集の操作を44pxで押�
     send.mockRestore();
   }
 });
+
+test("390px で好きなゲームの札が 3 列に収まる", async () => {
+  await page.viewport(390, 664);
+  const screen = await render(ProfileEditor, {
+    account: {
+      state: "member",
+      id: "member",
+      providers: ["google"],
+      profile: testProfile("member", true),
+    },
+    close: () => {},
+    details: { message: "対局募集中", favoriteGames: ["shogi"] },
+  });
+  const games = screen.getByRole("region", { name: "好きなゲーム" });
+  await expect.element(games).toBeVisible();
+  const tiles = games
+    .getByRole("button")
+    .elements()
+    .map((button) => button.getBoundingClientRect());
+  const [first, second, third, fourth, fifth, sixth] = tiles;
+  expect(tiles).toHaveLength(6);
+  expect([second!.top, third!.top]).toEqual([first!.top, first!.top]);
+  expect([fourth!.top, fifth!.top, sixth!.top]).toEqual(Array(3).fill(fourth!.top));
+  expect(fourth!.top).toBeGreaterThan(first!.bottom);
+  expect([fourth!.left, fifth!.left, sixth!.left]).toEqual([
+    first!.left,
+    second!.left,
+    third!.left,
+  ]);
+  const field = games.element().getBoundingClientRect();
+  expect(first!.left).toBeGreaterThan(field.left);
+  expect(third!.right).toBeLessThan(field.right);
+});

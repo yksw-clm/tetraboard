@@ -58,3 +58,28 @@ test("1280px の画面で、結果のダイアログのように切り取る枠�
   expect(bounds.right).toBeLessThanOrEqual(840);
   frame.remove();
 });
+
+test("メニューはひとことを @ID の下に全文で出し、空や CPU なら省く", async () => {
+  await page.viewport(375, 548);
+  const message = "四人リバーシの対局を募集中です。よろしくお願いします！";
+  const screen = await render(PlayerMenu, {
+    accountId: "player03",
+    name: "四つ葉",
+    handle: "clover",
+    message,
+    side: "below",
+    newTab: false,
+  });
+  screen.container.setAttribute(
+    "style",
+    "position:absolute; top:80px; left:12px; width:172px; height:40px",
+  );
+  await screen.getByRole("button", { name: "四つ葉" }).click();
+  const note = screen.getByText(message, { exact: true });
+  await expect.element(note).toBeVisible();
+  expect(note.element().previousElementSibling?.textContent).toContain("@clover");
+  await screen.rerender({ message: "" });
+  await expect.element(note).not.toBeInTheDocument();
+  await screen.rerender({ message, cpu: "CPU" });
+  await expect.element(note).not.toBeInTheDocument();
+});

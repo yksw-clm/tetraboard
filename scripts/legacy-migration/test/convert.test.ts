@@ -25,6 +25,8 @@ const user = (
   name: null,
   username: null,
   avatarPresetId: null,
+  profileMessage: null,
+  favoriteGames: null,
   updatedAt: timestamp,
   isAnonymous: 0,
   guestNameCustomized: 0,
@@ -88,36 +90,38 @@ test("移すアカウントのプロフィールに新版の決まりを使い�
   });
   await convertAccounts(work, bots, false);
   const directory = join(work, "convert");
-  expect(readRows(directory, "profiles.jsonl").map(({ row }) => row)).toEqual([
-    ...presets.map((id, index) => ({
-      account_id: `avatar-${index}`,
-      display_name: null,
-      handle: null,
-      avatar_preset: id,
-      updated_at: timestamp,
-    })),
-    {
-      account_id: "literal",
-      display_name: null,
-      handle: "literal_handle",
-      avatar_preset: null,
-      updated_at: timestamp,
-    },
-    {
-      account_id: guest,
-      display_name: "合成ゲスト",
-      handle: null,
-      avatar_preset: null,
-      updated_at: timestamp,
-    },
-    {
-      account_id: owner,
-      display_name: null,
-      handle: "synth_owner",
-      avatar_preset: null,
-      updated_at: updated,
-    },
-  ]);
+  expect(readRows(directory, "profiles.jsonl").map(({ row }) => row)).toEqual(
+    [
+      ...presets.map((id, index) => ({
+        account_id: `avatar-${index}`,
+        display_name: null,
+        handle: null,
+        avatar_preset: id,
+        updated_at: timestamp,
+      })),
+      {
+        account_id: "literal",
+        display_name: null,
+        handle: "literal_handle",
+        avatar_preset: null,
+        updated_at: timestamp,
+      },
+      {
+        account_id: guest,
+        display_name: "合成ゲスト",
+        handle: null,
+        avatar_preset: null,
+        updated_at: timestamp,
+      },
+      {
+        account_id: owner,
+        display_name: null,
+        handle: "synth_owner",
+        avatar_preset: null,
+        updated_at: updated,
+      },
+    ].map((row) => ({ ...row, message: null, favorite_games: null })),
+  );
   expect(readRows(directory, "handle_history.jsonl").map(({ row }) => row)).toEqual([
     { handle: "literal_handle", account_id: "literal", claimed_at: timestamp },
     { handle: "synth_owner", account_id: owner, claimed_at: created },
@@ -138,6 +142,11 @@ test("移すアカウントのプロフィールに新版の決まりを使い�
     profile_handle_reserved: 1,
     profile_handle_of_guest: 1,
     profile_avatar_preset_unknown: 1,
+    profile_message_invalid: 0,
+    profile_message_of_guest: 0,
+    profile_favorite_games_invalid: 0,
+    profile_favorite_games_trimmed: 0,
+    profile_favorite_games_of_guest: 0,
     profile_empty: 6,
     session_registered: 0,
     session_expired: 0,
@@ -149,6 +158,98 @@ test("移すアカウントのプロフィールに新版の決まりを使い�
     dirty: expect.any(Boolean),
   });
 });
+
+test("旧版の初期値や空の好きなゲームは未設定にする", async () => {
+  const defaults = { name: "合成の名前", profileMessage: "", favoriteGames: "[]" };
+  const { work, bots } = fixture({
+    user: [
+      { ...user(guest), ...defaults },
+      { ...user(owner), ...defaults },
+      { ...user("synthetic-empty-member"), ...defaults, favoriteGames: "" },
+      { ...user("synthetic-empty-guest"), ...defaults, profileMessage: "　", favoriteGames: "" },
+    ],
+    account: [login(owner), login("synthetic-empty-member", "google", "synthetic-empty")],
+  });
+  await convertAccounts(work, bots, false);
+  const profiles = readRows(join(work, "convert"), "profiles.jsonl");
+  expect(profiles).toHaveLength(4);
+  expect(profiles.map(({ row }) => [row.message, row.favorite_games])).toEqual(
+    Array.from({ length: 4 }, () => [null, null]),
+  );
+  expect(
+    JSON.parse(readFileSync(join(work, "reports", "convert.json"), "utf8")).excluded,
+  ).toMatchObject({
+    profile_message_invalid: 0,
+    profile_message_of_guest: 0,
+    profile_favorite_games_invalid: 0,
+    profile_favorite_games_trimmed: 0,
+    profile_favorite_games_of_guest: 0,
+  });
+});
+
+test("ひとことと好きなゲームはログイン手段で分け、変換の各理由を数える", async () => {
+  const rows = [
+    { ...user("message-only"), profileMessage: "  対局募集中　" },
+    {
+      ...user("games-only"),
+      favoriteGames: '["reversi","unknown","shogi","shogi","gomoku","four-shogi"]',
+    },
+    { ...user("blank"), profileMessage: "　", favoriteGames: "[]" },
+    { ...user("long"), profileMessage: "あ".repeat(31), favoriteGames: "[" },
+    { ...user("url"), profileMessage: "https://example.test", favoriteGames: "{}" },
+    { ...user("newline"), profileMessage: "対局\n募集中", favoriteGames: '["unknown"]' },
+    { ...user(guest), profileMessage: "ゲストのひとこと", favoriteGames: '["shogi"]' },
+  ];
+  const { work, bots } = fixture({
+    user: rows,
+    account: rows
+      .filter(({ id }) => id !== guest)
+      .map(({ id }) => login(id, "google", `synthetic-${id}`)),
+  });
+  await convertAccounts(work, bots, false);
+  expect(readRows(join(work, "convert"), "profiles.jsonl").map(({ row }) => row)).toEqual([
+    {
+      account_id: "games-only",
+      display_name: null,
+      handle: null,
+      avatar_preset: null,
+      message: null,
+      favorite_games: '["four-shogi","gomoku","shogi"]',
+      updated_at: timestamp,
+    },
+    {
+      account_id: "message-only",
+      display_name: null,
+      handle: null,
+      avatar_preset: null,
+      message: "対局募集中",
+      favorite_games: null,
+      updated_at: timestamp,
+    },
+  ]);
+  expect(
+    JSON.parse(readFileSync(join(work, "reports", "convert.json"), "utf8")).excluded,
+  ).toMatchObject({
+    profile_message_invalid: 3,
+    profile_message_of_guest: 1,
+    profile_favorite_games_invalid: 2,
+    profile_favorite_games_trimmed: 2,
+    profile_favorite_games_of_guest: 1,
+    profile_empty: 5,
+  });
+});
+
+test.each(["profileMessage", "favoriteGames"] as const)(
+  "旧版の書き出しに %s がなければ止める",
+  async (field) => {
+    const row: Row = user(owner);
+    delete row[field];
+    const { work, bots } = fixture({ user: [row] });
+    await expect(convertAccounts(work, bots, false)).rejects.toThrow(
+      "プロフィールの列を含む書き出しが必要",
+    );
+  },
+);
 
 test("古い書き出しの manifest は変換しない", async () => {
   const { work, bots } = fixture();

@@ -1,6 +1,7 @@
 import { imagesVisible } from "#lib/server/images/switch.ts";
 import { premiumUntilSql } from "#lib/server/premium/entitlement.ts";
-import { profileRows, readPlayers } from "./players.ts";
+import { readProfileMessage } from "#lib/profile/details.ts";
+import { profileRows, readPlayers, type LoadedRow } from "./players.ts";
 
 function coverStatement(db: D1Database, ids: readonly string[], now: number) {
   return db
@@ -35,6 +36,12 @@ export async function loadPlayersWithCovers(db: D1Database, ids: readonly string
     coverStatement(db, ids, now),
   ]);
   const profiles = readPlayers(players!.results, now);
+  for (const row of players!.results as LoadedRow[]) {
+    if (!row.member || row.deleted) continue;
+    const profile = profiles.get(row.source_id);
+    const message = readProfileMessage(row.message);
+    if (profile && message !== null) profile.message = message;
+  }
   const results = covers!.results as { source_id: string; id: string }[];
   for (const { source_id, id } of results) {
     const profile = profiles.get(source_id);

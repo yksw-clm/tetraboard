@@ -5,12 +5,14 @@
     id,
     label,
     counter,
+    invalid = false,
     readonly = false,
     children,
   }: {
     id: string;
     label: string;
     counter?: string;
+    invalid?: boolean;
     readonly?: boolean;
     children: Snippet;
   } = $props();
@@ -19,7 +21,7 @@
 <div class="box" class:readonly>
   <div class="top">
     <label for={id}>{label}</label>
-    {#if counter}<span>{counter}</span>{/if}
+    {#if counter}<span class:invalid>{counter}</span>{/if}
   </div>
   <div class="value">{@render children()}</div>
 </div>
@@ -45,6 +47,10 @@
     justify-content: space-between;
     font-size: var(--fs-small);
     color: var(--c-muted);
+  }
+  .invalid {
+    color: var(--c-danger);
+    font-weight: var(--fw-strong);
   }
   .value {
     display: flex;

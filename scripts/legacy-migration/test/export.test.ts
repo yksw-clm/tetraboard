@@ -16,6 +16,8 @@ function fakeD1(size: number, options: { missing?: string; pending?: boolean } =
     name: "合成名",
     username: null,
     avatarPresetId: null,
+    profileMessage: "対局募集中",
+    favoriteGames: '["shogi"]',
     updatedAt: 1_700_000_000_000,
     isAnonymous: 1,
     guestNameCustomized: 1,
@@ -69,11 +71,11 @@ test.each([500, 501])("主キーでページを送る (%i 行)", async (size) =>
   const files = snapshot(join(work, "export"));
   expect(pages).toEqual([
     {
-      sql: `SELECT id, createdAt, publicProfileId, name, username, avatarPresetId, updatedAt, isAnonymous, guestNameCustomized FROM "user" ORDER BY id LIMIT 500`,
+      sql: `SELECT id, createdAt, publicProfileId, name, username, avatarPresetId, profileMessage, favoriteGames, updatedAt, isAnonymous, guestNameCustomized FROM "user" ORDER BY id LIMIT 500`,
       params: [],
     },
     {
-      sql: `SELECT id, createdAt, publicProfileId, name, username, avatarPresetId, updatedAt, isAnonymous, guestNameCustomized FROM "user" WHERE id > ? ORDER BY id LIMIT 500`,
+      sql: `SELECT id, createdAt, publicProfileId, name, username, avatarPresetId, profileMessage, favoriteGames, updatedAt, isAnonymous, guestNameCustomized FROM "user" WHERE id > ? ORDER BY id LIMIT 500`,
       params: ["0499"],
     },
   ]);
@@ -97,6 +99,8 @@ test.each([500, 501])("主キーでページを送る (%i 行)", async (size) =>
 test.each([
   [{ missing: "account.id" }, "account:1: 列 id が必要"],
   [{ missing: "user.publicProfileId" }, "user:1: 列 publicProfileId が必要"],
+  [{ missing: "user.profileMessage" }, "user:1: 列 profileMessage が必要"],
+  [{ missing: "user.favoriteGames" }, "user:1: 列 favoriteGames が必要"],
   [{ missing: "user.updatedAt" }, "user:1: 列 updatedAt が必要"],
   [{ missing: "match_event_chunks.events_json" }, "match_event_chunks:1: 列 events_json が必要"],
   [{ pending: true }, "deleted_accounts:1: 退会の途中の行がないこと"],

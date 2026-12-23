@@ -14,6 +14,7 @@
     avatar,
     premium,
     handle,
+    message,
     side,
     newTab,
     cpu,
@@ -26,6 +27,7 @@
     avatar?: AvatarRef;
     premium?: boolean;
     handle?: string | null;
+    message?: string;
     side: "above" | "below";
     newTab: boolean;
     cpu?: string;
@@ -110,6 +112,7 @@
           {#if cpu}<small>{cpu}</small>{/if}
         </div>
       </div>
+      {#if message && !cpu}<p class="message">{message}</p>{/if}
       {#if shownRating}
         <div class="rating"><RatingBadge rating={shownRating} /></div>
       {:else if loading}
@@ -169,6 +172,11 @@
   }
   .player:last-child {
     margin-bottom: 0;
+  }
+  .message {
+    margin: 0 0 var(--s2);
+    font-size: var(--fs-note);
+    overflow-wrap: anywhere;
   }
   .rating {
     display: flex;

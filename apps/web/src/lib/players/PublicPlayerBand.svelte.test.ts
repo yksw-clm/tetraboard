@@ -80,3 +80,16 @@ test("カバーのある人は、読む前、読めたあと、読めなかっ�
   await expect.poll(() => getComputedStyle(image).opacity).toBe("0");
   expect(layout()).toEqual(before);
 });
+
+test("ひとことを @ID と日付の間に出し、未設定やゲストなら省く", async () => {
+  const message = "対局募集中";
+  const screen = await render(PublicPlayerBand, { ...props, message });
+  const bubble = screen.getByText(message, { exact: true });
+  await expect.element(bubble).toBeVisible();
+  expect(bubble.element().previousElementSibling?.textContent).toBe("@clover_4");
+  expect(bubble.element().nextElementSibling?.textContent).toContain("3局");
+  await screen.rerender({ message: null });
+  await expect.element(bubble).not.toBeInTheDocument();
+  await screen.rerender({ message, player: { ...props.player, guest: true } });
+  await expect.element(bubble).not.toBeInTheDocument();
+});
