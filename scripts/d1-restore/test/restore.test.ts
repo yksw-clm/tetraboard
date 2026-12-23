@@ -197,3 +197,23 @@ test.each(["deletions", "lobby"])("%s は --exported-at がなければ止める
   expect(result.stdout).toBe("");
   expect(result.stderr).toMatch(/--exported-at/u);
 });
+
+test("書き出しの時点で片付けられるゲストだけを違いから外す", () => {
+  const { source, restored, target } = exportAndTarget();
+  source.exec("INSERT INTO guest_cleanup VALUES (1, 'off', 10, '', 20)");
+  restored.exec("INSERT INTO accounts VALUES ('guest', 11)");
+  expect(() => checkExport(source, target, 86400011)).not.toThrow();
+  expect(() => checkExport(source, target, 86400010)).toThrow(/accounts/u);
+  source.exec("UPDATE guest_cleanup SET since = 11");
+  expect(() => checkExport(source, target, 86400011)).toThrow(/accounts/u);
+  source.exec("UPDATE guest_cleanup SET since = 10");
+  restored.exec("INSERT INTO ratings VALUES ('guest', 'reversi', 1500, NULL, 1, 12)");
+  expect(() => checkExport(source, target, 86400011)).toThrow(/accounts/u);
+});
+
+test.each(["行", "表"])("書き出しに片付けの%sがなければゲストも照合する", (missing) => {
+  const { source, restored, target } = exportAndTarget();
+  if (missing === "表") source.exec("DROP TABLE guest_cleanup");
+  restored.exec("INSERT INTO accounts VALUES ('guest', 11)");
+  expect(() => checkExport(source, target, 86400011)).toThrow(/accounts/u);
+});
