@@ -11,7 +11,7 @@
   import Trophy from "@tetraboard/ui/Trophy";
   import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
   import ResultsBar from "./ResultsBar.svelte";
-  import { headlineRate, rate, resultsFor, type MypageData } from "./records";
+  import { headlineRate, rate, resultBuckets, type MypageData } from "./records";
 
   let {
     standings,
@@ -66,10 +66,11 @@
   const total = $derived(rows.reduce((sum, row) => sum + row.count, 0));
   const headline = $derived(headlineRate(game.seats, mode, rows));
   const buckets = $derived(
-    resultsFor(game.seats, mode).map((result) => ({
-      result,
-      count: rows.find((row) => row.result === result)?.count ?? 0,
-    })),
+    resultBuckets(
+      game.seats,
+      mode,
+      (result) => rows.find((row) => row.result === result)?.count ?? 0,
+    ),
   );
 </script>
 

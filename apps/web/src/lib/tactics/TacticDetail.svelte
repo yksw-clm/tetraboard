@@ -7,7 +7,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import type { Tactic } from "@tetraboard/four-shogi/tactics-table";
   import ResultsBar from "#lib/mypage/ResultsBar.svelte";
-  import { rate } from "#lib/mypage/records.ts";
+  import { rate, resultBuckets } from "#lib/mypage/records.ts";
   import TacticBoard from "./TacticBoard.svelte";
   import { total, type TacticRecord } from "./data";
 
@@ -26,7 +26,9 @@
     <div class="board"><TacticBoard {tactic} /></div>
     <p class="games">使った局 <b>{games}</b>局</p>
     <ResultsBar
-      buckets={record.ranks.map((count, i) => ({ result: i + 1, count }))}
+      buckets={resultBuckets(4, "singles", (result) =>
+        result === "draw" ? record.draws : (record.ranks[Number(result) - 1] ?? 0),
+      )}
       legend={false}
     />
     <table>
@@ -38,6 +40,13 @@
             <td class="rate">{rate(count, games)}</td>
           </tr>
         {/each}
+        {#if record.draws > 0}
+          <tr>
+            <th>引き分け</th>
+            <td><b>{record.draws}</b>局</td>
+            <td class="rate">{rate(record.draws, games)}</td>
+          </tr>
+        {/if}
       </tbody>
     </table>
     <p class="note">
@@ -90,6 +99,7 @@
     font-weight: var(--fw-text);
     color: var(--c-muted);
     width: 4em;
+    white-space: nowrap;
   }
   .rate {
     text-align: right;

@@ -29,7 +29,7 @@ test("幅 375px で長い名前がカードと状態の行に収まる", async (
   await page.viewport(375, 548);
   const ids: TacticId[] = ["lower-gold", "tempo-riggtosfar"];
   const screen = await render(TacticDex, {
-    records: ids.map<TacticRecord>((id) => ({ id, ranks: [1, 0, 0, 0] })),
+    records: ids.map<TacticRecord>((id) => ({ id, ranks: [1, 0, 0, 0], draws: 0 })),
   });
   for (const id of ids) {
     const { name } = tactics.find((entry) => entry.id === id)!;

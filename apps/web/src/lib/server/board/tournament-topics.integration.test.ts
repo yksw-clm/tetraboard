@@ -44,12 +44,15 @@ test("大会の話題は開始の時刻に一覧に出て、書き込みがな�
   await env.DB.prepare("UPDATE board_topics SET live_posts = 1 WHERE id = ?").bind(topic).run();
   expect(await listed(endsAt + 7 * day)).toContain(topic);
 
+  const depends = vi.fn<(...dependencies: string[]) => void>();
   const page = await tournamentPage({
     params: { id: String(number) },
     locals: { session: null },
     setHeaders: vi.fn<(headers: Record<string, string>) => void>(),
+    depends,
   } as unknown as Parameters<typeof tournamentPage>[0]);
   expect(page).toMatchObject({ boardTopic: topic });
+  expect(depends).toHaveBeenCalledWith("tournament:detail");
 });
 
 test("大会を中止すると、書き込みのない話題を一覧から外す", async () => {

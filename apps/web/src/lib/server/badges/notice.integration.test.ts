@@ -115,6 +115,19 @@ test("優勝、勝利、撃破、完全優勝を戦績と同じ条件で数え�
   for (const badge of reversi) expect(badgeCounts("reversi", mypage)[badge.kind]).toBe(badge.count);
 });
 
+test("4 人の個人戦で全員が同じ順位の局は優勝に数えない", async () => {
+  await env.DB.batch([
+    ...match(1, { rank: 1 }),
+    ...match(2, { rank: 1 }),
+    ...match(3, { draw: true }),
+    ...match(4, { rank: 1 }),
+  ]);
+  expect(await badges(3)).toEqual([]);
+  const earned = await badges(4);
+  expect(earned).toEqual([{ kind: "wins", tier: 1, count: 3 }]);
+  expect(badgeCounts("four-shogi", await readMypage(env.DB, own)).wins).toBe(3);
+});
+
 test("観戦、CPU のふつうのルーム、ダブルスは履歴を数えない", async () => {
   await env.DB.batch([
     ...match(1, { cpu: true }),

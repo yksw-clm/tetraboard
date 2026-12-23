@@ -8,12 +8,13 @@ import { cpuOptions as shogi } from "#lib/games/shogi/presentation.ts";
 import { lobbyGames, type LobbyMode } from "#lib/lobby/catalog.ts";
 import { isPlacement, publicRating } from "@tetraboard/rating/public";
 import { ratingSystem } from "#lib/rating/open-games.ts";
-import type {
-  MatchPage,
-  MatchResult,
-  MypageData,
-  RecentMatch,
-  Standing,
+import {
+  allSameRank,
+  type MatchPage,
+  type MatchResult,
+  type MypageData,
+  type RecentMatch,
+  type Standing,
 } from "#lib/mypage/records.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
 import { playerProfile } from "#lib/profile/players.ts";
@@ -29,7 +30,12 @@ import {
 
 import { premiumUntilSql } from "#lib/server/premium/entitlement.ts";
 
-import { countedMatch, countedMatchAggregate, ownSeats } from "./own-matches.ts";
+import {
+  countedMatch,
+  countedMatchAggregate,
+  drawnMatchAggregate,
+  ownSeats,
+} from "./own-matches.ts";
 
 export const matchCpuOptions = new Map<string, readonly CpuOption[]>([
   ["four-gomoku", fourGomoku],
@@ -62,8 +68,8 @@ function statsQuery(db: D1Database, accountId: string) {
       SELECT m.game_id AS gameId,
         CASE WHEN MAX(p.team IS NOT NULL) THEN 'doubles' ELSE 'singles' END AS mode,
         CASE
+          WHEN ${drawnMatchAggregate("p")} THEN 'draw'
           WHEN m.seat_count = 4 AND MAX(p.team IS NOT NULL) = 0 THEN viewer.rank
-          WHEN MIN(p.rank) = MAX(p.rank) THEN 'draw'
           WHEN viewer.rank = 1 THEN 'win'
           ELSE 'loss'
         END AS result,
@@ -164,9 +170,8 @@ export function matchResult(
 ): { mode: LobbyMode; result: MatchResult } {
   const mode = players.some(({ team }) => team !== null) ? "doubles" : "singles";
   const own = players.find(({ seat }) => seat === ownSeat)!;
-  const ranks = players.map(({ rank }) => rank);
+  if (allSameRank(players.map(({ rank }) => rank))) return { mode, result: "draw" };
   if (players.length === 4 && mode === "singles") return { mode, result: own.rank };
-  if (Math.min(...ranks) === Math.max(...ranks)) return { mode, result: "draw" };
   return { mode, result: own.rank === 1 ? "win" : "loss" };
 }
 

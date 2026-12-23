@@ -129,6 +129,7 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
       snapshot: JSON.stringify({
         name: "ゲストyer0",
         avatarImage: null,
+        message: null,
         seat: 0,
         roomName: name,
         gameId,
@@ -481,4 +482,119 @@ test("書き込みの通報は確認の順番を守り、写しと重複を記�
     .bind(postIds[1])
     .first<string>("snapshot");
   expect(JSON.parse(reply!)).toMatchObject({ seq: 2, title: null });
+});
+
+test("公開ページの通報はログインを求め、統合先の写しを残す", async () => {
+  const sender = "page-sender";
+  const player = "page-player";
+  const alias = "page-alias";
+  const guest = "page-guest";
+  const retired = "page-retired";
+  const record = "page-record";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0), (?, 0), (?, 0)").bind(
+      sender,
+      player,
+      guest,
+      record,
+    ),
+    env.DB.prepare(
+      "INSERT INTO account_identities VALUES ('google', 'page-sender', ?, 0), ('google', 'page-player', ?, 0)",
+    ).bind(sender, player),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(alias, player),
+    env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(retired),
+    env.DB.prepare(
+      "INSERT INTO legacy_record_accounts (account_id, display_name) VALUES (?, '記録')",
+    ).bind(record),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, message, updated_at) VALUES (?, 'すずめ', '対局募集中', 0), (?, 'つばめ', 'ゲストの値', 0)",
+    ).bind(player, guest),
+  ]);
+  const options = deps("page");
+  const send = (accountId: string, reason = "other", from: string | null = sender) =>
+    reportResponse(
+      post({ target: { kind: "account", accountId }, reason }),
+      from === null ? null : { ...session, accountId: from },
+      options,
+    );
+  await expectResponse(await send(alias, "other", null), 401, "unauthenticated");
+  await expectResponse(await send(alias, "other", guest), 403, "login_required");
+  await expectResponse(await send(alias, "other", player), 400, "cannot_report_self");
+  await expectResponse(await send(alias, "harassment"), 400, "invalid_request");
+  for (const unknown of [retired, record, "page-missing"]) {
+    await expectResponse(await send(unknown), 404, "target_not_found");
+  }
+  await expectResponse(await send(guest, "inappropriate_message"), 404, "target_not_found");
+  await expectResponse(await send(alias, "inappropriate_cover"), 404, "target_not_found");
+  await expectResponse(await send(alias, "inappropriate_avatar"), 201);
+  await expectResponse(await send(alias, "inappropriate_message"), 201);
+  await expectResponse(await send(player, "inappropriate_message"), 200);
+  const { results } = await env.DB.prepare(
+    "SELECT target_id, target_account_id, room_id, game_id, dedup_key, snapshot FROM reports WHERE target_id = ? ORDER BY id",
+  )
+    .bind(player)
+    .all<{ snapshot: string }>();
+  expect(results.map((row) => ({ ...row, snapshot: JSON.parse(row.snapshot) }))).toEqual(
+    ["", ":対局募集中"].map((suffix) => ({
+      target_id: player,
+      target_account_id: player,
+      room_id: null,
+      game_id: null,
+      dedup_key: `account:page:${player}:すずめ:${suffix}`,
+      snapshot: { name: "すずめ", avatarImage: null, message: "対局募集中", source: "page" },
+    })),
+  );
+  await env.DB.prepare("UPDATE profiles SET message = 'また対局しましょう' WHERE account_id = ?")
+    .bind(player)
+    .run();
+  await expectResponse(await send(player), 200);
+  await expectResponse(await send(player, "inappropriate_message"), 201);
+});
+
+test("ルームのひとこと通報はひとことを写し、理由に応じて重複を除く", async () => {
+  const id = "0000000783";
+  const player = "room-message-player";
+  const sender = "room-message-sender";
+  const room = env.GAME_ROOM.getByName(id);
+  expect((await room.create({ roomId: id, name, gameId, hostId: player })).ok).toBe(true);
+  expect((await room.join({ playerId: player, seat: 0 })).ok).toBe(true);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(sender, player),
+    env.DB.prepare(
+      "INSERT INTO account_identities VALUES ('google', 'room-message-player', ?, 0)",
+    ).bind(player),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, updated_at) VALUES (?, 'すずめ', 0)",
+    ).bind(player),
+  ]);
+  const options = deps("room-message");
+  const send = (reason: string) =>
+    reportResponse(
+      post({ target: account(player, id), reason }),
+      { ...session, accountId: sender },
+      options,
+    );
+  await expectResponse(await send("inappropriate_message"), 404, "target_not_found");
+  const setMessage = (message: string) =>
+    env.DB.prepare("UPDATE profiles SET message = ? WHERE account_id = ?")
+      .bind(message, player)
+      .run();
+  await setMessage("前のひとこと");
+  await expectResponse(await send("other"), 201);
+  await expectResponse(await send("inappropriate_message"), 201);
+  await expectResponse(await send("inappropriate_message"), 200);
+  await setMessage("今のひとこと");
+  await expectResponse(await send("other"), 200);
+  await expectResponse(await send("inappropriate_message"), 201);
+  const { results } = await env.DB.prepare(
+    "SELECT json_extract(snapshot, '$.message') AS message, dedup_key FROM reports WHERE target_id = ? ORDER BY id",
+  )
+    .bind(player)
+    .all();
+  const key = `account:${id}:${player}:すずめ:`;
+  expect(results).toEqual([
+    { message: "前のひとこと", dedup_key: key },
+    { message: "前のひとこと", dedup_key: key + ":前のひとこと" },
+    { message: "今のひとこと", dedup_key: key + ":今のひとこと" },
+  ]);
 });

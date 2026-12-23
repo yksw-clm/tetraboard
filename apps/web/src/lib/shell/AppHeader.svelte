@@ -21,8 +21,10 @@
     pathname,
     bell = { unread: false },
     premiumMenu,
+    tournaments = false,
   }: {
     account: Account;
+    tournaments?: boolean;
     premiumMenu?: PremiumMenu;
     pathname: string;
     bell?: { unread: boolean };
@@ -74,7 +76,7 @@
     </Button>
   </div>
   <AppLogo />
-  <div class="desktop"><AppNav {pathname} /></div>
+  <div class="desktop"><AppNav {pathname} {tournaments} /></div>
   {#if NotificationBell}
     {#key account.state === "none" ? null : account.id}
       <NotificationBell {account} {bell} />
@@ -90,7 +92,14 @@
 {#if drawer}
   <LazyMount load={appDrawer.load} failed={() => (drawer = false)}>
     {#snippet children({ default: AppDrawer })}
-      <AppDrawer {account} {premiumMenu} {pathname} {keyboard} close={() => (drawer = false)} />
+      <AppDrawer
+        {account}
+        {premiumMenu}
+        {pathname}
+        {tournaments}
+        {keyboard}
+        close={() => (drawer = false)}
+      />
     {/snippet}
   </LazyMount>
 {/if}

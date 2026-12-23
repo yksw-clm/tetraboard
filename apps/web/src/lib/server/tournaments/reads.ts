@@ -1,4 +1,11 @@
-import { entryClosesAt, parseTournamentSettings, tournamentStatus } from "@tetraboard/tournament";
+import {
+  entryClosesAt,
+  parseTournamentSettings,
+  TOURNAMENT_STANDINGS_SQL,
+  tournamentStandings,
+  tournamentStatus,
+  type TournamentStandingsRow,
+} from "@tetraboard/tournament";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import { playerProfile } from "#lib/profile/players.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
@@ -105,8 +112,7 @@ const historyPage = `
 `;
 
 const resolvedAccount = "COALESCE(merge.target_account_id, result.account_id)";
-const legacyResults = `
-  FROM legacy_tournament_results result
+const resultMerges = `
   LEFT JOIN account_merges merge ON merge.source_account_id = result.account_id
 `;
 
@@ -129,16 +135,29 @@ export async function readTournaments(db: D1Database, params: URLSearchParams, n
       .prepare("SELECT * FROM tournaments WHERE starts_at > ? ORDER BY starts_at, number LIMIT 2")
       .bind(now),
     db
-      .prepare(`SELECT page.*, CASE WHEN name IS NOT NULL THEN (
-      SELECT COUNT(DISTINCT ${resolvedAccount}) ${legacyResults} WHERE result.tournament_id = page.id
-    ) END AS people FROM (${historyPage}) page ORDER BY sort_at DESC, number DESC`)
+      .prepare(`SELECT page.*, CASE
+        WHEN name IS NOT NULL THEN (
+          SELECT COUNT(DISTINCT ${resolvedAccount}) FROM legacy_tournament_results result
+          ${resultMerges} WHERE result.tournament_id = page.id
+        )
+        WHEN finalized_at IS NOT NULL THEN (
+          SELECT COUNT(DISTINCT ${resolvedAccount}) FROM tournament_results result
+          ${resultMerges} WHERE result.tournament_id = page.id
+        )
+      END AS people FROM (${historyPage}) page ORDER BY sort_at DESC, number DESC`)
       .bind(now, game, count + 1),
     profileRows(
       db,
-      `SELECT result.account_id AS source_id, page.number
-      FROM (${historyPage}) page JOIN legacy_tournament_results result
+      `WITH page AS (${historyPage})
+      SELECT result.account_id AS source_id, page.number
+      FROM page JOIN legacy_tournament_results result
         ON result.tournament_id = page.id AND result.rank = 1
-      WHERE page.name IS NOT NULL`,
+      WHERE page.name IS NOT NULL
+      UNION ALL
+      SELECT result.account_id AS source_id, page.number
+      FROM page JOIN tournament_results result
+        ON result.tournament_id = page.id AND result.rank = 1
+      WHERE page.name IS NULL AND page.finalized_at IS NOT NULL`,
       "ORDER BY id, source_id",
     ).bind(now, game, count),
     db.prepare(`SELECT DISTINCT game_id FROM (${history}) ORDER BY game_id`).bind(now),
@@ -176,9 +195,11 @@ type ResultRow = {
   id: string;
   source_id: string;
   rank: number;
-  points_units: number;
+  units: number;
   games: number;
-  member: number;
+  firsts: number | null;
+  knockouts: number | null;
+  rank_sum: number | null;
 };
 
 export async function readTournament(
@@ -196,10 +217,16 @@ export async function readTournament(
       .bind(id),
     profileRows(
       db,
-      `SELECT account_id AS source_id, rank, points_units, games
+      `SELECT account_id AS source_id, rank, points_units AS units, games,
+        NULL AS firsts, NULL AS knockouts, NULL AS rank_sum
       FROM legacy_tournament_results WHERE tournament_id = (
         SELECT id FROM legacy_tournaments WHERE number = ?1
         AND NOT EXISTS (SELECT 1 FROM tournaments WHERE number = ?1)
+      )
+      UNION ALL
+      SELECT account_id, rank, units, games, firsts, knockouts, rank_sum
+      FROM tournament_results WHERE tournament_id = (
+        SELECT id FROM tournaments WHERE number = ?1 AND finalized_at IS NOT NULL
       )`,
       "ORDER BY rank, id, source_id",
     ).bind(id),
@@ -208,53 +235,99 @@ export async function readTournament(
       AND number <> ? ORDER BY starts_at, number LIMIT 1`)
       .bind(now, id),
     db
-      .prepare(`SELECT COALESCE(
-      (SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1
-    ) AS id`)
+      .prepare(`WITH viewer AS (SELECT COALESCE(
+        (SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1
+      ) AS id)
+      SELECT id, id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM account_identities WHERE account_id = viewer.id
+      ) AS guest FROM viewer`)
       .bind(viewer),
   ]);
   const currentRow = modern!.results[0] as CurrentRow | undefined;
   const legacyRow = old!.results[0] as LegacyRow | undefined;
   const nextRow = next!.results[0] as CurrentRow | undefined;
   const nextTournament = nextRow ? current(nextRow, now) : null;
-  if (currentRow) {
-    const event = current(currentRow, now);
-    return {
-      version: "current" as const,
-      event,
-      next: nextTournament,
-      entryClosesAt:
-        event.status === "running" ? entryClosesAt(currentRow.starts_at, currentRow.ends_at) : null,
-    };
-  }
-  if (!legacyRow) return null;
+  if (!currentRow && !legacyRow) return null;
 
-  const rows = result!.results as ResultRow[];
+  const viewerAccount = account!.results[0] as { id: string | null; guest: number };
+  const event = currentRow ? current(currentRow, now) : null;
+  const standings =
+    currentRow && (event?.status === "running" || event?.status === "closing")
+      ? await provisionalStandings(db, currentRow, viewerAccount.id, now)
+      : finalStandings(result!.results as ResultRow[], viewerAccount.id, now);
+  const summary = {
+    standings,
+    guest: Boolean(viewerAccount.guest),
+    people: standings.length,
+    champions: standings.filter(({ rank }) => rank === 1),
+    next: nextTournament,
+  };
+  if (!currentRow || !event)
+    return { version: "legacy" as const, event: legacy(legacyRow!, now), ...summary };
+  return {
+    version: "current" as const,
+    event,
+    ...summary,
+    entryClosesAt:
+      event.status === "running" ? entryClosesAt(currentRow.starts_at, currentRow.ends_at) : null,
+  };
+}
+
+async function provisionalStandings(
+  db: D1Database,
+  event: CurrentRow,
+  viewer: string | null,
+  now: number,
+): Promise<StandingRow[]> {
+  const [points, profiles] = await db.batch([
+    db.prepare(TOURNAMENT_STANDINGS_SQL).bind(event.id, now),
+    profileRows(
+      db,
+      `SELECT DISTINCT playerId AS source_id FROM (${TOURNAMENT_STANDINGS_SQL}) WHERE excluded = 0`,
+    ).bind(event.id, now),
+  ]);
+  const knockouts = event.game_id === "four-shogi";
+  const players = readPlayers(profiles!.results, now);
+  return tournamentStandings(points!.results as TournamentStandingsRow[], { knockouts }).flatMap(
+    (row) =>
+      row.rank === null
+        ? []
+        : [
+            {
+              key: row.playerId,
+              rank: row.rank,
+              player: playerProfile(row.playerId, players),
+              units: row.units,
+              games: row.games,
+              firsts: row.places[0],
+              knockouts: knockouts ? row.knockouts : undefined,
+              rankSum: row.rankSum,
+              own: row.playerId === viewer,
+            },
+          ],
+  );
+}
+
+function finalStandings(rows: ResultRow[], viewer: string | null, now: number) {
   const players = readPlayers(rows, now);
   const seen = new Set<string>();
-  const viewerId = (account!.results[0] as { id: string | null } | undefined)?.id;
-  let guest = false;
   const standings: StandingRow[] = [];
   for (const row of rows) {
     // 順位のよい方だけを残し、ほかの人の順位は詰めない。
     if (seen.has(row.id)) continue;
     seen.add(row.id);
-    const own = row.id === viewerId;
-    if (own) guest = !row.member;
+    const own = row.id === viewer;
     standings.push({
       key: row.id,
       rank: row.rank,
       player: playerProfile(row.source_id, players),
-      units: row.points_units,
+      units: row.units,
       games: row.games,
+      firsts: row.firsts ?? undefined,
+      knockouts: row.knockouts ?? undefined,
+      rankSum: row.rank_sum ?? undefined,
       own,
     });
   }
-  return {
-    version: "legacy" as const,
-    event: legacy(legacyRow, now),
-    standings,
-    guest,
-    next: nextTournament,
-  };
+  return standings;
 }

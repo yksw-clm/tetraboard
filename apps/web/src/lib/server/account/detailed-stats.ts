@@ -11,7 +11,7 @@ import {
   type RatingSummary,
   type StatsQuery,
 } from "#lib/mypage/detailed-stats.ts";
-import { resultsFor, type MatchResult, type Outcome } from "#lib/mypage/records.ts";
+import { resultBuckets, type MatchResult, type Outcome } from "#lib/mypage/records.ts";
 import { playerProfile } from "#lib/profile/players.ts";
 import { ratingSystem } from "#lib/rating/open-games.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
@@ -124,6 +124,10 @@ function sortedEndings(counts: Map<EndingKind, number>) {
     .toSorted((a, b) => b.count - a.count);
 }
 
+const resultCounts = () => new Map<MatchResult, number>();
+const tally = (counts: Map<MatchResult, number>, result: MatchResult) =>
+  counts.set(result, (counts.get(result) ?? 0) + 1);
+
 export async function readDetailedStats(
   db: D1Database,
   accountId: string,
@@ -168,19 +172,18 @@ export async function readDetailedStats(
     else played.set(row.id, [row]);
   }
 
-  const resultCounts = () =>
-    resultsFor(seats, selectedMode).map((result) => ({ result, count: 0 }));
+  const buckets = (counts: Map<MatchResult, number>) =>
+    resultBuckets(seats, selectedMode, (result) => counts.get(result) ?? 0);
   const results = resultCounts();
-  const turns = Array.from({ length: seats }, (_, index) => ({
-    order: index + 1,
-    results: resultCounts(),
-  }));
+  const turns = Array.from({ length: seats }, resultCounts);
   const wins = new Map<EndingKind, number>();
   const losses = new Map<EndingKind, number>();
   const eliminated = new Map<EndingKind, number>();
   const rivals = new Map<string, Rival>();
   const chronological: MatchResult[] = [];
+  // 平均順位は順位の付いた局だけで出す。引き分けは順位に入れない（ADR 0212）。
   let rankSum = 0;
+  let rankedGames = 0;
   for (const players of played.values()) {
     const own = players.find(({ seat, ownSeat }) => seat === ownSeat)!;
     if (!countedKind(own.matchKind)) continue;
@@ -188,10 +191,13 @@ export async function readDetailedStats(
     if (seats === 4 && resolved.mode !== selectedMode) continue;
     const { result } = resolved;
     chronological.push(result);
-    if (typeof result === "number") rankSum += result;
-    results.find((row) => row.result === result)!.count++;
+    if (typeof result === "number") {
+      rankSum += result;
+      rankedGames++;
+    }
+    tally(results, result);
     const turn = own.turnOrder === null ? undefined : turns[own.turnOrder - 1];
-    if (turn) turn.results.find((row) => row.result === result)!.count++;
+    if (turn) tally(turn, result);
 
     const ending = classifyEnding(gameId, own.detail, own.seat);
     const counts =
@@ -224,10 +230,11 @@ export async function readDetailedStats(
     mode: selectedMode,
     period,
     total,
-    results,
+    results: buckets(results),
     bestStreak: longestWinStreak(chronological),
-    averageRank: seats === 4 && selectedMode === "singles" && total > 0 ? rankSum / total : null,
-    turns,
+    averageRank:
+      seats === 4 && selectedMode === "singles" && rankedGames > 0 ? rankSum / rankedGames : null,
+    turns: turns.map((counts, index) => ({ order: index + 1, results: buckets(counts) })),
     endings:
       seats === 2
         ? { kind: "two", win: sortedEndings(wins), loss: sortedEndings(losses) }

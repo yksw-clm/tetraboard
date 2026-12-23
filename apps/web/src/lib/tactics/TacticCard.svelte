@@ -17,6 +17,7 @@
       {#each record.ranks as count, i (i)}
         <span class:r1={i === 0}>{i + 1}位 {count}</span>
       {/each}
+      {#if record.draws > 0}<span>引き分け {record.draws}</span>{/if}
     </span>
   {:else}
     <span class="name">???</span>

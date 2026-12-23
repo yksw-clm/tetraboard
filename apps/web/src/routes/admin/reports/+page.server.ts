@@ -92,7 +92,8 @@ function handleAction(action: Action) {
       !target ||
       (target.kind === "room_name" && !isRoomId(target.id)) ||
       (action === "reset_room_name" && target.kind !== "room_name") ||
-      ((action === "reset_display_name" || imageKind) && target.kind !== "account")
+      ((action === "reset_display_name" || action === "reset_profile_message" || imageKind) &&
+        target.kind !== "account")
     ) {
       return fail(400, { message: "通報の対象を選んでください。" });
     }
@@ -257,6 +258,7 @@ export const actions = {
   resolve: handleAction("resolve"),
   dismiss: handleAction("dismiss"),
   resetPlayer: handleAction("reset_display_name"),
+  resetMessage: handleAction("reset_profile_message"),
   resetAvatar: handleAction(avatarKind.resetAction),
   resetCover: handleAction(coverKind.resetAction),
   reset: handleAction("reset_room_name"),

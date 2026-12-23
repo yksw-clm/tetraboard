@@ -16,11 +16,12 @@ import {
   lastDepartureAt,
   nextDepartureAt,
 } from "@tetraboard/tournament";
-import { matchStartPaused, shuffle } from "../queue/formation.ts";
+import { createWithin, matchStartPaused, shuffle } from "../queue/formation.ts";
 import { expireHeartbeats } from "../queue/heartbeat.ts";
 import { consume, deleteTickets, issue } from "../queue/tickets.ts";
 import { leaveOtherWaitingRooms } from "../room/playing-seats.ts";
 import { readTicket } from "../ticket-request.ts";
+import { finalizeTournament } from "./finalize.ts";
 import { formTournamentRoom } from "./formation.ts";
 import { tournamentGames } from "./games.ts";
 import {
@@ -36,6 +37,10 @@ const matchedMs = 90_000;
 const recentMs = 120_000;
 const retryMs = 2000;
 const groupAttempts = 5;
+const reconcileMs = 2 * 60_000;
+const finalizationLimitMs = 8 * 60 * 60_000;
+// 確定の失敗が続くときのやり直しの間隔の上限（ADR 0208 決定 3）。
+const finalizeRetryMaxMs = 30 * 60_000;
 
 type Attachment = { accountId: string; session: string; acceptedAt: number };
 
@@ -53,6 +58,8 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
   readonly #sent = new WeakMap<WebSocket, WaitingMessage>();
   #tournament: TournamentQueueInfo | undefined;
   #paused: boolean;
+  #runningAlarm: Promise<void> | undefined;
+  #wakeCount = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -108,6 +115,7 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
           this.ctx.storage.kv.put("departure", nextDepartureAt(info.startsAt, info.endsAt, now));
         });
         this.#tournament = info;
+        await this.ctx.storage.setAlarm(info.endsAt);
       }
       const addressKey = address === null ? null : await this.#addressKey(address);
       return {
@@ -325,6 +333,16 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     });
   }
 
+  checkFinalization(info: TournamentQueueInfo) {
+    return guard("TournamentQueue.checkFinalization", () => {
+      if (!this.#tournament) {
+        this.ctx.storage.kv.put("tournament", info);
+        this.#tournament = info;
+      }
+      return this.#wake();
+    });
+  }
+
   tournamentRoomStarted({ roomId }: Parameters<TournamentQueueRpc["tournamentRoomStarted"]>[0]) {
     return guard("TournamentQueue.tournamentRoomStarted", () => {
       this.#recordRoom(roomId, "started");
@@ -368,6 +386,7 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     return guard("TournamentQueue.tournamentRoomSaved", () => {
       this.#recordRoom(roomId, "saved", matchId);
       this.#sql.exec("DELETE FROM players WHERE room_id = ? AND state = 'matched'", roomId);
+      if (this.#tournament && Date.now() >= this.#tournament.endsAt) return this.#wake();
     });
   }
 
@@ -604,12 +623,19 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
   }
 
   #wake() {
+    this.#wakeCount++;
     this.#notifyWaiting();
     return this.ctx.storage.setAlarm(Date.now() + 1);
   }
 
   alarm() {
-    return guard("TournamentQueue.alarm", () => this.#alarm());
+    return guard(
+      "TournamentQueue.alarm",
+      () =>
+        (this.#runningAlarm ??= this.#alarm().finally(() => {
+          this.#runningAlarm = undefined;
+        })),
+    );
   }
 
   /** 1 つの組の続きの例外を受け止め、ほかの組と出発を止めない。続かない組はあきらめる（ADR 0199 決定 7）。 */
@@ -667,10 +693,113 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     for (const notify of notices) notify();
   }
 
+  #unfinishedRooms() {
+    return this.#sql
+      .exec<{ room_id: string }>("SELECT room_id FROM rooms WHERE state IN ('created', 'started')")
+      .toArray()
+      .map(({ room_id }) => room_id);
+  }
+
+  async #reconcileRooms(info: TournamentQueueInfo, roomIds: string[]) {
+    const statuses = await Promise.all(
+      roomIds.map(async (roomId) => {
+        try {
+          // 答えないルームは「待つ」に入れ、次の突き合わせで尋ね直す（ADR 0208 決定 2）。
+          return await createWithin(
+            () =>
+              exports.GameRoom.getByName(roomId).tournamentRoomStatus({ tournamentId: info.id }),
+            "tournamentRoomStatus",
+          );
+        } catch (error) {
+          logError(
+            "background_failed",
+            { entry: "TournamentQueue.tournamentRoomStatus", roomId },
+            error,
+          );
+        }
+      }),
+    );
+    const { results } = await this.env.DB.prepare(`
+      SELECT id, room_id FROM matches
+      WHERE tournament_id = ?1 AND room_id IN (SELECT value FROM json_each(?2))
+    `)
+      .bind(info.id, JSON.stringify(roomIds))
+      .all<{ id: string; room_id: string }>();
+    const matches = new Map(results.map(({ id, room_id }) => [room_id, id]));
+    this.ctx.storage.transactionSync(() => {
+      roomIds.forEach((roomId, index) => {
+        const matchId = matches.get(roomId);
+        if (matchId !== undefined) {
+          this.#sql.exec(
+            "UPDATE rooms SET state = 'saved', match_id = ? WHERE room_id = ?",
+            matchId,
+            roomId,
+          );
+        } else if (statuses[index] === "none" || statuses[index] === "aborted") {
+          this.#sql.exec(
+            "UPDATE rooms SET state = 'aborted' WHERE room_id = ? AND state IN ('created', 'started')",
+            roomId,
+          );
+        }
+      });
+    });
+  }
+
+  // 確定できなければ次に調べる時刻を返す。組が途中ならその組の Alarm を使う。
+  // 失敗が続くときは、続けて失敗した回数で間隔を倍にし、上限で止める（ADR 0208 決定 3）。
+  async #finalize(info: TournamentQueueInfo): Promise<number | null> {
+    const next = await this.#tryFinalize(info);
+    const { kv } = this.ctx.storage;
+    if (next !== "failed") {
+      if (next !== null) kv.delete("finalize-failures");
+      return next;
+    }
+    const failures = (kv.get<number>("finalize-failures") ?? 0) + 1;
+    kv.put("finalize-failures", failures);
+    return Date.now() + Math.min(retryMs * 2 ** (failures - 1), finalizeRetryMaxMs);
+  }
+
+  async #tryFinalize(info: TournamentQueueInfo): Promise<number | null | "failed"> {
+    const now = Date.now();
+    if (now < info.endsAt) return info.endsAt;
+    if (this.#pendingCount()) return Infinity;
+    const { storage } = this.ctx;
+    const deadline = info.endsAt + finalizationLimitMs;
+    let roomIds = this.#unfinishedRooms();
+    try {
+      if (roomIds.length && now < deadline) {
+        const previous = storage.kv.get<number>("reconciled-at");
+        if (previous !== undefined && now < previous + reconcileMs)
+          return Math.min(previous + reconcileMs, deadline);
+        storage.kv.put("reconciled-at", now);
+        await this.#reconcileRooms(info, roomIds);
+        roomIds = this.#unfinishedRooms();
+        if (roomIds.length && Date.now() < deadline) return Math.min(now + reconcileMs, deadline);
+      }
+      if (roomIds.length)
+        logError("background_failed", {
+          entry: "TournamentQueue.finalize",
+          code: "tournament_finalization_deadline",
+          count: roomIds.length,
+        });
+      if (await finalizeTournament(this.env.DB, info, Date.now())) {
+        await storage.deleteAll();
+        migrateQueue(storage);
+        this.#tournament = undefined;
+        this.#paused = false;
+        return null;
+      }
+    } catch (error) {
+      logError("background_failed", { entry: "TournamentQueue.finalize" }, error);
+    }
+    return "failed";
+  }
+
   async #alarm() {
     const info = this.#tournament;
     if (!info) return;
     const { storage } = this.ctx;
+    const wakes = this.#wakeCount;
     const closes = entryClosesAt(info.startsAt, info.endsAt);
     let departureAt = storage.kv.get<number | null>("departure") ?? null;
     let retryAt = storage.kv.get<number>("retry") ?? 0;
@@ -767,7 +896,11 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
       end < info.endsAt &&
       (this.#candidates(end, end, true).length > 0 ||
         (end < closes && (this.#paused || this.#candidates(end).length >= 4)));
+    const finalizationAt = await this.#finalize(info);
+    if (finalizationAt === null) return;
     const alarm = Math.min(
+      finalizationAt,
+      this.#wakeCount === wakes ? Infinity : Date.now() + 1,
       heartbeat,
       at ?? Infinity,
       returningAt ?? Infinity,

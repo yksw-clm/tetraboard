@@ -116,6 +116,65 @@ test("ランキングへの入口に首位の名前と今月の優勝数を出�
   await expect.element(card.getByText("1234回", { exact: true })).toBeVisible();
 });
 
+const jst = (text: string) => Date.parse(`${text}+09:00`);
+
+test("大会の札は、ふだんはランキングの下、開催中と結果待ちはランキングの上に出す", async () => {
+  const event = {
+    number: 87,
+    gameId: "four-shogi",
+    title: "第87回 四人将棋大会",
+    startsAt: jst("2026-12-26T20:00"),
+    endsAt: jst("2026-12-26T22:00"),
+    lastStartAt: jst("2026-12-26T21:55"),
+    clock: "秒読み30秒",
+  };
+  const order = () =>
+    screen
+      .getByRole("link", { name: /^(ランキング|大会)/ })
+      .elements()
+      .map((link) => (link.getAttribute("href")!.includes("ranking") ? "ranking" : "tournament"));
+  const now = jst("2026-12-24T12:00");
+  vi.useFakeTimers({ now, toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const screen = await render(Page, {
+    data: {
+      account: guest,
+      game: lobbyGames[0],
+      intro,
+      rooms: [],
+      suspension: null,
+      bell: { unread: false },
+      availableProviders: [],
+      ownRating: null,
+      recent: { matches: [], before: null },
+      now,
+      ratedOpen: false,
+      leader: null,
+      tournament: { weekly: "毎週土曜 20:00〜22:00", events: [event] },
+    },
+  });
+  try {
+    const card = screen.getByRole("link", { name: /^大会/ });
+    // 時計を止めている間は expect.element の待ちが進まないので、DOM を直に読む。
+    expect(card.element().getAttribute("href")).toBe("/tournaments/87");
+    expect(card.element().textContent).toMatch(/毎週土曜 20:00〜22:00\s*・\s*次は 12月26日\(土\)/);
+    expect(order()).toEqual(["ranking", "tournament"]);
+
+    vi.setSystemTime(jst("2026-12-26T20:40"));
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(card.element().textContent).toMatch("開催中");
+    expect(card.element().textContent).toMatch(/22:00 まで\s*・\s*秒読み30秒/);
+    expect(order()).toEqual(["tournament", "ranking"]);
+
+    vi.setSystemTime(jst("2026-12-26T21:58"));
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(card.element().textContent).toMatch("結果待ち");
+    expect(card.element().textContent).toMatch("受付は 21:55 まで");
+    expect(order()).toEqual(["tournament", "ranking"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("首位がいないときもランキングへの入口を出す", async () => {
   const screen = await gamePage(guest, [], { ratedOpen: true, leader: null });
   const card = screen.getByRole("link", { name: "ランキング", exact: true });

@@ -13,12 +13,13 @@
    4. [書き出す](#戻す直前に書き出す)。
    5. [すぐ戻す](#戻す操作)。
    6. [中身を確かめる](#中身を確かめる)。
-   7. [道具でロビーを直す](#ロビーを直す)。dry-run で一覧を確かめてから適用する。
-   8. [道具で退会をやり直す](#退会をやり直す)。必ず通り、確認した件数は 0 件でも控える。
-   9. [残りを足し直す](#残りを足し直す)。
-   10. [プロフィール画像を R2 と突き合わせる](#プロフィール画像を-r2-と突き合わせる)。
-   11. [戻ったことを確かめる](#7-戻ったことの確かめ方)。
-   12. [サイトを開ける](#サイトを開ける)。
+   7. [大会の確定を戻す](#大会の確定を戻す)。次の毎時 23 分の定期処理より前に行う。
+   8. [道具でロビーを直す](#ロビーを直す)。dry-run で一覧を確かめてから適用する。
+   9. [道具で退会をやり直す](#退会をやり直す)。必ず通り、確認した件数は 0 件でも控える。
+   10. [残りを足し直す](#残りを足し直す)。
+   11. [プロフィール画像を R2 と突き合わせる](#プロフィール画像を-r2-と突き合わせる)。
+   12. [戻ったことを確かめる](#7-戻ったことの確かめ方)。
+   13. [サイトを開ける](#サイトを開ける)。
 
 ## 役割
 
@@ -117,7 +118,8 @@ route を外しても開いている WebSocket は切れない。realtime をデ
 | 必ず直す                       | `image_switch`                                                                                                                   | 戻すと画像の全体のスイッチも R の時点に戻る。戻す前に管理画面の「画像」で今の状態を控え、戻したあとで違っていれば、控えた状態に切り替え直す。サイトを止めていて管理画面を開けないときは、`SELECT state FROM image_switch` で控える（行がなければ「ふつう」）。                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 必ず直す                       | `guest_cleanup`                                                                                                                  | 戻すとゲストの片付けのスイッチとカーソルも R の時点に戻る（[ADR 0157](adr/0157-guest-cleanup.md)）。戻す前に `SELECT state, since FROM guest_cleanup` で控え（行がなければ「切」）、戻したあとで違っていれば、[ゲストの片付けを入れる](cutover.md#ゲストの片付けを入れる)の文で控えた状態に直す。カーソルは戻ったままでよい。戻す点よりあとに片付けたゲストはよみがえるが、誰も入れず、次の片付けでまた消える。道具の確かめは、ゲストで、書き出しの時刻に有効なセッションがなく、記録・画像・ログイン手段などの期限で消えない行もないアカウントを違いに数えない（期限切れのセッションや通報など、期限で消える行は見ない）。記録のあるアカウントが書き出しになければ、今までどおり止まる。 |
 | 足し直す                       | `accounts`、`account_identities`、`account_merges`、`profiles`、`handle_history`、`legacy_profile_ids`、`legacy_record_accounts` | 壊れた表でなければ、アカウントとその周りの行を足す。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| 足し直す                       | `matches`、`match_players`、`match_events`、`tournament_points`、`legacy_tournaments`、`legacy_tournament_results`               | 壊れた表でなければ、対局の記録を足す。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 必ず直す                       | 大会の確定（`tournaments.finalized_at`、`tournament_points`、`tournament_results`、大会の結果の `notifications`）                | 下の[大会の確定を戻す](#大会の確定を戻す)の手順で、次の毎時 23 分の定期処理より前に戻す。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 足し直す                       | `matches`、`match_players`、`match_events`、`tournament_points`、`legacy_tournaments`、`legacy_tournament_results`               | 壊れた表でなければ、対局の記録を足す。R のあとに確定した大会の点の行と、`tournament_results` は、大会の確定を戻す手順で入れる。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 作り直す                       | `match_tallies`                                                                                                                  | 対局の記録を足したあと、ランキングの集計を作り直す（[ADR 0187](adr/0187-count-ranking.md)）。`packages/match-tallies` の `rebuildTallyStatements()` の文を 1 つの SQL ファイルに書き、`wrangler d1 execute <D1 の名前> --remote --file <そのファイル>` で流す。                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 足し直す                       | `tournaments`                                                                                                                    | 壊れた表でなければ、番号、設定、中止と確定の時刻を含めて書き出しから戻す。毎週の大会を開いているときは、番号を振り直さないよう、戻す前に[毎週の大会を止め](cutover.md#毎週の大会を開く)、戻した行を確かめてから開く。                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 足し直す                       | `reports`、`moderation_actions`                                                                                                  | 壊れた表でなければ、通報と処分を足し、下の手順で処分を反映する。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -128,6 +130,19 @@ route を外しても開いている WebSocket は切れない。realtime をデ
 | 足し直さない                   | `rated_entries`                                                                                                                  | ルームに問い合わせたときに自分で直る。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 どちらの道具も、D1 と書き出しの移行履歴が一致して新版のマイグレーションだけであること、今の退会の記録が時刻も含めて書き出しにあること、書き出しを始めた時刻までに作られた今のアカウントが書き出しのアカウントか退会の記録にあることを確かめる。
+
+### 大会の確定を戻す
+
+大会の確定は、待ち合わせの DO が行い、毎時 23 分の定期処理が確定していない大会の DO を起こす（[ADR 0208](adr/0208-tournament-standings-and-finalization.md)）。サイトを止めても DO と定期処理は止まらない。確定した大会の DO は待ち合わせのストレージを消しているので、R に戻った D1 で「結果待ち」に見える大会は、次の定期処理で、ルームの一覧なしにすぐ確定し直される。このとき R のあとの点の行は欠けている。そのため、次の手順を次の毎時 23 分より前に行う。
+
+1. 【作業者】書き出しで `tournaments.finalized_at` が R より後の大会を出し、作業記録に残す。0 件なら 4 へ進む。
+2. 【作業者】大会ごとに、次の文を 1 つの batch（1 つの SQL ファイル）にして、`wrangler d1 execute <D1 の名前> --remote --file <そのファイル>` で流す。
+   - 書き出しにだけある、その大会の `tournament_points` の行を入れる。
+   - `tournaments.finalized_at` を書き出しの値にする。
+   - 書き出しの、その大会の `tournament_results` の行を入れる。
+   - 書き出しの、その大会の結果の `notifications`（`kind = 'tournament'`）の行を入れる。書き出しの `deleted_accounts` にある人の行は入れない。
+3. 【作業者】間に合わず、定期処理が先に確定し直していたら、その大会の `finalized_at` が書き出しの値と違う。そのときは 2 の batch の前に、その大会の `tournament_results` と結果の `notifications` を消す文を足す（`DELETE FROM tournament_results WHERE tournament_id = ?`、`DELETE FROM notifications WHERE kind = 'tournament' AND tournament_id = ?`）。`finalized_at` は 2 の文で書き出しの値に直す。確定し直したときのお知らせを見た人には、書き出しの順位のお知らせが同じ所に出直す。作業記録に残す。
+4. 【作業者】R のときに確定していなかった大会（書き出しでも `finalized_at` が NULL）は、DO のストレージが残っているので、ふつうに確定が進む。ただし、R のあとに保存された局の点の行は、[残りを足し直す](#残りを足し直す)まで D1 にない。足し直す前に DO が確定したかを、残りを足し直す手順の最後で確かめる。
 
 ### ロビーを直す
 
@@ -155,7 +170,7 @@ route を外しても開いている WebSocket は切れない。realtime をデ
 サイトを止めたまま足し直す。利用者の HTTP の書き込みとはぶつからない。DO は書くので、足し直す前に、戻したあとに DO が保存したものを調べる。
 
 1. 【作業者】復元操作をした時刻より後の `matches.ended_at` と `rating_changes.created_at` の行をそれぞれ数え、作業記録に残す。
-2. 【作業者】戻す直前の書き出しと今の D1 を主キーで比べる。書き出しにだけある行から、作業記録に控えた壊れた表・行・時刻に当たるものを除く。書き出しの `deleted_accounts` にある人については、退会で消す `accounts`、そこから連鎖して消える `sessions`・`account_identities`・`profiles`・`ratings`、および `account_merges` と `feedback` の行を除く。その人が書いた `reports.note` は NULL にする。`match_players`、`rating_changes`、`reports`（`note` は NULL のまま）、`moderation_actions`、`handle_history`、`legacy_profile_ids` の行は足す。`handle_history` は @ID の予約を残すために取っておく（[ADR 0081](adr/0081-public-player-page.md)）。
+2. 【作業者】戻す直前の書き出しと今の D1 を主キーで比べる。書き出しにだけある行から、作業記録に控えた壊れた表・行・時刻に当たるものを除く。書き出しの `deleted_accounts` にある人については、退会で消す `accounts`、そこから連鎖して消える `sessions`・`account_identities`・`profiles`・`ratings`、および `account_merges` と `feedback` の行を除く。その人が書いた `reports.note` は NULL にする。`match_players`、`rating_changes`、`tournament_points`、`tournament_results`、`legacy_tournament_results`、`reports`（`note` は NULL のまま）、`moderation_actions`、`handle_history`、`legacy_profile_ids` の行は足す。`handle_history` は @ID の予約を残すために取っておく（[ADR 0081](adr/0081-public-player-page.md)）。
 3. 【作業者】外部キーの順に入れる。`accounts` を先に、子の表をあとに入れる。`handle_history` は `profiles` より先に入れる。`sessions` の列は `token_hash`、`account_id`、`created_at`、`expires_at`、`max_age_ms`、`id`、`device`。書き出しに `id` がある行はその値を使い、ない行には `lower(hex(randomblob(16)))` で値を作る。書き出しに `device` がなければ NULL を入れる。先に `profiles` を入れると、`profiles_record_handle_insert` が `updated_at` から `claimed_at` を作る。`INSERT OR REPLACE` と `INSERT OR IGNORE` は使わない。
 4. 【作業者】行がぶつかるときは、次のように扱う。
    - 戻したあとにその人のレート戦が保存されると、`rating_changes` の `UNIQUE (account_id, game_id, games)` がぶつかることがある。今の D1 と書き出しの両方でレート戦が進んだ人がいる書き出しの対局は、決定 6 と同じように `matches.rated` を `0` にして記録だけを足す。その対局の `rating_changes` は足さず、その人の `ratings` は今の値のままにする。作業記録に残す。
@@ -163,6 +178,7 @@ route を外しても開いている WebSocket は切れない。realtime をデ
    - それ以外のぶつかりは想定外なので、作業を止めてオーナーに渡す。
 5. 【作業者】レートの表が壊れていなければ、外部キーの順に `rating_changes` と `ratings` の不足分も足す。今の `ratings` にもある行は、足し直しの対象から外した行を除き、書き出しの `games` が今の `games` より大きいときだけ書き出しの値で `UPDATE` する。レートの表が壊れていたら、足す対局の `matches.rated` を `0` にする。
 6. 【作業者】R より前からある通報への対応は、`reports` の `status`・`action_id`・`handled_at` を書き出しの値に更新して戻す。`reset_display_name` が変えた `profiles.display_name` と、`reset_avatar_image` が変えた `profiles.avatar_image` と `avatar_images` の状態も、対象の表が壊れていなければ書き出しの値に直す。`reset_room_name` はルームの DO に残るので、ここでの作業は要らない。ロビーの写しは先の道具で直す。
+7. 【作業者】書き出しで `finalized_at` が NULL だった大会のうち、今の D1 で `finalized_at` が復元操作の時刻より後のものを出す。その大会に、3 で足し直した `tournament_points` の行があれば、確定は点の行が欠けたまま行われている。その大会について、`tournament_results` と結果の `notifications`（`kind = 'tournament'`）を消し、`finalized_at` を NULL に戻す文を 1 つの batch で流す。待ち合わせの DO はストレージを消しているので、次の毎時 23 分の定期処理で、足し直した点の行を入れて確定し直す。確定し直すまで、その大会のページは「結果待ち」になる。作業記録に残す。
 
 ### プロフィール画像を R2 と突き合わせる
 

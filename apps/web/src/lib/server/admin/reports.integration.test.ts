@@ -483,3 +483,68 @@ test("発言のルームがなければ通報を未対応のまま残す", async
     reports: [{ id: "chat-gone" }],
   });
 });
+
+test("ひとことの削除は統合先の保存値を記録し、ひとことの通報だけを対応済みにする", async () => {
+  const id = "reset-message-source";
+  const owner = "reset-message-member";
+  const profileTarget = { kind: "account", id } as const;
+  const original = "今の\u200Bひとこと";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(owner),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(id, owner),
+    env.DB.prepare(
+      "INSERT INTO profiles (account_id, display_name, message, favorite_games, updated_at) VALUES (?, 'すずめ', ?, '[\"shogi\"]', 0)",
+    ).bind(owner, original),
+    fixture("message-not-other", guest, now - 1, "account", id, "inappropriate_name"),
+  ]);
+  const reset = () =>
+    moderateReports(env.DB, env.GAME_ROOM, {
+      target: profileTarget,
+      adminId,
+      action: "reset_profile_message",
+      memo: null,
+      now,
+    });
+  expect(await reset()).toBe("already_handled");
+  await env.DB.batch([
+    fixture("message-report", member, now, "account", id, "inappropriate_message"),
+    env.DB.prepare(
+      "UPDATE reports SET snapshot = json_set(snapshot, '$.message', ?), room_id = NULL, game_id = NULL WHERE id = 'message-report'",
+    ).bind("通報されたひとこと"),
+  ]);
+  expect(await reportDetails(env.DB, env.GAME_ROOM, "open", profileTarget, now)).toMatchObject({
+    roomId: null,
+    snapshot: { message: "通報されたひとこと" },
+    currentMessage: "今の<U+200B>ひとこと",
+  });
+  expect(await reset()).toBe("handled");
+  expect(await reset()).toBe("already_handled");
+  expect(
+    await env.DB.prepare(
+      "SELECT display_name, message, favorite_games FROM profiles WHERE account_id = ?",
+    )
+      .bind(owner)
+      .first(),
+  ).toEqual({
+    display_name: "すずめ",
+    message: null,
+    favorite_games: '["shogi"]',
+  });
+  expect(await reportDetails(env.DB, env.GAME_ROOM, "open", profileTarget, now)).toMatchObject({
+    reports: [{ reason: "inappropriate_name" }],
+  });
+  expect(await reportDetails(env.DB, env.GAME_ROOM, "resolved", profileTarget, now)).toMatchObject({
+    currentMessage: null,
+    reports: [{ reason: "inappropriate_message" }],
+    actions: [{ action: "reset_profile_message", detail: JSON.stringify({ message: original }) }],
+  });
+  const later = now + REPORT_RETENTION_MS + 1;
+  await env.DB.prepare("UPDATE reports SET created_at = ? WHERE id = 'message-report'")
+    .bind(later)
+    .run();
+  expect(
+    await reportDetails(env.DB, env.GAME_ROOM, "resolved", profileTarget, later),
+  ).toMatchObject({
+    actions: [{ action: "reset_profile_message", detail: null }],
+  });
+});

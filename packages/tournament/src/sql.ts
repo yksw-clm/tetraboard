@@ -17,3 +17,36 @@ export const TOURNAMENT_TOPICS_SQL = `
   SELECT 'tournament', game_id, id, ?1, starts_at, starts_at, 0, ends_at + 86400000
   FROM tournaments WHERE ends_at > ?1 AND cancelled_at IS NULL
   ON CONFLICT (tournament_id) WHERE tournament_id IS NOT NULL DO NOTHING`;
+
+// ?1 は大会の内部 ID、?2 は順位を出す時刻（ADR 0208 決定 5）。
+export const TOURNAMENT_STANDINGS_SQL = `
+  WITH points AS (
+    SELECT p.*, COALESCE(m.target_account_id, p.account_id) AS playerId
+    FROM tournament_points p LEFT JOIN account_merges m ON m.source_account_id = p.account_id
+    WHERE p.tournament_id = ?1
+  )
+  SELECT playerId, rank, units, knockouts,
+    (EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.account_id IN (points.account_id, points.playerId))
+      OR EXISTS (
+        -- 停止中の判定は realtime-api の activeSuspensionSql と同じ。統合で停止は統合先に写る。
+        SELECT 1 FROM account_suspensions s WHERE s.account_id = points.playerId
+          AND (s.ends_at IS NULL OR s.ends_at > ?2)
+      )) AS excluded
+  FROM points
+`;
+
+export const TOURNAMENT_POINTS_COUNT_SQL =
+  "(SELECT COUNT(*) FROM tournament_points WHERE tournament_id = ?1)";
+
+// ?5 は確定の batch で読んだ点の行数。指定時は直前の結果の INSERT も確かめる。
+export const TOURNAMENT_RESULT_NOTIFICATIONS_SQL = `
+INSERT INTO notifications (account_id, kind, created_at, tournament_id, rank, tied, units, games, entrants)
+SELECT a.id, 'tournament', ?2, ?1, r.value ->> 'rank', r.value ->> 'tied',
+  r.value ->> 'units', r.value ->> 'games', ?3
+FROM json_each(?4) r JOIN accounts a ON a.id = r.value ->> 'accountId'
+LEFT JOIN notification_state s ON s.account_id = a.id
+WHERE COALESCE(s.tournaments, 1) = 1
+  AND EXISTS (SELECT 1 FROM tournaments t WHERE t.id = ?1 AND t.finalized_at = ?2)
+  AND (?5 IS NULL OR (changes() > 0 AND ${TOURNAMENT_POINTS_COUNT_SQL} = ?5))
+ON CONFLICT (account_id, tournament_id) WHERE kind = 'tournament' DO NOTHING
+`;

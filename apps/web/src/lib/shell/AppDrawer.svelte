@@ -13,8 +13,10 @@
     pathname,
     premiumMenu,
     keyboard = false,
+    tournaments = false,
     close,
   }: {
+    tournaments?: boolean;
     account: Account;
     premiumMenu?: PremiumMenu;
     pathname: string;
@@ -40,7 +42,7 @@
     </div>
     <div class="summary"><AccountSummary {account} {premiumMenu} select={close} /></div>
     <div class="nav">
-      <AppNav {pathname} select={close} />
+      <AppNav {pathname} {tournaments} select={close} />
     </div>
     {#if account.state === "member"}<div class="logout">
         <AccountLogout {close} bind:busy />

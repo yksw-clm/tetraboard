@@ -11,6 +11,8 @@ beforeEach(async () => {
   await db.batch([
     db.prepare("DELETE FROM legacy_tournament_results"),
     db.prepare("DELETE FROM legacy_tournaments"),
+    db.prepare("DELETE FROM tournament_results"),
+    db.prepare("DELETE FROM tournament_points"),
     db.prepare("DELETE FROM tournaments"),
   ]);
 });
@@ -83,6 +85,10 @@ test("開催中・結果待ち・次の 2 件・終了の一覧を振り分け�
     modern(104, 200),
     modern(105, 300),
     modern(106, -2000, { finalized: true, game: "four-reversi" }),
+    modern(108, -2100, { finalized: true }),
+    finalResult(106, "archive-a", 2),
+    finalResult(106, "archive-source", 1),
+    finalResult(106, "archive-b", 1),
     modern(107, -100, { cancelled: true }),
     legacy("archive", 99, -100, "four-gomoku", true),
     legacy("rehearsal", null, -99),
@@ -105,14 +111,19 @@ test("開催中・結果待ち・次の 2 件・終了の一覧を振り分け�
     [103, "cancelled"],
     [104, "upcoming"],
   ]);
-  expect(data.history.map(({ number }) => number)).toEqual([107, 99, 106]);
+  expect(data.history.map(({ number }) => number)).toEqual([107, 99, 106, 108]);
   expect(data.history[0]).toMatchObject({ cancelled: true, winner: null, people: null });
   expect(data.history[1]).toMatchObject({
     people: 2,
     winner: { name: "最初の優勝者" },
     otherWinners: 1,
   });
-  expect(data.history[2]).toMatchObject({ winner: null, people: null });
+  expect(data.history[2]).toMatchObject({
+    winner: { name: "最初の優勝者" },
+    people: 2,
+    otherWinners: 1,
+  });
+  expect(data.history[3]).toMatchObject({ winner: null, people: 0 });
   const filtered = await readTournaments(db, new URLSearchParams("game=four-gomoku"), now);
   expect(filtered.history.map(({ number }) => number)).toEqual([99]);
   expect(filtered.games.toSorted()).toEqual(["four-gomoku", "four-reversi", "four-shogi"]);
@@ -194,9 +205,118 @@ test("ページの応答を検索から外し、形式の違う番号と存在�
   await listLoad(listEvent);
   expect(headers["X-Robots-Tag"]).toBe("noindex");
   for (const id of ["0", "01", "1e3", "2x", "999999", "90071992547409933"]) {
-    const event = { params: { id }, locals: {}, setHeaders } as unknown as Parameters<
-      typeof detailLoad
-    >[0];
+    const event = {
+      params: { id },
+      locals: {},
+      setHeaders,
+      depends: () => {},
+    } as unknown as Parameters<typeof detailLoad>[0];
     await expect(detailLoad(event)).rejects.toMatchObject({ status: 404 });
   }
+});
+
+function finalResult(
+  number: number,
+  account: string,
+  rank: number,
+  knockouts: number | null = null,
+) {
+  return db
+    .prepare("INSERT INTO tournament_results VALUES (?, ?, ?, 60, 2, 4, ?, 1, 0, 1, 0)")
+    .bind(`modern-${number}`, account, rank, knockouts);
+}
+
+function point(
+  number: number,
+  account: string,
+  rank: number,
+  units: number,
+  knockouts: number | null = null,
+) {
+  return db
+    .prepare("INSERT INTO tournament_points VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(`${number}-${account}`, account, `modern-${number}`, rank, units, knockouts);
+}
+
+test.each([
+  [301, 0, "running"],
+  [302, -100, "closing"],
+] as const)("暫定順位で対象の点を統合し本人の行を示す（%s）", async (number, offset, status) => {
+  const player = (name: string) => `${number}-${name}`;
+  await db.batch([
+    modern(number, offset),
+    ...person(player("viewer"), "統合先"),
+    ...person(player("other"), "別の参加者"),
+    ...person(player("stopped"), "停止中"),
+    db
+      .prepare("INSERT INTO account_merges VALUES (?, ?, 0)")
+      .bind(player("source"), player("viewer")),
+    db
+      .prepare("INSERT INTO account_suspensions VALUES (?, 'spam', ?, NULL, 'admin')")
+      .bind(player("stopped"), now),
+    db.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(player("deleted")),
+    point(number, player("viewer"), 1, 60, 2),
+    point(number, player("source"), 3, 24, 1),
+    point(number, player("other"), 1, 60, 1),
+    point(number, player("deleted"), 1, 120),
+    point(number, player("stopped"), 1, 120),
+  ]);
+  const data = await readTournament(db, String(number), player("source"), now);
+  expect(data).toMatchObject({
+    people: 2,
+    event: { status },
+    guest: true,
+    standings: [
+      {
+        rank: 1,
+        own: true,
+        player: { name: "統合先" },
+        units: 84,
+        games: 2,
+        firsts: 1,
+        knockouts: 3,
+        rankSum: 4,
+      },
+      { rank: 2, own: false, player: { name: "別の参加者" } },
+    ],
+  });
+});
+
+test("最終順位は統合先の最上位を残し、退会と停止があっても順位を保つ", async () => {
+  await db.batch([
+    modern(303, -1000, { finalized: true }),
+    ...person("final-viewer", "統合先の名前"),
+    ...person("final-stopped", "停止した人"),
+    db.prepare("INSERT INTO account_merges VALUES ('final-source', 'final-viewer', 0)"),
+    db
+      .prepare("INSERT INTO account_suspensions VALUES ('final-stopped', 'spam', ?, NULL, 'admin')")
+      .bind(now),
+    db.prepare("INSERT INTO deleted_accounts VALUES ('final-deleted', 0)"),
+    finalResult(303, "final-viewer", 4, 1),
+    finalResult(303, "final-source", 1, 4),
+    finalResult(303, "final-deleted", 2, 3),
+    finalResult(303, "final-stopped", 4, 2),
+  ]);
+  const data = await readTournament(db, "303", "final-source", now);
+  expect(data).toMatchObject({
+    people: 3,
+    guest: true,
+    champions: [{ player: { name: "統合先の名前" } }],
+    standings: [
+      { rank: 1, own: true, knockouts: 4, firsts: 1, rankSum: 4, player: { name: "統合先の名前" } },
+      { rank: 2, own: false, player: { name: "退会したプレイヤー", deleted: true } },
+      { rank: 4, own: false, player: { name: "停止した人" } },
+    ],
+  });
+});
+
+test("結果の行がない確定済みの大会には参加者も優勝者もいない", async () => {
+  await modern(304, -1000, { finalized: true }).run();
+  expect(await readTournament(db, "304", null, now)).toMatchObject({
+    event: { status: "finished" },
+    people: 0,
+    standings: [],
+    champions: [],
+    guest: false,
+  });
 });

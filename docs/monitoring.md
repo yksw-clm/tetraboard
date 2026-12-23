@@ -57,6 +57,7 @@ Cloudflare の Workers Logs では、決まった項目のエラーを見ます�
 | `session_cleanup_failed`           | realtime の定期処理          | セッションの片付けが失敗し、あとの毎週の大会の作成も失敗したときの、セッションの片付けの誤り。セッションの片付けが最後に失敗した処理なら `uncaught_error` で出る                                                      | なし   |
 | `weekly_tournaments_failed`        | realtime の定期処理          | 毎週の大会の作成の誤り。定期処理の最後に流すので、今は `uncaught_error` で出る。あとに処理を足したときに使う（[ADR 0172](adr/0172-tournaments.md)）                                                                   | なし   |
 | `client_error`                     | 画面の受け口                 | ブラウザだけで起きたエラー（[ADR 0205](adr/0205-browser-errors.md)）。見張りは `kind` が `resource` のものを除き、15 分に 20 件以上で鳴る                                                                             | 7      |
+| `tournament_finalize_check_failed` | realtime の定期処理          | 終わった大会の確定を起こす処理の誤り。大会ごとの起こしの誤りは `background_failed` で出る（[ADR 0208](adr/0208-tournament-standings-and-finalization.md)）                                                            | なし   |
 
 事件を足すときは、この表に行を足し、見張りに入れるかを決めます。
 

@@ -4,7 +4,8 @@ import { error } from "@sveltejs/kit";
 import { gameEntry } from "#lib/games/index.ts";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import { openRoomsDependency } from "#lib/lobby/open-rooms.ts";
-import { gameIntro } from "#lib/server/games/intro.ts";
+import { gameIntro, weeklyTournamentLabel } from "#lib/server/games/intro.ts";
+import { entryTournamentsStatement, readEntryTournaments } from "#lib/server/tournaments/entry.ts";
 import {
   openRoomPlayersStatement,
   openRoomsStatement,
@@ -24,17 +25,27 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
   const db = env.DB;
   const ratedOpen = ratingSystem(game.id) !== null;
   const now = Date.now();
-  const [roomRows, playerRows, rankRows, matchRows, matchProfiles, ownRows] = await db.batch([
+  const tournamentsOpen = env.WEEKLY_TOURNAMENTS === "open";
+  // 大会の札は毎週の大会があるゲームだけに出す。閉じている間は行を読まない（ADR 0209）。
+  const weekly = tournamentsOpen ? weeklyTournamentLabel(game.id) : null;
+  const ownRated = accountId !== null && ratedOpen;
+  const [roomRows, playerRows, rankRows, matchRows, matchProfiles, ...rest] = await db.batch([
     openRoomsStatement(db, accountId, game.id),
     openRoomPlayersStatement(db, accountId, game.id),
     countRankingTopStatement(db, game.id, rankingMonth(now), "wins", 1, now),
     ...gameMatchesStatements(db, game.id, accountId, { limit: 3 }),
-    ...(accountId && ratedOpen ? [ownRatingsStatement(db, accountId, { membersOnly: true })] : []),
+    ...(ownRated ? [ownRatingsStatement(db, accountId, { membersOnly: true })] : []),
+    ...(weekly ? [entryTournamentsStatement(db, now, game.id)] : []),
   ]);
+  const ownRows = ownRated ? rest.shift() : undefined;
+  const tournamentRows = weekly ? rest.shift() : undefined;
   const [leader] = readCountTop(rankRows!, now);
   return {
     game,
-    intro: gameIntro(game.id, { tournaments: env.WEEKLY_TOURNAMENTS === "open" }),
+    intro: gameIntro(game.id, { tournaments: tournamentsOpen }),
+    ...(weekly
+      ? { tournament: { weekly, events: readEntryTournaments(tournamentRows?.results ?? []) } }
+      : {}),
     recent: readGameMatchRows(game.id, matchRows!.results, matchProfiles!.results, now),
     now,
     rooms: readOpenRoomRows(roomRows!.results, playerRows!.results),
