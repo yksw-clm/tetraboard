@@ -55,7 +55,7 @@
   <p>音が出ないときは、端末の音量と消音の設定を確かめてください。</p>
   <p class="storage">設定はこの端末のブラウザに保存します。</p>
   {#if appearance.canSave}
-    <h2 class="appearance-heading" id="appearance-heading">盤と駒の見た目</h2>
+    <h2 class="appearance-heading" id="appearance-heading">盤・駒・石の見た目</h2>
     <div class="card" role="group" aria-labelledby="appearance-heading">
       <AppearancePicker current={appearance} />
       <p>どの端末でも同じ見た目になります。</p>

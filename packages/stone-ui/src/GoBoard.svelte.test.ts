@@ -16,6 +16,9 @@ test("石と五連の輪、最後の手の印を描き、交点の座標を渡�
     label: ({ x, y }) => `${String.fromCharCode(65 + x)}${y + 1}`,
     onSquare,
   });
+  expect(screen.container.querySelector("[data-room-board]")?.getAttribute("style")).toMatch(
+    /^--grid-inset: [\d.]+%;$/,
+  );
   expect(screen.container.querySelectorAll(".stone-disc")).toHaveLength(1);
   expect(screen.container.querySelectorAll(".highlight")).toHaveLength(1);
   await expect.element(screen.getByRole("group", { name: "盤" })).toBeInTheDocument();
@@ -60,7 +63,7 @@ test("五連の最後の石に、五連の輪より外側の輪を重ねる", as
   expect(last.cy.baseVal.value).toBe(stone.cy.baseVal.value);
   expect(last.r.baseVal.value).toBeGreaterThan(highlight.r.baseVal.value);
   expect(Math.abs(last.r.baseVal.value - stone.r.baseVal.value)).toBeLessThan(0.1);
-  expect(highlight.nextElementSibling).toBe(last);
+  expect(highlight.nextElementSibling?.nextElementSibling).toBe(last);
 });
 
 test("最後の手の輪は、呼ぶ側が渡した --last-move-mark の色で描く", async () => {
@@ -68,4 +71,36 @@ test("最後の手の輪は、呼ぶ側が渡した --last-move-mark の色で�
   screen.container.style.setProperty("--last-move-mark", "rgb(1, 2, 3)");
   const last = screen.container.querySelector<SVGCircleElement>("circle.last")!;
   expect(getComputedStyle(last).stroke).toBe("rgb(1, 2, 3)");
+});
+
+test("呼ぶ側が色を渡したときだけ、五連の輪と最後の手の輪の間にすき間を描く", async () => {
+  const lastMove = { x: 7, y: 7 };
+  const screen = await render(GoBoard, {
+    size: 15,
+    stones: [{ ...lastMove, color: "white" }],
+    lastMove,
+    highlights: [lastMove],
+  });
+  const gap = screen.container.querySelector<SVGCircleElement>("circle.last-gap")!;
+  const last = screen.container.querySelector<SVGCircleElement>("circle.last")!;
+  expect(gap.previousElementSibling?.classList.contains("highlight")).toBe(true);
+  expect(gap.nextElementSibling).toBe(last);
+  expect(gap.getAttribute("r")).toBe("0.435");
+  expect(gap.getAttribute("cx")).toBe(last.getAttribute("cx"));
+  expect(gap.getAttribute("cy")).toBe(last.getAttribute("cy"));
+  expect(getComputedStyle(gap).stroke).toBe("none");
+  screen.container.style.setProperty("--c-grid-board", "rgb(1, 2, 3)");
+  screen.container.style.setProperty("--stone-last-move-gap", "var(--c-grid-board)");
+  screen.container.style.setProperty("--stone-forbidden", "rgb(4, 5, 6)");
+  await screen.rerender({ forbidden: [lastMove] });
+  expect(getComputedStyle(gap).stroke).toBe("rgb(1, 2, 3)");
+  expect(getComputedStyle(screen.container.querySelector(".go-board")!).backgroundColor).toBe(
+    "rgb(1, 2, 3)",
+  );
+  expect(getComputedStyle(screen.container.querySelector(".forbidden")!).stroke).toBe(
+    "rgb(4, 5, 6)",
+  );
+
+  await screen.rerender({ lastMove: undefined });
+  expect(screen.container.querySelector(".last-gap")).toBeNull();
 });

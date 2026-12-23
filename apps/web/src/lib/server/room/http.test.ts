@@ -458,7 +458,7 @@ test("ルームは席のプロフィールと見ている本人の組を返す",
       expect(result).toMatchObject({
         shape: { gameId: snapshot.gameId, seatCount: snapshot.seatCount },
         players: new Map([[session.accountId, expect.any(Object)]]),
-        appearance: { shogi: "clear" },
+        appearance: { shogi: "clear", reversi: "standard", gomoku: "standard" },
       });
     },
   );

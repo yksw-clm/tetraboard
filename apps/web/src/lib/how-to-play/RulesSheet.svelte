@@ -1,11 +1,16 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
   import Sheet from "@tetraboard/ui/Sheet";
+  import LazyBody from "#lib/sheet/LazyBody.svelte";
   import type { LobbyGame } from "#lib/lobby/catalog.ts";
-  import HowToPlay from "./HowToPlay.svelte";
+  import { howToPlay } from "./lazy.ts";
   import { rulesPath } from "./pages.ts";
 
-  let { game, close }: { game: LobbyGame; close: () => void } = $props();
+  let {
+    game,
+    close,
+    load = howToPlay.load,
+  }: { game: LobbyGame; close: () => void; load?: typeof howToPlay.load } = $props();
   const label = $derived(`${game.name}のルールと遊び方`);
 </script>
 
@@ -14,13 +19,20 @@
     <h2 tabindex="-1">{label}</h2>
     <Button size="small" onclick={close}>閉じる</Button>
   </div>
-  <HowToPlay gameId={game.id} heading="h3" toc={false} />
+  <LazyBody {load} failure="ルールと遊び方を読み込めませんでした。">
+    {#snippet children(Component)}
+      <Component gameId={game.id} heading="h3" toc={false} />
+    {/snippet}
+  </LazyBody>
   <footer>
     <a href={rulesPath(game.id)} target="_blank" rel="noopener">ルールと遊び方を新しいタブで開く</a>
   </footer>
 </Sheet>
 
 <style>
+  :global(dialog):has(> .heading) {
+    height: 100%;
+  }
   .heading {
     display: flex;
     flex-wrap: wrap;
