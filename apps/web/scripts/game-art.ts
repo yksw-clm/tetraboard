@@ -15,6 +15,8 @@ import { gomoku } from "@tetraboard/gomoku";
 import { reversi } from "@tetraboard/reversi";
 import { shogi } from "@tetraboard/shogi";
 
+import { boardPosition } from "../src/lib/board/position.ts";
+
 type AnyGame = GameDefinition<GameTypes>;
 
 /** mulberry32。種が同じなら同じ列を返す。 */
@@ -63,34 +65,6 @@ export function play(
   return { view: game.view(state, { kind: "spectator" }), actions };
 }
 
-const sides = ["south", "west", "north", "east"] as const;
-
-type ShogiPiece = { side: string; kind: string; promoted: boolean } | null;
-
-function shogiPieces(board: readonly (readonly ShogiPiece[])[], angle: (side: string) => number) {
-  return board.flatMap((row, y) =>
-    row.flatMap((piece, x) =>
-      piece
-        ? [
-            {
-              x,
-              y,
-              kind: piece.kind,
-              ...(piece.promoted ? { promoted: true } : {}),
-              angle: angle(piece.side),
-            },
-          ]
-        : [],
-    ),
-  );
-}
-
-function stones(board: readonly (number | null)[], size: number, color: (seat: number) => string) {
-  return board.flatMap((seat, index) =>
-    seat === null ? [] : [{ x: index % size, y: Math.floor(index / size), color: color(seat) }],
-  );
-}
-
 /** 盤の手数と種。見栄えのする中盤になるように選び、変えたら絵が変わる。 */
 export const recipes = {
   "four-shogi": { game: fourShogi as unknown as AnyGame, seats: 4, plies: 24, seed: 1, level: 0 },
@@ -108,26 +82,14 @@ export const recipes = {
   gomoku: { game: gomoku as unknown as AnyGame, seats: 2, plies: 16, seed: 1, level: 1 },
 } as const;
 
-function run(id: keyof typeof recipes) {
-  const { game, seats, plies, seed, level } = recipes[id];
-  return play(game, seats, plies, seed, level).view as Record<string, unknown>;
-}
-
 export function positions() {
-  const fs = run("four-shogi") as { board: ShogiPiece[][] };
-  const sg = run("shogi") as { board: ShogiPiece[][] };
-  const fr = run("four-reversi") as { board: (number | null)[]; colors: string[] };
-  const rv = run("reversi") as { board: (number | null)[]; black: number };
-  const fg = run("four-gomoku") as { board: (number | null)[]; colors: string[] };
-  const gm = run("gomoku") as { board: (number | null)[]; black: number };
-  return {
-    "four-shogi": shogiPieces(fs.board, (side) => sides.indexOf(side as never) * 90),
-    shogi: shogiPieces(sg.board, (side) => (side === "south" ? 0 : 180)),
-    "four-reversi": stones(fr.board, 8, (seat) => fr.colors[seat]!),
-    reversi: stones(rv.board, 8, (seat) => (seat === rv.black ? "black" : "white")),
-    "four-gomoku": stones(fg.board, 15, (seat) => fg.colors[seat]!),
-    gomoku: stones(gm.board, 15, (seat) => (seat === gm.black ? "black" : "white")),
-  };
+  const ids = Object.keys(recipes) as (keyof typeof recipes)[];
+  return Object.fromEntries(
+    ids.map((id) => {
+      const { game, seats, plies, seed, level } = recipes[id];
+      return [id, boardPosition(id, play(game, seats, plies, seed, level).view).pieces];
+    }),
+  );
 }
 
 const sizes = {

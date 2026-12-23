@@ -146,6 +146,10 @@
   --app-drawer-width: 320px;
   --app-auth-width: 640px;
   --app-settings-width: 640px;
+  --board-touch: 44px;
+  --board-content-width: 720px;
+  --board-position-width: 200px;
+  --board-position-width-desktop: 240px;
   --app-lobby-width: 1040px;
   --c-lobby-green: #23703a;
   --c-lobby-green-dark: #164a24;

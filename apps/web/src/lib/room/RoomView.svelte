@@ -233,6 +233,9 @@
     {roomId}
     {view}
     snapshot={entry ? displayedSnapshot : undefined}
+    matchSaved={!!finishedSnapshot &&
+      ((finishedSnapshot.rated ?? finishedSnapshot.tournament)?.saved ??
+        snapshot?.status !== "finished")}
     resultClosed={() => {
       resultDismissed = true;
       finishedSnapshot = undefined;

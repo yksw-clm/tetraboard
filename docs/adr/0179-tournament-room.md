@@ -1,7 +1,7 @@
 # 0179 大会のルームの始まり方と、待ち合わせ・点の記録とつなぐ口
 
 - 状態: 採用
-- 一部を [0184](0184-one-match-at-a-time.md) で変更: 大会の印は `tournament_seats` でなく `playing_seats` にする。取りやめと、抜けた人・CPU に替えた人の印は、ルームが `playing_seats` から消す
+- 一部を [0184](0184-one-match-at-a-time.md) で変更: 大会の印は `tournament_seats` でなく `playing_seats` にする。取りやめと、抜けた人・CPU に替えた人の印は、ルームが `playing_seats` から消す（決定 5 の「替えた人の印は待ち合わせが消す」は、始めたときの索引の書き込みと印の片付けに替わる）
 - 日付: 2026-12-23
 - 変える ADR: [0172](0172-tournaments.md)（決定 4 と 15 の `matches.tournament_id` を足す PR、決定 5 と 7 の印を消す所、決定 7 の、始まる前の退室、期限で始めるときの秒読み、人間が全員抜けたあとの待ち、ルームの一覧の扱い、RPC の入力）
 

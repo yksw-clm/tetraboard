@@ -22,6 +22,7 @@
     modal = true,
     outcome,
     reason,
+    notice,
     draw,
     notes,
     stats,
@@ -39,6 +40,7 @@
     modal?: boolean;
     outcome: NonNullable<RoomSnapshot["outcome"]>;
     reason: string;
+    notice?: Snippet;
     draw: boolean;
     notes: NonNullable<GameView["result"]>["notes"];
     stats?: NonNullable<GameView["result"]>["stats"];
@@ -162,6 +164,7 @@
       <RatedResult gameId={rated.gameId} result={ownRating} saved={rated.info.saved} />
     {/if}
     <p>{reason}</p>
+    {@render notice?.()}
     {#each groups as [team, members] (team)}
       {@const info = teams?.get(team)}
       <ol>
@@ -207,7 +210,8 @@
     --result-avatar: 28px;
     --result-rank: 44px;
     display: grid;
-    gap: var(--s3);
+    --result-gap: var(--s3);
+    gap: var(--result-gap);
   }
   .result-content:focus {
     outline: none;
