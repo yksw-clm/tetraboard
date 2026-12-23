@@ -18,7 +18,7 @@ function timestamp(value: unknown): value is number {
 function parseFields(value: unknown) {
   const data = object(value);
   if (!data) return null;
-  const { id, status, livemode, created, cancel_at_period_end, cancel_at } = data;
+  const { id, status, livemode, created, cancel_at_period_end, cancel_at, ended_at } = data;
   const customer = typeof data.customer === "string" ? data.customer : object(data.customer)?.id;
   const metadata = object(data.metadata);
   const accountId = metadata?.account_id;
@@ -45,6 +45,7 @@ function parseFields(value: unknown) {
     !timestamp(created) ||
     typeof cancel_at_period_end !== "boolean" ||
     (cancel_at != null && !timestamp(cancel_at)) ||
+    (ended_at != null && !timestamp(ended_at)) ||
     typeof plan !== "string" ||
     !plan
   )
@@ -61,6 +62,8 @@ function parseFields(value: unknown) {
     currentPeriodEnd: end * 1000,
     // 今の期間の終わりまでに止まる予約だけを数える。何期か先の日付は、まだ更新が続く。
     cancelAtPeriodEnd: cancel_at_period_end || (cancel_at != null && cancel_at <= end),
+    // 期間の途中で終わった契約（すぐの解約、支払いの失敗のあとの解約、退会）は、期間の終わりより前になる。
+    endedAt: ended_at == null ? null : ended_at * 1000,
     created,
     latestInvoice: stripeId(data.latest_invoice, /^in_[A-Za-z0-9]+$/),
   };
@@ -200,9 +203,9 @@ export async function syncSubscription({
       .prepare(`
       INSERT INTO premium_subscriptions (
         subscription_id, account_id, status, plan, current_period_start, current_period_end,
-        cancel_at_period_end, updated_at, scheduled_plan
+        cancel_at_period_end, updated_at, scheduled_plan, ended_at
       )
-      SELECT ?, account_id, ?, ?, ?, ?, ?, ?, ?
+      SELECT ?, account_id, ?, ?, ?, ?, ?, ?, ?, ?
       FROM premium_customers WHERE stripe_customer_id = ?
       ON CONFLICT(subscription_id) DO UPDATE SET
         account_id = excluded.account_id,
@@ -212,6 +215,8 @@ export async function syncSubscription({
         current_period_end = excluded.current_period_end,
         cancel_at_period_end = excluded.cancel_at_period_end,
         scheduled_plan = excluded.scheduled_plan,
+        -- 終わった契約は戻らないので、一度入った終わりの時刻は消さない。
+        ended_at = COALESCE(excluded.ended_at, premium_subscriptions.ended_at),
         updated_at = excluded.updated_at
       WHERE excluded.updated_at >= premium_subscriptions.updated_at
     `)
@@ -224,6 +229,7 @@ export async function syncSubscription({
         Number(subscription.cancelAtPeriodEnd),
         stamp,
         scheduledPlan,
+        subscription.endedAt,
         subscription.customer,
       ),
     db

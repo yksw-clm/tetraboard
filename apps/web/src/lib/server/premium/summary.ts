@@ -22,6 +22,7 @@ type SubscriptionRow = {
   current_period_end: number;
   cancel_at_period_end: number;
   scheduled_plan: ScheduledPlan;
+  ended_at: number | null;
 };
 
 export async function readPremiumSummary(
@@ -31,7 +32,7 @@ export async function readPremiumSummary(
 ): Promise<PremiumSummary | null> {
   const row = await db
     .prepare(`
-    SELECT status, plan, current_period_start, current_period_end, cancel_at_period_end, scheduled_plan
+    SELECT status, plan, current_period_start, current_period_end, cancel_at_period_end, scheduled_plan, ended_at
     FROM premium_subscriptions
     WHERE account_id = ? AND status IN ('active', 'trialing', 'past_due', 'unpaid', 'paused', 'canceled')
     ORDER BY CASE
@@ -39,7 +40,7 @@ export async function readPremiumSummary(
       WHEN status = 'past_due' THEN 1
       WHEN status IN ('unpaid', 'paused') THEN 2
       ELSE 3
-    END, current_period_end DESC, subscription_id
+    END, COALESCE(ended_at, current_period_end) DESC, subscription_id
     LIMIT 1
   `)
     .bind(accountId)
@@ -64,5 +65,6 @@ export async function readPremiumSummary(
       : { kind: "unpaid", plan, pastDue: true };
   }
   if (status === "unpaid" || status === "paused") return { kind: "unpaid", plan };
-  return { kind: "ended", endedAt: end };
+  // 終わりの時刻を取り込む前に書いた行は、期間の終わりで代える。
+  return { kind: "ended", endedAt: row.ended_at ?? end };
 }
