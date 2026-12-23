@@ -281,6 +281,7 @@ test("内部 ID を持つ列はゲストの片付けでの扱いを決めた一�
     "account_favorite_games.account_id",
     "appearance_choices.account_id",
     "board_posting_bans.account_id",
+    "match_tallies.account_id", // 集計の元の席は match_players で守る。
   ];
   const unrelated = [
     "account_merges.source_account_id", // 統合元は統合時に削除済み。
