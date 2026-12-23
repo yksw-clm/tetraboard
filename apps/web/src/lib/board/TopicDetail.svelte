@@ -182,7 +182,10 @@
       } else {
         if (status === 403 && code === "account_suspended")
           suspensionNotice?.rejected(suspensionTitle);
-        sendError = boardError(code, retryAfter);
+        sendError = boardError(
+          code === "topic_closed" && tournament ? "tournament_cancelled" : code,
+          retryAfter,
+        );
       }
     } catch {
       sendError = boardError();
@@ -326,14 +329,14 @@
     <div id="reply" bind:this={replyTarget} tabindex="-1">
       {#if deleted}
         <p class="board-muted">この話題には返信できません。</p>
-      {:else if posting !== "open"}
-        <PostingNotice {posting} next={path} />
       {:else if closedTournament}
         <p class="board-panel board-muted notice">
           {topic.tournament?.cancelled
-            ? "中止された大会には書き込めません。"
+            ? boardError("tournament_cancelled")
             : boardError("topic_closed")}
         </p>
+      {:else if posting !== "open"}
+        <PostingNotice {posting} next={path} />
       {:else}
         <form class="board-panel reply-form" onsubmit={send}>
           <Composer

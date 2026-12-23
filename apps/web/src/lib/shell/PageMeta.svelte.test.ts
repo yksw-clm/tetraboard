@@ -21,9 +21,19 @@ test("noindex のページに canonical を出さない", async () => {
 });
 
 test("JSON-LD 内の < をエスケープする", async () => {
-  const jsonLd = { name: "</script><p>名前</p>" };
+  const input = '</script><script>alert(1)</script><!--&"\u2028';
+  const jsonLd = { headline: input, text: input, author: { name: input } };
   await render(PageMeta, { title: "テスト", jsonLd });
   const script = document.head.querySelector('script[type="application/ld+json"]');
+  expect(document.head.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(1);
   expect(script?.textContent).toContain("\\u003c/script>");
   expect(JSON.parse(script!.textContent!)).toEqual(jsonLd);
+});
+
+test("noindex, follow の指定を robots メタに出す", async () => {
+  await render(PageMeta, { title: "掲示板", robots: "noindex, follow" });
+  expect(document.head.querySelector("link[rel=canonical]")).toBeNull();
+  expect(document.head.querySelector("meta[name=robots]")?.getAttribute("content")).toBe(
+    "noindex, follow",
+  );
 });

@@ -2,7 +2,7 @@
   import { goto, invalidateAll } from "$app/navigation";
   import { page } from "$app/state";
   import TopicDetail from "#lib/board/TopicDetail.svelte";
-  import { boardTopicTitle } from "#lib/board/topic.ts";
+  import { lobbyGame } from "#lib/lobby/catalog.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import type { PageProps } from "./$types";
 
@@ -16,7 +16,13 @@
   }
 </script>
 
-<PageMeta title={`${boardTopicTitle(data.topic)} | 掲示板 | TetraBoard`} noindex />
+<PageMeta
+  title={`${data.headline} | 掲示板 | TetraBoard`}
+  description={data.description}
+  game={data.topic.gameId ? lobbyGame(data.topic.gameId) : undefined}
+  noindex={data.noindex}
+  jsonLd={data.jsonLd}
+/>
 
 {#key data.topic.number}
   <TopicDetail

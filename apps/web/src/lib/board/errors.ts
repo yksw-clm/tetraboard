@@ -13,6 +13,7 @@ const messages = new Map([
   ["board_closed", "いまは掲示板の書き込みを受け付けていません。読むことはできます。"],
   ["board_topic_limit", "話題を作れるのは 24 時間に 5 つまでです。"],
   ["topic_deleted", "この話題は削除されたため、返信できません。"],
+  ["tournament_cancelled", "この大会は中止されたため、書き込めません。"],
   ["topic_closed", "大会が始まると書けるようになります。"],
   ["topic_not_found", "この話題は見つかりませんでした。"],
 ]);

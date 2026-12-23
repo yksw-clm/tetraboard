@@ -464,7 +464,9 @@ test.each(["production", "staging"])("robots.txt の sitemap の案内（%s）",
   );
   expect(await response.text()).toBe(
     "User-agent: *\nDisallow: /dev/ogp/\n" +
-      (deployEnv === "staging" ? "" : "\nSitemap: https://next.tetraboard.net/sitemap.xml\n"),
+      (deployEnv === "staging"
+        ? ""
+        : "\nSitemap: https://next.tetraboard.net/sitemap.xml\nSitemap: https://next.tetraboard.net/sitemap-board.xml\n"),
   );
   expect(response.headers.get("X-Robots-Tag")).toBe(
     deployEnv === "staging" ? "noindex, nofollow" : null,

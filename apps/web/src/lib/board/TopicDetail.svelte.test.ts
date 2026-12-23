@@ -121,3 +121,51 @@ test("書けないときは、空の大会の話題にも書く口を出さず�
     .element(screen.getByText("いまは掲示板の書き込みを受け付けていません。読むことはできます。"))
     .toBeVisible();
 });
+
+function showTournament(cancelled: boolean, posting: BoardPosting = "open") {
+  return render(TopicDetail, {
+    data: {
+      ...detail(posting),
+      topic: makeTopic({
+        kind: "tournament",
+        replies: 1,
+        tournament: { number: 1, startsAt: now - 1000, endsAt: now + 1000, cancelled },
+      }),
+      posts: [makePost(1)],
+    },
+    origin,
+    path: "/board/1",
+    refreshAfterOpeningDeletion: vi.fn<() => Promise<void>>(),
+  });
+}
+
+const cancelledMessage = "この大会は中止されたため、書き込めません。";
+
+test("中止された大会では返信欄の代わりに中止の案内を出す", async () => {
+  const screen = await showTournament(true);
+  await expect.element(screen.getByText(cancelledMessage)).toBeVisible();
+  await expect.element(screen.getByRole("textbox")).not.toBeInTheDocument();
+});
+
+test("ログインしていない人にも、中止された大会ではログインの案内より中止の案内を出す", async () => {
+  const screen = await showTournament(true, "unauthenticated");
+  await expect.element(screen.getByText(cancelledMessage)).toBeVisible();
+  await expect.element(screen.getByText("書くにはログインが要ります")).not.toBeInTheDocument();
+});
+
+test("返信時に大会の中止を知らせ、下書きを残す", async () => {
+  const fetchBoard = vi.fn<typeof fetch>(async () =>
+    Response.json({ error: { code: "topic_closed" } }, { status: 409 }),
+  );
+  vi.stubGlobal("fetch", fetchBoard);
+  const screen = await showTournament(false);
+  const draft = screen.getByRole("textbox");
+  await draft.fill("送信前に書いた本文");
+  await page
+    .elementLocator(document.querySelector("#reply")!)
+    .getByRole("button", { name: "返信する" })
+    .click();
+  await expect.element(screen.getByText(cancelledMessage)).toBeVisible();
+  await expect.element(draft).toHaveValue("送信前に書いた本文");
+  expect(fetchBoard).toHaveBeenCalledOnce();
+});
