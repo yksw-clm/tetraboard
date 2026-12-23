@@ -6,6 +6,7 @@
   import PlayerMenu from "#lib/players/PlayerMenu.svelte";
   import { ratingSystem } from "#lib/rating/open-games.ts";
   import PlayerCard from "@tetraboard/ui/PlayerCard";
+  import { stillPremiumRings } from "@tetraboard/ui/premium-ring";
   import { onMount, tick, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import type { GameView } from "./game-view";
@@ -99,6 +100,8 @@
   onMount(() => {
     mounted = true;
   });
+  // 盤のある画面（ルーム、練習、棋譜の再生）では、金の枠を動かさない（ADR 0161）。
+  onMount(stillPremiumRings);
   /** 席の数で使わない場所を除く。 */
   const used = (slot: Slot) => slot === "board" || view.seatCount > position[sideOf(slot)];
   const slots = $derived(
