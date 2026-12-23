@@ -8,7 +8,9 @@ export {
   graphemeLength,
   GRAPHEME_MAX_MARKS,
   GRAPHEME_MAX_UNITS,
+  parseMultilineText,
   parsePlainText,
+  textLooksLikeUrl,
   textSkeleton,
 } from "./text.ts";
 

@@ -3,9 +3,21 @@ import {
   graphemeLength,
   GRAPHEME_MAX_MARKS,
   GRAPHEME_MAX_UNITS,
+  parseMultilineText,
   parsePlainText,
   textSkeleton,
 } from "../src/index.ts";
+
+test("複数行は改行をそろえて書記素に数える", () => {
+  expect(parseMultilineText("  👩‍💻\r\n\r\r次  ", 4)).toBe("👩‍💻\n\n次");
+  expect(parseMultilineText("👩‍💻\n\n次", 3)).toBeNull();
+  expect(parseMultilineText("https://example.com", 100)).toBe("https://example.com");
+});
+
+test.each(["\ta", "a\u2028", "a\u2029", "\uFEFFa", "a\n\u200B", "a\n\uD800", "\r\n "])(
+  "複数行でも制御文字などと空の文を断る（%s）",
+  (input) => expect(parseMultilineText(input, 100)).toBeNull(),
+);
 
 test.each([
   "すずめ",

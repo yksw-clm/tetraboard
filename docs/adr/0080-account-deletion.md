@@ -1,6 +1,7 @@
 # 0080 退会
 
 - 状態: 採用
+- 一部を [0175](0175-board.md) で変更: 決定 10 の表に、掲示板の書き込み（本文を空にして消したことにする）と話題（最初の書き込みが本人のものなら題を消す）を足す
 - 一部を [0172](0172-tournaments.md) で変更: 決定 10 で、大会の結果（`tournament_points`、`tournament_results`、`legacy_tournament_results`）を退会で消さずに残し、「退会したプレイヤー」と出す。退会の確かめに大会の印（`tournament_seats`）を足す
 - 一部を [0143](0143-cover-images.md) で変更: 決定 10 の表に `cover_images` を足し、退会後に R2 と D1 から消す
 - 一部を [0136](0136-deletion-stops-premium.md) で変更: 決定 1 の batch の前に、セッション・退会済み・席を確かめてから Stripe の顧客を消す。batch は同じ要求の中で 2 回までやり直す。止められないときの応答 `503`（`premium_unavailable`）を足す

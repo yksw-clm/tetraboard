@@ -31,6 +31,7 @@ export function replayDeletions(
     replay: true,
     avatarImages: hasTable("avatar_images"),
     coverImages: hasTable("cover_images"),
+    boardPosts: hasTable("board_posts"),
   });
   for (const { account_id, deleted_at } of pending) {
     target.batch(

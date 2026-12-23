@@ -1,3 +1,6 @@
+import { refreshBoardTopics } from "./board.ts";
+
+export { refreshBoardTopics } from "./board.ts";
 export { removableGuest, restoredGuest } from "./guest-cleanup.ts";
 
 export const accountIds = `
@@ -20,6 +23,7 @@ export function deletionSql({
   replay = false,
   avatarImages = true,
   coverImages = true,
+  boardPosts = true,
 } = {}): string[] {
   // 退会ではセッションも照合し、同じミリ秒の再送で前の印を使わない。
   // やり直しでは印を最後に入れ、印がある人には何もしない。
@@ -46,6 +50,15 @@ export function deletionSql({
     ),
     `DELETE FROM feedback WHERE account_id IN (${accountIds}) AND ${deleting}`,
     `UPDATE reports SET note = NULL WHERE reporter_id IN (${accountIds}) AND ${deleting}`,
+    ...(boardPosts
+      ? [
+          `UPDATE board_posts SET body = '', deleted_at = ?2, deleted_by = 'account_deleted'
+        WHERE deleted_at IS NULL AND author_account_id IN (${accountIds}) AND ${deleting}`,
+          refreshBoardTopics(`deleted_by = 'account_deleted' AND deleted_at = ?2
+        AND author_account_id IN (${accountIds}) AND ${deleting}`),
+        ]
+      : []),
+
     `
       DELETE FROM accounts WHERE id IN (
         SELECT source_account_id FROM account_merges WHERE target_account_id = ?1

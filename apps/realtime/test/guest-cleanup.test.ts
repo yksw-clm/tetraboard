@@ -280,6 +280,9 @@ test("内部 ID を持つ列はゲストの片付けでの扱いを決めた一�
     "account_merges.source_account_id", // 統合元は統合時に削除済み。
     "account_suspensions.admin_id", // 管理者。
     "announcements.updated_by", // 管理者。
+    "board_posts.author_account_id", // ゲストは書けない。
+    "board_posts.deleted_by", // 削除の理由。
+    "board_topics.author_account_id", // ゲストは話題を作れない。
     "deleted_accounts.account_id", // 退会済み。
     "feedback.checked_by", // 管理者。
     "handle_history.account_id", // ゲストは @ID を持てない。
