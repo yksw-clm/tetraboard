@@ -10,6 +10,8 @@ import { statsAccess } from "#lib/mypage/stats-access.ts";
 import { isPremium } from "#lib/server/premium/entitlement.ts";
 import { premiumOffered } from "#lib/server/premium/offer.ts";
 import { hasSelectedCover, readCover } from "#lib/server/profile/cover.ts";
+import type { ProfileDetails } from "#lib/profile/details.ts";
+import { readProfileDetails } from "#lib/server/profile/details.ts";
 import type { PageServerLoad } from "./$types";
 
 import { readTactics } from "#lib/server/account/tactics.ts";
@@ -25,6 +27,7 @@ type AccountPage = {
   hasSelectedCover: boolean;
   avatarUploads: "open" | "closed";
   handleChange?: HandleChange;
+  details?: ProfileDetails;
   usedTactics?: TacticId[];
   statsEntry?: boolean;
 };
@@ -42,15 +45,18 @@ export const load = (async ({ locals, parent, url }): Promise<AccountPage> => {
       coverEntry: false,
       hasSelectedCover: false,
     };
-  const [mypage, handleChange, uploadsOpen, cover, selectedCover, tactics] = await Promise.all([
+  const [mypage, profileSettings, uploadsOpen, cover, selectedCover, tactics] = await Promise.all([
     readMypage(env.DB, locals.session.accountId, {
       premium: true,
       filter: matchFilter(url.searchParams),
     }),
     parent().then(async ({ account }) => {
       if (account.state !== "member") return undefined;
-      const claims = await readHandleClaims(env.DB, account.id);
-      return summarizeHandleChange(claims, account.profile.handle, now);
+      const [claims, details] = await Promise.all([
+        readHandleClaims(env.DB, account.id),
+        readProfileDetails(env.DB, account.id),
+      ]);
+      return { handleChange: summarizeHandleChange(claims, account.profile.handle, now), details };
     }),
     (env.AVATAR_UPLOADS === "open" || env.COVER_UPLOADS === "open") &&
       imageSwitch(env.DB).then(({ state }) => state === "open"),
@@ -77,5 +83,5 @@ export const load = (async ({ locals, parent, url }): Promise<AccountPage> => {
     statsEntry,
     usedTactics: tactics.map(({ id }) => id),
   };
-  return handleChange ? { ...result, handleChange } : result;
+  return { ...result, ...profileSettings };
 }) satisfies PageServerLoad;

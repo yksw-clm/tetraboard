@@ -1,11 +1,17 @@
 import { testProfile } from "../../../test/profile.ts";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { invalidateAll, replaceState } from "$app/navigation";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
 import type { Account } from "#lib/auth.ts";
 import Mypage from "./Mypage.svelte";
+
+vi.mock("$app/navigation", () => ({
+  replaceState: vi.fn<typeof replaceState>(),
+  invalidateAll: vi.fn<typeof invalidateAll>(),
+}));
 
 const now = Date.UTC(2026, 11, 1);
 const empty = {
@@ -206,4 +212,38 @@ test("撃破と完全優勝は四人将棋のシングルスだけで 0 件も�
   });
   await stats.getByRole("button", { name: "四人将棋", exact: true }).click();
   await expect.element(stats.getByText("撃破 0・撃破率 .000・完全優勝 0回")).toBeVisible();
+});
+
+test("プロフィール保存で読み直し、帯と戦績の上に新しい値を出す", async () => {
+  await page.viewport(390, 664);
+  const screen = await render(Mypage, {
+    account: {
+      state: "member",
+      id: "member",
+      providers: ["google"],
+      profile: { ...testProfile("member", true), name: "四つ葉", nameSet: true },
+    },
+    mypage: empty,
+    now,
+  });
+  const details = { message: "対局募集中", favoriteGames: ["reversi"] };
+  const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ profile: details }));
+  try {
+    await screen.getByRole("button", { name: "ひとことと好きなゲームを書く" }).click();
+    const dialog = screen.getByRole("dialog", { name: "プロフィールの編集" });
+    await dialog.getByRole("textbox", { name: "ひとこと" }).fill(details.message);
+    await dialog.getByRole("button", { name: "リバーシ", exact: true }).click();
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+    await expect.poll(() => vi.mocked(invalidateAll).mock.calls.length).toBe(1);
+    await expect.element(dialog).not.toBeInTheDocument();
+    await screen.rerender({ details });
+    await expect.element(screen.getByText(details.message, { exact: true })).toBeVisible();
+    await expect
+      .element(
+        screen.getByRole("list", { name: "好きなゲーム" }).getByRole("link", { name: "リバーシ" }),
+      )
+      .toHaveAttribute("href", "/games/reversi");
+  } finally {
+    send.mockRestore();
+  }
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TacticId } from "@tetraboard/four-shogi/tactics-table";
   import type { BadgeShow } from "#lib/badges/catalog.ts";
+  import FavoriteGames from "#lib/players/FavoriteGames.svelte";
   import Button from "@tetraboard/ui/Button";
   import RecentMatchCard from "./RecentMatchCard.svelte";
   import StatsCard from "./StatsCard.svelte";
@@ -16,6 +17,7 @@
     badges = "earned",
     matchesUrl,
     mypage,
+    favoriteGames = [],
     statsEntry,
     usedTactics,
     now,
@@ -24,6 +26,7 @@
     badges?: BadgeShow;
     matchesUrl: string;
     mypage: MypageData;
+    favoriteGames?: readonly string[];
     usedTactics?: readonly TacticId[] | undefined;
     statsEntry?: boolean | undefined;
     now: number;
@@ -65,6 +68,7 @@
 
 <div class="columns">
   <section aria-labelledby="standings">
+    <FavoriteGames {favoriteGames} />
     <h2 id="standings">戦績</h2>
     {#if !showStandings}
       {@render empty()}

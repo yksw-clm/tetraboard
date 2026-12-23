@@ -6,6 +6,7 @@ import { load } from "../../../routes/(app)/account/+page.server";
 import { PUT } from "../../../routes/api/account/profile/+server";
 import { getAccount } from "../account/account";
 import { loadOwnProfile, loadPlayers, profileRows, readPlayers } from "./players";
+import { readProfileDetails } from "./details";
 import { findPublicPlayer } from "./public-player";
 import { GET as getPlayers } from "../../../routes/api/players/+server";
 
@@ -474,6 +475,8 @@ test("上げた画像を選び、外し、ほかの人の画像は選べない",
       avatar: { kind: "image", id: first, fallback: avatar },
       handle: null,
       nameSet: true,
+      message: null,
+      favoriteGames: [],
     },
   });
   expect(await states()).toEqual([
@@ -607,4 +610,107 @@ test("プロフィールと API は資格のある人にだけ Premium を返し
       ),
     ]);
   }
+});
+
+test("メンバーがひとことと好きなゲームを保存し、省いた項目を保ち、空に戻せる", async () => {
+  const id = "profile-details-member";
+  await addMember(id);
+  const details = { message: "対局募集中", favoriteGames: ["four-shogi", "reversi"] };
+  const saved = await put(id, {
+    ...profile,
+    handle: "details_member",
+    message: " 対局募集中　",
+    favoriteGames: ["reversi", "four-shogi"],
+  });
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toMatchObject({ profile: details });
+  expect((await loadAccountPage(id)).details).toEqual(details);
+  const kept = await put(id, { ...profile, name: "つばめ", handle: "details_member" });
+  expect(kept.status).toBe(200);
+  expect(await kept.json()).toMatchObject({ profile: details });
+  const cleared = await put(id, { ...profile, handle: null, message: null, favoriteGames: [] });
+  expect(cleared.status).toBe(200);
+  expect(await cleared.json()).toMatchObject({ profile: { message: null, favoriteGames: [] } });
+  expect(
+    await env.DB.prepare("SELECT message, favorite_games FROM profiles WHERE account_id = ?")
+      .bind(id)
+      .first(),
+  ).toEqual({ message: null, favorite_games: null });
+});
+
+test("ゲストにはひとことと好きなゲームの保存を許さず、メンバーの不正な入力も断る", async () => {
+  const id = "profile-details-invalid";
+  const visitor = "profile-details-guest";
+  await addMember(id);
+  await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(visitor).run();
+  for (const body of [{ message: null }, { favoriteGames: [] }]) {
+    const response = await put(visitor, { ...profile, ...body });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: { code: "details_require_login" } });
+  }
+  for (const [key, values, code] of [
+    ["message", ["あ".repeat(31), "https://example.test", "対局\n募集中"], "invalid_message"],
+    [
+      "favoriteGames",
+      [["unknown"], ["shogi", "shogi"], ["four-shogi", "gomoku", "shogi", "reversi"]],
+      "invalid_favorite_games",
+    ],
+  ] as const) {
+    for (const value of values) {
+      const response = await put(id, { ...profile, [key]: value });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code } });
+    }
+  }
+});
+
+test("公開ページとプレイヤー API はメンバーの通るひとことだけを読み、最近の対局には含めない", async () => {
+  const id = "profile-details-public";
+  const invalid = "profile-details-stored";
+  const visitor = "profile-details-hidden";
+  const retired = "profile-details-retired";
+  const merged = "profile-details-merged";
+  for (const memberId of [id, invalid, retired]) await addMember(memberId);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(visitor),
+    env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(retired),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(merged, id),
+    ...[id, invalid, visitor, retired].map((accountId) =>
+      env.DB.prepare(
+        "INSERT INTO profiles (account_id, updated_at, message, favorite_games) VALUES (?, 0, ?, ?)",
+      ).bind(
+        accountId,
+        accountId === invalid ? "https://example.test" : "対局募集中",
+        accountId === invalid ? '["unknown"]' : '["reversi","four-shogi"]',
+      ),
+    ),
+  ]);
+  const details = { message: "対局募集中", favoriteGames: ["four-shogi", "reversi"] };
+  expect(await findPublicPlayer(env.DB, merged)).toMatchObject({ id, ...details });
+  expect(await readProfileDetails(env.DB, merged)).toEqual(details);
+  for (const hidden of [invalid, visitor]) {
+    expect(await findPublicPlayer(env.DB, hidden)).toMatchObject({
+      message: null,
+      favoriteGames: [],
+    });
+  }
+  expect((await loadAccountPage(visitor)).details).toBeUndefined();
+  expect((await loadPlayers(env.DB, [id])).get(id)).not.toHaveProperty("message");
+
+  const PLAYERS_RATE_LIMITER = { limit: async () => ({ success: true }) };
+  await withEnv({ ...env, PLAYERS_RATE_LIMITER }, async () => {
+    const url = new URL("https://example.test/api/players");
+    url.searchParams.set("ids", [id, merged, invalid, visitor, retired].join(","));
+    const response = await getPlayers({ url, request: new Request(url) } as Parameters<
+      typeof getPlayers
+    >[0]);
+    expect(response.status).toBe(200);
+    const players = (await response.json()) as Record<string, unknown>;
+    for (const visible of [id, merged]) {
+      expect(players[visible]).toHaveProperty("message", details.message);
+    }
+    for (const hidden of [invalid, visitor, retired]) {
+      expect(players[hidden]).not.toHaveProperty("message");
+    }
+  });
 });

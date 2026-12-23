@@ -26,11 +26,16 @@ test("375px で 10 文字の名前をすべて表示し、編集のシートが�
   await expect.poll(() => range.getBoundingClientRect().right).toBeLessThanOrEqual(375);
   await screen.getByRole("button", { name: "プロフィールを編集" }).click();
   const dialog = page.getByRole("dialog", { name: "プロフィールの編集" });
-  await expect.element(dialog.getByRole("button", { name: "保存" })).toBeVisible();
+  const save = dialog.getByRole("button", { name: "保存" });
+  await expect.element(save).toBeVisible();
   await expect.poll(() => dialog.element().getBoundingClientRect().bottom).toBe(548);
   const bounds = dialog.element().getBoundingClientRect();
   expect(bounds.left).toBeGreaterThanOrEqual(0);
   expect(bounds.right).toBeLessThanOrEqual(375);
   expect(bounds.top).toBeGreaterThanOrEqual(0);
-  expect(dialog.element().scrollHeight).toBeLessThanOrEqual(dialog.element().clientHeight + 1);
+  dialog.element().scrollTop = dialog.element().scrollHeight;
+  await expect.element(dialog.getByRole("button", { name: "四人五目並べ" })).toBeVisible();
+  const button = save.element().getBoundingClientRect();
+  expect(button.top).toBeGreaterThanOrEqual(bounds.top);
+  expect(button.bottom).toBeLessThanOrEqual(bounds.bottom);
 });
