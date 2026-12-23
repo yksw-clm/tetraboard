@@ -10,6 +10,7 @@
 
 {#key data.mypage}
   <Mypage
+    cover={data.cover}
     account={data.account}
     mypage={data.mypage}
     now={data.now}
