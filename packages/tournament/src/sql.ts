@@ -28,8 +28,9 @@ export const TOURNAMENT_STANDINGS_SQL = `
   SELECT playerId, rank, units, knockouts,
     (EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.account_id IN (points.account_id, points.playerId))
       OR EXISTS (
+        -- 停止中の判定は realtime-api の activeSuspensionSql と同じ。統合で停止は統合先に写る。
         SELECT 1 FROM account_suspensions s WHERE s.account_id = points.playerId
-          AND s.starts_at <= ?2 AND (s.ends_at IS NULL OR s.ends_at > ?2)
+          AND (s.ends_at IS NULL OR s.ends_at > ?2)
       )) AS excluded
   FROM points
 `;

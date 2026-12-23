@@ -304,7 +304,7 @@ test("お知らせの書き込みに失敗すると batch が戻り、次の Ala
 test("退会と停止中の人を外し、統合元の点は統合先に足す", async () => {
   const f = await fixture(708);
   const { DB: db } = env;
-  for (const name of ["target", "stopped", "expired", "future", "deleted-target"])
+  for (const name of ["target", "stopped", "expired", "free", "deleted-target"])
     await f.account(name);
   for (const [source, target] of [
     ["source", "target"],
@@ -324,7 +324,6 @@ test("退会と停止中の人を外し、統合元の点は統合先に足す",
   for (const [name, start, stop] of [
     ["stopped", end, null],
     ["expired", end - 1, end],
-    ["future", end + 1, null],
   ] as const) {
     await db
       .prepare("INSERT INTO account_suspensions VALUES (?, 'test', ?, ?, 'admin')")
@@ -339,7 +338,7 @@ test("退会と停止中の人を外し、統合元の点は統合先に足す",
     "deleted-target-source",
     "stopped-source",
     "expired",
-    "future",
+    "free",
   ]) {
     await f.point("match", name);
   }
@@ -347,11 +346,11 @@ test("退会と停止中の人を外し、統合元の点は統合先に足す",
   expect(await f.results()).toMatchObject([
     { account_id: f.player("target"), rank: 1, units: 120, games: 2, knockouts: 4 },
     { account_id: f.player("expired"), rank: 2, units: 60 },
-    { account_id: f.player("future"), rank: 2, units: 60 },
+    { account_id: f.player("free"), rank: 2, units: 60 },
   ]);
   expect(await f.notices()).toMatchObject([
     { account_id: f.player("target"), rank: 1, entrants: 3, tied: 0 },
     { account_id: f.player("expired"), rank: 2, entrants: 3, tied: 1 },
-    { account_id: f.player("future"), rank: 2, entrants: 3, tied: 1 },
+    { account_id: f.player("free"), rank: 2, entrants: 3, tied: 1 },
   ]);
 });
