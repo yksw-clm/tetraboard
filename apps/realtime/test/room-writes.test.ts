@@ -230,3 +230,44 @@ test("CPU の手番が時計の期限より早ければ Alarm を掛け直す", 
   expect(writes.alarmSets).toBe(1);
   expect(await readAlarm(room)).toBe(Date.now() + 1000);
 });
+
+test("Alarm を掛け損ねたら、次の機会に必ず掛け直す", async () => {
+  const room = await createRoom("room-writes-alarm-failed", 10_000, true);
+  setRoomRandomForTest(() => 0.999);
+  await prepareStart(room, [hostId]);
+  expect(await runAlarmLikeProduction(room)).toBe(true);
+  const snapshot = unwrap(await room.snapshot({ playerId: hostId }));
+  const deadline = Date.now() + 10_000;
+  expect(await readAlarm(room)).toBe(deadline);
+
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+  await runInDurableObject(room, (_, { storage }) => {
+    const proto = Object.getPrototypeOf(storage) as DurableObjectStorage;
+    const original = proto.setAlarm;
+    proto.setAlarm = function () {
+      proto.setAlarm = original;
+      return Promise.reject(new Error("Alarm を書けない"));
+    };
+  });
+  const [square] = (snapshot.game as FourReversiView).legalMoves;
+  assert(square !== undefined);
+  // CPU の手番の時刻（1 秒後）を掛けようとして失敗し、Alarm は前の期限のまま残る。
+  const movedAt = Date.now();
+  await move(room, snapshot, [square.x, square.y]);
+  await vi.waitFor(() => expect(log).toHaveBeenCalled());
+  expect(await readAlarm(room)).toBe(deadline);
+
+  // 失敗した時刻を掛けたものと見なさず、次の機会（席の人のつなぎ直し）で掛け直す。
+  const writes = await countStorageWrites(room, async () => {
+    const { ticket } = unwrap(await room.issueTicket({ playerId: hostId }));
+    const { webSocket } = await room.fetch(`https://example.com/?ticket=${ticket}`, {
+      headers: { Upgrade: "websocket" },
+    });
+    assert(webSocket);
+    webSocket.accept();
+    onTestFinished(() => webSocket.close(1000));
+  });
+  expect(writes.alarmSets).toBe(1);
+  expect(await readAlarm(room)).toBe(movedAt + 1000);
+});

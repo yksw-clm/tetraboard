@@ -887,8 +887,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             this.#room = null;
             for (const ws of this.ctx.getWebSockets()) ws.close(1000, "room_closed");
             await this.ctx.storage.deleteAll();
-            await this.ctx.storage.deleteAlarm();
-            this.#alarmAt = null;
+            await this.#writeAlarm(null);
           });
           return true;
         }
@@ -1215,11 +1214,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
 
   #scheduleAlarm(): Promise<void> {
     const { storage } = this.ctx;
-    if (this.#room === null) {
-      const deleted = storage.deleteAlarm();
-      this.#alarmAt = null;
-      return deleted;
-    }
+    if (this.#room === null) return this.#writeAlarm(null);
     const match = readMatch(storage.sql);
     const retryAt =
       match?.ended_at != null && match.archived_at === null ? match.archive_retry_at : null;
@@ -1251,9 +1246,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     ].filter((time): time is number => time !== null);
     if (times.length === 0) {
       if (this.#alarmAt === null) return Promise.resolve();
-      const deleted = storage.deleteAlarm();
-      this.#alarmAt = null;
-      return deleted;
+      return this.#writeAlarm(null);
     }
     const at = Math.min(...times);
     const startedAt = this.#alarmStartedAt;
@@ -1267,9 +1260,26 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
     // 本番では同じ時刻を入れると次の Alarm が鳴らない。過ぎた時刻は 1 ms 後にずらす。
     const nextAt = startedAt !== null && at <= startedAt ? startedAt + 1 : at;
-    const scheduled = storage.setAlarm(nextAt);
-    this.#alarmAt = nextAt;
-    return scheduled;
+    return this.#writeAlarm(nextAt);
+  }
+
+  /**
+   * Alarm を掛ける（null なら消す）。掛けた時刻をメモリに持ち、要らない掛け直しを省く（ADR 0144）。
+   * 失敗したら時刻を「分からない」に戻し、次の機会に必ず掛け直す。
+   */
+  #writeAlarm(at: number | null): Promise<void> {
+    const { storage } = this.ctx;
+    this.#alarmAt = at;
+    try {
+      const written = at === null ? storage.deleteAlarm() : storage.setAlarm(at);
+      return written.catch((error: unknown) => {
+        this.#alarmAt = undefined;
+        throw error;
+      });
+    } catch (error) {
+      this.#alarmAt = undefined;
+      throw error;
+    }
   }
 
   issueTicket(input: {
