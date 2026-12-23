@@ -23,7 +23,7 @@ export function deletionSql({
   replay = false,
   avatarImages = true,
   coverImages = true,
-  boardPosts = false,
+  boardPosts = true,
 } = {}): string[] {
   // 退会ではセッションも照合し、同じミリ秒の再送で前の印を使わない。
   // やり直しでは印を最後に入れ、印がある人には何もしない。

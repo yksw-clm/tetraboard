@@ -13,6 +13,7 @@ import {
   replyResponse,
   topicResponse,
 } from "./http";
+import { listTopicsStatement } from "./read";
 
 const start = 100_000_000;
 const interval = 30_000;
@@ -120,9 +121,9 @@ test("自由の話題を作り、同じ送信の応答を再利用する", async
   responses.sort((a, b) => b.status - a.status);
   const created = await success(responses[0]!);
   expect(await success(responses[1]!, 200)).toEqual(created);
-  expect(
-    await success(await create(member, start, { requestId: data.requestId, body: 3 }), 200),
-  ).toEqual(created);
+  expect(await success(await create(member, start, { ...data, title: "", body: 3 }), 200)).toEqual(
+    created,
+  );
   expect(created.post).toMatchObject({ seq: 1, body: data.body.replace("\r\n\r\n\r", "\n\n") });
   expect((await list()).topics).toEqual([
     expect.objectContaining({
@@ -325,6 +326,33 @@ test("返信で上がり、本人の削除で戻り、残った返信だけを�
   );
 });
 
+test("異なるアカウントの同時返信に別々の番号を振る", async () => {
+  const { number } = await success(await create(await account()));
+  const first = await account();
+  const second = await account();
+  const responses = await Promise.all([
+    reply(first, number, start + 2),
+    reply(second, number, start + 1),
+  ]);
+  const added = await Promise.all(responses.map((response) => success(response)));
+  expect(added.map((result) => result.post?.seq).toSorted()).toEqual([2, 3]);
+  expect((await detail(number)).topic).toMatchObject({ replies: 2, sortAt: start + 2 });
+  await expectTopicTotals(number);
+});
+
+test.each([
+  [null, "board_topics_sort"],
+  ["reversi", "board_topics_game_sort"],
+] as const)("一覧（ゲーム %s）は表示対象の部分索引を使う", async (game, index) => {
+  const explain = {
+    prepare: (sql: string) => env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`),
+  } as D1Database;
+  const { results } = await listTopicsStatement(explain, start, game, null, 3).all<{
+    detail: string;
+  }>();
+  expect(results.map((row) => row.detail).join("\n")).toContain(`USING INDEX ${index}`);
+});
+
 test("大会の開始、空の表示期限、返信、一覧と詳細の続きを扱う", async () => {
   const member = await account();
   const { id } = (await env.DB.prepare(`INSERT INTO board_topics
@@ -333,16 +361,16 @@ test("大会の開始、空の表示期限、返信、一覧と詳細の続き�
     .bind(start, start + 5)
     .first<{ id: number }>())!;
   expect((await list(start - 1)).topics).toEqual([]);
-  expect((await list()).topics[0]).toMatchObject({ number: id, tournamentId: "cup", replies: 0 });
+  expect((await list()).topics[0]).toMatchObject({ number: id, tournament: null, replies: 0 });
+  expect((await list()).topics[0]).not.toHaveProperty("tournamentId");
   expect((await list(start + 5)).topics).toEqual([]);
-  expect((await detail(id)).posts).toEqual([]);
-  const earlyAuthor = await account();
-  const early = await success(await reply(earlyAuthor, id, start - 1));
-  expect((await list(start - 1)).topics).toEqual([]);
-  expect((await detail(id)).topic).toMatchObject({ sortAt: start, lastPostAt: start - 1 });
-  expect((await remove(earlyAuthor, early.post!.id, start)).status).toBe(204);
-  const added = await success(await reply(member, id, start + 6));
-  expect(added.post?.seq).toBe(2);
+  await rejected(await reply(member, id, start - 1), 409, "topic_closed");
+  expect(await detail(id)).toMatchObject({
+    topic: { tournament: null, lastPostAt: null },
+    posts: [],
+  });
+  const added = await success(await reply(member, id, start));
+  expect(added.post?.seq).toBe(1);
   expect((await list(start + 6)).topics[0]).toMatchObject({
     kind: "tournament",
     replies: 1,
@@ -354,7 +382,7 @@ test("大会の開始、空の表示期限、返信、一覧と詳細の続き�
 
   // 50 件の境目だけを確かめる。API の上限は別のテストで確認する。
   await env.DB.batch([
-    env.DB.prepare(`WITH RECURSIVE seq(n) AS (VALUES (3) UNION ALL SELECT n+1 FROM seq WHERE n < 53)
+    env.DB.prepare(`WITH RECURSIVE seq(n) AS (VALUES (2) UNION ALL SELECT n+1 FROM seq WHERE n < 52)
       INSERT INTO board_posts (id, topic_id, seq, author_account_id, request_id, body, created_at)
       SELECT 'post-' || n, ?1, n, ?2, 'request-' || n, '本文', ?3 FROM seq`).bind(
       id,
@@ -368,10 +396,10 @@ test("大会の開始、空の表示期限、返信、一覧と詳細の続き�
   ]);
   await expectTopicTotals(id);
   const page = await detail(id);
-  expect(page.posts.map(({ seq }) => seq)).toEqual(Array.from({ length: 50 }, (_, i) => i + 3));
-  expect(page.nextAfter).toBe(52);
+  expect(page.posts.map(({ seq }) => seq)).toEqual(Array.from({ length: 50 }, (_, i) => i + 2));
+  expect(page.nextAfter).toBe(51);
   expect(await detail(id, page.nextAfter!)).toMatchObject({
-    posts: [{ seq: 53 }],
+    posts: [{ seq: 52 }],
     nextAfter: null,
   });
 

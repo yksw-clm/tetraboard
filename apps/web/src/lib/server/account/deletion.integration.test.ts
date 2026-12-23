@@ -8,6 +8,7 @@ import { DELETE } from "../../../routes/api/account/+server";
 import { isAdmin } from "../admin/auth";
 import { findAdminUser } from "../admin/user-detail";
 import { completeLogin } from "../auth/login";
+import { createTopicResponse, listTopicsResponse } from "../board/http";
 import { loadOwnProfile, loadPlayers } from "../profile/players";
 import { createGuest, resolveSession } from "./session";
 
@@ -402,15 +403,18 @@ test("退会したアカウントの旧版の大会結果を消し、大会を�
 });
 
 test("退会で本人と統合元の掲示板の本文と題を消し、最後の返信の時刻に戻す", async () => {
-  const { id, source, other, cookie } = await fixture("board-deletion");
+  const { id, source, other, match, cookie } = await fixture("board-deletion");
+  const publicId = "0000000001";
   await env.DB.batch([
+    env.DB.prepare("UPDATE matches SET public_id = ? WHERE id = ?").bind(publicId, match),
     env.DB.prepare(`
       INSERT INTO board_topics
-        (id, kind, title, author_account_id, request_id, created_at, listed_at, sort_at, live_posts)
-      VALUES (1, 'free', '本人の題', ?1, 't1', 10, 10, 40, 3),
-        (2, 'free', '統合元の題', ?2, 't2', 11, 11, 11, 1),
-        (3, 'free', '他の人の題', ?3, 't3', 12, 12, 50, 2)
-    `).bind(id, source, other),
+        (id, kind, title, author_account_id, request_id, created_at, listed_at, sort_at, live_posts,
+         game_id, match_public_id, match_step)
+      VALUES (1, 'match', '本人の題', ?1, 't1', 10, 10, 40, 3, 'reversi', ?4, 0),
+        (2, 'free', '統合元の題', ?2, 't2', 11, 11, 11, 1, NULL, NULL, NULL),
+        (3, 'free', '他の人の題', ?3, 't3', 12, 12, 50, 2, NULL, NULL, NULL)
+    `).bind(id, source, other, publicId),
     env.DB.prepare(`
       INSERT INTO board_posts (id, topic_id, seq, author_account_id, request_id, body, created_at)
       VALUES ('p1', 1, 1, ?1, 't1', '本人の本文', 10),
@@ -449,6 +453,50 @@ test("退会で本人と統合元の掲示板の本文と題を消し、最後�
     { id: 2, title: null, deleted_at: deletedAt, live_posts: 0, sort_at: 11 },
     { id: 3, title: "他の人の題", deleted_at: null, live_posts: 1, sort_at: 12 },
   ]);
+  const boardUrl = new URL("/api/board/topics?game=reversi", url);
+  const deps = { db: env.DB, now: Date.now, newId: () => crypto.randomUUID() };
+  const listing = await listTopicsResponse(boardUrl, null, deps);
+  expect(await listing.json()).toMatchObject({
+    topics: [
+      {
+        number: 1,
+        kind: "match",
+        deleted: true,
+        title: null,
+        author: null,
+        match: null,
+        replies: 1,
+      },
+    ],
+  });
+
+  const replacement = await login("board-replacement");
+  const request = new Request(boardUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      requestId: crypto.randomUUID(),
+      kind: "match",
+      title: "新しい話題",
+      body: "本文",
+      match: { publicId, step: 1 },
+    }),
+  });
+  const created = await createTopicResponse(
+    request,
+    boardUrl,
+    await sessionFor(replacement.cookie),
+    deps,
+  );
+  expect(created.status).toBe(201);
+  expect(
+    await env.DB.prepare(`
+    SELECT id, title, match_step FROM board_topics
+    WHERE match_public_id = ? AND deleted_at IS NULL
+  `)
+      .bind(publicId)
+      .first(),
+  ).toEqual({ id: 4, title: "新しい話題", match_step: 1 });
 });
 
 test("内部 ID を持つ列は退会時の扱いを決めた一覧に載っている", async () => {

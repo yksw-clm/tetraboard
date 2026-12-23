@@ -16,7 +16,8 @@ export interface BoardTopic {
   author: BoardAuthor | null;
   preview: string | null;
   match: BoardMatch | null;
-  tournamentId: string | null;
+  // 大会の表が入ったら結んで返す（ADR 0175 の決定 14）。
+  tournament: { number: number; startsAt: number; endsAt: number; cancelled: boolean } | null;
   replies: number;
   lastPostAt: number | null;
   sortAt: number;

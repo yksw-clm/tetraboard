@@ -27,8 +27,10 @@ CREATE TABLE board_topics (
   CHECK (kind = 'free' OR game_id IS NOT NULL)
 ) STRICT;
 
-CREATE INDEX board_topics_sort ON board_topics (sort_at DESC, id DESC);
-CREATE INDEX board_topics_game_sort ON board_topics (game_id, sort_at DESC, id DESC);
+CREATE INDEX board_topics_sort ON board_topics (sort_at DESC, id DESC)
+  WHERE live_posts > 0 OR kind = 'tournament';
+CREATE INDEX board_topics_game_sort ON board_topics (game_id, sort_at DESC, id DESC)
+  WHERE live_posts > 0 OR kind = 'tournament';
 CREATE UNIQUE INDEX board_topics_match ON board_topics (match_public_id)
   WHERE kind = 'match' AND deleted_at IS NULL;
 CREATE UNIQUE INDEX board_topics_tournament ON board_topics (tournament_id)

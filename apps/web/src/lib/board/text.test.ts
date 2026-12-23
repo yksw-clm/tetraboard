@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { hasDisallowedUrl, parseBoardBody, parseBoardTitle } from "./text";
+import { boardBodyParts, hasDisallowedUrl, parseBoardBody, parseBoardTitle } from "./text";
 
 const origin = "https://preview.example";
 test("本文と題の書記素の上限と改行", () => {
@@ -23,6 +23,31 @@ test.each([
 });
 
 test.each([
+  ["", "https://tetraboard.net/board/12", "を見て", origin],
+  ["", "https://tetraboard.net/board/12", ".", origin],
+  ["", "https://tetraboard.net/board/12", ", 次", origin],
+  ["（", "https://tetraboard.net/matches/0000000001?step=3", "）", origin],
+  ["", "http://localhost:5173/board/12", "を見て", "http://localhost:5173"],
+])("本文の URL の前後を分ける（%s%s%s）", (before, href, after, localOrigin) => {
+  const body = before + href + after;
+  expect(boardBodyParts(body, localOrigin)).toEqual([
+    ...(before ? [{ type: "text", text: before }] : []),
+    { type: "link", href, text: href },
+    { type: "text", text: after },
+  ]);
+  expect(hasDisallowedUrl(body, localOrigin)).toBe(false);
+});
+
+test("リンクにしない URL は前後の文字とつなげる", () => {
+  const body = "前 https://example.com 次";
+  expect(boardBodyParts(body, origin)).toEqual([{ type: "text", text: body }]);
+});
+
+test.each([
+  "https://example.com",
+  "example.com",
+  "https://tetraboard.net/admin",
+  "http://localhost:5173/board/12",
   "https://other.example/board/9",
   "https://tetraboard.net.evil.example/board/9",
   "https://tetraboard.net@evil.example/board/9",

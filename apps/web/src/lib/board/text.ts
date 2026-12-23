@@ -1,5 +1,6 @@
 import { parseMultilineText, parsePlainText, textLooksLikeUrl } from "@tetraboard/realtime-api";
 import { isShortId } from "@tetraboard/short-id";
+import { textUrlParts, type TextUrlPart } from "#lib/text/url-parts.ts";
 
 export const BOARD_TITLE_MAX = 40;
 export const BOARD_BODY_MAX = 1000;
@@ -27,10 +28,22 @@ function allowedUrl(candidate: string, origin: string): boolean {
   return /^[1-9][0-9]*$/.test(id) && query === undefined;
 }
 
+export function boardBodyParts(body: string, origin: string): TextUrlPart[] {
+  const parts: TextUrlPart[] = [];
+  for (const part of textUrlParts(body, { http: true })) {
+    if (part.type === "link" && allowedUrl(part.href, origin)) {
+      parts.push(part);
+      continue;
+    }
+    const previous = parts.at(-1);
+    if (previous?.type === "text") previous.text += part.text;
+    else parts.push({ type: "text", text: part.text });
+  }
+  return parts;
+}
+
 export function hasDisallowedUrl(body: string, origin: string): boolean {
-  // 空白や文章のかっこで区切られた URL だけを取り除く。
-  const remainder = body.replace(/https?:\/\/[^\s<>"'()。、！？「」『』（）]+/g, (candidate) =>
-    allowedUrl(candidate, origin) ? " " : candidate,
+  return boardBodyParts(body, origin).some(
+    (part) => part.type === "text" && textLooksLikeUrl(part.text),
   );
-  return textLooksLikeUrl(remainder);
 }

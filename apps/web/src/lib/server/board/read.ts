@@ -8,7 +8,6 @@ type TopicRow = {
   title: string | null;
   match_public_id: string | null;
   match_step: number | null;
-  tournament_id: string | null;
   live_posts: number;
   sort_at: number;
   created_at: number;
@@ -58,7 +57,7 @@ function readTopic(row: TopicRow, viewerId: string | null): BoardTopic {
       row.deleted_at === null && row.match_public_id !== null && row.match_step !== null
         ? { publicId: row.match_public_id, step: row.match_step }
         : null,
-    tournamentId: row.tournament_id,
+    tournament: null,
     replies: row.live_posts - Number(row.first_body !== null),
     lastPostAt: row.last_post_at,
     sortAt: row.sort_at,
@@ -80,7 +79,7 @@ export function readPost(row: PostRow, viewerId: string | null): BoardPost {
 
 const topicSelect = `
   SELECT t.id AS number, t.kind, t.game_id, t.title, t.match_public_id, t.match_step,
-    t.tournament_id, t.live_posts, t.sort_at, t.created_at, t.deleted_at, first.body AS first_body,
+    t.live_posts, t.sort_at, t.created_at, t.deleted_at, first.body AS first_body,
     CASE
       WHEN t.live_posts = 0 THEN NULL
       WHEN t.kind = 'tournament' AND t.sort_at = t.listed_at
@@ -96,6 +95,27 @@ const topicSelect = `
 export const postColumns =
   "p.id AS post_id, p.topic_id, p.seq, p.body, p.created_at, p.deleted_at, p.author_account_id AS source_id";
 
+export function listTopicsStatement(
+  db: D1Database,
+  now: number,
+  game: string | null,
+  before: [number, number] | null,
+  limit: number,
+) {
+  return profileRows(
+    db,
+    topicSelect +
+      `
+      WHERE t.sort_at <= ?1
+        AND (t.live_posts > 0 OR t.kind = 'tournament')
+        AND (t.live_posts > 0 OR (t.kind = 'tournament' AND t.empty_until > ?1))
+        ${game === null ? "" : "AND t.game_id = ?2"}
+        ${before === null ? "" : "AND (t.sort_at, t.id) < (?3, ?4)"}
+      ORDER BY t.sort_at DESC, t.id DESC LIMIT ?5`,
+    "ORDER BY ids.sort_at DESC, ids.number DESC",
+  ).bind(now, game, before?.[0] ?? null, before?.[1] ?? null, limit + 1);
+}
+
 export async function listTopics(
   db: D1Database,
   now: number,
@@ -104,19 +124,7 @@ export async function listTopics(
   limit: number,
   viewerId: string | null,
 ) {
-  const { results } = await profileRows(
-    db,
-    topicSelect +
-      `
-      WHERE t.sort_at <= ?1
-        AND (t.live_posts > 0 OR (t.kind = 'tournament' AND t.empty_until > ?1))
-        ${game === null ? "" : "AND t.game_id = ?2"}
-        ${before === null ? "" : "AND (t.sort_at, t.id) < (?3, ?4)"}
-      ORDER BY t.sort_at DESC, t.id DESC LIMIT ?5`,
-    "ORDER BY ids.sort_at DESC, ids.number DESC",
-  )
-    .bind(now, game, before?.[0] ?? null, before?.[1] ?? null, limit + 1)
-    .all<TopicRow>();
+  const { results } = await listTopicsStatement(db, now, game, before, limit).all<TopicRow>();
   const topics = results.slice(0, limit).map((row) => readTopic(row, viewerId));
   const last = topics.at(-1);
   return {

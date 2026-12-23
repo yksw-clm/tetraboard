@@ -259,6 +259,7 @@ export async function replyResponse(
       SELECT ?5, t.id, COALESCE((SELECT MAX(seq) FROM board_posts WHERE topic_id = t.id), 0) + 1,
         ?1, ?2, ?6, ?3 FROM board_topics t
       WHERE t.id = ?4 AND t.deleted_at IS NULL AND (t.live_posts > 0 OR t.kind = 'tournament')
+        AND (t.kind <> 'tournament' OR t.listed_at <= ?3)
         AND ?7 = 1 AND ${member}
         AND NOT EXISTS (SELECT 1 FROM board_posts WHERE ${requestPost})
         AND NOT EXISTS (SELECT 1 ${recentPosts})`)
@@ -277,17 +278,22 @@ export async function replyResponse(
       .bind(number, now),
     writeState(
       db,
-      `(SELECT CASE WHEN deleted_at IS NULL THEN 'open' ELSE 'deleted' END
+      `(SELECT CASE
+        WHEN deleted_at IS NOT NULL THEN 'deleted'
+        WHEN kind = 'tournament' AND listed_at > ?3 THEN 'closed'
+        ELSE 'open'
+      END
       FROM board_topics WHERE id = ?4 AND (live_posts > 0 OR kind = 'tournament')) AS topic`,
     ).bind(accountId, requestId, now, number),
   ]);
-  const state = result!.results[0] as Eligibility & { topic: "open" | "deleted" | null };
+  const state = result!.results[0] as Eligibility & { topic: "open" | "deleted" | "closed" | null };
   if (state.post_id !== null && state.has_identity && !session.suspension)
     return writeResult(state, accountId, Boolean(inserted?.meta.changes));
   const error = authorError(session, state, validation);
   if (error) return error;
   if (state.topic === null) return failure("topic_not_found", 404);
   if (state.topic === "deleted") return failure("topic_deleted", 409);
+  if (state.topic === "closed") return failure("topic_closed", 409);
   if (state.latest_post !== null)
     return limited("board_limit", state.latest_post + POST_INTERVAL, now);
   throw new Error("Board reply insertion returned no post");
