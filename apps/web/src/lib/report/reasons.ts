@@ -6,6 +6,7 @@ export type ReportReason =
   | "harassment"
   | "disruption"
   | "inappropriate_name"
+  | "inappropriate_message"
   | ImageKind["reportReason"]
   | "personal_info"
   | "spam"
@@ -14,6 +15,7 @@ export type ReportReason =
 export const reportReasonLabels: Record<ReportReason, string> = {
   harassment: "暴言・嫌がらせ",
   disruption: "迷惑行為（放置・妨害）",
+  inappropriate_message: "不適切なひとこと",
   inappropriate_name: "不適切な名前",
   [avatarKind.reportReason]: "不適切なアイコン",
   [coverKind.reportReason]: "不適切なカバー画像",
@@ -32,10 +34,19 @@ export const reportReasons: Record<ReportTargetKind, readonly ReportReason[]> = 
     "inappropriate_name",
     avatarKind.reportReason,
     coverKind.reportReason,
+    "inappropriate_message",
     "other",
   ],
   room_name: ["inappropriate_name", "personal_info", "spam", "other"],
 };
+
+export const pageReportReasons: readonly ReportReason[] = [
+  "inappropriate_name",
+  avatarKind.reportReason,
+  coverKind.reportReason,
+  "inappropriate_message",
+  "other",
+];
 
 export const REPORT_NOTE_MAX = 200;
 const segmenter = new Intl.Segmenter("ja", { granularity: "grapheme" });

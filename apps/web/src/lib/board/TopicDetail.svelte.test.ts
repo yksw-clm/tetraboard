@@ -8,6 +8,8 @@ import "./board.css";
 import TopicDetail from "./TopicDetail.svelte";
 import { makePost, makeTopic, now } from "./test-fixtures";
 import type { BoardPosting } from "./types";
+import ShownAccountTestProvider from "#lib/ShownAccountTestProvider.svelte";
+import { accountChangedMessage } from "#lib/shown-account.ts";
 
 const origin = "https://tetraboard.test";
 const detail = (posting: BoardPosting = "open") => ({
@@ -168,4 +170,35 @@ test("返信時に大会の中止を知らせ、下書きを残す", async () =>
   await expect.element(screen.getByText(cancelledMessage)).toBeVisible();
   await expect.element(draft).toHaveValue("送信前に書いた本文");
   expect(fetchBoard).toHaveBeenCalledOnce();
+});
+
+test("表示している本人を添え、本人が替わったときは返信の本文を残す", async () => {
+  const fetchBoard = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json({ error: { code: "account_changed" } }, { status: 409 }));
+  const changed = vi.fn<() => Promise<string>>(async () => accountChangedMessage);
+  vi.stubGlobal("fetch", fetchBoard);
+  const screen = await render(
+    TopicDetail,
+    { data: detail(), origin, path: "/board/1", refreshAfterOpeningDeletion: async () => {} },
+    {
+      wrapper: ShownAccountTestProvider,
+      wrapperProps: { account: { read: () => "shown", changed } },
+    },
+  );
+  const draft = screen.getByRole("textbox", { name: "返信を書く" });
+  await draft.fill("送信前に書いた本文");
+  await page
+    .elementLocator(document.querySelector("#reply")!)
+    .getByRole("button", { name: "返信する" })
+    .click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent(accountChangedMessage);
+  await expect.element(draft).toHaveValue("送信前に書いた本文");
+  expect(changed).toHaveBeenCalledOnce();
+  expect(fetchBoard).toHaveBeenCalledExactlyOnceWith(
+    "/api/board/topics/1/posts",
+    expect.objectContaining({
+      headers: { "Content-Type": "application/json", "X-TetraBoard-Account": "shown" },
+    }),
+  );
 });

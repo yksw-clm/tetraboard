@@ -2,6 +2,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { invalidateAll } from "$app/navigation";
 import FeedbackPage from "./+page.svelte";
+import ShownAccountTestProvider from "#lib/ShownAccountTestProvider.svelte";
+import { accountChangedMessage } from "#lib/shown-account.ts";
 
 vi.mock("$app/navigation", () => ({
   afterNavigate: vi.fn<typeof import("$app/navigation").afterNavigate>(),
@@ -76,4 +78,79 @@ test("利用停止中だけ利用停止についてを選べる", async () => {
   await expect
     .element(screen.getByRole("textbox", { name: "内容" }))
     .toHaveAttribute("placeholder", "まちがいだと思う理由や、退会の希望などを書いてください");
+});
+
+test.each([200, 201])("本人が替わったときは本文を残す（ゲスト作成 %s）", async (status) => {
+  const fetch = vi
+    .spyOn(window, "fetch")
+    .mockResolvedValueOnce(new Response(null, { status }))
+    .mockResolvedValueOnce(Response.json({ error: { code: "account_changed" } }, { status: 409 }));
+  const screen = await render(FeedbackPage, {
+    params: {},
+    form: null,
+    data: {
+      account: { state: "none" },
+      bell: { unread: false },
+      availableProviders: [],
+      suspension: null,
+      suspensionRequested: false,
+    },
+  });
+  const body = screen.getByRole("textbox", { name: "内容" });
+  await body.fill("送信前に書いた本文");
+  await screen.getByRole("button", { name: "送る", exact: true }).click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent(accountChangedMessage);
+  await expect.element(body).toHaveValue("送信前に書いた本文");
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(
+    status === 200 ? ["/api/session/guest"] : ["/api/session/guest", "/api/feedback"],
+  );
+});
+
+test.each(["created", "other"])("作ったゲストが表示されるときだけ送る（%s）", async (accountId) => {
+  const fetch = vi
+    .spyOn(window, "fetch")
+    .mockResolvedValueOnce(Response.json({ account: { id: "created" } }, { status: 201 }))
+    .mockResolvedValueOnce(new Response(null, { status: 201 }));
+  let shown = "none";
+  vi.mocked(invalidateAll).mockImplementationOnce(async () => {
+    shown = accountId;
+  });
+  const screen = await render(
+    FeedbackPage,
+    {
+      params: {},
+      form: null,
+      data: {
+        account: { state: "none" },
+        bell: { unread: false },
+        availableProviders: [],
+        suspension: null,
+        suspensionRequested: false,
+      },
+    },
+    {
+      wrapper: ShownAccountTestProvider,
+      wrapperProps: { account: { read: () => shown, changed: async () => accountChangedMessage } },
+    },
+  );
+  await screen.getByRole("textbox", { name: "内容" }).fill("送信前に書いた本文");
+  await screen.getByRole("button", { name: "送る", exact: true }).click();
+  const result =
+    accountId === "created"
+      ? screen.getByRole("heading", { name: "受け付けました" })
+      : screen.getByRole("alert");
+  await expect.element(result).toBeVisible();
+  expect(
+    fetch.mock.calls.map(([url, init]) => [
+      url,
+      new Headers(init?.headers).get("X-TetraBoard-Account"),
+    ]),
+  ).toEqual(
+    accountId === "created"
+      ? [
+          ["/api/session/guest", null],
+          ["/api/feedback", "created"],
+        ]
+      : [["/api/session/guest", null]],
+  );
 });

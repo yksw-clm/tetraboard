@@ -39,6 +39,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
   const selected = {
     ...item,
     currentAvatar: undefined,
+    currentMessage: null,
     currentCover: null,
     boardPost: null,
     chatMessageState: null,
@@ -83,6 +84,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
             reason: "inappropriate_avatar",
             note: null,
             name: accountItem.name,
+            message: undefined,
             avatarImage: "reported",
             coverImage: "unrelated-cover",
             createdAt: 1,
@@ -95,6 +97,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
             reason: "inappropriate_cover",
             note: null,
             name: accountItem.name,
+            message: undefined,
             avatarImage: "previous",
             coverImage: "cover",
             createdAt: 0,
@@ -167,6 +170,7 @@ test("書き込みの写しと運営の操作を表示する", async () => {
   const selected = {
     ...item,
     currentAvatar: undefined,
+    currentMessage: null,
     currentCover: null,
     boardPost: { deleted_by: null, title: "今の題", topic_deleted_at: null },
     chatMessageState: null,
@@ -226,6 +230,7 @@ test("発言の状態と欄に応じて操作を出し、伏せる・戻す前�
   const selected = {
     ...item,
     currentAvatar: undefined,
+    currentMessage: null,
     currentCover: null,
     boardPost: null,
     boardAuthorId: null,
@@ -238,6 +243,7 @@ test("発言の状態と欄に応じて操作を出し、伏せる・戻す前�
         reason: "spam" as const,
         note: null,
         name: "",
+        message: undefined,
         avatarImage: null,
         coverImage: null,
         createdAt: 0,
@@ -317,4 +323,99 @@ test("発言の状態と欄に応じて操作を出し、伏せる・戻す前�
     await expect.element(unhide).not.toBeInTheDocument();
     await expect.element(screen.getByRole("button", { name: "対応済みにする" })).toBeVisible();
   }
+});
+
+test("ページ通報のひとことを比較し、未対応なら削除を確かめられる", async () => {
+  const item = {
+    kind: "account",
+    id: "player",
+    playerId: "player",
+    roomId: null,
+    gameId: null,
+    name: "すずめ",
+    currentName: "すずめ",
+    snapshot: { message: "通報時の文", source: "page" },
+    members: 1,
+    guests: 0,
+    createdAt: 0,
+  } as const;
+  const report = {
+    id: "report",
+    accountId: "viewer",
+    member: true,
+    deleted: false,
+    reason: "inappropriate_message",
+    note: null,
+    name: "すずめ",
+    avatarImage: null,
+    coverImage: null,
+    message: "前の報告の文",
+    createdAt: 0,
+  } as const;
+  const selected = {
+    ...item,
+    currentAvatar: undefined,
+    currentCover: null,
+    currentMessage: "今の文",
+    boardPost: null,
+    chatMessageState: null,
+    boardAuthorId: null,
+    reports: [report],
+    actions: [],
+  };
+  const data: PageData = {
+    openCount: 1,
+    newFeedbackCount: 0,
+    testErrorEnabled: false,
+    status: "open",
+    list: [item],
+    selected,
+    suspension: null,
+    boardBan: null,
+  };
+  const screen = await render(Reports, { data, params: {}, form: null });
+  await expect.element(screen.getByText(/プレイヤーページ・最新/)).toBeVisible();
+  await expect.element(screen.getByText("プレイヤーページから")).toBeVisible();
+  for (const text of ["通報時の文", "今の文", "前の報告の文"]) {
+    await expect.element(screen.getByText(text, { exact: true })).toBeVisible();
+  }
+  const reset = screen.getByRole("button", { name: "ひとことを消す" });
+  await reset.click();
+  const dialog = screen.getByRole("dialog");
+  await expect
+    .element(dialog.getByRole("heading", { name: "ひとことを消しますか？" }))
+    .toBeVisible();
+  await expect.element(dialog.getByText(/本人は書き直せます/)).toBeVisible();
+  await expect
+    .element(dialog.getByRole("button", { name: "ひとことを消す" }))
+    .toHaveAttribute("formaction", "?/resetMessage&status=open&target=account%3Aplayer");
+  await dialog.getByRole("button", { name: "戻る" }).click();
+  await screen.rerender({
+    data: { ...data, selected: { ...selected, reports: [{ ...report, reason: "other" }] } },
+  });
+  await expect.element(reset).not.toBeInTheDocument();
+  await screen.rerender({
+    data: {
+      ...data,
+      status: "resolved",
+      selected: {
+        ...selected,
+        currentMessage: null,
+        actions: [
+          {
+            id: "action",
+            admin_id: "operator",
+            action: "reset_profile_message",
+            created_at: 0,
+            detail: JSON.stringify({ message: "削除前の文" }),
+            memo: null,
+          },
+        ],
+      },
+    },
+  });
+  await expect.element(screen.getByText("元のひとこと", { exact: false })).toBeVisible();
+  await expect.element(screen.getByText("削除前の文")).toBeVisible();
+  await expect.element(screen.getByText("（なし）")).toBeVisible();
+  await expect.element(reset).not.toBeInTheDocument();
 });

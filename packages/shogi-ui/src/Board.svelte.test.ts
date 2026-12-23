@@ -135,3 +135,19 @@ test("盤と駒台は context の組に追従し、無地の組には木目を�
     expect(getComputedStyle(element).backgroundColor).toBe("rgb(255, 0, 0)");
   }
 });
+
+test("渡されたマスだけに強調の枠を出す", async () => {
+  const screen = await render(Board);
+  expect(screen.container.querySelectorAll(".hint")).toHaveLength(0);
+  await screen.rerender({
+    hints: [
+      { x: 4, y: 6 },
+      { x: 4, y: 5 },
+    ],
+  });
+  const hints = [...screen.container.querySelectorAll(".hint")];
+  expect(hints.map((hint) => [hint.getAttribute("x"), hint.getAttribute("y")])).toEqual([
+    ["4.05", "6.05"],
+    ["4.05", "5.05"],
+  ]);
+});

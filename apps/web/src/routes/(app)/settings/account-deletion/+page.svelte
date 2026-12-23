@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAccountChanged, useShownAccount } from "#lib/shown-account.ts";
   import { notifySessionEnded } from "#lib/session-signal.ts";
   import {
     deletionBlocked,
@@ -12,6 +13,7 @@
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import type { PageProps } from "./$types";
 
+  const shownAccount = useShownAccount();
   const notice = useSuspensionNotice();
   let { data }: PageProps = $props();
   let confirmation = $state("");
@@ -29,13 +31,14 @@
     event.preventDefault();
     if (sending || confirmation !== "退会する") return;
 
+    const headers = shownAccount.headers();
     sending = true;
     error = "";
     try {
       if (await notice?.block("いまは退会できません")) return;
       const response = await fetch("/api/account", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ confirm: confirmation }),
       });
       if (response.status === 204) {
@@ -50,6 +53,8 @@
           await tick();
           successHeading?.focus();
         }
+      } else if (await isAccountChanged(response)) {
+        error = await shownAccount.changed();
       } else if (await isSuspensionResponse(response)) {
         declined = true;
         notice?.rejected("いまは退会できません");
@@ -73,6 +78,9 @@
 
 <main>
   <h1>退会</h1>
+  {#snippet errorMessage()}
+    {#if error}<p class="warning" role="alert">{error}</p>{/if}
+  {/snippet}
   {#if deleted}
     <div class="card">
       <h2 bind:this={successHeading} tabindex="-1">退会しました</h2>
@@ -82,11 +90,13 @@
   {:else if data.account.state === "none"}
     <div class="card">
       <p>ログインしていません。</p>
+      {@render errorMessage()}
       <Button href="/">ロビーへ</Button>
     </div>
   {:else if data.suspension || declined}
     <div class="card">
       <p>{deletionBlocked}</p>
+      {@render errorMessage()}
       <Button href={suspensionFeedbackHref}>運営に伝える</Button>
     </div>
   {:else}
@@ -117,7 +127,7 @@
         <label for="confirmation">確かめのため「退会する」と入力してください</label>
         <input id="confirmation" bind:value={confirmation} disabled={sending} autocomplete="off" />
       </div>
-      {#if error}<p class="warning" role="alert">{error}</p>{/if}
+      {@render errorMessage()}
       <div class="actions">
         <Button href="/settings/account" aria-disabled={sending}>やめる</Button>
         <Button type="submit" variant="danger" disabled={sending || confirmation !== "退会する"}>

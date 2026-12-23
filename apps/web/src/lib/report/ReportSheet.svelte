@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAccountChanged, useShownAccount } from "#lib/shown-account.ts";
   import { avatarKind, coverKind } from "#lib/images/kinds.ts";
   import { isSuspensionResponse, useSuspensionNotice } from "#lib/suspension/context.ts";
   import { onMount, tick } from "svelte";
@@ -8,6 +9,7 @@
   import Dialog from "@tetraboard/ui/Dialog";
   import FitText from "@tetraboard/ui/FitText";
   import {
+    pageReportReasons,
     parseReportNote,
     REPORT_NOTE_MAX,
     reportNoteLength,
@@ -15,8 +17,9 @@
     reportReasons,
     type ReportReason,
   } from "./reasons";
-  import type { ReportTarget } from "./targets";
+  import type { ReportTarget, RoomReportTarget } from "./targets";
 
+  const shownAccount = useShownAccount();
   const suspensionNotice = useSuspensionNotice();
   let {
     roomId,
@@ -27,7 +30,7 @@
     close,
   }: {
     roomId?: string;
-    targets?: Exclude<ReportTarget, { kind: "chat_message" | "board_post" }>[];
+    targets?: RoomReportTarget[];
     initial?: ReportTarget;
     hiddenSenders?: readonly string[];
     hideSender?: (playerId: string) => void;
@@ -82,6 +85,7 @@
     event.preventDefault();
     if (!subject || !reason || sending || length > REPORT_NOTE_MAX || parsedNote === undefined)
       return;
+    const headers = shownAccount.headers();
     sending = true;
     error = "";
     const target =
@@ -99,9 +103,13 @@
       }
       const response = await fetch("/api/reports", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ target, reason, note: parsedNote ?? undefined }),
       });
+      if (await isAccountChanged(response)) {
+        error = await shownAccount.changed();
+        return;
+      }
       if (suspensionNotice && (await isSuspensionResponse(response))) {
         close();
         suspensionNotice.rejected("いまは通報できません");
@@ -181,7 +189,10 @@
           class:message={subject.kind === "chat_message" || subject.kind === "board_post"}
         >
           <strong><FitText text={subject.label} /></strong>
-          {#if subject.kind === "account"}<span>席{subject.seat + 1}</span>{/if}
+          {#if subject.kind === "account"}
+            {#if subject.seat !== undefined}<span>席{subject.seat + 1}</span>{/if}
+            {#if subject.message}<p class="profile-message">「{subject.message}」</p>{/if}
+          {/if}
           {#if subject.kind === "chat_message" || subject.kind === "board_post"}
             <p>{subject.body}</p>
           {/if}
@@ -190,8 +201,13 @@
           <legend>理由</legend>
           <ChoiceGroup
             name="reason"
-            options={reportReasons[subject.kind]
+            options={(subject.kind === "account" && roomId === undefined
+              ? pageReportReasons
+              : reportReasons[subject.kind]
+            )
               .filter((value) => {
+                if (value === "inappropriate_message")
+                  return subject.kind === "account" && Boolean(subject.message);
                 if (value === avatarKind.reportReason)
                   return subject.kind === "account" && subject.avatar.kind === "image";
                 if (value === coverKind.reportReason)
@@ -250,6 +266,13 @@
 </Dialog>
 
 <style>
+  .profile-message {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--c-text);
+    font-size: var(--fs-note);
+    overflow-wrap: anywhere;
+  }
   .detail span {
     display: inline-block;
   }
@@ -315,6 +338,7 @@
     }
   }
   .subject {
+    flex-wrap: wrap;
     background: var(--c-row);
   }
   .subject.message {

@@ -9,6 +9,7 @@ import {
   ratedIntroSeats,
   readSeats,
   remainingTime,
+  shownSeatAccount,
   startingLowTime,
   startingTime,
   statusText,
@@ -309,4 +310,16 @@ test.each([
   ],
 ] as const)("状態の文 %s", (_case, input, expected) => {
   expect(statusText({ ...statusDefaults, ...input })).toBe(expected);
+});
+
+test("今のスナップショットの自分の席からだけ本人を読む", () => {
+  const seats = [
+    { kind: "human", playerId: "other" },
+    { kind: "human", playerId: "shown" },
+    { kind: "cpu", level: {} },
+  ] as const;
+  expect(shownSeatAccount({ seats, yourSeat: 1 })).toBe("shown");
+  expect(shownSeatAccount({ seats, yourSeat: null })).toBeUndefined();
+  expect(shownSeatAccount({ seats, yourSeat: 2 })).toBeUndefined();
+  expect(shownSeatAccount()).toBeUndefined();
 });

@@ -158,11 +158,19 @@ export function savePractice(match: PracticeMatch, cpuTurns: readonly SavedCpuTu
   }
 }
 
-export function clearPractice(gameId: string) {
-  if (pendingRequest?.gameId === gameId) pendingRequest = undefined;
+export function hasSavedPractice(gameId: string) {
+  try {
+    return sessionStorage.getItem(key(gameId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function clearPractice(gameId: string, { keepStart = false } = {}) {
+  if (!keepStart && pendingRequest?.gameId === gameId) pendingRequest = undefined;
   try {
     sessionStorage.removeItem(key(gameId));
-    sessionStorage.removeItem(requestKey(gameId));
+    if (!keepStart) sessionStorage.removeItem(requestKey(gameId));
   } catch {
     // 保存に触れられないときも画面を離れられる。
   }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { afterNavigate, invalidateAll } from "$app/navigation";
+  import { accountChangedMessage, provideShownAccount } from "#lib/shown-account.ts";
   import { onMount } from "svelte";
   import { notifyAccount } from "#lib/session-signal.ts";
   import { watchSessionRefresh } from "#lib/session-refresh.ts";
@@ -12,6 +13,13 @@
   const key = $derived(
     `${data.account.state}:${data.account.state === "none" ? "" : data.account.id}`,
   );
+  provideShownAccount({
+    read: () => (data.account.state === "none" ? "none" : data.account.id),
+    changed: async () => {
+      await invalidateAll().catch(() => {});
+      return accountChangedMessage;
+    },
+  });
   let refresh: ReturnType<typeof watchSessionRefresh> | undefined;
 
   onMount(() => {

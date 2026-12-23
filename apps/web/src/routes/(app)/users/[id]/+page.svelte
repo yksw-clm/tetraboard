@@ -23,6 +23,8 @@
       createdAt={data.mypage.createdAt}
       total={data.mypage.total}
       own={data.own}
+      playerId={data.player.id}
+      viewerMember={data.viewerMember}
       canonicalUrl={data.canonicalUrl}
     />
     <PlayerRecords

@@ -97,6 +97,7 @@ export function readOpenRoomRows(
         status: row.status,
         openSeats: row.open_seats,
         mine: row.mine === 1,
+        ...(row.rated === 1 ? { rated: true as const } : {}),
         seats,
         ...("mode" in settings ? { mode: settings.mode } : {}),
         ...("threePlayerAttackProhibited" in settings

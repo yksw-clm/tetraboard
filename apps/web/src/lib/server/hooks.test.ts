@@ -715,3 +715,65 @@ test("手元の環境では圧縮を頼まない（ADR 0110）", async () => {
   expect(response.headers.get("Cache-Control")).toBe("no-transform");
   expect(response.headers.get("Content-Encoding")).toBeNull();
 });
+
+test.each([
+  ["POST", "shown-account-test", true, 200],
+  ["POST", "other", true, 409],
+  ["DELETE", "none", false, 200],
+  ["POST", undefined, true, 200],
+  ["GET", "other", true, 200],
+  ["HEAD", "other", true, 200],
+] as const)("表示している本人を確かめる（%s、%s、%s）", async (method, shown, signedIn, status) => {
+  const headers = new Headers({ Origin: "https://next.tetraboard.net" });
+  if (shown !== undefined) headers.set("X-TetraBoard-Account", shown);
+  if (signedIn) {
+    headers.set("Cookie", await sessionCookie("shown-account-test", false, "d"));
+    onTestFinished(async () => {
+      await env.DB.prepare("DELETE FROM accounts WHERE id = 'shown-account-test'").run();
+    });
+  }
+  const resolve = vi.fn<() => Promise<Response>>(async () => new Response());
+  const response = await runHandle({
+    event: requestEvent("/api/feedback", { method, headers }),
+    resolve,
+  });
+  expect(response.status).toBe(status);
+  expect(resolve).toHaveBeenCalledTimes(status === 409 ? 0 : 1);
+  expect(await response.text()).toBe(
+    status === 409 ? JSON.stringify({ error: { code: "account_changed" } }) : "",
+  );
+  expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  expect(response.headers.get("Strict-Transport-Security")).toBe(strictTransportSecurity);
+});
+
+test("セッションを読まない要求では表示している本人を照らさない", async () => {
+  const event: RequestEvent = {
+    ...requestEvent("/api/usage", {
+      method: "POST",
+      headers: { Origin: "https://next.tetraboard.net", "X-TetraBoard-Account": "shown" },
+    }),
+    route: { id: "/api/usage" },
+  };
+  const resolve = vi.fn<() => Promise<Response>>(async () => new Response());
+  expect((await runHandle({ event, resolve })).status).toBe(200);
+  expect(resolve).toHaveBeenCalledOnce();
+});
+
+test("表示と違う本人の要求を止めたときも、付け替えた Cookie は返す", async () => {
+  await legacySession();
+  const event = requestEvent("/api/feedback", {
+    method: "POST",
+    headers: {
+      Origin: "https://next.tetraboard.net",
+      Cookie: legacyCookie,
+      "X-TetraBoard-Account": "none",
+    },
+  });
+  const resolve = vi.fn<() => Promise<Response>>(async () => new Response());
+  const response = await runLegacyHandle({ event, resolve });
+  expect(response.status).toBe(409);
+  expect(resolve).not.toHaveBeenCalled();
+  expect(response.headers.getSetCookie()).toEqual([
+    expect.stringMatching(/^__Host-session=[0-9a-f]{64};/),
+  ]);
+});

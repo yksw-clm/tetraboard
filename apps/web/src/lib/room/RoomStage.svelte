@@ -308,7 +308,7 @@
       --side: var(--card-width);
       --board-column: 2;
       --side-columns: 2 * (var(--side) + var(--gap));
-      --status-h: 48px;
+      --status-h: var(--room-status-desktop);
       --board-by-height: calc(
         100dvh - var(--top-height) - 2 * var(--pad) - 2 * (var(--card-height) + var(--gap)) -
           var(--status-h) - var(--gap)

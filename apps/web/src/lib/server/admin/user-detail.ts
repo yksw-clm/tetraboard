@@ -1,5 +1,11 @@
 import { activeAvatarJoin } from "#lib/server/images/avatars.ts";
-import type { actionLabels, ReportStatus, UserTab } from "#lib/admin/presentation.ts";
+import {
+  revealStoredText,
+  type actionLabels,
+  type ReportStatus,
+  type UserTab,
+} from "#lib/admin/presentation.ts";
+import { readFavoriteGames } from "#lib/profile/details.ts";
 import { parseMatchCursor, readRecentMatches } from "#lib/server/account/mypage.ts";
 import {
   hiddenDisplayName,
@@ -58,7 +64,7 @@ export async function findAdminUser(
     WITH requested AS (SELECT ?1 AS id)
     SELECT a.id AS live_id, a.created_at, d.deleted_at, d.account_id IS NOT NULL AS deleted,
       COALESCE(p.display_name, legacy.display_name) AS display_name,
-      p.handle, image.id AS avatar_image, p.avatar_preset,
+      p.handle, image.id AS avatar_image, p.avatar_preset, p.message, p.favorite_games,
       legacy.account_id IS NOT NULL AS record_only, m.target_account_id AS merged_into
     FROM requested r
     LEFT JOIN accounts a ON a.id = r.id
@@ -71,6 +77,8 @@ export async function findAdminUser(
     .bind(id)
     .first<
       ProfileRow & {
+        message: string | null;
+        favorite_games: string | null;
         live_id: string | null;
         created_at: number;
         deleted_at: number;
@@ -108,7 +116,9 @@ export async function findAdminUser(
     deleted,
     recordOnly: Boolean(account.record_only),
     profile: ownProfile(id, Boolean(liveDetails?.providers.length), account),
-    storedName: revealStoredName(hiddenDisplayName(account)),
+    storedName: revealStoredText(hiddenDisplayName(account)),
+    message: deleted ? null : revealStoredText(account.message),
+    favoriteGames: deleted ? [] : readFavoriteGames(account.favorite_games),
     at: deleted ? account.deleted_at : account.created_at,
     liveDetails,
     counts: {
@@ -228,23 +238,6 @@ async function readLiveDetails(db: D1Database, id: string) {
 }
 
 export type AdminUser = Extract<Awaited<ReturnType<typeof findAdminUser>>, { kind: "user" }>;
-
-const storedNameMax = 100;
-
-/** 表示で隠した名前を、見えない文字を `<U+XXXX>` にして、管理画面に出せる長さに切る。 */
-export function revealStoredName(name: string | null): string | null {
-  if (name === null) return null;
-  const characters = Array.from(name);
-  const shown = characters
-    .slice(0, storedNameMax)
-    .map((character) =>
-      /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(character)
-        ? `<U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`
-        : character,
-    )
-    .join("");
-  return characters.length > storedNameMax ? shown + "…" : shown;
-}
 
 export function readAdminSeats(db: D1Database, id: string) {
   return db

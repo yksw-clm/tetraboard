@@ -57,7 +57,7 @@
 - 技術上の判断は `docs/adr/NNNN-短い名前.md` に ADR として書きます。番号は連番です。判断を変えるときは、古い ADR を書き換えず、新しい ADR を足して古いほうの状態を「置き換え済み」にします。
   一部だけを変えるときは、古い ADR の本文は書き換えず、状態の行の下に「`- 一部を [NNNN](NNNN-名前.md) で変更: 何を`」の行を足します。状態は変えません。
 - 本番を開くまで（[切り替え](docs/cutover.md)の付け替えまで）は、古い版の Durable Object や開いたままのタブとの互換のために、PR を分けたりマージを待ったりしません。本番を開いてからは、Durable Object を呼ぶ形（RPC のメソッドと引数、`fetch` に渡す要求）と D1 の列や表を、前の本番の版でも動くように変えます。前の本番の版が使うものを消す・意味を変える PR は、本文に `prod-split-after: #<使うのをやめた PR の番号>` の行を書きます。ステージングのためにマージを待つことはしません（[ADR 0158](docs/adr/0158-no-wait-before-launch.md)、[デプロイの手順](docs/deploy.md#デプロイとマイグレーション)）。
-- ゲームのルール（`docs/rules/` と規則のパッケージ）を変える PR では、同じ PR で遊び方のページの文（`apps/web/src/lib/how-to-play/content.ts`）と、ゲームのページの紹介とよくある質問（`apps/web/src/lib/server/games/intro.ts`）も直します（[ADR 0084](docs/adr/0084-how-to-play.md)、[ADR 0203](docs/adr/0203-game-intro-and-faq.md)）。
+- ゲームのルール（`docs/rules/` と規則のパッケージ）を変える PR では、同じ PR で遊び方のページの文（`apps/web/src/lib/how-to-play/content.ts`）、四人将棋のチュートリアルの台本（`apps/web/src/lib/tutorial/four-shogi.ts`）、ゲームのページの紹介とよくある質問（`apps/web/src/lib/server/games/intro.ts`）も直します（[ADR 0084](docs/adr/0084-how-to-play.md)、[ADR 0203](docs/adr/0203-game-intro-and-faq.md)）。
 
 ## 参照先
 
