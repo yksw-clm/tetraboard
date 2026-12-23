@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import type { PlayerProfile } from "#lib/profile/players.ts";
-  import { goto } from "$app/navigation";
+  import { goto, preloadData } from "$app/navigation";
   import {
     CHAT_INTERVAL_MS,
     type ChatMessage,
@@ -15,6 +15,7 @@
   import ErrorPage from "#lib/shell/ErrorPage.svelte";
   import { takeArrivalNotice } from "#lib/room/arrival-notice.ts";
   import { connectRoom, type RoomCommand, type StopReason } from "#lib/room/connection.ts";
+  import { forgetLeftRoom, rememberLeftRoom } from "#lib/lobby/open-rooms.ts";
   import type { GameView } from "./game-view";
   import RoomFrame from "./RoomFrame.svelte";
 
@@ -52,7 +53,9 @@
   let offset = $state(0);
   let now = $state(0);
   let selectionEpoch = $state(0);
-  let leaving = false;
+  /** 退室やトップへ移る途中。画面を止め、帯を「退室しています…」にする（ADR 0162）。 */
+  let leaving = $state(false);
+  let mounted = false;
   let connection: ReturnType<typeof connectRoom> | undefined;
   const gameId = $derived(snapshot?.gameId ?? shape?.gameId);
   const look = useShogiLook();
@@ -79,6 +82,7 @@
   });
 
   onMount(() => {
+    mounted = true;
     notFound = false;
     openShareOnArrival = takeArrivalShare(roomId);
     error = takeArrivalNotice(roomId) ?? "";
@@ -98,6 +102,7 @@
             finishedSnapshot = value;
         }
         snapshot = value;
+        if (value.yourSeat !== null) forgetLeftRoom(roomId);
         const seat = value.yourSeat === null ? null : value.seats[value.yourSeat];
         if (seat?.kind === "human") chatPlayerId = seat.playerId;
       },
@@ -140,6 +145,7 @@
     connection = current;
     const tick = setInterval(() => (now = Date.now()), 1000);
     return () => {
+      mounted = false;
       clearInterval(tick);
       clearTimeout(cooldownTimer);
       current.close();
@@ -162,16 +168,25 @@
 
   async function home() {
     if (leaving) return;
-    if (snapshot?.yourSeat == null) {
-      await goto("/");
-      return;
-    }
     leaving = true;
+    error = "";
     try {
-      if (await connection?.leave()) await goto("/");
-      else error = "退室できませんでした。";
+      if (snapshot?.yourSeat == null) {
+        // 観戦者は送るものがない。接続を閉じて画面を止め、そのまま移る。
+        connection?.close();
+        await goto("/");
+        return;
+      }
+      // 退室の返事を待つ間に、トップの中身を先に読んでおく（ADR 0162）。
+      void preloadData("/").catch(() => {});
+      const left = await connection?.leave();
+      if (!mounted) return;
+      if (left) {
+        rememberLeftRoom(roomId);
+        await goto("/");
+      } else error = "退室できませんでした。";
     } finally {
-      leaving = false;
+      if (mounted) leaving = false;
     }
   }
 
@@ -212,7 +227,8 @@
         finishedSnapshot = snapshot;
       }
     }}
-    {ready}
+    ready={ready && !leaving}
+    {leaving}
     {closed}
     stopped={stopped && {
       reason: stopped,
@@ -241,7 +257,14 @@
 {#if notFound}
   <ErrorPage status={404} roomNotFound />
 {:else if displayedSnapshot && Game}
-  <Game snapshot={displayedSnapshot} {ready} {serverTime} {selectionEpoch} {act} children={frame} />
+  <Game
+    snapshot={displayedSnapshot}
+    ready={ready && !leaving}
+    {serverTime}
+    {selectionEpoch}
+    {act}
+    children={frame}
+  />
 {:else}
   {@render frame(placeholder)}
 {/if}

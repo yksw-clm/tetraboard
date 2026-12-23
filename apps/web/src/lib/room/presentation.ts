@@ -140,7 +140,10 @@ export const STOPPED_TEXT: Record<StopReason, { readonly text: string; readonly 
     full: { text: "見ている人が多いため、いまは入れません。", action: "もう一度試す" },
   };
 
+export const LEAVING_TEXT = "退室しています…";
+
 export function statusText({
+  leaving = false,
   closed = false,
   stopped,
   error,
@@ -161,7 +164,9 @@ export function statusText({
   currentName,
   rated = false,
 }: {
-  /** ルームが閉じたか。ほかのどの文よりも先に出す。 */
+  /** 退室やトップへ移る途中か。ほかのどの文よりも先に出す（ADR 0162）。 */
+  leaving?: boolean;
+  /** ルームが閉じたか。退室の途中の次に出す。 */
   closed?: boolean;
   /** 接続の数の上限で止まった理由。閉じた文の次に出す。 */
   stopped?: StopReason;
@@ -185,6 +190,7 @@ export function statusText({
   /** レート戦のルームか。席は決まっていて、準備完了なしに、対局者がそろうと始まる（ADR 0121）。 */
   rated?: boolean;
 }): string {
+  if (leaving) return LEAVING_TEXT;
   if (closed) return ROOM_CLOSED_TEXT;
   if (stopped) return STOPPED_TEXT[stopped].text;
   if (error) return error;

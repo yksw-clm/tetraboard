@@ -1,7 +1,7 @@
 import { invalidateAll } from "$app/navigation";
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
-import { post } from "#lib/room/connection.ts";
+import { post } from "#lib/room/request.ts";
 import { lobbyLoadsStarted, startLobbyLoad } from "./lobby-loads";
 
 export function createFavorites(read: () => string[], accountId: () => string | null) {

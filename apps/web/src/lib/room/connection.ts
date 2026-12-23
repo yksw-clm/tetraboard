@@ -14,6 +14,7 @@ import type {
 } from "@tetraboard/realtime-api";
 import { onSessionEnded } from "../session-signal";
 import type { TicketResponse } from "../room-api";
+import { post, requestJoin } from "./request";
 
 type WithoutId<T> = T extends ClientMessage ? Omit<T, "requestId"> : never;
 export type RoomCommand = Exclude<
@@ -44,6 +45,8 @@ const PING_INTERVAL_MS = 20_000;
 const HEARTBEAT_TIMEOUT_MS = 45_000;
 const RESUME_TIMEOUT_MS = 3_000;
 const RATE_LIMIT_RECONNECT_MS = 10_000;
+/** 退室の返事を待つ長さ。過ぎたら失敗として扱い、ルームに残る（ADR 0162）。 */
+export const LEAVE_TIMEOUT_MS = 10_000;
 const TICKET_REUSE_WINDOW_MS = 50_000;
 /** セッションが作り直されたとき、新しい Cookie が届くのを待ってからつなぎ直す（ADR 0148 決定 7）。 */
 export const SESSION_CHANGED_RECONNECT_MS = 1000;
@@ -65,61 +68,6 @@ const chatErrors: Record<string, string> = {
   not_seated: "席に着いている人だけが送れます。",
 };
 
-export async function post(url: string, body?: unknown) {
-  return fetch(url, {
-    method: "POST",
-    ...(body === undefined
-      ? {}
-      : {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }),
-  });
-}
-
-export type JoinResult =
-  | { readonly ok: true; readonly guestCreated: boolean }
-  | { readonly ok: false; readonly code: string | undefined; readonly guestCreated: boolean };
-
-/**
- * 参加の API（`POST /api/rooms/:roomId/join`）を呼ぶ、ただ 1 つの場所。
- * `seat` を省くと、ルームが空いている席のうち最初の席に座らせる。セッションがなければ
- * （`guestFirst` か `401`）ゲストのセッションを作って呼び直す。通信の失敗は `code` のない失敗にする。
- * `guestCreated` が真なら、セッションが変わったので、つながっている接続は券を取り直す。
- */
-export async function requestJoin(
-  roomId: string,
-  {
-    seat,
-    guestFirst = false,
-    cancelled = () => false,
-  }: { seat?: number; guestFirst?: boolean; cancelled?: () => boolean } = {},
-): Promise<JoinResult> {
-  const url = `/api/rooms/${encodeURIComponent(roomId)}/join`;
-  const body = seat === undefined ? {} : { seat };
-  let guestCreated = false;
-  async function createGuest() {
-    const guest = await post("/api/session/guest");
-    if (!guest.ok) throw new Error("guest");
-    guestCreated = true;
-  }
-  try {
-    if (guestFirst) await createGuest();
-    let response = await post(url, body);
-    if (response.status === 401 && !cancelled()) {
-      await createGuest();
-      if (!cancelled()) response = await post(url, body);
-    }
-    if (response.ok) return { ok: true, guestCreated };
-    const failure = (await response.json().catch(() => null)) as {
-      error?: { code?: string };
-    } | null;
-    return { ok: false, code: failure?.error?.code, guestCreated };
-  } catch {
-    return { ok: false, code: undefined, guestCreated };
-  }
-}
-
 export function connectRoom(roomId: string, events: Events) {
   const url = `/api/rooms/${encodeURIComponent(roomId)}`;
   let socket: WebSocket | undefined;
@@ -136,6 +84,8 @@ export function connectRoom(roomId: string, events: Events) {
   let stopped = false;
   let joining = false;
   let spectatorTicket = false;
+  /** 退室の返事を待つ間は、届いたものを画面へ渡さずにためる（ADR 0162）。 */
+  let held: (() => void)[] | undefined;
   /** セッションの作り直しで閉じる前に席があったら、つなぎ直したあと席に戻るまで 1 度だけ試し直す。 */
   let seatedBeforeSessionChange = false;
   const pendingChat = new Set<string>();
@@ -297,6 +247,11 @@ export function connectRoom(roomId: string, events: Events) {
         received();
         if (event.data === "pong") return;
         const message = JSON.parse(event.data as string) as ServerMessage;
+        const receivedAt = Date.now();
+        if (held) held.push(() => handle(message, receivedAt));
+        else handle(message, receivedAt);
+      });
+      const handle = (message: ServerMessage, receivedAt: number) => {
         if (message.type === "snapshot") {
           if (seatedBeforeSessionChange) {
             seatedBeforeSessionChange = false;
@@ -309,7 +264,7 @@ export function connectRoom(roomId: string, events: Events) {
           }
           snapshot = message.snapshot;
           attempt = 0;
-          events.snapshot(snapshot, message.serverNow - Date.now());
+          events.snapshot(snapshot, message.serverNow - receivedAt);
           ready = true;
           events.connected(true);
         } else if (message.type === "rated_aborted") {
@@ -330,7 +285,7 @@ export function connectRoom(roomId: string, events: Events) {
           } else if (code === "stale") events.stale();
           else events.error(errorMessages[code] ?? "操作できませんでした。");
         }
-      });
+      };
     } catch {
       if (current === generation) retry();
     }
@@ -366,16 +321,37 @@ export function connectRoom(roomId: string, events: Events) {
       reusableTicket = undefined;
       reconnectNow();
     },
+    /**
+     * 退室を送り、返事を待つ。待つ間に届いたものは画面へ渡さない。
+     * 失敗したら、ためたものを順に渡してからつなぎ直す（ADR 0162）。
+     */
     async leave(): Promise<boolean> {
+      if (closed) return false;
+      if (held) return false;
+      held = [];
+      let left = false;
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), LEAVE_TIMEOUT_MS);
       try {
-        const response = await post(`${url}/leave`);
+        const response = await post(`${url}/leave`, undefined, abort.signal);
         // ルームがもう消えていれば、席も残っていない。
-        if (!response.ok && response.status !== 404) return false;
+        left = response.ok || response.status === 404;
       } catch {
-        return false;
+        left = false;
+      } finally {
+        clearTimeout(timeout);
       }
-      close();
-      return true;
+      const pending = held;
+      held = undefined;
+      // 返事を待つ間に画面を離れたら、閉じた接続には何も渡さない。
+      if (closed) return left;
+      if (left) {
+        close();
+        return true;
+      }
+      for (const deliver of pending) deliver();
+      if (!closed && !stopped) reconnectNow();
+      return false;
     },
     send,
     chat(text: string) {

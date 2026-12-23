@@ -23,6 +23,7 @@
   import { createRoom } from "#lib/lobby/create-room.ts";
   import { refreshOpenRooms } from "#lib/lobby/refresh-open-rooms.ts";
   import { defaultRoomName } from "#lib/lobby/room-name.ts";
+  import { withoutLeftRooms } from "#lib/lobby/open-rooms.ts";
   import type { PageProps } from "./$types";
 
   const suspensionNotice = useSuspensionNotice();
@@ -41,7 +42,7 @@
   const ratedBlocked = "いまはレート戦を探せません";
   let busy = $state(false);
   const rooms = $derived(
-    data.rooms.filter(
+    withoutLeftRooms(data.rooms).filter(
       (room) =>
         filter === "all" ||
         (filter === "open" && room.status === "waiting" && room.openSeats > 0) ||

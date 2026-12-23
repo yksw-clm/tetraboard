@@ -199,6 +199,23 @@ test("待機中にルームが閉じたら待合せと準備完了ボタンを�
   await expect.element(screen.getByRole("status")).toHaveTextContent("このルームは閉じました。");
 });
 
+test("退室の途中は帯に「退室しています…」を出し、退室と準備完了のボタンを押せなくする", async () => {
+  const home = vi.fn<() => void>();
+  const screen = await render(RoomFrame, {
+    ...props,
+    home,
+    view,
+    snapshot: { ...snapshot, status: "waiting", pendingSeats: [] },
+  });
+  await screen.rerender({ leaving: true, ready: false });
+  await expect.element(screen.getByRole("status")).toHaveTextContent("退室しています…");
+  await expect.element(screen.getByRole("button", { name: "準備完了" })).toBeDisabled();
+  for (const button of screen.getByRole("button", { name: "退室" }).all()) {
+    await expect.element(button).toBeDisabled();
+  }
+  expect(home).not.toHaveBeenCalled();
+});
+
 test("接続の数の上限で止まったら、帯に理由とつなぎ直すボタンだけを出す", async () => {
   const reopen = vi.fn<() => void>();
   const screen = await render(RoomFrame, {
@@ -516,7 +533,10 @@ test("レート戦の脱落シートは一度だけ開き、狭い席札の名�
   const dialog = screen.getByRole("dialog", { name: "脱落しました" });
   await expect.element(dialog.getByText("4位")).toBeVisible();
   await expect.element(dialog.getByText(/残りの 3 人/)).toBeVisible();
-  await expect.element(dialog.getByRole("link", { name: "ロビーへ" })).toHaveAttribute("href", "/");
+  // 「ロビーへ」は、席の人の退室（ヘッダーの退室と同じ流れ）を通る。
+  const homeCalls = props.home.mock.calls.length;
+  await dialog.getByRole("button", { name: "ロビーへ" }).click();
+  expect(props.home).toHaveBeenCalledTimes(homeCalls + 1);
   await dialog.getByRole("button", { name: "観戦を続ける" }).click();
   await screen.rerender({ snapshot: { ...live, pendingSeats: [2], version: "next" } });
   await expect.element(dialog).not.toBeInTheDocument();
