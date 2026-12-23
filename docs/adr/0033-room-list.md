@@ -8,6 +8,7 @@
 - 一部を [0062](0062-profile.md) で変更: ルーム名の初期値に渡す表示名を、プロフィールの表示名にする
 - 一部を [0085](0085-ready-start-and-rematch.md) で変更: 決定 4 の索引で、終局したルームは保存のあとで待機に戻るので、そのときに待機中として載せ直す
 - 一部を [0121](0121-rated-room.md) で変更: 決定 4 の `open_rooms` に `rated`（0 または 1、既定 0）を足す。レート戦は開始後に `rated = 1`、`host_id` は空文字で書く。レート戦かどうかは `host_id` でなく `rated` で見分ける
+- 一部を [0145](0145-lobby-list-reads.md) で変更: 決定 4 の索引 `(listed, status, open_seats, updated_at)` を `(listed, status, updated_at)` に替え、決定 7 の一覧を区分ごとに索引の順で件数だけ読む
 - 日付: 2026-12-20
 
 ## 状況

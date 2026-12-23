@@ -4,6 +4,7 @@ import { gameEntry } from "#lib/games/index.ts";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import { openRoomsDependency } from "#lib/lobby/open-rooms.ts";
 import {
+  openRoomPlayersStatement,
   openRoomsStatement,
   readOpenRoomRows,
   readOpenRooms,
@@ -28,15 +29,16 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
       ownRating: null,
     };
   }
-  const [roomRows, rankRows, ownRows] = await db.batch([
+  const [roomRows, playerRows, rankRows, ownRows] = await db.batch([
     openRoomsStatement(db, accountId, game.id),
+    openRoomPlayersStatement(db, accountId, game.id),
     rankingTopStatement(db, game.id, 1),
     ...(accountId ? [ownRatingsStatement(db, accountId, { membersOnly: true })] : []),
   ]);
   const [leader] = readRankingResults(game.id, [rankRows!]).top;
   return {
     game,
-    rooms: await readOpenRoomRows(db, roomRows!.results),
+    rooms: readOpenRoomRows(roomRows!.results, playerRows!.results),
     rankingOpen: true,
     ownRating: readOwnRatings(ownRows?.results ?? []).find((row) => row.gameId === game.id) ?? null,
     leader: leader ? { name: leader.player.name, rating: leader.rating } : null,
