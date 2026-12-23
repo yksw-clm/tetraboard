@@ -31,6 +31,7 @@
         {@const chair = chairs[seat]}
         {@const rating = ratings[seat]}
         {#if chair && chair.kind !== "empty"}
+          {@const name = chairName(chair)}
           {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
           <div class="card" class:mine={chair.kind === "self"}>
             <Avatar
@@ -41,7 +42,11 @@
             />
             <div class="identity">
               <strong>
-                {chair.kind === "cpu" ? "CPU" : chairName(chair)}<PremiumNameSuffix {premium} />
+                {name}{#if chair.kind === "cpu" && !name.includes("CPU")}<span
+                    class="visually-hidden"
+                  >
+                    （CPU）
+                  </span>{/if}<PremiumNameSuffix {premium} />
               </strong>
               {#if rating}<RatingBadge {rating} />{/if}
             </div>
@@ -58,6 +63,14 @@
 </div>
 
 <style>
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .backdrop {
     position: fixed;
     z-index: 5;

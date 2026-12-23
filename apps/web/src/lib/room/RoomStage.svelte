@@ -168,7 +168,7 @@
   />
   {#if playerLinks && roomId !== undefined && snapshot?.rated && chair?.kind === "cpu"}
     <PlayerMenu
-      name="CPU"
+      name={chairName(chair)}
       cpu="レート戦の CPU"
       {rating}
       disabled={inert}
