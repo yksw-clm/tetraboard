@@ -3,11 +3,15 @@ import { env } from "cloudflare:workers";
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanupGuests } from "../src/guest-cleanup.ts";
 import worker from "../src/index.ts";
+import { GUEST_SESSION_GRACE_MS } from "../src/session-cleanup.ts";
 
 const now = 86_400_011;
 const enable = "INSERT INTO guest_cleanup VALUES (1, 'on', 10, '', 0)";
 const guest = "INSERT INTO accounts VALUES ('guest', 11)";
-const expired = "INSERT INTO sessions VALUES ('token','guest',11,86400011,86400000)";
+// 期限から 30 日を過ぎた行。セッションの片付けがこの回で消す。
+const expired = `INSERT INTO sessions VALUES ('token','guest',11,${now - GUEST_SESSION_GRACE_MS},86400000)`;
+// 「引き継がない」で期限を今にした行。30 日は残る。
+const discarded = "INSERT INTO sessions VALUES ('discarded','guest',11,86400011,86400000)";
 const failUpdate =
   "CREATE TRIGGER fail_update BEFORE UPDATE ON guest_cleanup BEGIN SELECT RAISE(ABORT, '更新失敗'); END";
 
@@ -125,6 +129,16 @@ test("定期処理で期限切れの行が消えたゲストは次の回に消�
   expect(await ids()).toEqual([]);
 });
 
+test("期限から 30 日たっていないゲストの行が残るあいだは、定期処理でもゲストを消さない", async () => {
+  await seed(enable, guest, discarded);
+  await scheduled();
+  await scheduled();
+  expect(await ids()).toEqual(["guest"]);
+  expect(await env.DB.prepare("SELECT token_hash FROM sessions").first("token_hash")).toBe(
+    "discarded",
+  );
+});
+
 test("ゲストの片付けに失敗しても期限切れの行を消してから定期処理を失敗にする", async () => {
   await seed(enable, guest, expired, failUpdate);
   await expect(scheduled()).rejects.toThrow(/更新失敗/u);
@@ -144,6 +158,7 @@ const protectedGuests = [
     "INSERT INTO sessions VALUES ('token','guest',11,86400012,86400001)",
   ],
   ["sessions.account_id", "期限切れのセッション", expired],
+  ["sessions.account_id", "「引き継がない」で期限を今にしたセッション", discarded],
   ["match_players.account_id", "自分の対局", match, `${players} ('m',1,'human','guest',1)`],
   [
     "match_players.account_id",
