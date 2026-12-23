@@ -13,6 +13,7 @@ import { saveProgress, type Player } from "../src/rated/storage.ts";
 import { MatchQueue } from "../src/rated/match-queue.ts";
 import { GameRoom } from "../src/room/game-room.ts";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
+import { handleRequest } from "../src/ws-route.ts";
 import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
 import { snapshot, connect, pendingPlayer } from "./rated-room-fixture.ts";
 
@@ -69,8 +70,11 @@ async function ticket(id: string, gameId = "reversi", rating = 1600) {
 }
 
 function fetchTicket(token: string, gameId = "reversi") {
-  return queue.fetch("https://example.com/ws/rated/" + gameId + "?ticket=" + token, {
-    headers: { Upgrade: "websocket" },
+  return queue.fetch("https://example.com/ws/rated/" + gameId, {
+    headers: {
+      Upgrade: "websocket",
+      "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${token}`,
+    },
   });
 }
 
@@ -137,6 +141,46 @@ test("券はゲームを確かめて 60 秒、1 回だけ受け付ける", async
   const expired = await ticket("b");
   vi.setSystemTime(Date.now() + 60_000);
   expect((await fetchTicket(expired)).status).toBe(401);
+});
+
+test.each(["protocol", "query"])("Worker から待ち行列につながる（%s）", async (via) => {
+  const fetchSocket = (token: string) => {
+    const url = new URL("https://example.com/ws/rated/reversi");
+    const headers = new Headers({ Upgrade: "websocket" });
+    if (via === "protocol") {
+      headers.set("Sec-WebSocket-Protocol", `tetraboard.v1, tetraboard.ticket.${token}`);
+    } else {
+      url.searchParams.set("ticket", token);
+    }
+    return handleRequest(new Request(url, { headers }), {
+      limiter: { limit: async () => ({ success: true }) },
+      rooms: exports.GameRoom,
+      queues: { getByName: () => queue },
+    });
+  };
+
+  const token = await ticket("a");
+  const response = await fetchSocket(token);
+  expect(response.status).toBe(101);
+  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(
+    via === "protocol" ? "tetraboard.v1" : null,
+  );
+  const ws = response.webSocket;
+  assert(ws);
+  const message = new Promise<MessageEvent>((resolve) =>
+    ws.addEventListener("message", resolve, { once: true }),
+  );
+  ws.accept();
+  onTestFinished(() => ws.close());
+  expect(JSON.parse(String((await message).data))).toEqual({
+    type: "waiting",
+    others: 0,
+    paused: false,
+  });
+  expect((await fetchSocket(token)).status).toBe(401);
+  const expired = await ticket("b");
+  vi.setSystemTime(Date.now() + 60_000);
+  expect((await fetchSocket(expired)).status).toBe(401);
 });
 
 test("ルームの開始で行が消え、組む前の券は断る", async () => {
@@ -221,6 +265,52 @@ test("退会した人だけを外し、書いた印を消す", async () => {
   expect(await b.closed).toMatchObject({ reason: "account_deleted" });
   expect(await rows()).toMatchObject([{ seq: 1, state: "waiting" }]);
   expect(await entries()).toEqual([]);
+});
+
+test.each([
+  ["期限なし", null],
+  ["期限の前", 60_000],
+])("利用を止めている人（%s）は退会の人と同じに外す", async (_, endsIn) => {
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO accounts (id, created_at) VALUES (?, 0)").bind(
+      prefix + "b",
+    ),
+    env.DB.prepare(
+      "INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id) VALUES (?, 'other', 0, ?, 'admin')",
+    ).bind(prefix + "b", endsIn === null ? null : now + endsIn),
+  ]);
+  onTestFinished(async () => {
+    await env.DB.prepare("DELETE FROM accounts WHERE id = ?")
+      .bind(prefix + "b")
+      .run();
+  });
+  await join("a");
+  const b = await join("b");
+  await tick();
+  expect(await b.closed).toMatchObject({ reason: "account_deleted" });
+  expect(await rows()).toMatchObject([{ seq: 1, state: "waiting" }]);
+  expect(await entries()).toEqual([]);
+});
+
+test("止めた期間が過ぎた人は組む", async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO accounts (id, created_at) VALUES (?, 0)").bind(
+      prefix + "b",
+    ),
+    env.DB.prepare(
+      "INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id) VALUES (?, 'other', 0, ?, 'admin')",
+    ).bind(prefix + "b", Date.now()),
+  ]);
+  onTestFinished(async () => {
+    await env.DB.prepare("DELETE FROM accounts WHERE id = ?")
+      .bind(prefix + "b")
+      .run();
+  });
+  await join("a");
+  await join("b");
+  await tick();
+  expect((await entries()).length).toBe(2);
 });
 
 test("参加と cancel を待っている人に知らせる", async () => {

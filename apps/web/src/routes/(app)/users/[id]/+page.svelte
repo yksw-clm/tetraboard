@@ -17,6 +17,7 @@
 <main>
   {#key data.mypage}
     <PublicPlayerBand
+      cover={data.cover}
       player={data.player}
       createdAt={data.mypage.createdAt}
       total={data.mypage.total}

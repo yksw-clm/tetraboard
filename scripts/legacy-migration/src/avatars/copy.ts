@@ -1,12 +1,12 @@
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkImage, checkImageFormat } from "../../../../apps/web/src/lib/images/check.ts";
+import { avatarKind } from "../../../../apps/web/src/lib/images/kinds.ts";
 import { normalizeImageBytes } from "../../../../apps/web/src/lib/profile/image-bytes.ts";
 import {
   avatarContentType,
   avatarKey,
   avatarMaxBytes,
-  avatarSize,
 } from "../../../../apps/web/src/lib/profile/avatars.ts";
 import { violation } from "../errors.ts";
 import type { Environment } from "../export.ts";
@@ -70,7 +70,7 @@ function validate(input: SourceResult) {
   if (text(12) === "VP8X" && ((input[20] ?? 0) & 0x02) !== 0) return "unreadable";
   const bytes = normalizeImageBytes(input);
   if (!bytes) return "unreadable";
-  const checked = checkImage(bytes, avatarSize);
+  const checked = checkImage(bytes, avatarKind);
   if (!checked) return checkImageFormat(bytes) ? "wrong_size" : "unreadable";
   if (bytes.length > avatarMaxBytes) return "too_large";
   return { bytes, format: checked.format };

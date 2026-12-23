@@ -1,3 +1,4 @@
+import { avatarKind } from "#lib/images/kinds.ts";
 import { expect, test } from "vitest";
 import { checkImage } from "#lib/images/check.ts";
 import { png, vp8, vp8x, webp, webpChunk } from "#lib/server/images/test-image.ts";
@@ -10,7 +11,7 @@ const { width, height } = avatarSize;
 async function checkedPngColorType(blob: Blob) {
   expect(blob.size).toBeLessThanOrEqual(avatarMaxBytes);
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  expect(checkImage(bytes, avatarSize)).toEqual({ format: "png" });
+  expect(checkImage(bytes, avatarKind)).toEqual({ format: "png" });
   expect(normalizeImageBytes(bytes)).toEqual(bytes);
   return bytes[25];
 }
@@ -42,10 +43,10 @@ test("乱数の画素でも RGBA とパレットの PNG は上限に収まる", 
 
 test("PNG の追加チャンクだけを取り除く", () => {
   const input = png({ extra: ["iCCP", "pHYs", "tEXt"] });
-  expect(checkImage(input, avatarSize)).toBeNull();
+  expect(checkImage(input, avatarKind)).toBeNull();
   const output = normalizeImageBytes(input)!;
   expect(output).toEqual(png());
-  expect(checkImage(output, avatarSize)).toEqual({ format: "png" });
+  expect(checkImage(output, avatarKind)).toEqual({ format: "png" });
 });
 
 test("WebP の追加チャンクと印を除いて透過と RIFF の長さを保つ", () => {
@@ -59,10 +60,10 @@ test("WebP の追加チャンクと印を除いて透過と RIFF の長さを保
     webpChunk("XMP "),
     webpChunk("ANIM"),
   );
-  expect(checkImage(input, avatarSize)).toBeNull();
+  expect(checkImage(input, avatarKind)).toBeNull();
   const output = normalizeImageBytes(input)!;
   expect(output).toEqual(webp(vp8x(0x10), alpha, vp8()));
-  expect(checkImage(output, avatarSize)).toEqual({ format: "webp" });
+  expect(checkImage(output, avatarKind)).toEqual({ format: "webp" });
 });
 
 test("途中で切れたチャンクは整えられない", () => {

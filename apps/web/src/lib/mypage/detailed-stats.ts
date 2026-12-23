@@ -21,6 +21,7 @@ export type Ending = { kind: EndingKind; count: number };
 export type Opponent = {
   name: string;
   avatar: AvatarRef;
+  premium?: true;
   accountId?: string;
   games: number;
   win: number;

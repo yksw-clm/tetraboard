@@ -43,14 +43,23 @@ function fetchPath(path: string, headers: HeadersInit = upgrade, subnet = 0) {
   return exports.default.fetch(`https://example.com${path}`, { headers: requestHeaders });
 }
 
-function fetchSocket(name: string, ticket?: string, subnet = 0) {
-  const query = ticket === undefined ? "" : `?ticket=${ticket}`;
-  return fetchPath(`/ws/rooms/${encodeURIComponent(name)}${query}`, upgrade, subnet);
+function fetchSocket(name: string, ticket?: string, subnet = 0, via = "protocol") {
+  const path = `/ws/rooms/${encodeURIComponent(name)}`;
+  if (ticket === undefined) return fetchPath(path, upgrade, subnet);
+  if (via === "query") return fetchPath(`${path}?ticket=${ticket}`, upgrade, subnet);
+  return fetchPath(
+    path,
+    { ...upgrade, "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${ticket}` },
+    subnet,
+  );
 }
 
-async function openSocket(name: string, ticket: string, subnet = 0) {
-  const response = await fetchSocket(name, ticket, subnet);
+async function openSocket(name: string, ticket: string, subnet = 0, via = "protocol") {
+  const response = await fetchSocket(name, ticket, subnet, via);
   expect(response.status).toBe(101);
+  expect(response.headers.get("Sec-WebSocket-Protocol")).toBe(
+    via === "protocol" ? "tetraboard.v1" : null,
+  );
   const ws = response.webSocket;
   assert(ws);
   const messages: (ServerMessage | "pong")[] = [];
@@ -297,6 +306,11 @@ test("入室券を一度だけ使え、不正な接続を断る", async () => {
   const reused = await fetchSocket(name, ticket);
   expect(reused.status).toBe(401);
   expect(reused.webSocket).toBeNull();
+  expect(reused.headers.get("Sec-WebSocket-Protocol")).toBeNull();
+
+  const legacy = unwrap(await room.issueTicket({ playerId: hostId }));
+  const oldTab = await openSocket(name, legacy.ticket, 0, "query");
+  expect((await oldTab.nextSnapshot()).status).toBe("waiting");
 });
 
 test("期限切れの入室券を断り、発行時に残っている期限切れの券を消す", async () => {

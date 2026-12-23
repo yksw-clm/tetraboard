@@ -3,6 +3,8 @@ import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
+import { avatarPresets } from "#lib/profile/avatars.ts";
+import type { PlayerProfile } from "#lib/profile/players.ts";
 import ChatPanel from "./ChatPanel.svelte";
 import ChatToast from "./ChatToast.svelte";
 
@@ -56,6 +58,31 @@ test("観戦者には入力欄がなく、着席者は送ると入力欄が空�
   await screen.getByRole("button", { name: "送信" }).click();
   expect(chat).toHaveBeenCalledWith("こんにちは");
   await expect.element(input).toHaveValue("");
+});
+
+test("チャットのログには金の枠を出し、名前に Premium を添えない", async () => {
+  const screen = await render(ChatPanel, {
+    messages: [own],
+    players: new Map<string, PlayerProfile>([
+      [
+        own.playerId,
+        {
+          name: "花子",
+          avatar: { kind: "preset", id: avatarPresets[0].id },
+          handle: null,
+          deleted: false,
+          premium: true,
+        },
+      ],
+    ]),
+    ready: true,
+    seated: false,
+    report: vi.fn<(message: ChatMessage) => void>(),
+  });
+  const row = screen.getByRole("list", { name: "チャットのログ" }).getByRole("listitem");
+  await expect.element(row.getByRole("button", { name: "花子の発言を通報" })).toBeInTheDocument();
+  expect(row.element().textContent).not.toContain("Premium");
+  expect(row.element().querySelector(".avatar .ring")).not.toBeNull();
 });
 
 test("新着に送り手とスタンプを出し、押すとチャットを開く", async () => {

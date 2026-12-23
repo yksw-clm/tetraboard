@@ -143,6 +143,8 @@
   {@const rating = snapshot?.rated?.seats[seat]}
   {#snippet badge()}{@render seats.badge?.(seat)}{/snippet}
   <PlayerCard
+    premium={(chair?.kind === "self" || chair?.kind === "other") && chair.premium}
+    calm={snapshot?.status === "playing"}
     {...avatarImage(chair?.kind === "self" || chair?.kind === "other" ? chair.avatar : undefined)}
     name={chair && chairName(chair)}
     cpu={chair?.kind === "cpu" ? (cpuLabel(cpuOptions, chair.level) ?? true) : undefined}
@@ -182,6 +184,7 @@
         accountId={chair.accountId}
         name={chair.name}
         avatar={chair.avatar}
+        premium={chair.premium}
         handle={chair.handle}
         {rating}
         {ratingUrl}

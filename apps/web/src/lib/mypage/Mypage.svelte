@@ -7,6 +7,7 @@
 
   let {
     account,
+    cover = null,
     mypage,
     statsEntry,
     now,
@@ -14,6 +15,7 @@
     avatarUploads,
   }: {
     account: Account;
+    cover?: string | null;
     mypage: MypageData;
     statsEntry?: boolean | undefined;
     now: number;
@@ -25,6 +27,7 @@
 <main>
   <ProfileBand
     {account}
+    {cover}
     createdAt={mypage.createdAt}
     total={mypage.total}
     {handleChange}

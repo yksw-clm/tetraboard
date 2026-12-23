@@ -1,19 +1,28 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import Avatar from "@tetraboard/ui/Avatar";
   import FitText from "@tetraboard/ui/FitText";
-  import GreenBand from "@tetraboard/ui/GreenBand";
+  import CoverBand from "#lib/players/CoverBand.svelte";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { avatarImage, type AvatarRef } from "#lib/profile/avatars.ts";
   import { joinedMonth } from "#lib/mypage/records.ts";
 
   let {
     player,
+    cover = null,
     createdAt,
     total,
     own,
     canonicalUrl,
   }: {
-    player: { name: string; avatar: AvatarRef; handle: string | null; guest: boolean };
+    player: {
+      name: string;
+      avatar: AvatarRef;
+      handle: string | null;
+      guest: boolean;
+      premium?: true;
+    };
+    cover?: string | null;
     createdAt: number | null;
     total: number;
     own: boolean;
@@ -22,21 +31,25 @@
   let sharing = $state(false);
 </script>
 
-<GreenBand compact>
-  <div class="profile">
-    <span class="avatar-frame"><Avatar kind="human" {...avatarImage(player.avatar)} /></span>
-    <div class="details">
-      <h1><FitText text={player.name} wrap /></h1>
-      {#if player.handle}<p>@{player.handle}</p>{/if}
-      {#if player.guest}<p><span class="guest">ゲスト</span></p>{/if}
-      <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
-      <div class="actions">
-        <button type="button" onclick={() => (sharing = true)}>共有</button>
-        {#if own}<a href="/account">マイページへ</a>{/if}
-      </div>
-    </div>
-  </div>
-</GreenBand>
+{#snippet avatar()}
+  <span class="avatar-frame">
+    <Avatar ringSpace kind="human" premium={player.premium} {...avatarImage(player.avatar)} />
+  </span>
+{/snippet}
+
+{#snippet details()}
+  <h1><FitText text={player.name} wrap /><PremiumNameSuffix premium={player.premium} /></h1>
+  {#if player.handle}<p>@{player.handle}</p>{/if}
+  {#if player.guest}<p><span class="guest">ゲスト</span></p>{/if}
+  <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
+{/snippet}
+
+{#snippet actions()}
+  <button type="button" onclick={() => (sharing = true)}>共有</button>
+  {#if own}<a href="/account">マイページへ</a>{/if}
+{/snippet}
+
+<CoverBand {cover} {avatar} {details} {actions} />
 
 {#if sharing}
   <ShareSheet
@@ -50,28 +63,11 @@
 {/if}
 
 <style>
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s2);
-    margin-top: var(--s2);
-  }
-  .profile {
-    display: flex;
-    align-items: center;
-    gap: var(--s4);
-  }
   .avatar-frame {
     --avatar-size: var(--mypage-avatar);
     display: inline-grid;
     flex: none;
     border-radius: 50%;
-  }
-  .details {
-    grid-template-columns: minmax(0, 1fr);
-    display: grid;
-    flex: 1;
-    min-width: 0;
   }
   h1 {
     --fit-base: var(--fs-lobby-greeting);

@@ -6,7 +6,11 @@
 </script>
 
 <span class:empty={account.state === "none"} class:profile={account.state !== "none"}>
-  <Avatar {...avatarImage(account.state === "none" ? undefined : account.profile.avatar)} />
+  <Avatar
+    ringSpace={account.state !== "none"}
+    premium={account.state !== "none" && account.premium}
+    {...avatarImage(account.state === "none" ? undefined : account.profile.avatar)}
+  />
 </span>
 
 <style>
@@ -14,19 +18,18 @@
     display: inline-grid;
     flex: none;
     place-items: center;
-    width: var(--avatar-size);
-    height: var(--avatar-size);
-    border-radius: 50%;
-    background: var(--c-avatar);
   }
   span:not(.profile) :global(.avatar) {
     --avatar-size: var(--app-avatar-icon, var(--s6));
   }
-  span :global(svg) {
+  .empty :global(svg) {
     background: transparent;
     border-radius: 0;
   }
   .empty {
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    border-radius: 50%;
     border: var(--bw-strong) dashed var(--c-empty);
     background: var(--c-surface);
   }

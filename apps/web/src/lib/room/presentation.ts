@@ -12,6 +12,7 @@ export type Chair =
       handle?: string | null;
       deleted?: boolean;
       recordOnly?: true;
+      premium?: true;
       name: string;
       avatar: AvatarRef;
       host: boolean;
@@ -76,6 +77,7 @@ export function readSeats(
       handle: profile.handle,
       deleted: profile.deleted,
       recordOnly: profile.recordOnly,
+      ...(!ownPlayer && profile.premium ? { premium: profile.premium } : {}),
       name: own?.name ?? profile.name,
       avatar: own?.avatar ?? profile.avatar,
     };

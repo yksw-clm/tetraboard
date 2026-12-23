@@ -30,11 +30,17 @@ function savedChoice(id: string) {
 
 async function put(
   accountId: string | null,
-  { family = "shogi", body = '{"choice":"clear"}', origin = "https://example.com" } = {},
+  {
+    family = "shogi",
+    body = '{"choice":"clear"}',
+    origin = "https://example.com",
+    type = "application/json",
+  } = {},
 ) {
   const url = new URL(`https://example.com/api/account/appearance/${family}`);
+  const headers = { Origin: origin, "Content-Type": type };
   return PUT({
-    request: new Request(url, { method: "PUT", headers: { Origin: origin }, body }),
+    request: new Request(url, { method: "PUT", headers, body }),
     url,
     params: { family },
     locals: { session: accountId === null ? null : { accountId } },
@@ -108,6 +114,12 @@ test("Origin、本人、仲間、組、資格を検査する", async () => {
     [await put(id, { family: "unknown" }), 404, "unknown_family"],
     [await put(id, { body: '{"choice":"unknown"}' }), 400, "unknown_choice"],
     [await put(id, { body: "{" }), 400, "unknown_choice"],
+    [await put(id, { type: "text/plain" }), 400, "unknown_choice"],
+    [
+      await put(id, { body: `{"choice":"clear","pad":"${"x".repeat(8192)}"}` }),
+      400,
+      "unknown_choice",
+    ],
     [await put(id, { body: '{"choice":"dark"}' }), 403, "premium_required"],
   ] as const) {
     expect(response.status).toBe(status);

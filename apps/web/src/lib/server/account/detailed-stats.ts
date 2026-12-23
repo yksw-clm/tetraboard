@@ -38,7 +38,8 @@ type Rival = Record<Outcome, number> & { games: number; last: number };
 function matchSeats(db: D1Database, accountId: string, gameId: string, since: number) {
   // 索引 (account_id, ended_at) で期間を絞る。
   return db
-    .prepare(`
+    .prepare(
+      `
     WITH own AS (${ownSeats("ended_at >= ?2")})
     SELECT m.id, m.ended_at AS endedAt, m.outcome_detail AS detail, own.own_seat AS ownSeat,
       p.seat, p.kind, p.rank, p.team, p.turn_order AS turnOrder,
@@ -49,7 +50,8 @@ function matchSeats(db: D1Database, accountId: string, gameId: string, since: nu
     LEFT JOIN account_merges merges ON merges.source_account_id = p.account_id
     WHERE m.game_id = ?3
     ORDER BY m.ended_at, m.id, p.seat
-  `)
+  `,
+    )
     .bind(accountId, since, gameId);
 }
 
@@ -96,10 +98,18 @@ async function readOpponents(db: D1Database, rivals: Map<string, Rival>) {
     .all();
   const profiles = readPlayers(results);
   return [...profiles.keys()].flatMap((id) => {
-    const { name, avatar, deleted, recordOnly } = playerProfile(id, profiles);
+    const { name, avatar, deleted, recordOnly, premium } = playerProfile(id, profiles);
     if (deleted) return [];
     const { last: _last, ...record } = rivals.get(id)!;
-    return [{ ...record, name, avatar, ...(recordOnly ? {} : { accountId: id }) }];
+    return [
+      {
+        ...record,
+        name,
+        avatar,
+        ...(premium ? { premium } : {}),
+        ...(recordOnly ? {} : { accountId: id }),
+      },
+    ];
   });
 }
 
@@ -129,11 +139,13 @@ export async function readDetailedStats(
         .prepare("SELECT rating, games FROM ratings WHERE account_id = ? AND game_id = ?")
         .bind(accountId, gameId),
       db
-        .prepare(`
+        .prepare(
+          `
         SELECT created_at AS at, rating_after AS rating, games FROM rating_changes
         WHERE account_id = ? AND game_id = ? AND created_at >= ?
         ORDER BY games
-      `)
+      `,
+        )
         .bind(accountId, gameId, since),
     );
   }

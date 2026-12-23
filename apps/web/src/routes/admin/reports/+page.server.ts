@@ -1,6 +1,7 @@
+import { avatarKind } from "#lib/images/kinds.ts";
 import { env, waitUntil } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
-import { sweepAvatarImages } from "#lib/server/images/sweep.ts";
+import { sweepImages } from "#lib/server/images/sweep.ts";
 import { error, fail, redirect } from "@sveltejs/kit";
 import { reportStatuses, reportsHref } from "#lib/admin/presentation.ts";
 import { parseReportNote } from "#lib/report/reasons.ts";
@@ -92,7 +93,7 @@ function handleAction(action: Action) {
     if (result === "rename_failed") return fail(500, { message: "ルーム名を戻せませんでした。" });
     if (action === "reset_avatar_image") {
       waitUntil(
-        sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now).catch(() => {
+        sweepImages(avatarKind, env.DB, env.IMAGE_BUCKET, now).catch(() => {
           logError("background_failed", { entry: "avatar_sweep" });
         }),
       );
