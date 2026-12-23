@@ -1,6 +1,7 @@
 # 0080 退会
 
 - 状態: 採用
+- 一部を [0143](0143-cover-images.md) で変更: 決定 10 の表に `cover_images` を足し、退会後に R2 と D1 から消す
 - 一部を [0136](0136-deletion-stops-premium.md) で変更: 決定 1 の batch の前に、セッション・退会済み・席を確かめてから Stripe の顧客を消す。batch は同じ要求の中で 2 回までやり直す。止められないときの応答 `503`（`premium_unavailable`）を足す
 - 一部を [0130](0130-account-suspension.md) で変更: 利用を止めている間は退会を断り、運営が解除してから本人が退会する。決定 10 の表に、アカウントの削除で連鎖する `account_suspensions` を足す
 - 一部を [0128](0128-premium-billing.md) で変更: 決定 10 の一覧に、アカウントの削除で連鎖する `premium_customers` と `premium_subscriptions` を足す
