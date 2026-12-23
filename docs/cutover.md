@@ -190,7 +190,7 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
   ON CONFLICT (id) DO UPDATE SET state = 'on', updated_at = excluded.updated_at;
   ```
 
-  `cf d1 execute <D1 の ID> --remote --command '<上の文>'` で流す。入れ直すときも同じ文でよい（`since` とカーソルは変わらない）。
+  リポジトリのルートから `apps/web/node_modules/.bin/cf d1 query "$D1_DATABASE_ID" --sql '<上の文>'` で流す。入れ直すときも同じ文でよい（`since` とカーソルは変わらない）。
 
 - **入れたあと:** 【作業者】次の毎時 23 分の定期処理のログに `guest accounts deleted: <数>` が出て、Cron が成功していることを確かめる。最初の 180 日は、新版で作って 180 日使われていないゲストがまだいないので、ほぼ 0 が続く。
 - **止める:** 【オーナー】`UPDATE guest_cleanup SET state = 'off', updated_at = <今のミリ秒> WHERE id = 1` を流す。次の回から何もしない。デプロイは要らない。カーソルは残るので、入れ直すと続きから見る。
