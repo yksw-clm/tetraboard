@@ -7,6 +7,7 @@ import {
   ratedIntroSeats,
   readSeats,
   remainingTime,
+  startingTime,
   statusText,
 } from "./presentation";
 
@@ -130,6 +131,11 @@ test("持ち時間から秒読みに切り替え、0 で止める", () => {
   expect(formatTime(29699)).toBe("00:30");
 });
 
+test("始まる前の時間は、持ち時間がなければ秒読みにする", () => {
+  expect(startingTime({ mainMs: 600_000, byoyomiMs: 0 })).toBe(600_000);
+  expect(startingTime({ mainMs: 0, byoyomiMs: 30_000 })).toBe(30_000);
+});
+
 const statusDefaults = {
   error: "",
   ready: true,
@@ -169,6 +175,16 @@ test.each([
     "ほかの人を待っています（1/2人）",
   ],
   ["秒読み", { snapshotStatus: "waiting", allSeated: true, startsAt: 3001 }, "3 秒後に始まります"],
+  [
+    "レート戦で対局者を待つ",
+    { snapshotStatus: "waiting", allSeated: true, rated: true },
+    "対局者がそろうと始まります",
+  ],
+  [
+    "レート戦の秒読み",
+    { snapshotStatus: "waiting", allSeated: true, rated: true, startsAt: 3001 },
+    "3 秒後に始まります",
+  ],
   ["終局", { snapshotStatus: "finished", myTurn: true }, "対局終了"],
   [
     "脱落",

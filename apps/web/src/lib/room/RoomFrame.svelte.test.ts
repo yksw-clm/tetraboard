@@ -302,6 +302,12 @@ test("レート戦の秒読みで対局者を紹介し、開始後は CPU の札
   await screen.rerender({ stopped: undefined, serverTime: 4000 });
   await expect.element(intro).not.toBeInTheDocument();
   expect(screen.container.querySelector("[inert]")).toBeNull();
+  // 秒読みの前（ほかの対局者を待つ間）も、レート戦では準備完了を出さない（ADR 0121 の決定 2）。
+  await screen.rerender({ snapshot: { ...rated, startsAt: null } });
+  await expect.element(screen.getByText("対局者がそろうと始まります")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "準備完了", exact: true }))
+    .not.toBeInTheDocument();
   await screen.rerender({ snapshot: { ...rated, status: "playing", startsAt: null } });
   await expect.element(intro).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "CPU", exact: true }).click();
