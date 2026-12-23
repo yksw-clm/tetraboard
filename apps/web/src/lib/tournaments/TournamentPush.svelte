@@ -11,31 +11,26 @@
     game,
     publicKey,
     special = false,
-    canSave,
-    loginUrl,
+    hasSession,
   }: {
     game: PushGameId;
     publicKey: string;
     special?: boolean;
-    canSave: boolean;
-    loginUrl: string;
+    hasSession: boolean;
   } = $props();
   const noticeTime = $derived(weeklyTournamentNoticeLabel(game));
-  const device = pushDevice(() => publicKey);
+  const device = pushDevice(
+    () => publicKey,
+    () => hasSession,
+  );
   const g = $derived(pushGameLabels[game]);
   const o = $derived(pushGameLabels[game === "four-shogi" ? "four-reversi" : "four-shogi"]);
   onMount(device.start);
 </script>
 
-{#if !canSave || (device.support && (device.support !== "ok" || device.ready))}
+{#if device.support && (device.support !== "ok" || device.ready)}
   <div class="push">
-    {#if !canSave}
-      <Button variant="band-primary" size="large" disabled>
-        {special ? "開始を知らせる" : "毎週の開始を知らせる"}
-      </Button>
-      <p>ログインするか、ゲストで遊び始めると選べます。</p>
-      <div><Button variant="band-primary" href={loginUrl}>ログイン</Button></div>
-    {:else if device.support === "ios-tab"}
+    {#if device.support === "ios-tab"}
       <p>
         iPhone と iPad
         では、この画面をホーム画面に追加して、そこから開いたときだけ通知を受け取れます。
@@ -79,17 +74,15 @@
       </Button>
       {#if special}
         <p>
-          開始の {TOURNAMENT_NOTICE_MINUTES} 分前に、このブラウザに知らせます。毎週の{g.name}大会も届きます。
+          開始の {TOURNAMENT_NOTICE_MINUTES} 分前に、このブラウザに知らせます。毎週の{g.name}大会も届きます。ログインしていなくても届きます。
         </p>
       {:else}
         <p>
-          毎週{g.day}の {noticeTime}（開始の {TOURNAMENT_NOTICE_MINUTES} 分前）に、このブラウザに知らせます。
+          毎週{g.day}の {noticeTime}（開始の {TOURNAMENT_NOTICE_MINUTES} 分前）に、このブラウザに知らせます。ログインしていなくても届きます。
         </p>
       {/if}
     {/if}
-    {#if device.failed}<p role="alert">
-        通知を受け付けられませんでした。時間をおいて、もう一度押してください。
-      </p>{/if}
+    {#if device.failed}<p role="alert">通知の設定を保存できませんでした。</p>{/if}
   </div>
 {/if}
 
