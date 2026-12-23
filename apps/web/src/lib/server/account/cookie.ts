@@ -1,5 +1,9 @@
 export function readCookie(request: Request, name: string): string | undefined {
-  const prefix = cookieName(request, name) + "=";
+  return readRawCookie(request, cookieName(request, name));
+}
+
+export function readRawCookie(request: Request, key: string): string | undefined {
+  const prefix = key + "=";
   return request.headers
     .get("Cookie")
     ?.split(";")
@@ -8,7 +12,7 @@ export function readCookie(request: Request, name: string): string | undefined {
     ?.slice(prefix.length);
 }
 
-function cookieName(request: Request, name: string): string {
+export function cookieName(request: Request, name: string): string {
   return new URL(request.url).protocol === "https:" ? "__Host-" + name : name;
 }
 
