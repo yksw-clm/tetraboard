@@ -15,6 +15,8 @@
 
 くっきりの盤は地を `#daa244` にし、太い黒線を使います。二文字の盤は配布元の樹脂の盤の `#d69b00` と黒い線を使います。[board/resin_458x500.svg](https://sunfish-shogi.github.io/shogi-images/board/resin_458x500.svg)
 
+盤の上の印の色は ADR 0139 の決定 2 で決めます。
+
 ダークの盤は配布元の白い線を使い、黒い駒が見えやすいよう、地を配布元の `#333333` から `#444444` に明るくしました。黒い駒と盤の明るさの比は約 1.51 から約 1.95 になり、直前の手の印と盤の比は約 3.1 です。[board/dark_458x500.svg](https://sunfish-shogi.github.io/shogi-images/board/dark_458x500.svg)
 
 - 配布元: Shogi Images（https://sunfish-shogi.github.io/shogi-images/）
