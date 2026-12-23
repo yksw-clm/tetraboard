@@ -6,7 +6,10 @@ class Socket extends EventTarget {
   static instances: Socket[] = [];
   readyState = 1;
   send = vi.fn<(data: string) => void>();
-  constructor(readonly url: URL) {
+  constructor(
+    readonly url: URL,
+    readonly protocols: string[],
+  ) {
     super();
     Socket.instances.push(this);
   }
@@ -75,7 +78,8 @@ test("再接続の間は操作を止め、新しい券と最新の版を使う",
   const initial = Socket.instances[0]!;
   initial.dispatchEvent(new Event("open"));
   vi.mocked(Math.random).mockReturnValue(0.25);
-  expect(String(initial.url)).toBe("wss://example.test/ws/rooms/abc?ticket=1");
+  expect(String(initial.url)).toBe("wss://example.test/ws/rooms/abc");
+  expect(initial.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.1"]);
   initial.message({ type: "snapshot", snapshot, serverNow: Date.now() + 500 });
   expect(events.snapshot).toHaveBeenCalledWith(snapshot, 500);
   room.act({ type: "move" });
@@ -98,7 +102,7 @@ test("再接続の間は操作を止め、新しい券と最新の版を使う",
   expect(request).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(1);
   expect(request).toHaveBeenCalledTimes(2);
-  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("2");
+  expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.2"]);
   room.close();
 });
 test("ふつうの切断が続くと決まった間隔で待ち、スナップショットで元に戻る", async () => {
@@ -245,7 +249,7 @@ test("開く前に閉じた接続の券は一度だけ使い直す", async () =>
   expect(Socket.instances).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1);
   const second = Socket.instances[1]!;
-  expect(String(second.url)).toBe(String(first.url));
+  expect(second.protocols).toEqual(first.protocols);
   expect(request).toHaveBeenCalledOnce();
   second.close();
   await vi.advanceTimersByTimeAsync(1999);
@@ -253,7 +257,7 @@ test("開く前に閉じた接続の券は一度だけ使い直す", async () =>
   expect(Socket.instances).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(1);
   expect(request).toHaveBeenCalledTimes(2);
-  expect(Socket.instances[2]?.url.searchParams.get("ticket")).toBe("2");
+  expect(Socket.instances[2]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.2"]);
   room.close();
 });
 
@@ -267,7 +271,7 @@ test("次に試す時点で受け取ってから 50 秒経った券は使い直�
   Socket.instances[0]!.close();
   await vi.advanceTimersByTimeAsync(500);
   expect(request).toHaveBeenCalledTimes(2);
-  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("2");
+  expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.2"]);
   room.close();
 });
 
@@ -296,7 +300,7 @@ test("観戦者が席に着くときにゲストを作り、接続を切り替�
     "/api/rooms/abc/tickets",
   ]);
   expect(request.mock.calls[3]?.[1]).toMatchObject({ body: '{"seat":2}' });
-  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("player");
+  expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.player"]);
   room.close();
 });
 
@@ -372,7 +376,7 @@ test.each([
     room.reopen();
     await vi.advanceTimersByTimeAsync(0);
     expect(issued).toBe(2);
-    expect(Socket.instances[1]!.url.searchParams.get("ticket")).toBe("2");
+    expect(Socket.instances[1]!.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.2"]);
     room.close();
   },
 );
@@ -391,7 +395,7 @@ test("操作数の上限で閉じた接続は 10 秒後に新しい券でつな�
   expect(issued).toBe(1);
   await vi.advanceTimersByTimeAsync(1);
   const second = Socket.instances[1]!;
-  expect(second.url.searchParams.get("ticket")).toBe("2");
+  expect(second.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.2"]);
   second.dispatchEvent(new Event("open"));
   second.message({ type: "snapshot", snapshot, serverNow: Date.now() });
   second.close();
@@ -477,7 +481,7 @@ test.each(["visibilitychange", "online"])(
 
     await vi.advanceTimersByTimeAsync(0);
     const second = Socket.instances[1]!;
-    expect(String(second.url)).toBe(String(first.url));
+    expect(second.protocols).toEqual(first.protocols);
     second.dispatchEvent(new Event("open"));
     resume();
     expect(second.send).toHaveBeenLastCalledWith("ping");
@@ -580,7 +584,7 @@ test("利用停止で接続が閉じたら知らせを出し、券を取り直�
   await vi.advanceTimersByTimeAsync(0);
   expect(suspended).toHaveBeenCalledOnce();
   expect(request).toHaveBeenCalledTimes(2);
-  expect(Socket.instances[2]?.url.searchParams.get("ticket")).toBe("watch");
+  expect(Socket.instances[2]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.watch"]);
   expect(events.closed).not.toHaveBeenCalled();
   room.close();
 });
