@@ -3,7 +3,8 @@ import { error } from "@sveltejs/kit";
 import { readTournament } from "#lib/server/tournaments/reads.ts";
 import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ params, locals, setHeaders }) => {
+export const load: PageServerLoad = async ({ params, locals, setHeaders, depends }) => {
+  depends("tournament:detail");
   setHeaders({ "X-Robots-Tag": "noindex" });
   const [tournament, topic] = await Promise.all([
     readTournament(env.DB, params.id, locals.session?.accountId ?? null, Date.now()),
