@@ -1,11 +1,11 @@
-import { evictDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { fourShogi } from "@tetraboard/four-shogi";
 import type { CreateTournamentRoomInput, GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
 import * as notifications from "../src/tournament/notifications.ts";
-import { runAlarmLikeProduction, runCpuAlarm } from "./alarm.ts";
+import { readAlarm, runAlarmLikeProduction, runCpuAlarm } from "./alarm.ts";
 import { connect, pendingPlayer, snapshot, unwrap } from "./rated-room-fixture.ts";
 
 vi.hoisted(() => vi.resetModules());
@@ -59,6 +59,27 @@ async function indexed(roomId: string) {
   return env.DB.prepare("SELECT status, listed, rated FROM open_rooms WHERE room_id = ?")
     .bind(roomId)
     .first();
+}
+
+/** 対局を続けたまま終えるテストで、Alarm をあとのテストより先の時刻へ移す。 */
+async function parkAlarm(stub: DurableObjectStub) {
+  await runInDurableObject(stub, (_, { storage }) => storage.setAlarm(Date.now() + 86_400_000));
+}
+
+async function seedPlayingSeats(roomId: string, players: string[], createdAt: number) {
+  const insert = env.DB.prepare(
+    "INSERT INTO playing_seats (account_id, room_id, match_id, created_at) VALUES (?, ?, '', ?)",
+  );
+  await env.DB.batch(players.map((id) => insert.bind(id, roomId, createdAt)));
+}
+
+async function playingSeats(roomId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT account_id, match_id, created_at FROM playing_seats WHERE room_id = ? ORDER BY account_id",
+  )
+    .bind(roomId)
+    .all<{ account_id: string; match_id: string; created_at: number }>();
+  return results;
 }
 
 test("大会を作る入力を検査し、同じ入力で作り直しても期限を延ばさない", async () => {
@@ -137,6 +158,8 @@ test("大会を作る入力を検査し、同じ入力で作り直しても期�
 
 test("全員接続で 5 秒の秒読みが始まり、切れると数え直す", async () => {
   const { now, input, room } = fixture("countdown", { seats: [human("a"), human("b"), cpu, cpu] });
+  await seedPlayingSeats(input.roomId, ["a", "b"], now);
+  const original = await playingSeats(input.roomId);
   unwrap(await room.createTournament(input));
   await connect(room, "a");
   expect((await snapshot(room)).startsAt).toBeNull();
@@ -159,12 +182,21 @@ test("全員接続で 5 秒の秒読みが始まり、切れると数え直す",
   vi.setSystemTime(now + 7000);
   await runAlarmLikeProduction(room);
   expect((await snapshot(room)).status).toBe("playing");
+  expect(original).toEqual([
+    { account_id: "a", match_id: "", created_at: now },
+    { account_id: "b", match_id: "", created_at: now },
+  ]);
+  expect(await playingSeats(input.roomId)).toEqual(original);
 });
 
 test("期限に未接続の人を CPU に替えて開始し、一覧に載せずに索引に書く", async () => {
   const { now, input, room } = fixture("replace", { cpuLevel: 2 });
+  await seedPlayingSeats(input.roomId, ["a", "b", "c", "d"], now);
   unwrap(await room.createTournament(input));
-  await connect(room, "a");
+  expect(await room.isPlaying({ playerId: "a" })).toBe(true);
+  expect(await room.isPlaying({ playerId: "b" })).toBe(true);
+  expect(await room.isPlaying({ playerId: "spectator" })).toBe(false);
+  const socket = await connect(room, "a");
   unwrap(await room.leave({ playerId: "d" }));
   expect(await room.ratedEntryStatus({ accountId: "b" })).toBe("playing");
   expect(await indexed(input.roomId)).toBeNull();
@@ -173,6 +205,9 @@ test("期限に未接続の人を CPU に替えて開始し、一覧に載せず
   // Alarm が鳴る前でも、期限を過ぎてつながっていない人は CPU に替わる人として答える。
   expect(await room.ratedEntryStatus({ accountId: "b" })).toBe("none");
   expect(await room.ratedEntryStatus({ accountId: "a" })).toBe("playing");
+  expect(await room.isPlaying({ playerId: "a" })).toBe(true);
+  expect(await room.isPlaying({ playerId: "b" })).toBe(false);
+  expect(await playingSeats(input.roomId)).toHaveLength(4);
   await runAlarmLikeProduction(room);
   expect(unwrap(await room.snapshot({ playerId: "b" })).tournament?.youReplaced).toBe(true);
   expect(await snapshot(room)).toMatchObject({
@@ -188,6 +223,9 @@ test("期限に未接続の人を CPU に替えて開始し、一覧に載せず
   expect(await room.ratedEntryStatus({ accountId: "a" })).toBe("playing");
   expect(await room.ratedEntryStatus({ accountId: "b" })).toBe("none");
   expect(await indexed(input.roomId)).toEqual({ status: "playing", listed: 0, rated: 0 });
+  expect(await playingSeats(input.roomId)).toEqual([
+    { account_id: "a", match_id: "", created_at: now },
+  ]);
   expect(
     await env.DB.prepare("SELECT account_id FROM open_room_seats WHERE room_id = ?")
       .bind(input.roomId)
@@ -195,6 +233,14 @@ test("期限に未接続の人を CPU に替えて開始し、一覧に載せず
   ).toEqual({ account_id: "a" });
   await evictDurableObject(room);
   expect(unwrap(await room.createTournament(input)).status).toBe("playing");
+  // 接続を閉じた切断の処理と、それで掛け直す Alarm を、偽の時計のうちに済ませて先へ移す。
+  // テストのあとで閉じると、あとのテストの偽の時計で CPU の Alarm が鳴り、`runCpuAlarm` の数えに混ざる。
+  socket.close();
+  while (!(await snapshot(room)).disconnectedSeats.includes(0)) await scheduler.wait(1);
+  await parkAlarm(room);
+  // 起き直したルームが Alarm を掛け直し終えるまで、偽の時計のまま待つ。偽の時計を戻したあとに
+  // 掛けると、CPU の Alarm が実時間で鳴り、あとのテストの setTimeout の数えに混ざる。
+  expect(await readAlarm(room)).not.toBeNull();
 });
 
 test.each(["nobody", "ended", "paused"] as const)(
@@ -202,6 +248,7 @@ test.each(["nobody", "ended", "paused"] as const)(
   async (reason) => {
     const { now, input, room } = fixture(reason, { seats: [human("a"), cpu, cpu, cpu] });
     const endsAt = reason === "ended" ? now + 6000 : input.endsAt;
+    await seedPlayingSeats(input.roomId, ["a"], now);
     unwrap(await room.createTournament({ ...input, endsAt }));
     const spectator = await connect(room, null);
     const notice = nextMessage(spectator, (message) => message.type === "tournament_aborted");
@@ -221,6 +268,7 @@ test.each(["nobody", "ended", "paused"] as const)(
     );
     expect(await room.ratedEntryStatus({ accountId: "a" })).toBe("room_not_found");
     expect(await indexed(input.roomId)).toBeNull();
+    expect(await playingSeats(input.roomId)).toEqual([]);
   },
 );
 

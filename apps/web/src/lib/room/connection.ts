@@ -1,3 +1,4 @@
+import { playingElsewhereMessage } from "./playing-elsewhere.ts";
 import {
   ACCOUNT_SUSPENDED_CLOSE,
   SESSION_CHANGED_CLOSE,
@@ -30,7 +31,7 @@ const stopReasons = new Map<string, StopReason>([
 type Events = {
   snapshot: (snapshot: RoomSnapshot, offset: number) => void;
   connected: (value: boolean) => void;
-  error: (message: string) => void;
+  error: (message: string, playingRoomId?: string) => void;
   closed: () => void;
   /** 接続の数の上限で止まった（ADR 0117）。自動ではつなぎ直さず、`reopen` を待つ。 */
   stopped: (reason: StopReason) => void;
@@ -54,6 +55,7 @@ export const SESSION_CHANGED_RECONNECT_MS = 1000;
 const SESSION_CHANGED_RETRY_MS = 2000;
 
 const errorMessages: Record<string, string> = {
+  playing_elsewhere: playingElsewhereMessage,
   seat_taken: "その席は埋まっています。",
   already_seated: "すでに席に着いています。",
   account_deleted: "退会したアカウントでは席に着けません。",
@@ -283,7 +285,9 @@ export function connectRoom(roomId: string, events: Events) {
             close();
             events.notFound();
           } else if (code === "stale") events.stale();
-          else events.error(errorMessages[code] ?? "操作できませんでした。");
+          else if (message.result.error.code === "playing_elsewhere") {
+            events.error(playingElsewhereMessage, message.result.error.roomId);
+          } else events.error(errorMessages[code] ?? "操作できませんでした。");
         }
       };
     } catch {
@@ -376,6 +380,8 @@ export function connectRoom(roomId: string, events: Events) {
             return;
           }
           if (result.code === "account_suspended") events.suspended?.();
+          else if (result.code === "playing_elsewhere")
+            events.error(playingElsewhereMessage, result.roomId);
           else events.error(errorMessages[result.code ?? ""] ?? "席に着けませんでした。");
         }
         if (result.guestCreated || (result.ok && spectatorTicket)) {

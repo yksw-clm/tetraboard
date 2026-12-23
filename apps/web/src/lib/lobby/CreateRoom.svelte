@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { playingElsewhereMessage, playingRoomHref } from "#lib/room/playing-elsewhere.ts";
+  import type { PlayingElsewhere } from "#lib/room-api.ts";
   import SheetActions from "@tetraboard/ui/SheetActions";
   import Button from "@tetraboard/ui/Button";
   import ChoiceGroup from "@tetraboard/ui/ChoiceGroup";
@@ -26,7 +28,10 @@
     keyboard: boolean;
     busy: boolean;
     close: () => void;
-    create: (settings: ReturnType<typeof lobbySettings>, name: string) => Promise<void>;
+    create: (
+      settings: ReturnType<typeof lobbySettings>,
+      name: string,
+    ) => Promise<PlayingElsewhere | void>;
   } = $props();
 
   const desktop = new MediaQuery("min-width: 1024px");
@@ -41,16 +46,19 @@
   let main = $state(5);
   let byoyomi = $state(30);
   let error = $state(false);
+  let playingRoomId = $state<string>();
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy || invalidName) return;
     error = false;
+    playingRoomId = undefined;
     try {
-      await create(
+      const result = await create(
         lobbySettings(game, mode, { mainMs: main * 60_000, byoyomiMs: byoyomi * 1_000 }),
         name,
       );
+      playingRoomId = result?.roomId;
     } catch {
       error = true;
     }
@@ -122,7 +130,10 @@
         bind:value={byoyomi}
       />
     </fieldset>
-    {#if error}<p role="alert">ルームを作れませんでした。</p>{/if}
+    {#if playingRoomId}
+      <p role="alert">{playingElsewhereMessage}</p>
+      <Button href={playingRoomHref(playingRoomId)}>対局へ戻る</Button>
+    {:else if error}<p role="alert">ルームを作れませんでした。</p>{/if}
 
     <SheetActions>
       <Button type="submit" variant="primary" size="large" disabled={busy || invalidName}>

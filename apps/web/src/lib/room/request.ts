@@ -14,7 +14,12 @@ export async function post(url: string, body?: unknown, signal?: AbortSignal) {
 
 export type JoinResult =
   | { readonly ok: true; readonly guestCreated: boolean }
-  | { readonly ok: false; readonly code: string | undefined; readonly guestCreated: boolean };
+  | {
+      readonly ok: false;
+      readonly code: string | undefined;
+      readonly guestCreated: boolean;
+      readonly roomId?: string;
+    };
 
 /**
  * 参加の API（`POST /api/rooms/:roomId/join`）を呼ぶ、ただ 1 つの場所。
@@ -48,8 +53,13 @@ export async function requestJoin(
     if (response.ok) return { ok: true, guestCreated };
     const failure = (await response.json().catch(() => null)) as {
       error?: { code?: string };
+      roomId?: unknown;
     } | null;
-    return { ok: false, code: failure?.error?.code, guestCreated };
+    const playingRoomId = failure?.roomId;
+    // ほかの対局を指していれば、そのルームの ID を返す（ADR 0184 決定 4）。
+    return typeof playingRoomId === "string"
+      ? { ok: false, code: failure?.error?.code, guestCreated, roomId: playingRoomId }
+      : { ok: false, code: failure?.error?.code, guestCreated };
   } catch {
     return { ok: false, code: undefined, guestCreated };
   }

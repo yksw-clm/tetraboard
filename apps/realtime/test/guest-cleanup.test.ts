@@ -28,6 +28,7 @@ afterEach(async () => {
       "matches",
       "rating_changes",
       "rated_entries",
+      "playing_seats",
       "open_room_seats",
       "reports",
       "moderation_actions",
@@ -188,6 +189,11 @@ const protectedGuests = [
     "旧版の大会結果",
     "INSERT INTO legacy_tournaments (id, name, game_id, starts_at, ends_at, finalized_at) VALUES ('t','大会','four-shogi',NULL,NULL,11)",
     "INSERT INTO legacy_tournament_results VALUES ('t','guest',1,12,1)",
+  ],
+  [
+    "playing_seats.account_id",
+    "対局中の印",
+    "INSERT INTO playing_seats VALUES ('guest','room','match',11)",
   ],
   [
     "rated_entries.account_id",

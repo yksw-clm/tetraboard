@@ -270,7 +270,7 @@ test("抜けた人の印の状態を対局中に照会できる", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const { room, input } = fixture("rated-status-four", fourReversi);
   unwrap(await room.createRated(input));
-  expect(await room.isPlaying({ playerId: "p0" })).toBe(false);
+  expect(await room.isPlaying({ playerId: "p0" })).toBe(true);
   for (const id of ["p0", "p1", "p2", "p3"]) await connect(room, id);
   const { startsAt } = await snapshot(room);
   assert(startsAt !== null);

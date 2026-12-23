@@ -61,6 +61,7 @@ function createRequest(): Request {
 
 function fakeDeps(success = true) {
   const stub = {
+    isPlaying: vi.fn<GameRoomRpc["isPlaying"]>().mockResolvedValue(false),
     snapshot: vi.fn<GameRoomRpc["snapshot"]>().mockResolvedValue({ ok: true, value: snapshot }),
     create: vi.fn<GameRoomRpc["create"]>().mockResolvedValue({ ok: true, value: snapshot }),
     addCpu: vi.fn<GameRoomRpc["addCpu"]>().mockResolvedValue({ ok: true, value: snapshot }),
@@ -84,6 +85,9 @@ function fakeDeps(success = true) {
     .mockReturnValueOnce(ids[2]!);
   return {
     rooms: { getByName },
+    db: {
+      prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }) }),
+    } as unknown as Pick<D1Database, "prepare">,
     createLimiter: { limit },
     accessLimiter: { limit },
     shapeLimiter: { limit: shapeLimit },

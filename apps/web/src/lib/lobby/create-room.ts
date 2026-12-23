@@ -2,7 +2,8 @@ import { isSuspensionResponse } from "#lib/suspension/context.ts";
 import { goto } from "$app/navigation";
 import type { Account } from "#lib/auth.ts";
 import { post } from "#lib/room/request.ts";
-import type { CreateRoomResponse } from "#lib/room-api.ts";
+import { playingElsewhere } from "#lib/room/playing-elsewhere.ts";
+import type { ApiError, CreateRoomResponse, PlayingElsewhere } from "#lib/room-api.ts";
 import { setArrivalShare, takeArrivalShare } from "#lib/room/arrival-share.ts";
 import type { PreviousRoom } from "./previous-match";
 
@@ -16,14 +17,21 @@ export async function createRoom(
     cpus?: PreviousRoom["cpus"];
   },
   openShare = false,
-): Promise<"account_suspended" | undefined> {
+): Promise<"account_suspended" | PlayingElsewhere | undefined> {
   if (account.state === "none") {
     const guest = await post("/api/session/guest");
     if (!guest.ok) throw new Error("guest");
   }
   const response = await post("/api/rooms", body);
   if (await isSuspensionResponse(response)) return "account_suspended";
-  if (!response.ok) throw new Error("create");
+  if (!response.ok) {
+    const blocked =
+      response.status === 409
+        ? playingElsewhere((await response.json().catch(() => null)) as ApiError | null)
+        : undefined;
+    if (blocked) return blocked;
+    throw new Error("create");
+  }
   const { roomId } = (await response.json()) as CreateRoomResponse;
   if (openShare) setArrivalShare(roomId);
   try {

@@ -1,3 +1,10 @@
+import {
+  hasWaitingSeatStatement,
+  playingSeatsStatement,
+  resolvePlayingSeat,
+  type PlayingSeatRow,
+} from "@tetraboard/playing-seats";
+import type { RatedTicketResponse } from "#lib/room-api.ts";
 import { clientAddress } from "@tetraboard/client-address";
 import { eloPolicy, isRatedOpen, skillPolicy } from "@tetraboard/rating/public";
 import { blockingRatedEntry, resolveRatedEntries } from "@tetraboard/rating-store";
@@ -7,7 +14,7 @@ import type { Session } from "../account/session";
 
 interface TicketDeps {
   db: D1Database;
-  rooms: { getByName(name: string): Pick<GameRoomRpc, "ratedEntryStatus"> };
+  rooms: { getByName(name: string): Pick<GameRoomRpc, "ratedEntryStatus" | "isPlaying"> };
   queues: { getByName(name: string): Pick<MatchQueueRpc, "issueTicket"> };
   limiter: RateLimit;
 }
@@ -36,21 +43,35 @@ export async function ratedTicketResponse(
   if (!success)
     return new Response(null, { status: 429, headers: { ...headers, "Retry-After": "60" } });
 
-  const [identities, ratings] = await db.batch<Record<string, unknown>>([
+  const [identities, ratings, playing, waiting] = await db.batch<Record<string, unknown>>([
     db
       .prepare("SELECT 1 AS found FROM account_identities WHERE account_id = ? LIMIT 1")
       .bind(accountId),
     db
       .prepare("SELECT rating, sigma, games FROM ratings WHERE account_id = ? AND game_id = ?")
       .bind(accountId, gameId),
+    playingSeatsStatement(db, [accountId]),
+    hasWaitingSeatStatement(db, accountId),
   ]);
   if (!identities?.results.length) return error("login_required", 403);
 
-  const entries = await resolveRatedEntries(db, accountId, {
-    now: Date.now(),
-    askRoom: (roomId, id) => rooms.getByName(roomId).ratedEntryStatus({ accountId: id }),
-  });
-  const blocked = blockingRatedEntry(entries, gameId);
+  const now = Date.now();
+  const row = playing?.results[0] as unknown as PlayingSeatRow | undefined;
+  const seat =
+    row &&
+    (await resolvePlayingSeat(db, row, {
+      now,
+      askRoom: (roomId, playerId) => rooms.getByName(roomId).isPlaying({ playerId }),
+    }));
+  const blocked = seat
+    ? { roomId: seat.roomId, status: "playing" }
+    : blockingRatedEntry(
+        await resolveRatedEntries(db, accountId, {
+          now,
+          askRoom: (roomId, id) => rooms.getByName(roomId).ratedEntryStatus({ accountId: id }),
+        }),
+        gameId,
+      );
   if (blocked) {
     return Response.json(
       { error: { code: "rated_in_progress" }, roomId: blocked.roomId, status: blocked.status },
@@ -68,6 +89,12 @@ export async function ratedTicketResponse(
     .getByName("rated")
     .issueTicket({ gameId, accountId, rating, session: session.tokenHash });
   return issued.ok
-    ? Response.json(issued.value, { status: 201, headers })
+    ? Response.json(
+        {
+          ...issued.value,
+          waitingRoom: Boolean(waiting?.results[0]?.waiting),
+        } satisfies RatedTicketResponse,
+        { status: 201, headers },
+      )
     : error(issued.error.code, 404);
 }

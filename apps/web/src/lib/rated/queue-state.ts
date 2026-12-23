@@ -16,18 +16,26 @@ export const queueMessages = {
 
 export type QueueError = keyof typeof queueMessages;
 export type QueueState =
-  | { type: "waiting"; others: number; paused: boolean; cpuFill: boolean }
+  | { type: "waiting"; others: number; paused: boolean; cpuFill: boolean; waitingRoom?: true }
   | { type: "saving" | "login" | "suspended" | "cancelled" }
   | { type: "error"; reason: QueueError }
+  | { type: "playing"; roomId: string }
   | { type: "room"; roomId: string };
 
 export type QueueTransition =
   | { type: "retry"; after?: number; saving?: true }
   | { type: "state"; state: QueueState };
 
-export type QueueAction = QueueTransition | { type: "connect"; ticket: string };
+export type QueueAction =
+  | QueueTransition
+  | { type: "connect"; ticket: string; waitingRoom: boolean };
 
-export const waiting: QueueState = { type: "waiting", others: 0, paused: false, cpuFill: false };
+export const waiting: Extract<QueueState, { type: "waiting" }> = {
+  type: "waiting",
+  others: 0,
+  paused: false,
+  cpuFill: false,
+};
 
 export function failure(reason: QueueError): QueueTransition {
   return { type: "state", state: { type: "error", reason } };
@@ -35,7 +43,7 @@ export function failure(reason: QueueError): QueueTransition {
 
 export function inProgress(roomId: string, status: "playing" | "finished"): QueueTransition {
   return status === "playing"
-    ? { type: "state", state: { type: "room", roomId } }
+    ? { type: "state", state: { type: "playing", roomId } }
     : { type: "retry", after: 5000, saving: true };
 }
 
@@ -89,12 +97,18 @@ export function queueClose(code: number, reason: string): QueueTransition {
 
 export function ticketAction(
   status: number,
-  body?: { error?: { code?: string }; ticket?: string; roomId?: string; status?: string } | null,
+  body?: {
+    error?: { code?: string };
+    ticket?: string;
+    roomId?: string;
+    status?: string;
+    waitingRoom?: boolean;
+  } | null,
   suspended = false,
 ): QueueAction {
   if (suspended) return { type: "state", state: { type: "suspended" } };
   if (status === 201 && typeof body?.ticket === "string" && body.ticket)
-    return { type: "connect", ticket: body.ticket };
+    return { type: "connect", ticket: body.ticket, waitingRoom: body.waitingRoom === true };
   if (status === 401 || (status === 403 && body?.error?.code === "login_required"))
     return sessionEnded();
   if (

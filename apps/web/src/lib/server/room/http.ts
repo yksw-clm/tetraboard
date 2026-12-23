@@ -1,3 +1,4 @@
+import { resolvePlayingSeats } from "@tetraboard/playing-seats";
 import { clientAddress } from "@tetraboard/client-address";
 import { parseRoomName } from "@tetraboard/realtime-api";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
@@ -27,6 +28,12 @@ interface RateLimiter {
 }
 
 interface CreateDeps extends RoomDeps {
+  db: Pick<D1Database, "prepare">;
+  rooms: {
+    getByName(
+      name: string,
+    ): ReturnType<RoomDeps["rooms"]["getByName"]> & Pick<GameRoomRpc, "isPlaying">;
+  };
   createLimiter: RateLimiter;
   newRoomId(): string;
   accountName(session: Session): Promise<string>;
@@ -59,6 +66,8 @@ function limited(): Response {
 
 function roomError(error: RoomError): Response {
   switch (error.code) {
+    case "playing_elsewhere":
+      return json({ error: { code: error.code }, roomId: error.roomId }, 409);
     case "account_suspended":
       return json({ error }, 403);
     case "room_not_found":
@@ -106,7 +115,7 @@ function parseCpus(input: unknown) {
 export async function createRoomResponse(
   request: Request,
   session: Session | null,
-  { rooms, createLimiter, newRoomId, accountName }: CreateDeps,
+  { db, rooms, createLimiter, newRoomId, accountName }: CreateDeps,
 ): Promise<Response> {
   if (session?.suspension) return json({ error: { code: "account_suspended" } }, 403);
   const body = await readBody(request, false);
@@ -128,6 +137,13 @@ export async function createRoomResponse(
     key: `room-create:${clientAddress(request) ?? "unknown"}`,
   });
   if (!success) return limited();
+
+  const playing = await resolvePlayingSeats(db, [session.accountId], {
+    now: Date.now(),
+    askRoom: (roomId, playerId) => rooms.getByName(roomId).isPlaying({ playerId }),
+  });
+  const seatInPlay = playing.get(session.accountId);
+  if (seatInPlay) return roomError({ code: "playing_elsewhere", roomId: seatInPlay.roomId });
 
   const { gameId, settings, seatCount, seat } = body;
   const game = lobbyGame(gameId);
