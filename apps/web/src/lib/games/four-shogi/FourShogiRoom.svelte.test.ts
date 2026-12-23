@@ -256,7 +256,7 @@ test("PC のヘッダーと対局中の札・状態・終局の文を描く", as
     .element(
       screen
         .getByRole("dialog")
-        .getByText("最後の 1 人になったため、CPU（ふつう）さんの勝ちです。", { exact: true }),
+        .getByText("最後まで残ったCPU（ふつう）さんの勝ちです。", { exact: true }),
     )
     .toBeVisible();
 });

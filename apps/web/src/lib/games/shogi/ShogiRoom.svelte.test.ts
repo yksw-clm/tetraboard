@@ -187,7 +187,7 @@ test("終局の文と負けた側の印を表示する", async () => {
   });
   transport.receive?.(snapshotOf(finished));
   const dialog = screen.getByRole("dialog", { name: "対局終了" });
-  await expect.element(dialog.getByText("相手の投了で、ゲスト0000さんの勝ちです。")).toBeVisible();
+  await expect.element(dialog.getByText("投了しました。ゲスト0000さんの勝ちです。")).toBeVisible();
   await expect.element(dialog.getByText("投了", { exact: true })).toBeVisible();
   await expect.element(dialog.getByText("先", { exact: true })).toBeVisible();
   await expect.element(dialog.getByText("後", { exact: true })).toBeVisible();

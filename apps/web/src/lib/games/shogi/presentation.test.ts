@@ -1,3 +1,4 @@
+import { resultText } from "../shared/result-text";
 import { shogi, type ShogiView } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
 import { describeStep, describeResult, orderSeats, isAutomaticEvent } from "./presentation";
@@ -27,7 +28,7 @@ const results: ReadonlyArray<[NonNullable<ShogiView["result"]>["reason"], boolea
   ["move_limit", true, "500 手"],
   ["resigned", false, "投了しました"],
   ["timeout", false, "時間切れになりました"],
-  ["left", false, "退出しました"],
+  ["left", false, "退室しました"],
   ["disconnected", false, "接続が切れました"],
 ];
 test.each(results)("%s の終わり方を表示する（引き分け: %s）", (reason, draw, copy) => {
@@ -37,10 +38,22 @@ test.each(results)("%s の終わり方を表示する（引き分け: %s）", (r
     { kind: "spectator" },
   );
   const result = describeResult(game, [])!;
-  expect(result.reason(() => undefined)).toContain(copy);
+  const summary = result.summary;
+  const expectedCopy = expect.stringContaining(copy);
+  const expected = draw
+    ? { kind: "neutral", text: expectedCopy }
+    : {
+        kind: reason === "declaration" ? "win" : "loss",
+        cause: reason,
+        winner: { seat: 1 },
+        ...(reason === "declaration" ? {} : { loser: 0 }),
+        fallback: expectedCopy,
+      };
+  expect(summary).toEqual(expected);
+  expect(resultText(summary, () => undefined, null)).toContain(copy);
   expect(result.draw).toBe(draw);
-  expect(result.reason(seatName).includes("先手花子さんの勝ちです。")).toBe(!draw);
-  expect(result.reason(draw ? seatName : () => undefined)).toContain(copy);
+  expect(resultText(summary, seatName, null).includes("先手花子さん")).toBe(!draw);
+  expect(resultText(summary, seatName, 1)).not.toContain("先手花子");
 });
 
 test.each([

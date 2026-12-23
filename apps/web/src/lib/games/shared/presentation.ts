@@ -14,24 +14,16 @@ export function cpuOptions(levels: readonly (keyof typeof cpuNames)[]) {
 }
 
 export const forfeitCopy = {
-  resigned: { label: "投了", message: "投了しました", winCause: "相手の投了で" },
-  left: { label: "退出", message: "退出しました", winCause: "相手の退出で" },
-  timeout: { label: "時間切れ", message: "時間切れになりました", winCause: "相手の時間切れで" },
-  disconnected: { label: "切断", message: "接続が切れました", winCause: "相手の切断で" },
-} satisfies Record<ForfeitReason, { label: string; message: string; winCause: string }>;
+  resigned: { label: "投了", message: "投了しました" },
+  left: { label: "退室", message: "退室しました" },
+  timeout: { label: "時間切れ", message: "時間切れになりました" },
+  disconnected: { label: "切断", message: "接続が切れました" },
+} satisfies Record<ForfeitReason, { label: string; message: string }>;
 
 export function forfeitNotes(
   eliminations: readonly { readonly seat: Seat; readonly reason: ForfeitReason }[] = [],
 ) {
   return new Map(eliminations.map(({ seat, reason }) => [seat, forfeitCopy[reason].label]));
-}
-
-export function winText(cause: string, name: string) {
-  return `${cause}、${name}さんの勝ちです。`;
-}
-
-export function forfeitWinText(forfeit: ForfeitReason | undefined, name: string) {
-  return winText(forfeit ? forfeitCopy[forfeit].winCause : "相手が抜けたため", name);
 }
 
 type MatchSettings = {
