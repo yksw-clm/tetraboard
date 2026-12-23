@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { loadPlayers } from "#lib/server/profile/players.ts";
+import { loadPlayersWithCovers } from "#lib/server/profile/cover.ts";
 import { playersRateLimit } from "#lib/server/profile/players-rate-limit.ts";
 import type { RequestHandler } from "./$types";
 
@@ -12,5 +12,5 @@ export const GET: RequestHandler = async ({ url, request }) => {
   }
   const limited = await playersRateLimit(request);
   if (limited) return limited;
-  return Response.json(Object.fromEntries(await loadPlayers(env.DB, ids)), { headers });
+  return Response.json(Object.fromEntries(await loadPlayersWithCovers(env.DB, ids)), { headers });
 };

@@ -1,4 +1,4 @@
-import { avatarKind } from "#lib/images/kinds.ts";
+import { avatarKind, coverKind, imageKinds } from "#lib/images/kinds.ts";
 import { env, waitUntil } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
 import { sweepImages } from "#lib/server/images/sweep.ts";
@@ -58,6 +58,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 };
 
 function handleAction(action: Action) {
+  const imageKind = imageKinds.find((kind) => kind.resetAction === action);
   return async ({ request, locals }: RequestEvent) => {
     const adminId = locals.admin;
     if (!adminId) error(404, "Not Found");
@@ -68,8 +69,7 @@ function handleAction(action: Action) {
       !target ||
       (target.kind === "room_name" && !isRoomId(target.id)) ||
       (action === "reset_room_name" && target.kind !== "room_name") ||
-      ((action === "reset_display_name" || action === "reset_avatar_image") &&
-        target.kind !== "account")
+      ((action === "reset_display_name" || imageKind) && target.kind !== "account")
     ) {
       return fail(400, { message: "通報の対象を選んでください。" });
     }
@@ -91,10 +91,10 @@ function handleAction(action: Action) {
     if (result === "room_not_found")
       return fail(404, { message: "ルームはもうありません。対応済みか却下にしてください。" });
     if (result === "rename_failed") return fail(500, { message: "ルーム名を戻せませんでした。" });
-    if (action === "reset_avatar_image") {
+    if (imageKind) {
       waitUntil(
-        sweepImages(avatarKind, env.DB, env.IMAGE_BUCKET, now).catch(() => {
-          logError("background_failed", { entry: "avatar_sweep" });
+        sweepImages(imageKind, env.DB, env.IMAGE_BUCKET, now).catch(() => {
+          logError("background_failed", { entry: `${imageKind.name}_sweep` });
         }),
       );
     }
@@ -142,6 +142,7 @@ export const actions = {
   resolve: handleAction("resolve"),
   dismiss: handleAction("dismiss"),
   resetPlayer: handleAction("reset_display_name"),
-  resetAvatar: handleAction("reset_avatar_image"),
+  resetAvatar: handleAction(avatarKind.resetAction),
+  resetCover: handleAction(coverKind.resetAction),
   reset: handleAction("reset_room_name"),
 } satisfies Actions;

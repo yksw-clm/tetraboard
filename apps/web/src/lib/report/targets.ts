@@ -4,7 +4,14 @@ import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
 
 export type ReportTarget =
   | { kind: "room_name"; label: string }
-  | { kind: "account"; accountId: string; label: string; seat: number; avatar: AvatarRef }
+  | {
+      kind: "account";
+      accountId: string;
+      label: string;
+      seat: number;
+      avatar: AvatarRef;
+      coverImage?: string;
+    }
   | { kind: "chat_message"; messageId: string; label: string; body: string };
 
 export function reportTargets(
@@ -16,12 +23,13 @@ export function reportTargets(
   ];
   snapshot.seats.forEach((occupant, seat) => {
     if (occupant?.kind === "human" && seat !== snapshot.yourSeat) {
-      const { name, avatar } = playerProfile(occupant.playerId, players);
+      const { name, avatar, coverImage } = playerProfile(occupant.playerId, players);
       targets.push({
         kind: "account",
         accountId: occupant.playerId,
         label: name,
         avatar,
+        ...(coverImage ? { coverImage } : {}),
         seat,
       });
     }

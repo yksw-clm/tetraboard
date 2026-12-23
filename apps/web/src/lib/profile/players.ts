@@ -8,8 +8,12 @@ export type PlayerProfile = {
   deleted: boolean;
   recordOnly?: true;
   premium?: true;
+  coverImage?: string;
 };
-export type OwnProfile = Omit<PlayerProfile, "deleted" | "recordOnly" | "premium"> & {
+export type OwnProfile = Omit<
+  PlayerProfile,
+  "deleted" | "recordOnly" | "premium" | "coverImage"
+> & {
   nameSet: boolean;
 };
 

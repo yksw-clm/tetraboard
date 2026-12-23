@@ -35,7 +35,13 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
     .toHaveAttribute("href", "/admin/reports?status=open&target=room_name%3A0000000001");
   await expect.element(screen.getByText("一覧から対象を選んでください")).toBeVisible();
 
-  const selected = { ...item, currentAvatar: undefined, reports: [], actions: [] };
+  const selected = {
+    ...item,
+    currentAvatar: undefined,
+    currentCover: null,
+    reports: [],
+    actions: [],
+  };
   await screen.rerender({ data: { ...data, selected } });
   await expect.element(screen.getByRole("heading", { name: "通報された名前" })).toBeVisible();
   await screen.getByRole("button", { name: "ルーム名を戻す" }).click();
@@ -63,6 +69,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
       selected: {
         ...accountItem,
         currentAvatar: { kind: "image", id: "current", fallback: avatarPresets[0].id },
+        currentCover: "replacement-cover",
         reports: [
           {
             id: "new",
@@ -73,6 +80,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
             note: null,
             name: accountItem.name,
             avatarImage: "reported",
+            coverImage: "unrelated-cover",
             createdAt: 1,
           },
           {
@@ -80,10 +88,11 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
             accountId: "other-viewer",
             member: true,
             deleted: false,
-            reason: "other",
+            reason: "inappropriate_cover",
             note: null,
             name: accountItem.name,
             avatarImage: "previous",
+            coverImage: "cover",
             createdAt: 0,
           },
         ],
@@ -103,10 +112,25 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
   expect(
     screen.getByRole("region", { name: "通報の対象" }).element().querySelector("img"),
   ).toBeNull();
+  await expect
+    .element(detail.getByAltText("今のカバー画像"))
+    .toHaveAttribute("src", "/admin/images/covers/replacement-cover");
+  expect(
+    detail.element().querySelector('img[src="/admin/images/covers/unrelated-cover"]'),
+  ).toBeNull();
   await screen.getByRole("button", { name: "アイコンを戻す" }).click();
   await expect
     .element(screen.getByRole("dialog").getByRole("button", { name: "アイコンを戻す" }))
     .toBeVisible();
+
+  await expect
+    .element(detail.getByAltText("通報の時点のカバー画像"))
+    .toHaveAttribute("src", "/admin/images/covers/cover");
+  await screen.getByRole("dialog").getByRole("button", { name: "戻る" }).click();
+  await screen.getByRole("button", { name: "カバー画像を外す" }).click();
+  await expect
+    .element(screen.getByRole("dialog").getByRole("button", { name: "カバー画像を外す" }))
+    .toHaveAttribute("formaction", "?/resetCover&status=open&target=account%3A0000000001");
 
   await screen.rerender({ data: { ...data, status: "resolved", selected } });
   await expect

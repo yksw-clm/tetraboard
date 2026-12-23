@@ -74,7 +74,7 @@ test("通報の回数が上限に達したときは理由の画面に文を出�
     .toHaveTextContent("通報の回数が上限に達しました。時間をおいてください。");
 });
 
-test("画像のアイコンの人にだけ画像の通報理由を出す", async () => {
+test("アイコンとカバー画像の理由を、その画像がある人にだけ出す", async () => {
   const preset = autoAvatar("player0001");
   const screen = await render(ReportSheet, {
     roomId,
@@ -90,6 +90,7 @@ test("画像のアイコンの人にだけ画像の通報理由を出す", async
         kind: "account",
         accountId: "player0002",
         label: "絵柄の人",
+        coverImage: "cover",
         seat: 1,
         avatar: { kind: "preset", id: preset },
       },
@@ -97,9 +98,12 @@ test("画像のアイコンの人にだけ画像の通報理由を出す", async
     close: vi.fn<() => void>(),
   });
   const reason = screen.getByRole("radio", { name: "不適切なアイコン" });
+  const coverReason = screen.getByRole("radio", { name: "不適切なカバー画像" });
   await screen.getByRole("button", { name: /絵柄の人/ }).click();
   await expect.element(reason).not.toBeInTheDocument();
+  await expect.element(coverReason).toBeVisible();
   await screen.getByRole("button", { name: "戻る" }).click();
   await screen.getByRole("button", { name: /画像の人/ }).click();
   await expect.element(reason).toBeVisible();
+  await expect.element(coverReason).not.toBeInTheDocument();
 });

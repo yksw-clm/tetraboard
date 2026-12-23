@@ -3,6 +3,8 @@ import { env, withEnv } from "cloudflare:workers";
 import { afterEach, expect, test, vi } from "vitest";
 import { handle } from "../../../hooks.server";
 import { POST } from "../../../routes/api/account/images/avatars/+server";
+import { coverKind, imageKey } from "#lib/images/kinds.ts";
+import { GET as adminCoverGet } from "../../../routes/admin/images/covers/[id]/+server";
 import { GET as adminGet } from "../../../routes/admin/images/avatars/[id]/+server";
 import { actions as switchActions } from "../../../routes/admin/images/+page.server";
 import { GET } from "../../../routes/api/images/avatars/[id]/+server";
@@ -431,4 +433,24 @@ test("30 日以内の未対応の「不適切なアイコン」の通報が指�
       await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(id).first(),
     ).toBeNull();
   }
+});
+
+test("管理者だけが退役したカバー画像を読める", async () => {
+  const id = crypto.randomUUID();
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  await env.DB.prepare(
+    "INSERT INTO cover_images VALUES (?, 'cover-admin-preview', 'jpeg', 'retired', 0, 1)",
+  )
+    .bind(id)
+    .run();
+  await env.IMAGE_BUCKET.put(imageKey(coverKind, id, "jpeg"), bytes);
+  const read = (admin?: string) =>
+    adminCoverGet({ params: { id }, locals: { admin } } as Parameters<typeof adminCoverGet>[0]);
+  expect((await read()).status).toBe(404);
+  const response = await read("admin");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(response.headers.get("Content-Type")).toBe("image/jpeg");
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+  await env.IMAGE_BUCKET.delete(imageKey(coverKind, id, "jpeg"));
 });

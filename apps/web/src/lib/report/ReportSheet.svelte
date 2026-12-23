@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { avatarKind, coverKind } from "#lib/images/kinds.ts";
   import { isSuspensionResponse, useSuspensionNotice } from "#lib/suspension/context.ts";
   import { onMount, tick } from "svelte";
   import SheetActions from "@tetraboard/ui/SheetActions";
@@ -152,11 +153,13 @@
           <ChoiceGroup
             name="reason"
             options={reportReasons[subject.kind]
-              .filter(
-                (value) =>
-                  value !== "inappropriate_avatar" ||
-                  (subject.kind === "account" && subject.avatar.kind === "image"),
-              )
+              .filter((value) => {
+                if (value === avatarKind.reportReason)
+                  return subject.kind === "account" && subject.avatar.kind === "image";
+                if (value === coverKind.reportReason)
+                  return subject.kind === "account" && Boolean(subject.coverImage);
+                return true;
+              })
               .map((value) => ({
                 value,
                 label: reportReasonLabels[value],
