@@ -33,6 +33,10 @@
       </span>
       <h1>{user.profile.name}</h1>
       {#if user.profile.handle}<span class="admin-muted">@{user.profile.handle}</span>{/if}
+      {#if user.message}<div class="profile-detail"><bdi>「{user.message}」</bdi></div>{/if}
+      {#if user.favoriteGames.length}<div class="profile-detail">
+          好きなゲーム {user.favoriteGames.map(gameName).join("、")}
+        </div>{/if}
     </div>
   </div>
   <h2>アカウント</h2>
@@ -133,6 +137,11 @@
 </section>
 
 <style>
+  .profile-detail {
+    color: var(--c-muted);
+    font-size: var(--fs-note);
+    overflow-wrap: anywhere;
+  }
   .info {
     container-type: inline-size;
   }

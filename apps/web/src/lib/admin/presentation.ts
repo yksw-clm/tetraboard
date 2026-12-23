@@ -16,6 +16,7 @@ export const actionLabels = {
   resolve: "対応済みにする",
   dismiss: "却下",
   reset_display_name: "名前を戻す",
+  reset_profile_message: "ひとことを消す",
   reset_avatar_image: "アイコンを戻す",
   reset_cover_image: "カバー画像を外す",
   set_image_switch: "画像の全体設定を切り替える",
@@ -31,6 +32,29 @@ export const actionLabels = {
   create_tournament: "特別な回を足す",
   cancel_tournament: "大会を中止",
 };
+
+const storedTextMax = 100;
+
+/** 見えない文字を `<U+XXXX>` にして、管理画面に出せる長さに切る。 */
+export function revealStoredText(name: string | null): string | null {
+  if (name === null) return null;
+  const characters = Array.from(name);
+  const shown = characters
+    .slice(0, storedTextMax)
+    .map((character) =>
+      /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(character)
+        ? `<U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`
+        : character,
+    )
+    .join("");
+  return characters.length > storedTextMax ? shown + "…" : shown;
+}
+
+export function profileMessageActionDetail(detail: string | null): string | null {
+  if (!detail) return null;
+  const { message } = JSON.parse(detail) as { message: string | null };
+  return revealStoredText(message ?? null) ?? "（なし）";
+}
 
 const time = new Intl.DateTimeFormat("ja-JP", {
   timeZone: "Asia/Tokyo",

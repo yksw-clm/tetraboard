@@ -1,13 +1,21 @@
 import { isBoardId } from "#lib/board/id.ts";
 import { clientAddress } from "@tetraboard/client-address";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
-import { parseReportNote, reportReasons } from "#lib/report/reasons.ts";
+import { pageReportReasons, parseReportNote, reportReasons } from "#lib/report/reasons.ts";
+import { findPublicPlayer, isPublicPlayerOwner } from "#lib/server/profile/public-player.ts";
+import { readProfileDetails } from "#lib/server/profile/details.ts";
 import { readCover } from "#lib/server/profile/cover.ts";
 import { loadOwnProfile } from "#lib/server/profile/players.ts";
 import type { Session } from "../account/session";
 import { readBody } from "../read-body";
 import { isRoomId } from "../room/room-id";
-import { readBoardReportTarget, resolveTarget, type ResolvedTarget, type Target } from "./targets";
+import {
+  readBoardReportTarget,
+  resolvePageReportTarget,
+  resolveTarget,
+  type ResolvedTarget,
+  type Target,
+} from "./targets";
 
 import { cleanupReports, REPORT_RETENTION_MS } from "./retention";
 
@@ -36,6 +44,17 @@ function limited(retryAfter: number): Response {
 }
 
 function parseTarget(input: unknown): Target | null {
+  if (
+    input &&
+    typeof input === "object" &&
+    "kind" in input &&
+    input.kind === "account" &&
+    !("roomId" in input)
+  ) {
+    return "accountId" in input && typeof input.accountId === "string" && input.accountId !== ""
+      ? { kind: input.kind, accountId: input.accountId }
+      : null;
+  }
   if (input && typeof input === "object" && "kind" in input && input.kind === "board_post") {
     return "postId" in input && isBoardId(input.postId) && !("roomId" in input)
       ? { kind: input.kind, postId: input.postId.toLowerCase() }
@@ -81,7 +100,11 @@ export async function reportResponse(
   if (session?.suspension) return json({ error: { code: "account_suspended" } }, 403);
   const body = await readBody(request, false);
   const target = parseTarget(body?.target);
-  const reason = target && reportReasons[target.kind].find((value) => value === body?.reason);
+  const reasons =
+    target?.kind === "account" && target.roomId === undefined
+      ? pageReportReasons
+      : target && reportReasons[target.kind];
+  const reason = reasons?.find((value) => value === body?.reason);
   const note = parseReportNote(body?.note);
   if (!target || !reason || note === undefined) {
     return json({ error: { code: "invalid_request" } }, 400);
@@ -90,8 +113,8 @@ export async function reportResponse(
 
   const reporterId = session.accountId;
   const { kind } = target;
-  const roomId = kind === "board_post" ? null : target.roomId;
-  if (kind === "account" && target.accountId === reporterId) {
+  const roomId = kind === "board_post" ? null : (target.roomId ?? null);
+  if (kind === "account" && target.roomId !== undefined && target.accountId === reporterId) {
     return json({ error: { code: "cannot_report_self" } }, 400);
   }
   // ゲストは作り直せるので、アカウントごとの上限の前に、接続元ごとの短い窓の上限をかける。
@@ -127,6 +150,20 @@ export async function reportResponse(
         title: post.seq === 1 && post.topic_kind !== "tournament" ? post.title : null,
       },
     };
+  } else if (target.kind === "account" && target.roomId === undefined) {
+    const member = await db
+      .prepare("SELECT 1 FROM account_identities WHERE account_id = ? LIMIT 1")
+      .bind(reporterId)
+      .first();
+    if (!member) return json({ error: { code: "login_required" } }, 403);
+    createdAt = now();
+    const player = await findPublicPlayer(db, target.accountId, false, createdAt);
+    if (player.kind !== "player") return json({ error: { code: "target_not_found" } }, 404);
+    if (await isPublicPlayerOwner(db, reporterId, player.id)) {
+      return json({ error: { code: "cannot_report_self" } }, 400);
+    }
+    gameId = null;
+    resolved = resolvePageReportTarget(player, await readCover(db, player.id, createdAt), reason);
   } else {
     const rpc = rooms.getByName(target.roomId);
     const room = await rpc.snapshot({ playerId: reporterId });
@@ -138,9 +175,10 @@ export async function reportResponse(
         resolved = resolveTarget.room_name(target, room.value);
         break;
       case "account": {
-        const [{ name, avatar }, coverImage] = await Promise.all([
+        const [{ name, avatar }, coverImage, { message }] = await Promise.all([
           loadOwnProfile(db, target.accountId),
           readCover(db, target.accountId, createdAt),
+          readProfileDetails(db, target.accountId),
         ]);
         resolved = resolveTarget.account(
           target,
@@ -149,6 +187,7 @@ export async function reportResponse(
           avatar.kind === "image" ? avatar.id : null,
           coverImage,
           reason,
+          message,
         );
         break;
       }
