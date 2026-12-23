@@ -1,4 +1,4 @@
-import { avatarKind } from "#lib/images/kinds.ts";
+import { avatarKind, coverKind } from "#lib/images/kinds.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -233,5 +233,52 @@ test("30000×30000 の小さい PNG は開く前に寸法で断る", async () =>
     expect(decode).not.toHaveBeenCalled();
   } finally {
     decode.mockRestore();
+  }
+});
+
+test("カバーの位置を合わせて保存し、編集の操作を44pxで押せる", async () => {
+  await page.viewport(390, 664);
+  const send = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    if (input === "/api/account/images/covers") return Response.json({ id: "new-cover" });
+    return Response.json({});
+  });
+  try {
+    const screen = await render(ProfileEditor, {
+      account: {
+        state: "member",
+        id: "member",
+        providers: ["google"],
+        profile: testProfile("member", true),
+      },
+      premium: true,
+      coverUploads: "open",
+      close: () => {},
+    });
+    const add = screen.getByRole("button", { name: "カバーを追加" });
+    const camera = screen.getByRole("button", { name: "アイコンを変える" });
+    await expect.element(add).toBeVisible();
+    expect(add.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    const icon = camera.element().querySelector<HTMLElement>(".camera")!;
+    const { right, bottom } = icon.getBoundingClientRect();
+    expect(camera.element().contains(document.elementFromPoint(right + 7, bottom + 7))).toBe(true);
+    await selectTestImage(
+      screen.container.querySelectorAll<HTMLInputElement>('input[type="file"]')[1]!,
+    );
+    const crop = page.getByRole("dialog", { name: "カバー画像の位置" });
+    await crop.getByRole("button", { name: "PC", exact: true }).click();
+    await expect
+      .element(crop.getByRole("button", { name: "PC", exact: true }))
+      .toHaveAttribute("aria-pressed", "true");
+    await crop.getByRole("button", { name: "大きくする" }).click();
+    await crop.getByRole("button", { name: "決める" }).click();
+    await expect.element(screen.getByRole("button", { name: "カバーを変える" })).toHaveFocus();
+    expect(send).not.toHaveBeenCalled();
+    await screen.getByRole("button", { name: "保存", exact: true }).click();
+    await expect.poll(() => send.mock.calls.length).toBe(2);
+    const image = send.mock.calls[0]![1]!.body as Blob;
+    expect(checkImage(new Uint8Array(await image.arrayBuffer()), coverKind)).not.toBeNull();
+    expect(JSON.parse(send.mock.calls[1]![1]!.body as string)).toHaveProperty("cover", "new-cover");
+  } finally {
+    send.mockRestore();
   }
 });

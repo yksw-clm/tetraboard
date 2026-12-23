@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { runAlarmLikeProduction, startReadyMatch } from "./alarm.ts";
 import { env, exports } from "cloudflare:workers";
 import type {
@@ -422,6 +422,115 @@ test("上限で閉じた対局中の接続は猶予の間につなぎ直せる",
   expect(current).toMatchObject({ status: "playing", yourSeat: 0, outcome: null });
   reconnected.sendRaw("{}");
   expect(await reconnected.nextMessage()).toEqual(resultMessage(null, "invalid_message"));
+});
+
+test("セッション終了は休止後も同じセッションと旧版の接続を閉じ、最後の接続で切断にする", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const name = "end-session";
+  const { room, stub } = await createRoom(name);
+  unwrap(await room.join({ playerId: hostId }));
+  unwrap(await room.join({ playerId: guestId }));
+  const open = async (playerId: string, session?: string) => {
+    const { ticket } = unwrap(
+      await room.issueTicket({ playerId, ...(session === undefined ? {} : { session }) }),
+    );
+    const socket = await openSocket(name, ticket);
+    await socket.nextSnapshot();
+    return socket;
+  };
+  const ended = await open(hostId, "ending");
+  const legacy = await open(hostId);
+  const otherSession = await open(hostId, "other");
+  const guest = await open(guestId, "ending");
+  await startReadyMatch(room, hostId);
+  await evictDurableObject(stub);
+
+  const close = { code: 4009, reason: "session_ended" };
+  await room.endSession({ playerId: hostId, session: "ending" });
+  expect(await ended.closed).toMatchObject(close);
+  expect(await legacy.closed).toMatchObject(close);
+  expect(unwrap(await room.snapshot({ playerId: hostId })).disconnectedSeats).toEqual([]);
+  guest.sendRaw("ping");
+  let message = await guest.nextMessage();
+  while (message !== "pong") message = await guest.nextMessage();
+
+  await room.endSession({ playerId: hostId, reason: "session_changed" });
+  expect(await otherSession.closed).toMatchObject({ code: 4010, reason: "session_changed" });
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
+    status: "playing",
+    yourSeat: 0,
+    disconnectedSeats: [0],
+    leftSeats: [],
+  });
+  const disconnectedAt = Date.now();
+  vi.setSystemTime(disconnectedAt + 30_000);
+  await open(guestId, "ending");
+  vi.setSystemTime(disconnectedAt + 60_000);
+  await runAlarmLikeProduction(stub);
+  expect(unwrap(await room.snapshot({ playerId: hostId }))).toMatchObject({
+    yourSeat: 0,
+    leftSeats: [],
+  });
+  const events = await env.DB.prepare(
+    "SELECT events FROM matches JOIN match_events ON match_id = id WHERE room_id = ?",
+  )
+    .bind(name)
+    .first<string>("events");
+  assert(events);
+  expect(JSON.parse(events).at(-1)).toMatchObject({
+    type: "forfeited",
+    reason: "disconnected",
+    seat: 0,
+  });
+});
+
+test("終了したセッションのルームの券を消す", async () => {
+  const name = "end-session-tickets";
+  const { room } = await createRoom(name);
+  const ended = unwrap(await room.issueTicket({ playerId: hostId, session: "ending" }));
+  const other = unwrap(await room.issueTicket({ playerId: hostId, session: "other" }));
+  const legacy = unwrap(await room.issueTicket({ playerId: hostId }));
+  const unrelated = unwrap(await room.issueTicket({ playerId: guestId, session: "ending" }));
+
+  await room.endSession({ playerId: hostId, session: "ending" });
+  expect((await fetchSocket(name, ended.ticket)).status).toBe(401);
+  const otherSocket = await openSocket(name, other.ticket);
+  expect((await otherSocket.nextSnapshot()).status).toBe("waiting");
+  const unrelatedSocket = await openSocket(name, unrelated.ticket);
+  expect((await unrelatedSocket.nextSnapshot()).status).toBe("waiting");
+  const remaining = unwrap(await room.issueTicket({ playerId: hostId, session: "other" }));
+  await room.endSession({ playerId: hostId });
+  expect((await fetchSocket(name, legacy.ticket)).status).toBe(401);
+  expect((await fetchSocket(name, remaining.ticket)).status).toBe(401);
+});
+
+test("セッション付きの接続は有効なセッションの間だけ着席できる", async () => {
+  const name = "session-join";
+  const { room } = await createRoom(name);
+  const playerId = crypto.randomUUID();
+  const session = crypto.randomUUID();
+  const { ticket } = unwrap(await room.issueTicket({ playerId, session }));
+  const socket = await openSocket(name, ticket);
+  await socket.nextSnapshot();
+  socket.send({ type: "join", requestId: "missing" });
+  expect(await socket.nextMessage()).toEqual(resultMessage("missing", "unauthenticated"));
+
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, ?)").bind(playerId, now),
+    env.DB.prepare(
+      "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    ).bind(session, playerId, now, now),
+  ]);
+  socket.send({ type: "join", requestId: "expired" });
+  expect(await socket.nextMessage()).toEqual(resultMessage("expired", "unauthenticated"));
+
+  await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?")
+    .bind(now + 60_000, session)
+    .run();
+  socket.send({ type: "join", requestId: "valid" });
+  expect((await socket.nextSnapshot()).yourSeat).not.toBeNull();
+  expect(await socket.nextMessage()).toEqual(resultMessage("valid"));
 });
 
 test("上限で閉じた接続の数をルームごとにまとめて記録する", async () => {

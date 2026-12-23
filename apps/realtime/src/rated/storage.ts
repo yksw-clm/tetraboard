@@ -58,6 +58,14 @@ export function issue(sql: SqlStorage, input: RatedTicketInput) {
   return token;
 }
 
+export function deleteTickets(sql: SqlStorage, accountId: string, session?: string): void {
+  sql.exec(
+    "DELETE FROM tickets WHERE json_extract(data, '$.accountId') = ?1 AND (?2 IS NULL OR json_extract(data, '$.session') = ?2)",
+    accountId,
+    session ?? null,
+  );
+}
+
 export function consume(sql: SqlStorage, token: string) {
   if (!isQueueTicket(token)) return null;
   const [row] = sql

@@ -5,6 +5,7 @@ import { queueClose, queueMessage, ticketAction } from "./queue-state";
 test.each([
   ["replaced", { type: "state", state: { type: "error", reason: "replaced" } }],
   ["switched_game", { type: "state", state: { type: "error", reason: "switched_game" } }],
+  ["account_suspended", { type: "state", state: { type: "suspended" } }],
   ["account_deleted", { type: "state", state: { type: "error", reason: "account_deleted" } }],
   ["cancelled", { type: "state", state: { type: "cancelled" } }],
   ["matching", { type: "retry", after: 2500 }],
@@ -13,6 +14,10 @@ test.each([
   ["heartbeat_timeout", { type: "retry" }],
 ] as const)("切断理由 %s に従う", (reason, action) => {
   expect(queueClose(ratedQueueClose[reason], reason)).toEqual(action);
+});
+
+test("セッションが変わったら待たずにつなぎ直す", () => {
+  expect(queueClose(4010, "session_changed")).toEqual({ type: "retry", after: 1000 });
 });
 
 test("理由のない切断ではつなぎ直す", () => {

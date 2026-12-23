@@ -50,14 +50,18 @@ function handleSuspension(action: "suspend" | "unsuspend") {
   return async ({ locals, request, params, url }: RequestEvent) => {
     if (!locals.admin) error(404, "Not Found");
     const form = await request.formData();
-    const result = await moderateSuspension(env.DB, env.GAME_ROOM, {
-      id: params.id,
-      adminId: locals.admin,
-      admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
-      action,
-      form,
-      now: Date.now(),
-    });
+    const result = await moderateSuspension(
+      env.DB,
+      { rooms: env.GAME_ROOM, queues: env.MATCH_QUEUE },
+      {
+        id: params.id,
+        adminId: locals.admin,
+        admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
+        action,
+        form,
+        now: Date.now(),
+      },
+    );
     if (result && "status" in result) return result;
     const query = new URLSearchParams(url.search);
     query.delete("/" + action);

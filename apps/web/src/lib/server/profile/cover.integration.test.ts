@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { setImageSwitch } from "#lib/server/images/switch.ts";
-import { readCover } from "./cover.ts";
+import { hasSelectedCover, readCover } from "./cover.ts";
 
 test("表示できるカバーだけを統合先のプロフィールから読む", async () => {
   const owner = "cover-owner";
@@ -25,6 +25,7 @@ test("表示できるカバーだけを統合先のプロフィールから読�
   ]);
 
   expect(await readCover(db, owner, 99)).toBeNull();
+  expect(await hasSelectedCover(db, source)).toBe(false);
   await db
     .prepare("UPDATE profiles SET cover_image = ? WHERE account_id = ?")
     .bind(image, owner)
@@ -34,6 +35,7 @@ test("表示できるカバーだけを統合先のプロフィールから読�
   expect(await readCover(db, owner, 99)).toBe(image);
   expect(await readCover(db, source, 99)).toBe(image);
   expect(await readCover(db, owner, 100)).toBeNull();
+  expect(await hasSelectedCover(db, source)).toBe(true);
 
   await setImageSwitch(db, "paused", owner, 1);
   expect(await readCover(db, source, 99)).toBe(image);

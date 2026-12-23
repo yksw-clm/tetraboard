@@ -3,11 +3,13 @@ import {
   TICKET_PROTOCOL_PREFIX,
   type RatedQueueMessage,
 } from "@tetraboard/realtime-api";
+import { onSessionEnded } from "../session-signal";
 import { isSuspensionResponse } from "#lib/suspension/context.ts";
 import {
   failure,
   queueClose,
   queueMessage,
+  sessionEnded,
   ticketAction,
   waiting,
   type QueueTransition,
@@ -49,6 +51,7 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
   }
 
   function cancel() {
+    unsubscribeSessionEnded();
     disconnect(true);
   }
 
@@ -61,7 +64,10 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
       return;
     }
     if (action.state.type === "waiting") delay = initialDelay;
-    else disconnect();
+    else {
+      unsubscribeSessionEnded();
+      disconnect();
+    }
     events.state(action.state);
   }
 
@@ -119,6 +125,7 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
     }
   }
 
+  const unsubscribeSessionEnded = onSessionEnded(() => apply(sessionEnded()));
   void open();
   return { cancel };
 }

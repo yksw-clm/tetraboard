@@ -3,6 +3,7 @@ import type { ClientMessage, PlayerId, ServerMessage } from "@tetraboard/realtim
 export interface RoomAttachment {
   readonly playerId: PlayerId | null;
   readonly acceptedAt: number;
+  readonly session?: string;
   /** ログインしていない接続だけが持つ、接続元のまとまりを縮めた値（ADR 0117 決定 4）。 */
   readonly source?: string;
 }

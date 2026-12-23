@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { callback } from "#lib/server/auth/http.ts";
 import { loginProviders } from "#lib/server/auth/providers.ts";
 import type { RequestHandler } from "./$types";
@@ -13,4 +13,5 @@ export const GET: RequestHandler = ({ request, params, locals }) =>
     env.LOGIN_RATE_LIMITER,
     undefined,
     env.USAGE_EVENTS,
+    { rooms: env.GAME_ROOM, queues: env.MATCH_QUEUE, waitUntil },
   );

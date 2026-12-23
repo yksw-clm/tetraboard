@@ -1,4 +1,9 @@
-import { ratedQueueClose, type RatedQueueMessage } from "@tetraboard/realtime-api";
+import {
+  ratedQueueClose,
+  SESSION_ENDED_CLOSE,
+  SESSION_CHANGED_CLOSE,
+  type RatedQueueMessage,
+} from "@tetraboard/realtime-api";
 
 export const queueMessages = {
   replaced: "ほかの画面で相手を探しています。",
@@ -45,8 +50,23 @@ export function queueMessage(message: RatedQueueMessage): QueueTransition {
   }
 }
 
+export function sessionEnded(): QueueTransition {
+  return { type: "state", state: { type: "login" } };
+}
+
 export function queueClose(code: number, reason: string): QueueTransition {
   switch (reason) {
+    case SESSION_CHANGED_CLOSE.reason:
+      // 新しい Cookie が届くのを待ってからつなぎ直す（ADR 0148 決定 7）。
+      if (code === SESSION_CHANGED_CLOSE.code) return { type: "retry", after: 1000 };
+      break;
+    case "account_suspended":
+      if (code === ratedQueueClose.account_suspended)
+        return { type: "state", state: { type: "suspended" } };
+      break;
+    case SESSION_ENDED_CLOSE.reason:
+      if (code === SESSION_ENDED_CLOSE.code) return sessionEnded();
+      break;
     case "replaced":
     case "switched_game":
     case "account_deleted":
@@ -76,7 +96,7 @@ export function ticketAction(
   if (status === 201 && typeof body?.ticket === "string" && body.ticket)
     return { type: "connect", ticket: body.ticket };
   if (status === 401 || (status === 403 && body?.error?.code === "login_required"))
-    return { type: "state", state: { type: "login" } };
+    return sessionEnded();
   if (
     status === 409 &&
     body?.error?.code === "rated_in_progress" &&

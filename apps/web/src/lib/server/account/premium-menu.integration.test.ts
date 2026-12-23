@@ -11,7 +11,7 @@ vi.mock("#lib/premium/perks.ts", async (importOriginal) => {
 });
 
 const accountId = "premium-menu-account";
-const member: Session = { accountId, suspension: null };
+const member: Session = { accountId, tokenHash: "test-session", suspension: null };
 
 function layout(open: boolean, session: Session | null = member) {
   return withEnv(
