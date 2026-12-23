@@ -273,6 +273,7 @@ export interface GameRoomRpc {
     readonly session?: string;
   }): Promise<RoomResult<{ readonly ticket: string }>>;
   endSession(input: EndSessionInput): Promise<void>;
+  isPlaying(input: { readonly playerId: PlayerId }): Promise<boolean>;
 }
 
 /** ブラウザからルームに送る操作。 */
@@ -311,6 +312,8 @@ export type ServerMessage =
 export function activeSuspensionSql(endsAt: string, now: string): string {
   return `(${endsAt} IS NULL OR ${endsAt} > ${now})`;
 }
+
+export const PLAYING_DISCONNECT_MS = 60_000;
 
 export const ACCOUNT_SUSPENDED_CLOSE = { code: 4008, reason: "account_suspended" } as const;
 
