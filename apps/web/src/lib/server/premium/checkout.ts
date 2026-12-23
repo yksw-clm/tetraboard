@@ -31,7 +31,11 @@ async function createCustomer(
   };
   for (let attempt = 0; ; attempt++) {
     try {
-      const payload = await stripe.post("/v1/customers", { metadata }, options);
+      const payload = await stripe.post(
+        "/v1/customers",
+        { metadata, preferred_locales: ["ja"] },
+        options,
+      );
       const customer = stripeId(payload, /^cus_[A-Za-z0-9]+$/);
       if (!customer) throw new StripeApiError(502);
       return customer;
@@ -54,14 +58,6 @@ function customerFor(db: D1Database, accountId: string) {
 }
 
 /**
- * 行の顧客が Stripe で消されたか。200 で `deleted: true` が返ったときだけ消えたとみなす。
- * 404 は鍵や環境の取り違えでも起きるので、作り直さずに失敗として投げる。
- */
-async function customerGone(stripe: CheckoutContext["stripe"], customer: string) {
-  return stripeObject(await stripe.get(`/v1/customers/${customer}`))?.deleted === true;
-}
-
-/**
  * 退会で Stripe の顧客を消したあと、退会が終わらなかった人の行には消えた顧客が残る（ADR 0136）。
  * そのときだけ顧客を作り直して行を置き換える。同時に来ても同じ冪等キーなので顧客は 1 つになる。
  */
@@ -69,7 +65,22 @@ async function usableCustomer(
   { stripe, db, config, accountId }: CheckoutContext,
   customer: string | null,
 ): Promise<string | null> {
-  if (!customer || !(await customerGone(stripe, customer))) return customer;
+  if (!customer) return null;
+  // 404 は鍵や環境の取り違えでも起きるので、200 で deleted: true が返ったときだけ作り直す。
+  const path = `/v1/customers/${customer}`;
+  const existing = stripeObject(await stripe.get(path));
+  if (existing?.deleted !== true) {
+    const locales = existing?.preferred_locales;
+    if (!Array.isArray(locales) || !locales.includes("ja")) {
+      try {
+        await stripe.post(path, { preferred_locales: ["ja"] });
+      } catch (error) {
+        // Stripe の失敗は stripe.ts で記録済み。明細の言語のために申し込みや管理を止めない。
+        if (!(error instanceof StripeApiError)) throw error;
+      }
+    }
+    return customer;
+  }
   const created = await createCustomer(
     stripe,
     { account_id: accountId, tetraboard_env: config.envName },
@@ -161,6 +172,7 @@ export async function startCheckout({
     success_url: successUrl,
     cancel_url: cancelUrl,
     locale: "ja",
+    adaptive_pricing: { enabled: false },
     expires_at: Math.ceil(now() / 1000) + 31 * 60,
     metadata,
     subscription_data: { metadata },

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import type { Account } from "#lib/auth.ts";
 import AccountSummary from "#lib/shell/AccountSummary.svelte";
@@ -13,6 +14,21 @@ const account = {
   providers: ["google"],
   profile: testProfile("member", true),
 } satisfies Account;
+
+test("解約の予約中はポータルを開けるときだけ続ける手順を出す", async () => {
+  await page.viewport(390, 664);
+  const screen = await render(PremiumManage, {
+    ...props,
+    summary: { kind: "canceling", plan: "year", endsAt: date },
+  });
+  const steps = screen.getByText(
+    "続けるときは、開いた Stripe の画面で「プランを再度有効にする」を押し、次の画面でもう一度「プランを再度有効にする」を押します。",
+  );
+  await expect.element(steps).toBeVisible();
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  await screen.rerender({ portalAvailable: false });
+  await expect.element(steps).not.toBeInTheDocument();
+});
 
 test("契約ごとの案内とポータルのボタン、メニューの入口を表示する", async () => {
   const screen = await render(PremiumManage, {

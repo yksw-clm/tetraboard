@@ -23,6 +23,9 @@ const data: PageData = {
 
 test("月と年の確認を切り替え、ゲストと利用停止中の案内を出す", async () => {
   const screen = await render(PremiumPage, { data, form: null, params: {} });
+  await expect
+    .element(screen.getByText("解約の予約を取り消すと、切り替えの予約はどうなりますか？"))
+    .toBeVisible();
   const confirm = screen.getByRole("button", { name: "申し込む内容を確かめる" });
   const dialog = screen.getByRole("dialog");
 

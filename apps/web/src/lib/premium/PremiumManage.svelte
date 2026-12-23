@@ -126,6 +126,12 @@
         </Button>
       {/if}
     </form>
+    {#if summary.kind === "canceling"}
+      <p class="small">
+        続けるときは、開いた Stripe
+        の画面で「プランを再度有効にする」を押し、次の画面でもう一度「プランを再度有効にする」を押します。
+      </p>
+    {/if}
   {:else}
     <p>いまは Stripe の画面を開けません。時間をおいてもう一度開いてください。</p>
   {/if}
