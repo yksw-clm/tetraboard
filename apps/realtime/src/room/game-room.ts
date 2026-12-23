@@ -105,6 +105,8 @@ import {
 const ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;
 const PRESENCE_CHECK_MS = 5 * 60 * 1000;
 const ARCHIVE_RETRY_MS = 10_000;
+/** 保存の確定のあと、前の手の送信に番を譲る時間。 */
+const OUTPUT_FLUSH_YIELD_MS = 20;
 const MAX_ARCHIVE_RETRY_MS = 60 * 60 * 1000;
 const MAX_SOCKET_MESSAGE_SIZE = 8192;
 const MESSAGE_LIMIT_LOG_INTERVAL_MS = 60_000;
@@ -987,6 +989,16 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     }
   }
 
+  #hasDueCpuTurn(): boolean {
+    const room = this.#room;
+    if (room === null || (room.rated === null && room.game.cpu === undefined)) return false;
+    const now = Date.now();
+    return [...this.#cpuTurns].some(
+      ([seat, turn]) =>
+        (turn.since ?? now) <= now && this.#cpuTurnReady(room, seat, turn.failedVersion),
+    );
+  }
+
   #cpuTurnReady(room: LoadedRoom, seat: Seat, failedVersion: string | undefined): boolean {
     return (
       failedVersion === undefined ||
@@ -995,6 +1007,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   }
 
   async #playCpuTurn(): Promise<number | undefined> {
+    if (!this.#hasDueCpuTurn()) return;
+    // 前の手（人間の手も）の配信は、保存が確定するまで output gate で止まる。確定の知らせも送信も、
+    // isolate の同じ 1 本の処理で進むので、すぐ同期の計算を始めると、計算が終わるまで配信が出ない。
+    // そこで、確定を待ってから考える。sync() の続きが送信より先に走るおそれがあるため、短く譲って
+    // 送信の番を先に回す（手元の workerd では起きず確かめられないので、本番の測りで確かめる）。
+    await this.ctx.storage.sync();
+    await scheduler.wait(OUTPUT_FLUSH_YIELD_MS);
+    // I/O のあとなので、ここで読む時刻は本番でも新しい。
+    const flushedAt = Date.now();
     const room = this.#room;
     if (room === null || (room.rated === null && room.game.cpu === undefined)) return;
     const ctx = decideContext();
@@ -1010,7 +1031,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     if (occupant?.kind !== "cpu") return;
     const view = room.game.view(room.state, { kind: "seat", seat });
     const version = gameVersion(view);
-    const base = turn.since ?? this.#alarmStartedAt ?? ctx.now;
+    // 間は、前の手の配信が外へ出た時刻に近い値から数える。人間の操作などで手番になったときは、
+    // その時刻（保存と同時）を使う。CPU が続くときと起き直したときは、配信を外へ出した後の時刻を使う。
+    const base = turn.since ?? flushedAt;
     // 思考後の Workers の時計は、次の手の間隔の基準に使えない。
     this.#cpuThoughtInAlarm = true;
     let action: unknown = null;
