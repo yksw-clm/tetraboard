@@ -234,11 +234,15 @@ CI は D1 のマイグレーションを当て、realtime、画面の順で Work
 
 realtime のビルド出力の指紋が、いま 100% で動いている版のメッセージと同じなら、CI は realtime を飛ばして画面を上げます。稼働中の版や指紋が読めないときは realtime を上げます。判断と理由は実行の **Summary** に出ます（[ADR 0140](adr/0140-realtime-deploy-skip-and-delay.md)）。**Actions → Deploy staging → Run workflow** で `realtime: force` を選ぶと必ず上げます。
 
-CI の Durable Object のコードの入れ替えは `deferred` で最大 3600 秒待ちます（Cloudflare の既定は 300 秒）。待っている間、動いているルームは前の版のコードで、画面と realtime の新しい Worker からの呼び出しを受けます。1 時間のうちに何度か上げると、動いているルームには 2 つ以上前の版が残ることがあります。
+CI の Durable Object のコードの入れ替えは `deferred` で最大 3600 秒待ちます（Cloudflare の既定は 300 秒）。待っている間、動いているルームは前の版のコードで、画面と realtime の新しい Worker からの呼び出しを受けます。
 
-- D1 のマイグレーションは、まだ入れ替わっていないかもしれない版（直前 1 時間のうちに上げた版）すべてのコードでも動くようにします。列や表は先に足せます。削除、改名、意味の変更は、古い列や表を使うのをやめる PR を先に出し、その版のデプロイが成功してから 1 時間以上たってから、削除などの PR をマージします。
-- **画面と realtime の Worker から Durable Object を呼ぶ RPC と fetch は、まだ入れ替わっていないかもしれない版（直前 1 時間のうちに上げた版）すべての Durable Object でも動くようにします。** メソッドや引数を足すときは古い版が知らなくても動くようにします。削除や意味の変更は、呼び出し側が使うのをやめた版のデプロイが成功してから 1 時間以上たってから、その PR をマージします。
-- 本番では、使うのをやめる変更と消す変更を同じ 1 回のデプロイに入れません。消す変更は、使うのをやめた版を本番に上げてから 1 時間以上たってから、別のデプロイで上げます。1 時間はステージングと本番のそれぞれで数えます。
+本番を開くまで（[切り替え](cutover.md)の手順 9 の付け替えまで）は、前の版との互換のために PR を分けたり、マージを待ったりしません。ステージングと開く前の本番では、動いているルームが切れたり、開いたままのタブの読み込み直しが要ったりすることを受け入れます。開く前に `main` に入った変更は、本番に一緒に上げてよいです（[ADR 0158](adr/0158-no-wait-before-launch.md)）。
+
+本番を開いてからは、本番のデプロイに次を当てます。ステージングのためのマージの待ちは求めません。
+
+- D1 のマイグレーションと、画面と realtime の Worker から Durable Object を呼ぶ RPC と fetch は、前の本番のデプロイの版でも動くようにします。列や表、メソッドや引数は、前の版が知らなくても動く形で足します。
+- 前の本番の版が使う列や表、呼ぶ形を消す・意味を変える PR は、本文に `prod-split-after: #<使うのをやめた PR の番号>` の行を書きます。
+- 使うのをやめる変更と消す変更を、同じ 1 回の本番のデプロイに入れません。消す変更は、使うのをやめた版を本番に上げてから 1 時間以上たってから、別のデプロイで上げます（[realtime のデプロイ](#realtime-のデプロイ)の手順 5）。
 - Durable Object の SQLite にあるルームの表の移行も同じ順序で行います。
 - route やカスタムドメインを変えるとき、Cron の予定（realtime の `triggers` の `scheduled`）を足す・変えるとき、Durable Object の class を追加、改名、削除するとき、ログの設定（`observability`）を変えるときは、オーナーが対象アプリで `cf deploy --mode staging` を実行します。画面では、初回と同じように `bun run build --mode staging` のあと `cf deploy --prebuilt --mode staging` を実行します。CI の `versions create` ではログの設定が反映されないため、[監視とエラーの知らせ](monitoring.md)の設定にはこの手順を使います。CI が Durable Object の class の変更で失敗した場合も、同じ手順で反映します。初回と同じように、先に `--dry-run` で変更を確かめます。
 
@@ -257,9 +261,15 @@ realtime の Worker の版を上げると、ルームの Durable Object が新�
 2. `--durable-objects-code-update-mode deferred --durable-objects-code-update-max-delay 3600` を付けます。`--durable-objects-code-update-mode immediate` は、すぐ直さないと困る誤りのときだけ使います。そのときは、全部のルームの接続が一度に切れます。
 3. 上げてから 10 分ほど、[監視](monitoring.md)の B と、画面と realtime の Worker の状態コード 429 の数を見ます。上限の binding はダッシュボードに出ないので、429 の数で見ます。
 4. 続けて何度も上げません。
-5. 上げる範囲に、列や表、Durable Object を呼ぶ形を消す変更が入るときは、それを使うのをやめた変更が前の本番のデプロイで入り、その時刻から 1 時間以上たっていることを確かめます。同じ 1 回に両方が入るなら、消す変更の手前までを先に上げ、1 時間以上たってから残りを上げます。
+5. 本番の realtime と画面の `cf deploy` には、開く前も含めて `--message "commit:$(git rev-parse HEAD)"` を付け、上げたコミットを版に残します。本番を開いたあとは、上げる前に、前の本番のデプロイからの範囲に消す変更がないかを確かめます。`cf workers deployments list` と `cf workers versions get` で、前の本番の版のメッセージ（コミット）とデプロイの時刻を読み、リポジトリのルートで次を流して印の PR を出します。
 
-ステージングは `main` にマージするたびに CI が上げます。ステージングで人が対局を試している間は、マージの時刻に気をつけます。
+   ```sh
+   git log --format=%s '<前のコミット>..HEAD' | sed -nE 's/.*\(#([0-9]+)\)$/\1/p' | while read -r n; do gh pr view "$n" --json number,title,body --jq 'select(.body | test("^prod-split-after:"; "m")) | "#\(.number) \(.title)"'; done
+   ```
+
+   印の PR が指す PR が同じ範囲に入っているか、前の本番のデプロイから 1 時間たっていないときは、印の PR の手前のコミットまでを先に上げ、1 時間以上たってから残りを上げます。
+
+ステージングは `main` にマージするたびに CI が上げます。
 
 ## 前の版に戻す
 
