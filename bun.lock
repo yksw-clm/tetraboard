@@ -43,6 +43,7 @@
         "@tetraboard/reversi": "workspace:*",
         "@tetraboard/shogi": "workspace:*",
         "@tetraboard/short-id": "workspace:*",
+        "@tetraboard/tournament": "workspace:*",
         "@tetraboard/usage-events": "workspace:*",
       },
       "devDependencies": {

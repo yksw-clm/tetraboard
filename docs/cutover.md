@@ -229,6 +229,29 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - **止める:** 【オーナー】`UPDATE guest_cleanup SET state = 'off', updated_at = <今のミリ秒> WHERE id = 1` を流す。次の回から何もしない。デプロイは要らない。カーソルは残るので、入れ直すと続きから見る。
 - ステージングも同じ文で入れ、同じ文で止める。`since` はステージングで入れる時刻にする。
 
+## 毎週の大会を開く
+
+本番は `packages/deploy-env/index.ts` の `weeklyTournaments` を `"closed"` のままデプロイする。本番の realtime の定期処理のログに `weekly tournaments: closed` が出る。ステージングと手元は開いた状態で使う。
+
+- **いつ:** 対局の段で旧版の大会を移し、「[切り替えのあとに確かめること](#切り替えのあとに確かめること)」が済んでから開く。大会の番号を旧版の続きにするためである。先に作ると旧版の大会の番号とぶつかる。開く PR は、閉じた状態で毎週の大会の作成を入れる PR より先にマージしない。上の条件を満たすまでもマージしない。本番は `main` から手でデプロイするため、先に入っていると旧版の大会を移す前に番号を取る。
+- **開く前に確かめる:** 【作業者】次の順に流す。1 つ目が 0、2 つ目が旧版の大会の最大の番号と同じ、3 つ目が 1 行であることを確かめる。
+
+  ```sql
+  SELECT count(*) FROM tournaments;
+  SELECT max(number) FROM legacy_tournaments;
+  SELECT name FROM d1_migrations WHERE name = '0044_tournaments.sql';
+  ```
+
+- **開く:** 【作業者】`packages/deploy-env/index.ts` の本番の `weeklyTournaments` を `"open"` にし、`apps/realtime/test/cloudflare.config.test.ts` の期待も直す PR を出す。【オーナー】マージしたら、[realtime のデプロイ](deploy.md#realtime-のデプロイ)の手順で本番の realtime を上げる。
+- **開いたあと:** 【作業者】次の毎時 23 分の定期処理のログに `weekly tournaments created: N` が出ることを確かめる。次の文を流し、新版の最小の番号が旧版の最大の番号 + 1 であることを確かめる。
+
+  ```sql
+  SELECT (SELECT min(number) FROM tournaments) AS first_number,
+         (SELECT coalesce(max(number), 0) + 1 FROM legacy_tournaments) AS expected_number;
+  ```
+
+- **止める:** 【作業者】本番の `weeklyTournaments` を `"closed"` に戻し、テストの期待も戻す PR を出す。【オーナー】本番の realtime を上げる。作った行は残し、回を取りやめるときは管理画面で中止する。
+
 ## 戻し方
 
 | 時点                                             | 戻し方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 失うもの                                                                                     |

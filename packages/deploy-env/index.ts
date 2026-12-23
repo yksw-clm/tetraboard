@@ -35,6 +35,8 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     realtimeName,
     // 対局が終わってルームが休止するまで待ち、デプロイで接続が切れるルームを減らす（docs/deploy.md）。
     realtimeCodeUpdateMaxDelaySeconds: 3600,
+    // 旧版の大会を移すまでは本番で番号を振らない（docs/cutover.md）。
+    weeklyTournaments: environment === "prod" ? ("closed" as const) : ("open" as const),
     coverUploads: environment === "prod" ? ("closed" as const) : ("open" as const),
     avatarUploads: environment === "prod" ? ("closed" as const) : ("open" as const),
     premiumCheckout: "closed" as const,

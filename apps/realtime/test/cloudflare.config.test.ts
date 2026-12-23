@@ -36,6 +36,7 @@ test.each([
   expect(worker.triggers).toEqual(staging ? [stagingRoute, cron] : [cron]);
   expect(worker.env.DB.name).toBe(dbName);
   expect(worker.env.DB.id).toBe(dbId);
+  expect(worker.env.WEEKLY_TOURNAMENTS.value).toBe(environment === "prod" ? "closed" : "open");
   const usageDataset = environment === "prod" ? undefined : `tetraboard_${environment}_events`;
   expect(worker.env.USAGE_EVENTS?.name).toBe(usageDataset);
   expect(worker.env.WS_RATE_LIMITER.namespace).toBe(staging ? "2001" : "1001");
