@@ -70,7 +70,7 @@ function validate(input: SourceResult) {
   if (text(12) === "VP8X" && ((input[20] ?? 0) & 0x02) !== 0) return "unreadable";
   const bytes = normalizeImageBytes(input);
   if (!bytes) return "unreadable";
-  const checked = checkImage(bytes, avatarKind);
+  const checked = checkImage(bytes, { size: avatarKind.size, formats: ["webp"] });
   if (!checked) return checkImageFormat(bytes) ? "wrong_size" : "unreadable";
   if (bytes.length > avatarMaxBytes) return "too_large";
   return { bytes, format: checked.format };

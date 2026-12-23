@@ -12,7 +12,7 @@ import { avatarPresets } from "#lib/profile/avatars.ts";
 import { PUT } from "../../../routes/api/account/profile/+server";
 import { avatarKey, avatarMaxBytes, avatarUploadLimit, avatarUploadWindow } from "./avatars";
 import { sweepImages } from "./sweep";
-import { png, vp8, webp } from "./test-image";
+import { jpeg, png, vp8, webp } from "./test-image";
 
 const uploadUrl = new URL("https://example.com/api/account/images/avatars");
 afterEach(async () => {
@@ -160,6 +160,30 @@ test("R2 へ書けなければ行を取り消す", async () => {
   ).toBeNull();
 });
 
+test("JPEG のアイコンを .jpg に置いて配信し、Exif 付きは断る", async () => {
+  const { member } = await accounts("jpeg");
+  const bytes = jpeg();
+  const response = await post(member, bytes, uploadUrl.origin, "192.0.2.4");
+  expect(response.status).toBe(201);
+  const { id } = (await response.json()) as { id: string };
+  expect(
+    await env.DB.prepare("SELECT format FROM avatar_images WHERE id = ?").bind(id).first("format"),
+  ).toBe("jpeg");
+  expect((await env.IMAGE_BUCKET.head(`avatars/${id}.jpg`))?.httpMetadata?.contentType).toBe(
+    "image/jpeg",
+  );
+  expect((await putProfile(member, id)).status).toBe(200);
+  const delivered = await get(id);
+  expect(delivered.status).toBe(200);
+  expect(delivered.headers.get("Content-Type")).toBe("image/jpeg");
+  expect(new Uint8Array(await delivered.arrayBuffer())).toEqual(bytes);
+  await error(
+    await post(member, jpeg({ exif: true }), uploadUrl.origin, "192.0.2.4"),
+    400,
+    "invalid_image",
+  );
+});
+
 test("移した画像を直近のアップロードに数えず、退役時は待たずに片付ける", async () => {
   const { member } = await accounts("legacy-origin");
   const now = Date.now();
@@ -191,15 +215,16 @@ async function image(
   accountId: string,
   created = 0,
   retired: number | null = null,
+  format: "webp" | "jpeg" = "webp",
 ) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, 'webp', ?, ?, ?)",
+    "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, ?, ?, ?, ?)",
   )
-    .bind(id, accountId, state, created, retired)
+    .bind(id, accountId, format, state, created, retired)
     .run();
-  const key = avatarKey(id, "webp");
-  const object = await env.IMAGE_BUCKET.put(key, webp(vp8()));
+  const key = format === "jpeg" ? `avatars/${id}.jpg` : avatarKey(id, "webp");
+  const object = await env.IMAGE_BUCKET.put(key, format === "jpeg" ? jpeg() : webp(vp8()));
   return { id, key, etag: object!.httpEtag };
 }
 
@@ -384,20 +409,25 @@ function preview(id: string, admin?: string) {
   return adminGet({ params: { id }, locals: { admin } } as Parameters<typeof adminGet>[0]);
 }
 
-test("管理者は退役した画像をキャッシュなしで読める", async () => {
-  const retired = await image("retired", "avatar-admin-preview");
-  expect((await preview(retired.id)).status).toBe(404);
-  expect((await preview("unknown", "admin")).status).toBe(404);
-  const response = await preview(retired.id, "admin");
-  expect(response.status).toBe(200);
-  expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(response.headers.get("Content-Type")).toBe("image/webp");
-  expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
-  expect(response.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
-  expect(new Uint8Array(await response.arrayBuffer())).toEqual(webp(vp8()));
-  await env.IMAGE_BUCKET.delete(retired.key);
-  expect((await preview(retired.id, "admin")).status).toBe(404);
-});
+test.each(["webp", "jpeg"] as const)(
+  "管理者は退役した %s をキャッシュなしで読める",
+  async (format) => {
+    const retired = await image("retired", "avatar-admin-preview", 0, 1, format);
+    expect((await preview(retired.id)).status).toBe(404);
+    expect((await preview("unknown", "admin")).status).toBe(404);
+    const response = await preview(retired.id, "admin");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Content-Type")).toBe(`image/${format}`);
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(
+      format === "jpeg" ? jpeg() : webp(vp8()),
+    );
+    await env.IMAGE_BUCKET.delete(retired.key);
+    expect((await preview(retired.id, "admin")).status).toBe(404);
+  },
+);
 
 test("30 日以内の未対応の「不適切なアイコン」の通報が指す退役画像は、退会した人のものを除いて残す", async () => {
   const now = 40 * 86_400_000;
@@ -408,16 +438,17 @@ test("30 日以内の未対応の「不適切なアイコン」の通報が指�
   const resolved = await image("retired", owner, 0, 1);
   const withdrawn = await image("retired", deleted, 0, 1);
   const otherReason = await image("retired", owner, 0, 1);
+  const oldJpeg = await image("retired", owner, 0, 1, "jpeg");
   await env.DB.batch([
     env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, ?)").bind(deleted, now),
-    ...[keep, old, resolved, withdrawn, otherReason].map(({ id }, index) =>
+    ...[keep, old, resolved, withdrawn, otherReason, oldJpeg].map(({ id }, index) =>
       env.DB.prepare(`
         INSERT INTO reports (id, reporter_id, target_kind, target_id, snapshot, reason, status, dedup_key, created_at, avatar_image)
         VALUES (?1, 'viewer', 'account', 'reported', '{}', ?4, ?2, ?1, ?3, ?1)
       `).bind(
         id,
         index === 2 ? "resolved" : "open",
-        index === 1 ? now - 30 * 86_400_000 - 1 : now,
+        index === 1 || index === 5 ? now - 30 * 86_400_000 - 1 : now,
         index === 4 ? "harassment" : "inappropriate_avatar",
       ),
     ),
@@ -427,7 +458,7 @@ test("30 日以内の未対応の「不適切なアイコン」の通報が指�
   expect(
     await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(keep.id).first("id"),
   ).toBe(keep.id);
-  for (const { id, key } of [old, resolved, withdrawn, otherReason]) {
+  for (const { id, key } of [old, resolved, withdrawn, otherReason, oldJpeg]) {
     expect(await env.IMAGE_BUCKET.head(key)).toBeNull();
     expect(
       await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(id).first(),

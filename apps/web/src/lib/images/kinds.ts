@@ -7,7 +7,7 @@ export const avatarKind = {
   prefix: "avatars",
   size: { width: 256, height: 256 },
   maxBytes: 256 * 1024,
-  formats: ["webp", "png"],
+  formats: ["webp", "png", "jpeg"],
   uploadLimit: 5,
   column: "avatar_image",
   binding: "AVATAR_UPLOADS",
