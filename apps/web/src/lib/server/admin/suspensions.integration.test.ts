@@ -1,6 +1,6 @@
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { env, withEnv } from "cloudflare:workers";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { actions as userActions } from "../../../routes/admin/users/[id]/+page.server";
 import { actions as reportActions } from "../../../routes/admin/reports/+page.server";
 import { createGuest, resolveSession } from "../account/session";
@@ -355,6 +355,12 @@ test("止めたときと保存し直したときに本人と統合元の席を�
   suspendPlayer.mockResolvedValue({ ok: false, error: { code: "room_not_found" } });
   expect(await moderateSuspension(db, bindings, { ...options, now: now + 10 })).toBeNull();
   expect(suspendPlayer.mock.calls).toEqual([[{ playerId: id }], [{ playerId: source }]]);
+
+  // 待ち行列に届かなくても、席を外せていれば失敗にしない。
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+  endSession.mockRejectedValueOnce(new Error("endSession"));
+  expect(await moderateSuspension(db, bindings, { ...options, now: now + 20 })).toBeNull();
 });
 
 test.each(["user", "report"] as const)(

@@ -272,8 +272,8 @@ export async function moderateSuspension(
     try {
       await queues.getByName("rated").endSession({ playerId: id });
     } catch {
+      // まだ入れ替わっていない版の待ち行列はこのメソッドを持たないので、席を外せたかの結果には入れない。
       logError("room_suspend_failed", { entry: "MatchQueue.endSession" });
-      return { seatRemovalFailed: true } as const;
     }
     if (!seatsRemoved) return { seatRemovalFailed: true } as const;
   }
