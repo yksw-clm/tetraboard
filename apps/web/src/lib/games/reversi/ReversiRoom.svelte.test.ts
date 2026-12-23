@@ -1,4 +1,5 @@
 import { reversi, type ReversiState } from "@tetraboard/reversi";
+import { invalidateAll } from "$app/navigation";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -12,20 +13,29 @@ import "@tetraboard/ui/tokens.css";
 const transport = vi.hoisted(() => ({
   snapshot: undefined as ((value: RoomSnapshot, offset: number) => void) | undefined,
   ready: undefined as ((value: boolean) => void) | undefined,
+  notFound: undefined as (() => void) | undefined,
+  closed: undefined as (() => void) | undefined,
   act: vi.fn<(action: unknown) => void>(),
   send: vi.fn<(command: unknown) => void>(),
 }));
-vi.mock("$app/navigation", () => ({ goto: vi.fn<() => void>() }));
+vi.mock("$app/navigation", () => ({
+  goto: vi.fn<() => void>(),
+  invalidateAll: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+}));
 vi.mock("#lib/room/connection.ts", () => ({
   connectRoom: (
     _id: string,
     events: {
       snapshot: typeof transport.snapshot;
       connected: typeof transport.ready;
+      notFound: typeof transport.notFound;
+      closed: typeof transport.closed;
     },
   ) => {
     transport.snapshot = events.snapshot;
     transport.ready = events.connected;
+    transport.notFound = events.notFound;
+    transport.closed = events.closed;
     return { act: transport.act, send: transport.send, close: vi.fn<() => void>() };
   },
 }));
@@ -81,6 +91,18 @@ function receive(snapshot: RoomSnapshot) {
   transport.snapshot?.(snapshot, 0);
   transport.ready?.(true);
 }
+
+test.each([
+  ["notFound", "ルームが見つかりません"],
+  ["closed", "このルームは閉じました。"],
+] as const)("%s で読み込み直し、ページが残る場合は元の案内を表示する", async (event, message) => {
+  vi.mocked(invalidateAll).mockClear();
+  const screen = await render(RoomView, { roomId: "abc" });
+  transport[event]?.();
+  expect(invalidateAll).toHaveBeenCalledOnce();
+  const notice = event === "closed" ? screen.getByRole("status") : screen.getByRole("heading");
+  await expect.element(notice).toHaveTextContent(message);
+});
 
 test("参加できなかったお知らせは最初のスナップショットと接続の後も表示する", async () => {
   const notice = "満席になりました。観戦者として入りました。";

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import type { PlayerProfile } from "#lib/profile/players.ts";
-  import { goto, preloadData } from "$app/navigation";
+  import { goto, invalidateAll, preloadData } from "$app/navigation";
   import {
     CHAT_INTERVAL_MS,
     type ChatMessage,
@@ -124,9 +124,11 @@
       },
       notFound: () => {
         notFound = true;
+        if (roomId) void invalidateAll().catch(() => {});
       },
       closed: () => {
         closed = true;
+        if (roomId) void invalidateAll().catch(() => {});
       },
       stopped: (reason) => {
         stopped = reason;

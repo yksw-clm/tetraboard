@@ -11,6 +11,7 @@ declare global {
     interface Error {
       message: string;
       roomNotFound?: true;
+      matchPublicId?: string;
     }
     interface Locals {
       admin?: string;

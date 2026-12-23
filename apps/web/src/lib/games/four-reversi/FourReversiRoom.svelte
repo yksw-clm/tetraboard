@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { startingTime } from "#lib/room/presentation.ts";
+  import { startingLowTime, startingTime } from "#lib/room/presentation.ts";
   import { useStoneLookStyle } from "#lib/games/shared/stone-look.ts";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-reversi/settings";
@@ -113,6 +113,7 @@
     note: waitingNote(settings.mode, "石の色（黒・白・赤・青）"),
     ready: "全員が準備完了になると、石の色を決めて対局が始まります",
     startingTime: startingTime(settings.timeControl),
+    startingLow: startingLowTime(settings.timeControl),
   },
   seats: { order, notes, badge, resultBadge, clock: game?.clock },
   seatCount: snapshot.seatCount,
