@@ -1,6 +1,7 @@
 # 0140 realtime の中身が同じなら上げず、Durable Object の入れ替えを最大 1 時間待つ
 
 - 状態: 採用
+- 一部を [0158](0158-no-wait-before-launch.md) で変更: 決定 3 を本番を開くまで求めず、開いたあとは本番のデプロイだけに当てる
 - 変える ADR: [0016](0016-staging-deploy.md)（決定 4・5）、[0137](0137-reconnect-spread.md)（「状況」の、Durable Object の新しいコードを待つ最大の時間）
 - 日付: 2026-12-23
 
