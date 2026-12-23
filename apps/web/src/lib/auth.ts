@@ -8,6 +8,10 @@ export const providerLabels: Record<ProviderId, string> = {
   x: "X",
 };
 
+export function isProviderId(value: unknown): value is ProviderId {
+  return value === "google" || value === "discord" || value === "x";
+}
+
 export type Account =
   | { state: "none" }
   | { state: "guest"; id: string; profile: OwnProfile; premium?: true }

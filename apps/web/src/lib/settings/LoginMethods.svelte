@@ -1,3 +1,7 @@
+<script module lang="ts">
+  export type LoginMethodMessage = { text: string; tone: "ok" | "error" };
+</script>
+
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { providerLabels, type ProviderId } from "#lib/auth.ts";
@@ -6,8 +10,10 @@
   let {
     linked,
     action,
+    messages,
   }: {
     linked: ProviderId[];
+    messages?: Partial<Record<ProviderId, LoginMethodMessage>>;
     action?: Snippet<[{ provider: ProviderId; linked: boolean; last: boolean }]>;
   } = $props();
 
@@ -17,17 +23,31 @@
 <ul role="list">
   {#each providers as provider (provider)}
     {@const connected = linked.includes(provider)}
+    {@const message = messages?.[provider]}
     <li>
-      <span class="logo"><ProviderLogo {provider} /></span>
-      <span class="name">
-        <strong>{providerLabels[provider]}</strong>
-        <small class:connected>{connected ? "つながっています" : "つながっていません"}</small>
-      </span>
-      {@render action?.({ provider, linked: connected, last: connected && linked.length === 1 })}
+      <div class="method">
+        <span class="logo"><ProviderLogo {provider} /></span>
+        <span class="name">
+          <strong>{providerLabels[provider]}</strong>
+          <small class:connected>{connected ? "つながっています" : "つながっていません"}</small>
+        </span>
+        {@render action?.({ provider, linked: connected, last: connected && linked.length === 1 })}
+      </div>
+      {#if message}
+        <p
+          class="message"
+          class:success={message.tone === "ok"}
+          role={message.tone === "ok" ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      {/if}
     </li>
   {/each}
 </ul>
-{#if linked.length > 1}
+{#if linked.length === 1}
+  <p>最後のログイン方法は外せません。</p>
+{:else if linked.length > 1}
   <p>どれでも同じアカウントにログインできます。</p>
 {/if}
 
@@ -40,12 +60,21 @@
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-panel);
   }
-  li {
+  .method {
     display: flex;
     align-items: center;
     gap: var(--s3);
     min-height: var(--control-lg);
+  }
+  li {
     padding-block: var(--s2);
+  }
+  .message {
+    color: var(--c-danger);
+    margin: 0 0 var(--s2);
+  }
+  .message.success {
+    color: var(--c-accent-text);
   }
   li + li {
     border-top: var(--bw) solid var(--c-border);

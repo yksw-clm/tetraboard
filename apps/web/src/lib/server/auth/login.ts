@@ -44,7 +44,7 @@ export async function completeLogin({
   const removePrevious = db
     .prepare("DELETE FROM sessions WHERE token_hash = ? AND account_id = ?")
     .bind(previousHash, session?.accountId ?? null);
-  const signedIn = { location: "/login?error=signed_in", cookies: [] };
+  const signedIn = { location: `/login?error=signed_in&provider=${provider}`, cookies: [] };
   let accountId = await identity.first<string>("account_id");
 
   if (accountId === null) {

@@ -43,7 +43,12 @@ test.each([
   ],
   [
     "/login",
-    () => render(LoginPage, { params, form: null, data: { ...data, error: null, returnTo: "/" } }),
+    () =>
+      render(LoginPage, {
+        params,
+        form: null,
+        data: { ...data, error: null, provider: null, returnTo: "/" },
+      }),
   ],
   ["/login/merge", () => render(MergePage)],
   ["/settings/sound", () => render(SoundPage)],
