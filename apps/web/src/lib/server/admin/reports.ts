@@ -1,3 +1,4 @@
+import { isBoardId } from "#lib/board/id.ts";
 import type { ChatStampId, GameRoomRpc } from "@tetraboard/realtime-api";
 import { coverKind, imageKinds, type ImageKind } from "#lib/images/kinds.ts";
 import { resetName, type ReportStatus } from "#lib/admin/presentation.ts";
@@ -15,6 +16,7 @@ export function parseReportTarget(value: string | null): ReportTarget | null {
   const colon = value.indexOf(":");
   const kind = value.slice(0, colon);
   const id = value.slice(colon + 1);
+  if (kind === "board_post") return isBoardId(id) ? { kind, id: id.toLowerCase() } : null;
   return (kind === "room_name" || kind === "account" || kind === "chat_message") && id
     ? { kind, id }
     : null;
@@ -25,8 +27,9 @@ interface ReportRow {
   cover_image: string | null;
   target_kind: ReportTargetKind;
   target_id: string;
-  room_id: string;
-  game_id: string;
+  target_account_id: string | null;
+  room_id: string | null;
+  game_id: string | null;
   snapshot: string;
   created_at: number;
 }
@@ -41,6 +44,12 @@ interface ReportSnapshot {
   playerId?: string;
   text?: string;
   stamp?: ChatStampId;
+  body?: string;
+  createdAt?: number;
+  topicId?: number;
+  topicKind?: "tournament" | "free" | "match";
+  seq?: number;
+  title?: string | null;
   status: "waiting" | "playing" | "finished";
 }
 
@@ -124,7 +133,7 @@ export type Action =
 interface ActionRow {
   id: string;
   admin_id: string;
-  action: Action | "suspend" | "unsuspend";
+  action: Action | "suspend" | "unsuspend" | "board_ban" | "delete_board_post";
   memo: string | null;
   detail: string | null;
   created_at: number;
@@ -170,11 +179,11 @@ export async function reportDetails(
       : await db
           .prepare(`
     SELECT actions.id, actions.admin_id, actions.action, actions.memo, actions.created_at,
-      CASE WHEN actions.action = 'suspend' OR actions.created_at >= ?5 THEN actions.detail END AS detail
+      CASE WHEN actions.action IN ('suspend', 'board_ban', 'delete_board_post') OR actions.created_at >= ?5 THEN actions.detail END AS detail
     FROM moderation_actions AS actions
     WHERE (
       (actions.target_kind = ?1 AND actions.target_id = ?2)
-      OR (actions.action IN ('suspend', 'unsuspend') AND actions.id IN (
+      OR (actions.action IN ('suspend', 'unsuspend', 'board_ban') AND actions.id IN (
         SELECT action_id FROM reports WHERE target_kind = ?1 AND target_id = ?2
           AND status = ?4 AND created_at >= ?5 AND action_id IS NOT NULL
       ))
@@ -186,7 +195,7 @@ export async function reportDetails(
           .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status, cutoff)
           .all<ActionRow>();
   const item = present(latest);
-  const [players, currentCover] = await Promise.all([
+  const [players, currentCover, boardPost] = await Promise.all([
     loadPlayers(db, item.playerId ? [item.playerId] : []),
     // 公開の可否によらず、運営の操作で外れる画像を見せる。
     target.kind === "account"
@@ -197,6 +206,17 @@ export async function reportDetails(
           .bind(target.id)
           .first<string>(coverKind.column)
       : null,
+    target.kind === "board_post"
+      ? db
+          .prepare(`SELECT p.deleted_by, t.title, t.deleted_at AS topic_deleted_at
+          FROM board_posts p JOIN board_topics t ON t.id = p.topic_id WHERE p.id = ?`)
+          .bind(target.id)
+          .first<{
+            deleted_by: "author" | "admin" | "account_deleted" | null;
+            title: string | null;
+            topic_deleted_at: number | null;
+          }>()
+      : null,
   ]);
   const player = item.playerId ? players.get(item.playerId) : undefined;
   return {
@@ -204,6 +224,8 @@ export async function reportDetails(
     currentName: player?.name,
     currentAvatar: player?.avatar,
     currentCover,
+    boardPost,
+    boardAuthorId: target.kind === "board_post" ? latest.target_account_id : null,
     reports: results.map((row) => ({
       id: row.id,
       accountId: row.account_id,

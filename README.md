@@ -87,4 +87,5 @@ bun run dev                           # 画面（5173）と realtime（5174）�
 - D1 のバックアップと戻し方: [docs/d1-backup.md](docs/d1-backup.md)
 - 切り替えの門番: [docs/gatekeeper.md](docs/gatekeeper.md)
 - 監視とエラーの知らせ: [docs/monitoring.md](docs/monitoring.md)
+- 運営の手順（通報への対応）: [docs/moderation.md](docs/moderation.md)
 - ゲームの規則: [docs/rules/](docs/rules/)

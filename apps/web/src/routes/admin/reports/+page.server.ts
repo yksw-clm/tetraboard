@@ -1,3 +1,9 @@
+import {
+  boardReportAuthor,
+  moderateBoardBan,
+  readAdminBoardBan,
+} from "#lib/server/admin/board-bans.ts";
+import { deleteBoardPost } from "#lib/server/admin/board-posts.ts";
 import { avatarKind, coverKind, imageKinds } from "#lib/images/kinds.ts";
 import { env, waitUntil } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
@@ -54,7 +60,23 @@ export const load: PageServerLoad = async ({ url, locals }) => {
           seats: await readSuspensionSeats(env.DB, id),
         }
       : null;
-  return { status, list, selected, suspension };
+  const boardAuthor = selected?.boardAuthorId;
+  const boardState =
+    boardAuthor && status !== "dismissed"
+      ? await readAdminBoardBan(env.DB, boardAuthor, now, {
+          adminId: locals.admin,
+          admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
+        })
+      : null;
+  const boardPlayer =
+    boardAuthor && boardState && !boardState.blocked
+      ? (await loadPlayers(env.DB, [boardAuthor])).get(boardAuthor)
+      : undefined;
+  const boardBan =
+    boardAuthor && boardState && boardPlayer
+      ? { id: boardAuthor, state: boardState, name: boardPlayer.name, handle: boardPlayer.handle }
+      : null;
+  return { status, list, selected, suspension, boardBan };
 };
 
 function handleAction(action: Action) {
@@ -137,6 +159,53 @@ function handleSuspension(action: "suspend" | "unsuspend") {
 }
 
 export const actions = {
+  deleteBoardPost: async ({ request, locals }) => {
+    if (!locals.admin) error(404, "Not Found");
+    const form = await request.formData();
+    const value = form.get("target");
+    const target = parseReportTarget(typeof value === "string" ? value : null);
+    if (target?.kind !== "board_post")
+      return fail(400, { message: "通報の対象を選んでください。" });
+    const memo = parseReportNote(form.get("memo") ?? undefined, 500);
+    if (memo === undefined)
+      return fail(400, {
+        message: "運営メモは改行以外の制御文字を使わず、500 文字以内で入力してください。",
+      });
+    const now = Date.now();
+    if (!(await boardReportAuthor(env.DB, target.id, now)))
+      return fail(400, { message: "通報の対象を選んでください。" });
+    const deleted = await deleteBoardPost(env.DB, {
+      id: target.id,
+      adminId: locals.admin,
+      memo,
+      now,
+    });
+    if (!deleted) return fail(409, { message: "もう消えています。対応済みか却下にしてください。" });
+    redirect(303, reportsHref("resolved", target.kind, target.id));
+  },
+  boardBan: async ({ request, locals }) => {
+    if (!locals.admin) error(404, "Not Found");
+    const form = await request.formData();
+    const value = form.get("target");
+    const target = parseReportTarget(typeof value === "string" ? value : null);
+    if (target?.kind !== "board_post")
+      return fail(400, { message: "通報の対象を選んでください。" });
+    const now = Date.now();
+    const id = await boardReportAuthor(env.DB, target.id, now);
+    if (!id || form.get("accountId") !== id)
+      return fail(409, { message: "通報の対象をもう一度確かめてください。" });
+    const result = await moderateBoardBan(env.DB, {
+      id,
+      adminId: locals.admin,
+      admins: adminAccountIds(env.ADMIN_ACCOUNT_IDS),
+      action: "boardBan",
+      form,
+      now,
+      report: { kind: target.kind, id: target.id },
+    });
+    if (result) return result;
+    redirect(303, reportsHref("resolved", target.kind, target.id));
+  },
   suspend: handleSuspension("suspend"),
   unsuspend: handleSuspension("unsuspend"),
   resolve: handleAction("resolve"),

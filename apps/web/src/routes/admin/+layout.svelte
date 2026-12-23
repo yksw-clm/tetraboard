@@ -44,6 +44,9 @@
     >
       ユーザー
     </a>
+    <a href="/admin/board" aria-current={page.route.id === "/admin/board" ? "page" : undefined}>
+      掲示板
+    </a>
     <a href="/admin/images" aria-current={page.route.id === "/admin/images" ? "page" : undefined}>
       画像
     </a>

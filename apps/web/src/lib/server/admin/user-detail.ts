@@ -40,6 +40,9 @@ const reportsFor = (tab: "received" | "sent") =>
   `${tab === "received" ? "target_account_id" : "reporter_id"} IN (${accountIds}) AND created_at >= ?2`;
 const actionTargets = `(
   (target_kind = 'account' AND target_id IN (${accountIds}))
+  OR (target_kind = 'board_post' AND target_id IN (
+    SELECT id FROM board_posts WHERE author_account_id IN (${accountIds})
+  ))
   OR id IN (SELECT action_id FROM reports WHERE target_account_id IN (${accountIds}) AND action_id IS NOT NULL)
 )`;
 
@@ -130,7 +133,7 @@ export async function findAdminUser(
       const { results } = await db
         .prepare(`
         SELECT id, admin_id, action, target_kind, report_count, memo, created_at,
-          CASE WHEN action = 'suspend' OR created_at >= ?5 THEN detail END AS detail
+          CASE WHEN action IN ('suspend', 'board_ban', 'delete_board_post') OR created_at >= ?5 THEN detail END AS detail
         FROM moderation_actions WHERE created_at >= ?2 AND ${actionTargets} ${pageClause}
       `)
         .bind(id, actionCutoff, ...pageBindings, reportCutoff)
