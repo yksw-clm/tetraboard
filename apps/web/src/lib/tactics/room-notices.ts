@@ -60,7 +60,9 @@ export function trackTacticNotices(publish: (announcement?: TacticAnnouncement) 
       if (!tactic) return;
 
       const counted =
-        !!snapshot.rated || snapshot.seats.every((occupant) => occupant?.kind === "human");
+        !!snapshot.rated ||
+        !!snapshot.tournament ||
+        snapshot.seats.every((occupant) => occupant?.kind === "human");
       const key = ++index;
       function show(history: Set<TacticId> | null, selected: Tactic) {
         const first = history !== null && !history.has(selected.id);

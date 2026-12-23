@@ -598,6 +598,8 @@ test("統合元と本人が参加した大会をゲームごとに重複なく�
     { gameId: "four-reversi", count: 1 },
     { gameId: "four-shogi", count: 2 },
   ]);
+});
+
 function tacticsRequest(session: Session | null) {
   return getAccountTactics({
     locals: { session },
@@ -644,8 +646,7 @@ test("戦法は本人と統合元の数えるシングルスだけを順位ご�
   ]);
   expect(await readTactics(env.DB, own)).toEqual([
     { id: "tenshukaku", ranks: [1, 1, 0, 0] },
-    // 大会の局は、数える局に大会を足すとき（0172 のタスク 5b）まで数えない。
-    { id: "e-shape", ranks: [0, 1, 0, 0] },
+    { id: "e-shape", ranks: [0, 1, 0, 1] },
   ]);
   const response = await tacticsRequest({
     accountId: own,
