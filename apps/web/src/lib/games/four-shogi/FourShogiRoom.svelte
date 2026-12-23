@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { startingTime } from "#lib/room/presentation.ts";
   import { squareName } from "../shared/square";
   import * as rules from "@tetraboard/four-shogi/settings";
   import type { FourShogiView, Position, Side } from "@tetraboard/four-shogi";
@@ -200,7 +201,7 @@
     subtitle: labels.waitingSubtitle,
     note: waitingNote(settings.mode, "方角（南・西・北・東）"),
     ready: "全員が準備完了になると、方角を決めて対局が始まります",
-    startingTime: settings.timeControl.mainMs,
+    startingTime: startingTime(settings.timeControl),
   },
   seats: { order: seatOrder, notes, badge, clock: game?.clock },
   seatCount: snapshot.seatCount,

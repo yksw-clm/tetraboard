@@ -94,6 +94,10 @@ export function remainingTime(clock: DisplayClock, seat: number, serverTime: num
   const remaining = main - Math.max(0, serverTime - clock.running.since);
   return remaining > 0 ? remaining : Math.max(0, clock.timeControl.byoyomiMs + remaining);
 }
+/** 始まる前の席の札に出す時間。持ち時間がなければ秒読みを出す（remainingTime と同じ考え）。 */
+export function startingTime(timeControl: { mainMs: number; byoyomiMs: number }): number {
+  return timeControl.mainMs || timeControl.byoyomiMs;
+}
 export function formatTime(ms: number): string {
   const seconds = Math.ceil(ms / 1000);
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -155,6 +159,7 @@ export function statusText({
   myTurn,
   detail,
   currentName,
+  rated = false,
 }: {
   /** ルームが閉じたか。ほかのどの文よりも先に出す。 */
   closed?: boolean;
@@ -177,6 +182,8 @@ export function statusText({
   myTurn: boolean;
   detail?: string;
   currentName?: string;
+  /** レート戦のルームか。席は決まっていて、準備完了なしに、対局者がそろうと始まる（ADR 0121）。 */
+  rated?: boolean;
 }): string {
   if (closed) return ROOM_CLOSED_TEXT;
   if (stopped) return STOPPED_TEXT[stopped].text;
@@ -188,6 +195,7 @@ export function statusText({
     if (startsAt !== null) {
       return `${prefix}${countdownSeconds(startsAt, serverTime)} 秒後に始まります`;
     }
+    if (rated) return `${prefix}対局者がそろうと始まります`;
     if (!allSeated) return `空き席に友達${cpuAvailable ? "か CPU " : ""}が入ると始められます`;
     if (ownReady) return `ほかの人を待っています（${readyCount}/${seatCount}人）`;
     return `${prefix}${waitingReady}`;
