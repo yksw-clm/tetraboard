@@ -124,7 +124,7 @@
       {length} / {FEEDBACK_BODY_MAX}
     </p>
     <p id="rating-note">
-      ひとことは、ブラウザの種類、画面の大きさ、このページの場所と一緒に送ります。
+      星とひとことは、ブラウザの種類、画面の大きさ、このページの場所と一緒に送ります。
     </p>
     <div class="actions">
       <Button size="small" onclick={close}>閉じる</Button>

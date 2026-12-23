@@ -1140,6 +1140,11 @@ test("3 局目の練習で結果を閉じ、ゲストとして星とひとこと
     matchKind: "practice",
     page: location.pathname,
   });
+  await expect
+    .element(region.getByRole("textbox"))
+    .toHaveAccessibleDescription(
+      /星とひとことは、ブラウザの種類、画面の大きさ、このページの場所と一緒に送ります。/,
+    );
   await region.getByRole("textbox").fill(" 楽しい ");
   await region.getByRole("button", { name: "ひとことを送る" }).click();
   expect(requests).toHaveBeenLastCalledWith(

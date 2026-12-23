@@ -93,10 +93,19 @@
 </div>
 {#if xPrimary}
   {#if url === null}
-    <Button size="large" variant="primary" disabled>{xLabel}</Button>
+    <Button class="share-x" size="large" variant="primary" disabled>
+      {@render xIcon()}{xLabel}
+    </Button>
   {:else}
-    <Button size="large" variant="primary" href={xUrl} target="_blank" rel="noopener noreferrer">
-      {xLabel}
+    <Button
+      class="share-x"
+      size="large"
+      variant="primary"
+      href={xUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {@render xIcon()}{xLabel}
     </Button>
   {/if}
 {:else}
@@ -193,17 +202,20 @@
   .two-columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .preview ~ :global(.share-x),
   .apps :global(.button) {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: var(--s1);
+  }
+  .apps :global(.button) {
     padding-inline: var(--s1);
     font-size: var(--fs-note);
   }
   svg {
-    width: var(--share-icon);
-    height: var(--share-icon);
+    width: var(--share-icon, 18px);
+    height: var(--share-icon, 18px);
     flex: none;
     fill: none;
     stroke: currentColor;

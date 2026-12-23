@@ -256,7 +256,8 @@
   />
   {#if playGame}
     <section class="play-bar" aria-label="このゲームを遊ぶ">
-      <span>{playGame.name}は登録なしですぐ遊べます。</span>
+      <span class="lead">{playGame.name}は登録なしですぐ遊べます。</span>
+      <span class="lead short">登録なしですぐ遊べます。</span>
       <Button size="small" variant="primary" href={"/games/" + gameId}>
         {playGame.name}を遊ぶ
       </Button>
@@ -344,12 +345,25 @@
     background: var(--c-surface);
     border-bottom: var(--bw) solid var(--c-border);
     white-space: nowrap;
+    container-type: inline-size;
   }
-  .play-bar span {
+  .lead {
     font-size: var(--fs-note);
   }
-  @media (max-width: 560px) {
-    .play-bar span {
+  .short {
+    display: none;
+  }
+  /* 狭い幅ではゲーム名を説明から外し、ボタンの名前は省かない。 */
+  @container (max-width: 560px) {
+    .lead {
+      display: none;
+    }
+    .short {
+      display: inline;
+    }
+  }
+  @container (max-width: 340px) {
+    .short {
       display: none;
     }
   }
