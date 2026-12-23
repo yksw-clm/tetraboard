@@ -1,6 +1,7 @@
 # 0132 Premium の申し込みのページと契約の管理
 
 - 状態: 採用
+- 一部を [0135](0135-premium-ended-at.md) で変更: `premium_subscriptions` に `ended_at` を足し、終わった日をそこから出す
 - 日付: 2026-12-23
 
 ## 状況

@@ -16,10 +16,10 @@ async function customer() {
   ]);
 }
 
-function subscription(status: string, periodEnd = end, cancel = 0) {
+function subscription(status: string, periodEnd = end, cancel = 0, endedAt: number | null = null) {
   return env.DB.prepare(
-    "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at) VALUES (?, ?, ?, 'year', ?, ?, ?, 0)",
-  ).bind(`sub_${status}${periodEnd}`, accountId, status, start, periodEnd, cancel);
+    "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at, ended_at) VALUES (?, ?, ?, 'year', ?, ?, ?, 0, ?)",
+  ).bind(`sub_${status}${periodEnd}`, accountId, status, start, periodEnd, cancel, endedAt);
 }
 
 function remove(status: string) {
@@ -85,6 +85,24 @@ test("払い済み、支払い待ち、支払い停止、終了の順で、同�
   expect(await read()).toMatchObject({ kind: "unpaid" });
   await remove("unpaid").run();
   expect(await read()).toEqual({ kind: "ended", endedAt: 500 });
+});
+
+test("終わった日は契約が終わった時刻で、期間の終わりで終わった契約と古い行は期間の終わり", async () => {
+  await customer();
+  await subscription("canceled", end, 0, 150).run();
+  expect(await read()).toEqual({ kind: "ended", endedAt: 150 });
+  await remove("canceled").run();
+  await subscription("canceled", end, 0, end).run();
+  expect(await read()).toEqual({ kind: "ended", endedAt: end });
+  await remove("canceled").run();
+  await subscription("canceled", end).run();
+  expect(await read()).toEqual({ kind: "ended", endedAt: end });
+});
+
+test("終わった契約が複数あれば、終わった時刻が新しいものを読む", async () => {
+  await customer();
+  await env.DB.batch([subscription("canceled", 300, 0, 120), subscription("canceled", 250)]);
+  expect(await read()).toEqual({ kind: "ended", endedAt: 250 });
 });
 
 test("支払いの猶予の期限ちょうどから日付を出さない", async () => {

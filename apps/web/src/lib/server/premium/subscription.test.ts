@@ -69,8 +69,13 @@ test("項目の期間と拡張された顧客を読み、不正なデータを�
     currentPeriodStart: 2000,
     currentPeriodEnd: 3000,
     cancelAtPeriodEnd: false,
+    endedAt: null,
     created: 1,
   });
+  expect(parseSubscription({ ...fixture(), status: "canceled", ended_at: 2 })).toMatchObject({
+    endedAt: 2000,
+  });
+  expect(parseSubscription({ ...fixture(), ended_at: "2" })).toBeNull();
   expect(parseSubscription({ ...fixture(), items: { data: [] } })).toBeNull();
   expect(parseSubscription(fixture("week"))).toBeNull();
 });
@@ -113,6 +118,7 @@ test("同じ時刻の書き込みは同じ行を残し、年への切り替え�
       cancel_at_period_end: 0,
       updated_at: 10,
       scheduled_plan: null,
+      ended_at: null,
     },
   ]);
   expect(await sync()).toMatchObject({ kind: "written", accountId });
@@ -125,7 +131,27 @@ test("同じ時刻の書き込みは同じ行を残し、年への切り替え�
   expect(await rows()).toMatchObject([{ cancel_at_period_end: 0 }]);
   fake.subscriptions.set(subscriptionId, { ...fixture("year"), status: "canceled" });
   await sync(30);
-  expect(await rows()).toMatchObject([{ status: "canceled", updated_at: 30 }]);
+  expect(await rows()).toMatchObject([{ status: "canceled", updated_at: 30, ended_at: null }]);
+});
+
+test("期間の途中で終わった時刻を写し、出来事の順番が前後しても消さない", async () => {
+  const { fake, sync } = setup();
+  await addOwner();
+  await sync(10);
+  const held = fake.holdNext();
+  const older = sync(20);
+  await held.started;
+  try {
+    fake.subscriptions.set(subscriptionId, { ...fixture(), status: "canceled", ended_at: 2 });
+    expect(await sync(30)).toMatchObject({ kind: "written", accountId });
+  } finally {
+    held.release();
+  }
+  expect(await older).toMatchObject({ kind: "stale", accountId });
+  expect(await rows()).toMatchObject([{ status: "canceled", ended_at: 2000, updated_at: 30 }]);
+  fake.subscriptions.set(subscriptionId, { ...fixture(), status: "canceled" });
+  await sync(40);
+  expect(await rows()).toMatchObject([{ status: "canceled", ended_at: 2000, updated_at: 40 }]);
 });
 
 test("先に取りに行った古い内容があとで届いても上書きしない", async () => {

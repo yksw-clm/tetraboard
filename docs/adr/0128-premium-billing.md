@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0132](0132-premium-page.md) で変更: `premium_subscriptions` に `scheduled_plan` を足し、契約のスケジュールの出来事も受ける
+- 一部を [0135](0135-premium-ended-at.md) で変更: `premium_subscriptions` に `ended_at` を足し、終わった日をそこから出す
 - 日付: 2026-12-23
 
 ## 状況
