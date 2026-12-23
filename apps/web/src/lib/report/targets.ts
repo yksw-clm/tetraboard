@@ -12,13 +12,14 @@ export type ReportTarget =
       avatar: AvatarRef;
       coverImage?: string;
     }
-  | { kind: "chat_message"; messageId: string; label: string; body: string };
+  | { kind: "chat_message"; messageId: string; label: string; body: string }
+  | { kind: "board_post"; postId: string; label: string; body: string };
 
 export function reportTargets(
   snapshot: Pick<RoomSnapshot, "name" | "seats" | "yourSeat">,
   players?: ReadonlyMap<string, PlayerProfile>,
-): Exclude<ReportTarget, { kind: "chat_message" }>[] {
-  const targets: Exclude<ReportTarget, { kind: "chat_message" }>[] = [
+): Exclude<ReportTarget, { kind: "chat_message" | "board_post" }>[] {
+  const targets: Exclude<ReportTarget, { kind: "chat_message" | "board_post" }>[] = [
     { kind: "room_name", label: snapshot.name },
   ];
   snapshot.seats.forEach((occupant, seat) => {

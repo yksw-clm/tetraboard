@@ -107,3 +107,26 @@ test("アイコンとカバー画像の理由を、その画像がある人に�
   await expect.element(reason).toBeVisible();
   await expect.element(coverReason).not.toBeInTheDocument();
 });
+
+test("書き込みを直接選び、ログインが必要なときに案内する", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json({ error: { code: "login_required" } }, { status: 403 }));
+  vi.stubGlobal("fetch", send);
+  const postId = "00000000-0000-4000-8000-000000000001";
+  const screen = await render(ReportSheet, {
+    initial: { kind: "board_post", postId, label: "書いた人", body: "書き込みの本文" },
+    close: vi.fn<() => void>(),
+  });
+  await expect.element(screen.getByRole("heading", { name: "書き込みを通報" })).toBeVisible();
+  await expect.element(screen.getByText("書いた人")).toBeVisible();
+  await expect.element(screen.getByText("書き込みの本文")).toBeVisible();
+  await screen.getByRole("radio", { name: "個人情報" }).click();
+  await screen.getByRole("button", { name: "通報する" }).click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("ログインすると通報できます。");
+  expect(send).toHaveBeenCalledWith("/api/reports", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target: { kind: "board_post", postId }, reason: "personal_info" }),
+  });
+});

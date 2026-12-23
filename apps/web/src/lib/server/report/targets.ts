@@ -2,12 +2,14 @@ import { coverKind } from "#lib/images/kinds.ts";
 import type { ReportReason } from "#lib/report/reasons.ts";
 import type { ChatMessage, RoomSnapshot } from "@tetraboard/realtime-api";
 
-export type Target =
+type RoomTarget =
   | { kind: "room_name"; roomId: string }
   | { kind: "account"; roomId: string; accountId: string }
   | { kind: "chat_message"; roomId: string; messageId: string };
 
-type ResolvedTarget = {
+export type Target = RoomTarget | { kind: "board_post"; postId: string };
+
+export type ResolvedTarget = {
   targetId: string;
   targetAccountId: string | null;
   dedupKey: string;
@@ -17,7 +19,7 @@ type ResolvedTarget = {
 };
 
 type TargetResolvers = {
-  [Kind in Target["kind"]]: (
+  [Kind in RoomTarget["kind"]]: (
     target: Extract<Target, { kind: Kind }>,
     snapshot: RoomSnapshot,
     ...details: Kind extends "chat_message"
@@ -91,3 +93,27 @@ export const resolveTarget: TargetResolvers = {
     };
   },
 };
+
+export async function readBoardReportTarget(db: D1Database, reporterId: string, postId: string) {
+  return db
+    .prepare(`
+    SELECT EXISTS (SELECT 1 FROM account_identities WHERE account_id = ?1) AS member,
+      p.author_account_id, p.body, p.created_at, p.seq,
+      t.id AS topic_id, t.kind AS topic_kind, t.title, t.game_id
+    FROM (SELECT 1)
+    LEFT JOIN board_posts p ON p.id = ?2 AND p.deleted_at IS NULL
+    LEFT JOIN board_topics t ON t.id = p.topic_id
+  `)
+    .bind(reporterId, postId)
+    .first<{
+      member: number;
+      author_account_id: string | null;
+      body: string;
+      created_at: number;
+      seq: number;
+      topic_id: number;
+      topic_kind: string;
+      title: string | null;
+      game_id: string | null;
+    }>();
+}

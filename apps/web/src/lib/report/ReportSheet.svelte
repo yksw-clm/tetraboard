@@ -20,12 +20,12 @@
   const suspensionNotice = useSuspensionNotice();
   let {
     roomId,
-    targets,
+    targets = [],
     initial,
     close,
   }: {
-    roomId: string;
-    targets: Exclude<ReportTarget, { kind: "chat_message" }>[];
+    roomId?: string;
+    targets?: Exclude<ReportTarget, { kind: "chat_message" | "board_post" }>[];
     initial?: ReportTarget;
     close: () => void;
   } = $props();
@@ -57,7 +57,9 @@
           ? "ルーム名を通報"
           : subject.kind === "chat_message"
             ? "発言を通報"
-            : "プレイヤーを通報"
+            : subject.kind === "board_post"
+              ? "書き込みを通報"
+              : "プレイヤーを通報"
         : "通報する",
   );
   const sendError = "送れませんでした。もう一度お試しください。";
@@ -82,7 +84,9 @@
         ? { kind: subject.kind, roomId, accountId: subject.accountId }
         : subject.kind === "chat_message"
           ? { kind: subject.kind, roomId, messageId: subject.messageId }
-          : { kind: subject.kind, roomId };
+          : subject.kind === "board_post"
+            ? { kind: subject.kind, postId: subject.postId }
+            : { kind: subject.kind, roomId };
     try {
       if (await suspensionNotice?.block("いまは通報できません")) {
         close();
@@ -108,6 +112,12 @@
         case 429:
           error = "通報の回数が上限に達しました。時間をおいてください。";
           break;
+        case 403: {
+          const result = await response.json<{ error?: { code?: string } }>().catch(() => null);
+          error =
+            result?.error?.code === "login_required" ? "ログインすると通報できます。" : sendError;
+          break;
+        }
         case 404:
           error = "対象が見つかりませんでした。";
           break;
@@ -143,10 +153,15 @@
       <SheetActions><Button variant="primary" onclick={close}>閉じる</Button></SheetActions>
     {:else if subject}
       <form onsubmit={submit}>
-        <div class="subject" class:message={subject.kind === "chat_message"}>
+        <div
+          class="subject"
+          class:message={subject.kind === "chat_message" || subject.kind === "board_post"}
+        >
           <strong><FitText text={subject.label} /></strong>
           {#if subject.kind === "account"}<span>席{subject.seat + 1}</span>{/if}
-          {#if subject.kind === "chat_message"}<p>{subject.body}</p>{/if}
+          {#if subject.kind === "chat_message" || subject.kind === "board_post"}
+            <p>{subject.body}</p>
+          {/if}
         </div>
         <fieldset>
           <legend>理由</legend>
@@ -275,6 +290,12 @@
   .subject.message {
     display: grid;
     min-width: 0;
+  }
+  /* 書き込みは改行を含み、最大 1,000 書記素あるので、改行を保って高さを抑える。 */
+  .subject.message p {
+    max-block-size: 8lh;
+    overflow-y: auto;
+    white-space: pre-line;
   }
   .target-name {
     display: grid;
