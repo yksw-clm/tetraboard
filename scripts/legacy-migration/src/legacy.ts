@@ -102,7 +102,7 @@ export const legacyTables: readonly ExportTable[] = [
     table: "tournaments",
     from: "tournaments",
     keys: ["key"],
-    columns: ["key", "name", "game", "starts_at_ms", "ends_at_ms", "finalized_at_ms"],
+    columns: ["key", "public_id", "name", "game", "starts_at_ms", "ends_at_ms", "finalized_at_ms"],
     pageSize: 500,
     filter: finalizedTournament,
   },

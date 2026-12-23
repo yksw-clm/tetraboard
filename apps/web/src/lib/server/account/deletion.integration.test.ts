@@ -383,7 +383,7 @@ test("退会したアカウントの旧版の大会結果を消し、大会を�
   const { accountId, cookie } = await login("tournament-deletion");
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO legacy_tournaments VALUES ('legacy-cup', '旧版大会', 'four-shogi', NULL, NULL, 1)",
+      "INSERT INTO legacy_tournaments (id, name, game_id, starts_at, ends_at, finalized_at) VALUES ('legacy-cup', '旧版大会', 'four-shogi', NULL, NULL, 1)",
     ),
     env.DB.prepare("INSERT INTO legacy_tournament_results VALUES ('legacy-cup', ?, 1, 36, 3)").bind(
       accountId,

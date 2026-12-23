@@ -59,7 +59,7 @@
 
 `precheck` は待てば消える数を `reports/precheck.json` の `wait` に書く。閉じていない対局中（`closed = 0 AND status = 'playing'`）のルーム、席、参加者の `pending`、Elo と OpenSkill の保存待ち、未完了の退会を数える。この数がすべて 0 なら終了コード 0、それ以外は 1 を返す。
 
-待っても消えない数は `review` に書く。閉じていない対局中以外（`closed = 0 AND status <> 'playing'`）のルームの状態ごとの数、プロフィールの 5 項目と確定した大会の 3 項目を数える。プロフィールは変換の決まりを SQL で近似し、確かな判断は変換で行う。大会ではゲストと統合先の両方のエントリーが移す対象のときの重なり（`tournament_merged_collision`）、退会済みを除いた旧版の `user` にないアカウントのエントリー、対象外のゲームの大会を数える。BOT の一覧は `precheck` では持たないので、BOT かどうかは見ない。BOT は変換で除いて数える。端末には判断と 0 でない項目名だけを出し、同じ作業ディレクトリで流すとレポートを更新する。
+待っても消えない数は `review` に書く。閉じていない対局中以外（`closed = 0 AND status <> 'playing'`）のルームの状態ごとの数、プロフィールの 5 項目と大会の 5 項目を数える。プロフィールは変換の決まりを SQL で近似し、確かな判断は変換で行う。大会ではゲストと統合先の両方のエントリーが移す対象のときの重なり（`tournament_merged_collision`）、退会済みを除いた旧版の `user` にないアカウントのエントリー、対象外のゲームの大会、確定した大会のうち番号が NULL・1 以上の整数でない・ほかの確定した大会と重なる行（`tournament_invalid_number`）、公開したが確定していない大会（`tournament_unfinalized_published`）を数える。BOT の一覧は `precheck` では持たないので、BOT かどうかは見ない。BOT は変換で除いて数える。端末には判断と 0 でない項目名だけを出し、同じ作業ディレクトリで流すとレポートを更新する。
 
 `precheck` は文を 1 つずつ、1 要求で送る。旧版の D1 が失敗を返したら、そこで止まる。端末には何番目の文かと Cloudflare の誤り番号だけを出し、文の名前と D1 の誤りの文面を `reports/precheck-error.json` に書く。文面は引用符の中を伏せ、200 文字までに切る。通った文の結果は `reports/precheck-progress.json` に控え、同じ作業ディレクトリで流し直すと、通った文は送らずに失敗した文から続ける。控えた結果と続きの結果は数えた時刻が違う。列の不足のような検査の違反で止まったときは控えを消し、次は初めから流す。すべて通ってレポートを書いたら、控えと誤りのファイルを消す。そのため、レポートを更新するために流し直すと、すべての文を送り直す。
 
@@ -195,9 +195,11 @@
 
 大会のキーは旧版の `tournaments.key` をそのまま `legacy_tournaments.id` にする。旧版の大会作成では下書きを作る時に `crypto.randomUUID()` でキーを発行し、公開や日時の変更でも同じキーを使う。同じ書き出しからは同じキーになる。`name` はそのまま、`game` は `game_id` に、`starts_at_ms`・`ends_at_ms`・`finalized_at_ms` は対応する新版の時刻の列に入れる。結果の `rank` は `final_rank`、`points_units` と `games` は旧版の値を使う。
 
+旧版の `tournaments.public_id` は `legacy_tournaments.number` に入れる。書き出しの行で番号がない、1 以上の整数でない、または重なる行があれば変換を止める。旧版では公開時に一意の番号を振るので、確定した大会にこのような行があれば旧版のデータの異常としてオーナーに知らせる。移さなかった大会の番号は欠ける。新しい大会は新旧の最大の番号の次から振るため、移した最大の番号までの欠けは使い直さない。移した最大より大きい番号は新しい大会に使い直されるので、レポートの `numbersAboveMoved` で確かめる。
+
 当日初めて見つかった重なりも含め、入力のない大会と `keep-target` の大会では統合先のエントリーを残す。統合先に移す対象のエントリーがなく、複数の統合元が重なったときは旧版のエントリー ID が辞書順で先の行を残す。`skip` では大会ごと移さない（[ADR 0106](adr/0106-legacy-match-conversion-checks.md)）。
 
-`reports/convert-matches.json` の `tournaments` には移した大会数と結果の行数（`tournaments`・`results`）、大会のキーごとの重なりの数（`overlaps`）、`skip` で移さなかった大会数（`skippedTournaments`）、選択があり重なりがなかった大会数（`choicesWithoutOverlap`）を書く。`excluded` には、残さなかったエントリーを理由ごとに数える。未確定・対象外のゲーム・不明な大会は `unfinalized_tournament`・`unsupported_game`・`unknown_tournament`、対象の大会で条件を満たさない行は `not_eligible`、アカウントが見つからない行は `unknown_account`、BOT は `bot` とする。対象の行のうち、重なりで除いた行は `merged_duplicate`、`skip` で除いた行は `skipped_tournament` に数える。
+`reports/convert-matches.json` の `tournaments` には移した大会数と結果の行数（`tournaments`・`results`）、大会のキーごとの重なりの数（`overlaps`）、`skip` で移さなかった大会数（`skippedTournaments`）、選択があり重なりがなかった大会数（`choicesWithoutOverlap`）を書く。`numbersAboveMoved` には、書き出しにあって移さなかった大会のうち、移した最大の番号より大きい番号を昇順で書く。移した大会がなければ、移さなかった番号をすべて書く。`excluded` には、残さなかったエントリーを理由ごとに数える。未確定・対象外のゲーム・不明な大会は `unfinalized_tournament`・`unsupported_game`・`unknown_tournament`、対象の大会で条件を満たさない行は `not_eligible`、アカウントが見つからない行は `unknown_account`、BOT は `bot` とする。対象の行のうち、重なりで除いた行は `merged_duplicate`、`skip` で除いた行は `skipped_tournament` に数える。
 
 #### レートの列と食い違い
 
@@ -297,7 +299,7 @@
 | 2   | 移す先の表がそろったとき | 全部の表を通しで移し、検算を通す。旧版の開発の D1 のデータで、旧版の Cookie の付け替え（戻す判断の期間の内と外の両方）を画面で確かめる |
 | 3   | 切り替えの 2 週間前      | [当日と同じ手順書](cutover.md)で、新版の本番の D1（まだ公開していない空の D1）に入れ、時間を測る。終わったら D1 を作り直す             |
 
-実データのリハーサルでは、`reports/convert-matches.json` から、ゲームごとに除いた理由と `details` の下位の理由を数える。`ratingMismatch` の集計を明細と照合して受け入れる対局の一覧をリポジトリの外に作り、対局の投入と検算に渡す。`too_large` の件数と大きさ、`exceptions` の件数を確かめる。将棋の `byGame.shogi.details.exceptions.mutual_perpetual_check` が 1 件でもあれば、PM がオーナーに扱いを聞く。大会の重なりは `tournament_merged_collision`、`tournaments.overlaps`、変換で除いたエントリーと大会の数を確かめ、[大会の手順](#対局とレート)に沿って扱いを決める。
+実データのリハーサルでは、`reports/convert-matches.json` から、ゲームごとに除いた理由と `details` の下位の理由を数える。`ratingMismatch` の集計を明細と照合して受け入れる対局の一覧をリポジトリの外に作り、対局の投入と検算に渡す。`too_large` の件数と大きさ、`exceptions` の件数を確かめる。将棋の `byGame.shogi.details.exceptions.mutual_perpetual_check` が 1 件でもあれば、PM がオーナーに扱いを聞く。大会の重なりは `tournament_merged_collision`、`tournaments.overlaps`、変換で除いたエントリーと大会の数を確かめ、[大会の手順](#対局とレート)に沿って扱いを決める。番号は precheck の `tournament_invalid_number` と `tournament_unfinalized_published`、変換レポートの `tournaments.numbersAboveMoved` を確かめる。
 
 2 回目と 3 回目のリハーサルでは、旧版の対局を入れたあとに、管理画面の「数字」の D1 の問い合わせ（`apps/web/src/lib/server/admin/numbers.ts`、[ADR 0116](adr/0116-admin-numbers.md)）を `EXPLAIN QUERY PLAN` で見て `match_players_ended` の索引を使うことと、読む行の数（D1 の応答の `meta.rows_read`）が 8 週分の行の数に見合うことを確かめる。
 
