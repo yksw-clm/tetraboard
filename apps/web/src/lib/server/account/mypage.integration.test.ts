@@ -718,7 +718,7 @@ function tacticsRequest(session: Session | null) {
   } as Parameters<typeof getAccountTactics>[0]);
 }
 
-test("戦法は本人と統合元の数えるシングルスだけを順位ごとに集計する", async () => {
+test("戦法は本人と統合元の数えるシングルスだけを順位ごとに集計し、全員が同じ順位の局は引き分けに分ける", async () => {
   const own = "tactics-self";
   const source = "tactics-merged";
   const rivals = [
@@ -736,6 +736,10 @@ test("戦法は本人と統合元の数えるシングルスだけを順位ご�
     ...saveMatch("tactics-tournament", 4, [person(own, 4), cpu(1), cpu(2), cpu(3)]),
     ...saveMatch("tactics-no-mask", 5, [person(own, 3), ...rivals]),
     ...saveMatch("tactics-invalid-rank", 6, [person(own, 5), ...rivals]),
+    ...saveMatch("tactics-draw", 8, [
+      person(own, 1),
+      ...rivals.map((rival) => ({ ...rival, rank: 1 })),
+    ]),
     ...saveMatch(
       "tactics-teams",
       7,
@@ -752,12 +756,13 @@ test("戦法は本人と統合元の数えるシングルスだけを順位ご�
         WHEN 'tactics-unrated-cpu' THEN 2
         WHEN 'tactics-invalid-rank' THEN 16
         WHEN 'tactics-teams' THEN 32
+        WHEN 'tactics-draw' THEN 4
       END WHERE match_id LIKE 'tactics-%'
     `),
   ]);
   expect(await readTactics(env.DB, own)).toEqual([
-    { id: "tenshukaku", ranks: [1, 1, 0, 0] },
-    { id: "e-shape", ranks: [0, 1, 0, 1] },
+    { id: "tenshukaku", ranks: [1, 1, 0, 0], draws: 0 },
+    { id: "e-shape", ranks: [0, 1, 0, 1], draws: 1 },
   ]);
   const response = await tacticsRequest({
     accountId: own,
