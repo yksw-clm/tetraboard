@@ -9,7 +9,7 @@ const routeIds = new Set(
     (path) => path.slice("/src/routes".length, -"/+page.svelte".length) || "/",
   ),
 );
-const sourcePattern = /^\/[\w@.+\-/]{1,150}(:\d{1,7}:\d{1,7})?$/;
+const sourcePattern = /^\/_app\/[\w.+\-/]{1,150}(:\d{1,7}:\d{1,7})?$/;
 const noContent = () =>
   new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 

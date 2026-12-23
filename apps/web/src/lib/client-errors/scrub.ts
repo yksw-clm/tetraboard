@@ -26,13 +26,20 @@ export function scrubMessage(message: string, origin: string): string {
   );
 }
 
-export function stackFrames(stack: string, origin: string, pagePath?: string): string[] {
+// ファイルとして残すのは、ビルドした JS と CSS（/_app/ の下）だけにする。ページの中のスクリプトのファイル名は、
+// 最初に開いたページの URL（/rooms/<ID> など）のままなので残さない（ADR 0205）。
+export function appPath(url: string, origin: string): string | null {
+  const path = sameOriginPath(url, origin);
+  return path !== null && path.startsWith("/_app/") ? path : null;
+}
+
+export function stackFrames(stack: string, origin: string): string[] {
   const frames: string[] = [];
   for (const line of stack.split("\n")) {
     const match = /^(?:\s*at (?:.* \()?|[^@]*@)(\S+):(\d+):(\d+)\)?\s*$/.exec(line);
     if (!match) continue;
-    const path = sameOriginPath(match[1], origin);
-    if (path && path !== pagePath) frames.push(path + ":" + match[2] + ":" + match[3]);
+    const path = appPath(match[1], origin);
+    if (path) frames.push(path + ":" + match[2] + ":" + match[3]);
     if (frames.length === 5) break;
   }
   return frames;

@@ -1,4 +1,4 @@
-import { sameOriginPath, scrubMessage, stackFrames } from "./scrub";
+import { appPath, sameOriginPath, scrubMessage, stackFrames } from "./scrub";
 
 export interface ClientErrors {
   setRoute(id: string): void;
@@ -62,10 +62,8 @@ export function installClientErrors(win: Window & typeof globalThis, { route, se
         )
           return;
 
-        const pagePath = win.location.pathname;
-        const file = sameOriginPath(url, origin);
-        const path = file === pagePath ? null : file;
-        const stack = stackFrames(rawStack, origin, pagePath);
+        const path = appPath(url, origin);
+        const stack = stackFrames(rawStack, origin);
         const source = path && line && col ? path + ":" + line + ":" + col : path || stack[0] || "";
         if (
           !source &&

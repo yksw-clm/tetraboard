@@ -161,14 +161,21 @@ test("script と stylesheet の失敗と Kit の例外を新しいルートで�
   const link = doc.createElement("link");
   link.rel = "stylesheet";
   doc.body.appendChild(link);
-  const href = vi.spyOn(link, "href", "get").mockReturnValue(location.origin + "/style.css");
+  const href = vi
+    .spyOn(link, "href", "get")
+    .mockReturnValue(location.origin + "/_app/immutable/assets/style.css");
   link.dispatchEvent(new win.Event("error"));
   href.mockRestore();
   await Promise.resolve();
   win["__tbClientErrors"]?.report("kit", failure("kit"));
   expect(send.mock.calls.map(([body]) => JSON.parse(body))).toMatchObject([
     { kind: "resource", route: "/(app)/login", name: "script", source: "/_app/chunk.js" },
-    { kind: "resource", route: "/(app)/login", name: "link", source: "/style.css" },
+    {
+      kind: "resource",
+      route: "/(app)/login",
+      name: "link",
+      source: "/_app/immutable/assets/style.css",
+    },
     { kind: "kit", route: "/(app)/login", name: "TypeError", stack: ["/_app/chunk.js:3:4"] },
   ]);
 });
@@ -195,6 +202,31 @@ test("同じ origin とインラインの CSP 違反だけを送る", async () =
     { kind: "csp", name: "script-src-elem", source: "" },
     { kind: "csp", name: "script-src-elem", source: "/_app/chunk.js" },
   ]);
+});
+
+test("ページの中のスクリプトのファイル名は残さず、SyntaxError だけを場所なしで送る", async () => {
+  const send = vi.fn<(body: string) => void>();
+  installClientErrors(win, { route: "/rooms/[roomId]", send });
+  // 最初に開いたページの URL（ID を含む）が、ページの中のスクリプトのファイル名になる。
+  const page = location.origin + "/rooms/abcd1234ef";
+  error("inline failure", page, failure("inline failure", page));
+  reject(failure("inline rejection", page));
+  const parse = new win.SyntaxError("Unexpected token '?'");
+  parse.stack = "@" + page + ":1:2";
+  reject(parse);
+  await Promise.resolve();
+  const bodies = send.mock.calls.map(([body]) => JSON.parse(body));
+  expect(bodies).toEqual([
+    {
+      kind: "rejection",
+      route: "/rooms/[roomId]",
+      name: "SyntaxError",
+      message: "Unexpected token '?'",
+      source: "",
+      stack: [],
+    },
+  ]);
+  expect(JSON.stringify(bodies)).not.toContain("abcd1234ef");
 });
 
 test("送信が投げたり失敗したりしても次の誤りを送れる", async () => {

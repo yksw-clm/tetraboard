@@ -7,8 +7,14 @@ const payload = {
   route: "/rooms/private-room",
   name: "bad name!",
   message: 'failed "private" on foo@example.com https://example.com/asset.js?secret',
-  source: "/asset.js:1:10",
-  stack: ["/asset.js:1:10", "https://example.com/foreign.js", "/asset.js?secret"],
+  source: "/_app/asset.js:1:10",
+  stack: [
+    "/_app/asset.js:1:10",
+    "https://example.com/foreign.js",
+    "/_app/asset.js?secret",
+    "/rooms/abcd1234ef:1:1",
+    "/users/@someone:1:1",
+  ],
   path: "/rooms/private-room",
 };
 
@@ -48,8 +54,8 @@ test("必要な項目だけを伏せて記録し、IP は上限のキーにだ�
     route: "unknown",
     name: "Error",
     message: 'failed "…" on <email> /asset.js',
-    source: "/asset.js:1:10",
-    stack: ["/asset.js:1:10"],
+    source: "/_app/asset.js:1:10",
+    stack: ["/_app/asset.js:1:10"],
     browser: "ios 18",
     device: "smartphone",
   });

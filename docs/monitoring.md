@@ -62,7 +62,7 @@ Cloudflare の Workers Logs では、決まった項目のエラーを見ます�
 
 ## ブラウザのエラー
 
-ブラウザで起きた例外、ファイルの読み込みの失敗、CSP の違反は、画面の Worker が `client_error` として残します。種類、ルート ID、例外の名前、伏せたメッセージ、同じ origin のファイルの位置、ブラウザの種類と大きい版、端末の区分を残します。IP、User-Agent そのもの、Cookie、セッション、開いていたページのパス、URL の検索部分とハッシュ、関数の名前は残しません。伏せ方と件数の上限は [ADR 0205](adr/0205-browser-errors.md) にあります。
+ブラウザで起きた例外、ファイルの読み込みの失敗、CSP の違反は、画面の Worker が `client_error` として残します。種類、ルート ID、例外の名前、伏せたメッセージ、ビルドした JS のファイル（`/_app/` の下）の位置、ブラウザの種類と大きい版、端末の区分を残します。IP、User-Agent そのもの、Cookie、セッション、開いていたページのパス、URL の検索部分とハッシュ、関数の名前は残しません。伏せ方と件数の上限は [ADR 0205](adr/0205-browser-errors.md) にあります。
 
 Workers Logs で画面の Worker を開き、`attributes['event'] = 'client_error'` で絞ります。Query Builder では、次のように `route`・`message`・`browser` でまとめて数えると、多い誤りから並びます。時間範囲は画面で選びます。
 

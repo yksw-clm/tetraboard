@@ -44,8 +44,8 @@ test("ビルド済みのファイル名を残し、それ以外のパスは伏�
   expect(scrubMessage(expected, origin)).toBe(expected);
 });
 
-test("各ブラウザのスタックから同じ origin の位置を 5 件まで取る", () => {
-  const file = origin + "/chunk.js?secret#hash";
+test("各ブラウザのスタックから /_app/ の下の位置を 5 件まで取る", () => {
+  const file = origin + "/_app/chunk.js?secret#hash";
   expect(
     stackFrames(
       [
@@ -56,6 +56,9 @@ test("各ブラウザのスタックから同じ origin の位置を 5 件まで
         "@https://other.example/chunk.js:7:8",
         "at https://other.example/chunk.js:7:8",
         "at /chunk.js:7:8",
+        // ページの中のスクリプトは、最初に開いたページの URL（ID を含む）がファイル名になるので取らない。
+        "at " + origin + "/rooms/abcd1234ef:7:8",
+        "@" + origin + "/users/@someone:7:8",
         "function@undefined:7:8",
         "@" + file + ":9:10",
         "@" + file + ":11:12",
@@ -64,10 +67,10 @@ test("各ブラウザのスタックから同じ origin の位置を 5 件まで
       origin,
     ),
   ).toEqual([
-    "/chunk.js:1:2",
-    "/chunk.js:3:4",
-    "/chunk.js:5:6",
-    "/chunk.js:9:10",
-    "/chunk.js:11:12",
+    "/_app/chunk.js:1:2",
+    "/_app/chunk.js:3:4",
+    "/_app/chunk.js:5:6",
+    "/_app/chunk.js:9:10",
+    "/_app/chunk.js:11:12",
   ]);
 });

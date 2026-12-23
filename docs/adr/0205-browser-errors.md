@@ -37,10 +37,12 @@
 | `route`   | ルートの ID（`/rooms/[roomId]` など）。知らないルートは `unknown`、ルートのないページ（404 など）は空                                                                                     |
 | `name`    | 例外の名前（`TypeError` など）。`resource` は `script`・`link`、`csp` は止めた指令（`script-src-elem` など）                                                                              |
 | `message` | 下の決定 3 で伏せたメッセージ。200 字まで                                                                                                                                                 |
-| `source`  | 起きたファイルのパスと行と列（`/_app/immutable/chunks/xxxx.js:1:2345`）。同じ origin のファイルだけ                                                                                       |
-| `stack`   | スタックのうち、同じ origin のファイルのパスと行と列だけ。5 行まで。関数の名前は残さない                                                                                                  |
+| `source`  | 起きたファイルのパスと行と列（`/_app/immutable/chunks/xxxx.js:1:2345`）。ビルドした JS と CSS（同じ origin の `/_app/` の下）だけ。ページの中のスクリプトで起きたときは空（下の注）       |
+| `stack`   | スタックのうち、`/_app/` の下のファイルのパスと行と列だけ。5 行まで。関数の名前は残さない                                                                                                 |
 | `browser` | User-Agent から決めたブラウザの種類と大きい版（`ios 17`、`safari 17`、`chrome 131`、`firefox 133`、`edge 131`、`samsung 27`、`other`）                                                    |
 | `device`  | 端末の区分（`smartphone`・`tablet`・`pc`）。0113 と同じ決め方                                                                                                                             |
+
+ページの中のスクリプト（SvelteKit の起動のスクリプトなど）のファイル名は、そのタブで最初に開いたページの URL のままになる。画面の中で移ったあとに失敗すると、最初の画面のパス（`/rooms/<ID>` など）が残るので、ファイルとして残すのは `/_app/` の下だけにする。ページの中のスクリプトだけで起きた誤りは、`source` が空になり、決定 5 で除く。ただし、`SyntaxError` と後から読む部品の読み込みの失敗は、`source` を空にして残す（SvelteKit の JS が読めない・動かないときは、起動のスクリプトの `import()` の失敗として出るため）。
 
 残さないもの: IP、User-Agent そのもの、Cookie、セッション、アカウントの ID、名前、チャット、フォームの中身、URL の検索部分とハッシュ、開いていたページのパスそのもの、関数の名前、時刻以外の端末の情報。
 
@@ -76,12 +78,12 @@
 画面で次のものを送らない。
 
 - 拡張機能のファイル（`chrome-extension:` など）がスタックやファイル名にある誤り。
-- 同じ origin のファイルがどこにもない誤り（外のスクリプト、拡張機能が差し込んだスクリプト、`Script error.`、ブラウザが作る場所のない警告）。ただし、後から読む部品の読み込みの失敗（`Failed to fetch dynamically imported module` や Safari の `Importing a module script failed.`）は残す。古い端末で JS の書き方を読めないときの `SyntaxError` も、場所がなくても残す（決定 6）。
+- `/_app/` の下のファイルがどこにもない誤り（ページの中のスクリプト、外のスクリプト、拡張機能が差し込んだスクリプト、`Script error.`、ブラウザが作る場所のない警告）。ただし、後から読む部品の読み込みの失敗（`Failed to fetch dynamically imported module` や Safari の `Importing a module script failed.`）は残す。古い端末で JS の書き方を読めないときの `SyntaxError` も、場所がなくても残す（決定 6）。
 - 通信の失敗（`Failed to fetch`、`Load failed`、`NetworkError when attempting to fetch resource.` など）と `AbortError`。
 - オフラインのとき（`navigator.onLine` が false）と、ページを離れ始めたあと（`pagehide` のあと）の誤り。
 - `Error` でない値での Promise の失敗（文字列など）。場所が分からず、拡張機能のものと見分けられないため。
 - `resource` は `<script>` と、`stylesheet`・`modulepreload` の `<link>` だけを見る。画像は見ない（アイコンの読み込みの失敗が多く、画面は動くため）。
-- `csp` は、止めたものがインライン・`eval`・同じ origin のファイルで、起きたファイルが同じ origin（またはなし）のときだけ送る。
+- `csp` は、止めたものがインライン・`eval`・同じ origin のファイルで、起きたファイルが同じ origin（またはなし）のときだけ送る。起きたファイルが `/_app/` の下でなければ、`source` を空にする。
 
 ### 6. 最初に読み込む小さなスクリプトで捕まえる
 
