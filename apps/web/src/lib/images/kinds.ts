@@ -1,3 +1,6 @@
+// 画像の種類ごとの決まり。
+// prefix は R2 のキーの頭と、配信の URL（/api/images/<prefix>/<id>）の区切りを兼ねる。
+// column は profiles と reports の列の名前を兼ねる。どちらかだけを変えるときは、ここを分ける。
 export const avatarKind = {
   name: "avatar",
   table: "avatar_images",

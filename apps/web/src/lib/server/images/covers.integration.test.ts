@@ -6,6 +6,7 @@ import { handle as handleRequest } from "../../../hooks.server";
 import { POST } from "../../../routes/api/account/images/covers/+server";
 import { PUT } from "../../../routes/api/account/profile/+server";
 import { GET } from "../../../routes/api/images/covers/[id]/+server";
+import { sweepImages } from "./sweep";
 import { coverJpeg, coverWebp, png } from "./test-image";
 
 async function member(accountId: string, premium: boolean) {
@@ -108,32 +109,63 @@ test("WebP と JPEG を上げ、選択と片付けを行い、Premium 切れの�
     expect(await env.IMAGE_BUCKET.head(imageKey(coverKind, webp, "webp"))).toBeNull();
   });
 
-  const expires = Date.now() + 10_000;
-  await env.DB.prepare(
-    "UPDATE premium_subscriptions SET current_period_end = ? WHERE account_id = ?",
-  )
-    .bind(expires, account)
-    .run();
-  const served = await read(jpeg);
-  expect(served.status).toBe(200);
-  expect(served.headers.get("Content-Type")).toBe("image/jpeg");
-  expect(served.headers.has("Set-Cookie")).toBe(false);
-  expect(new Uint8Array(await served.arrayBuffer())).toEqual(coverJpeg());
-  await vi.waitFor(async () => {
-    const cached = await caches.default.match(`https://example.com/api/images/covers/${jpeg}`);
-    expect(cached?.status).toBe(200);
-    await cached?.body?.cancel();
-  });
-  const time = vi.spyOn(Date, "now").mockReturnValue(expires);
+  // ここから先は時刻を固定し、CI の遅さに左右されないようにする。
+  const now = Date.now();
+  const expires = now + 10_000;
+  const time = vi.spyOn(Date, "now").mockReturnValue(now);
   try {
+    await env.DB.prepare(
+      "UPDATE premium_subscriptions SET current_period_end = ? WHERE account_id = ?",
+    )
+      .bind(expires, account)
+      .run();
+    const served = await read(jpeg);
+    expect(served.status).toBe(200);
+    expect(served.headers.get("Content-Type")).toBe("image/jpeg");
+    // ブラウザーには、資格の残りの時間より長く持たせない。
+    expect(served.headers.get("Cache-Control")).toBe("public, max-age=10");
+    expect(served.headers.has("Set-Cookie")).toBe(false);
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(coverJpeg());
+    await vi.waitFor(async () => {
+      const cached = await caches.default.match(`https://example.com/api/images/covers/${jpeg}`);
+      expect(cached?.status).toBe(200);
+      await cached?.body?.cancel();
+    });
+    time.mockReturnValue(expires);
     expect((await read(jpeg)).status).toBe(404);
     const refused = await choose(account, jpeg);
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ error: { code: "premium_required" } });
+    expect(await state(jpeg)).toBe("active");
+    // 資格が切れていても、外すことはできる。
+    expect((await choose(account, null)).status).toBe(200);
+    expect(await state(jpeg)).toBe("retired");
   } finally {
     time.mockRestore();
   }
-  expect(await state(jpeg)).toBe("active");
-  expect((await choose(account, null)).status).toBe(200);
-  expect(await state(jpeg)).toBe("retired");
+});
+
+test("退会した人のカバーは、退役させ損ねた行も片付けで消す", async () => {
+  const now = 10 * 86_400_000;
+  const deleted = "cover-deleted-owner";
+  const rows = (["active", "pending", "retired"] as const).map((rowState, index) => ({
+    id: `cover-deleted-${index}`,
+    rowState,
+  }));
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, ?)").bind(deleted, now),
+    ...rows.map(({ id, rowState }) =>
+      env.DB.prepare(
+        "INSERT INTO cover_images (id, account_id, format, state, created_at) VALUES (?, ?, 'jpeg', ?, ?)",
+      ).bind(id, deleted, rowState, now),
+    ),
+  ]);
+  await Promise.all(
+    rows.map(({ id }) => env.IMAGE_BUCKET.put(imageKey(coverKind, id, "jpeg"), coverJpeg())),
+  );
+  await sweepImages(coverKind, env.DB, env.IMAGE_BUCKET, now);
+  for (const { id } of rows) {
+    expect(await state(id)).toBeNull();
+    expect(await env.IMAGE_BUCKET.head(imageKey(coverKind, id, "jpeg"))).toBeNull();
+  }
 });

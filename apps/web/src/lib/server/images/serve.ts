@@ -15,6 +15,12 @@ const workerMaxAge = 300;
 const maxAge = 3600;
 const premiumUntilHeader = "X-Image-Premium-Until";
 
+// 資格のある種類では、ブラウザーにも資格の残りの時間より長く持たせない。
+function browserMaxAge(premiumUntil: number | null, now: number) {
+  if (premiumUntil === null || !Number.isFinite(premiumUntil)) return maxAge;
+  return Math.max(0, Math.min(maxAge, Math.floor((premiumUntil - now) / 1000)));
+}
+
 function notFound() {
   return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
 }
@@ -52,7 +58,10 @@ export async function serveImage(kind: ImageKind, { params, request, url }: Requ
         const headers = new Headers(cached.headers);
         headers.delete(premiumUntilHeader);
         headers.set("Age", String(age));
-        headers.set("Cache-Control", `public, max-age=${maxAge}`);
+        headers.set(
+          "Cache-Control",
+          `public, max-age=${browserMaxAge(kind.requiresPremium ? premiumUntil : null, now)}`,
+        );
         return serve(request, new Response(cached.body, { headers }));
       }
     }
@@ -80,7 +89,7 @@ export async function serveImage(kind: ImageKind, { params, request, url }: Requ
       "Content-Security-Policy": "default-src 'none'; sandbox",
       // ほかのサイトから画像の置き場として読まれないようにする。
       "Cross-Origin-Resource-Policy": "same-origin",
-      "Cache-Control": `public, max-age=${maxAge}`,
+      "Cache-Control": `public, max-age=${browserMaxAge(image.premium_until, now)}`,
       Date: date.toUTCString(),
       ETag: object.httpEtag,
     },

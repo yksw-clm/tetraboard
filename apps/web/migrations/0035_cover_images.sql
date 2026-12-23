@@ -13,3 +13,5 @@ CREATE INDEX cover_images_state ON cover_images (state, retired_at);
 
 ALTER TABLE profiles ADD COLUMN cover_image TEXT;
 ALTER TABLE reports ADD COLUMN cover_image TEXT;
+
+CREATE INDEX reports_cover_image ON reports (cover_image, status, created_at) WHERE cover_image IS NOT NULL;

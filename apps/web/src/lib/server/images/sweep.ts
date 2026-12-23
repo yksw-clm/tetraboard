@@ -54,13 +54,13 @@ export async function sweepImages(kind: ImageKind, db: D1Database, bucket: R2Buc
       SELECT image.id FROM ${kind.table} image
       -- アップロードの回数は作ってから 24 時間の行で数えるので、それまでは行を残す。
       -- 移した画像の行は数えない。退役したら通報の保持期間だけを守る。
-      -- 退会した人の行は待たずに消す。
-      WHERE state = 'retired' AND (
-        EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
-        OR ((created_at <= ?2 ${kind.hasLegacy ? "OR origin = 'legacy'" : ""}) AND NOT EXISTS (
+      -- 退会した人の行は、退役させ損ねた行も含めて待たずに消す。
+      WHERE EXISTS (SELECT 1 FROM deleted_accounts WHERE account_id = image.account_id)
+      OR state = 'retired' AND (
+        (created_at <= ?2 ${kind.hasLegacy ? "OR origin = 'legacy'" : ""}) AND NOT EXISTS (
           SELECT 1 FROM reports WHERE ${kind.column} = image.id
             AND status = 'open' AND reason = ?4 AND created_at >= ?3
-        ))
+        )
       ) OR state = 'pending' AND created_at <= ?2 AND NOT EXISTS (
         SELECT 1 FROM profiles WHERE ${kind.column} = image.id
       )

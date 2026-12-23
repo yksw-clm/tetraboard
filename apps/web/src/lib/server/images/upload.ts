@@ -60,7 +60,7 @@ export async function uploadImage(kind: ImageKind, { locals, request, url }: Req
 
   const bytes = await readBodyBytes(request, kind.maxBytes);
   if (bytes === "too_large") return failure("too_large", 413);
-  const image = bytes && checkImage(bytes, kind.size, kind.formats);
+  const image = bytes && checkImage(bytes, kind);
   if (!image) return failure("invalid_image", 400);
 
   const id = crypto.randomUUID();

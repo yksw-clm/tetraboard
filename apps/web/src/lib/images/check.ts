@@ -137,7 +137,8 @@ function checkJpeg(view: DataView, size: Size | null): boolean {
       case 0xc0: // SOF0
       case 0xc2: {
         // SOF2
-        if (frame || length < 8) return false;
+        // 精度はブラウザーが書き出す 8 bit だけにする。
+        if (frame || length < 8 || view.getUint8(data) !== 8) return false;
         const components = view.getUint8(data + 5);
         if ((components !== 1 && components !== 3) || length !== 8 + 3 * components) return false;
         if (
@@ -151,7 +152,9 @@ function checkJpeg(view: DataView, size: Size | null): boolean {
       }
       case 0xc4: // DHT
       case 0xdb: // DQT
+        break;
       case 0xdd: // DRI
+        if (length !== 4) return false;
         break;
       case 0xda: {
         // SOS
@@ -163,10 +166,12 @@ function checkJpeg(view: DataView, size: Size | null): boolean {
       }
       case 0xe0: // APP0 (JFIF)
         if (
-          length < 16 ||
+          // サムネイルは付加情報と同じく通さない。
+          length !== 16 ||
           tag(view, data) !== "JFIF" ||
           view.getUint8(data + 4) !== 0 ||
-          length !== 16 + 3 * view.getUint8(data + 12) * view.getUint8(data + 13)
+          view.getUint8(data + 12) !== 0 ||
+          view.getUint8(data + 13) !== 0
         )
           return false;
         break;
@@ -178,20 +183,14 @@ function checkJpeg(view: DataView, size: Size | null): boolean {
   return false;
 }
 
-type AvatarFormat = (typeof avatarKind.formats)[number];
+type CheckTarget<F extends ImageFormat> = { size: Size; formats: readonly F[] };
 
-export function checkImage(bytes: Uint8Array, size: Size): { format: AvatarFormat } | null;
-export function checkImage(
+/** 種類（`kinds.ts`）ごとの寸法と形式で確かめる。形式を省けないよう、種類ごと渡す。 */
+export function checkImage<F extends ImageFormat>(
   bytes: Uint8Array,
-  size: Size,
-  formats: readonly ImageFormat[],
-): { format: ImageFormat } | null;
-export function checkImage(
-  bytes: Uint8Array,
-  size: Size,
-  formats: readonly ImageFormat[] = avatarKind.formats,
-) {
-  return checkBytes(bytes, size, formats);
+  { size, formats }: CheckTarget<F>,
+): { format: F } | null {
+  return checkBytes(bytes, size, formats) as { format: F } | null;
 }
 
 /** 寸法を見ずに、アイコンの形式とチャンクの並びだけを確かめる。 */
