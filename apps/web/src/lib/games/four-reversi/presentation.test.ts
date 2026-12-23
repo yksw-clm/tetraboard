@@ -1,3 +1,4 @@
+import { resultText } from "../shared/result-text";
 import { fourReversi } from "@tetraboard/four-reversi";
 import type { Color, FourReversiOutcomeDetail } from "@tetraboard/four-reversi";
 import { expect, test } from "vitest";
@@ -28,10 +29,15 @@ const detail: FourReversiOutcomeDetail = {
 test.each([
   ["board_full", "盤が埋まりました。石の多い順に順位が決まります。"],
   ["all_passed", "全員が置けなくなりました。石の多い順に順位が決まります。"],
-  ["last_player", "最後の 1 人になったため、ゲストさんの勝ちです。"],
+  ["last_player", "最後まで残ったゲストさんの勝ちです。"],
 ] as const)("シングルスの終局理由 %s と石の数を表示する", (reason, message) => {
   const result = describeResult({ placements: ranks, detail: { ...detail, reason } });
-  expect(result.reason(() => "ゲスト")).toBe(message);
+  const expected =
+    reason === "last_player"
+      ? { kind: "win", cause: reason, winner: { seat: 0 } }
+      : { kind: "neutral", text: message };
+  expect(result.summary).toMatchObject(expected);
+  expect(resultText(result.summary, () => "ゲスト", null)).toBe(message);
   expect(result.notes).toEqual(new Map([[1, "時間切れ"]]));
   expect(result.stats).toEqual(
     new Map([
@@ -52,7 +58,7 @@ test.each([
     detail: { ...detail, mode: "doubles", reason },
     placements: ranks.map(({ seat }) => ({ seat, team: seat % 2, rank: (seat % 2) + 1 })),
   });
-  expect(result.reason(() => undefined)).toBe(message);
+  expect(result.summary).toEqual({ kind: "neutral", text: message });
   expect(result.stats?.get(0)).toBe("24 石");
   expect(result.teams).toEqual(
     new Map([
@@ -76,7 +82,12 @@ test("ダブルスでチームが脱落したときは石の数を表示しな�
     } satisfies FourReversiOutcomeDetail,
     placements: ranks.map(({ seat }) => ({ seat, team: seat % 2, rank: (seat % 2) + 1 })),
   });
-  expect(result.reason(() => undefined)).toBe("相手チームが脱落しました。");
+  expect(result.summary).toMatchObject({
+    kind: "loss",
+    cause: "timeout",
+    loser: 1,
+    winner: { team: "黒・赤", seats: [0, 2] },
+  });
   expect(result.stats).toBeUndefined();
   expect(result.teams).toEqual(
     new Map([

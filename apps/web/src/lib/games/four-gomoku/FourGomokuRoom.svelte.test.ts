@@ -134,7 +134,7 @@ test("ダブルスの投了はチームの勝敗と投了した人の注記を�
   });
   receive({ ...playing(finished, 2), status: "finished", outcome: fourGomoku.outcome(finished) });
   const dialog = screen.getByRole("dialog");
-  await expect.element(dialog.getByText("相手チームが脱落しました。")).toBeVisible();
+  await expect.element(dialog.getByText("投了しました。白・青チームの勝ちです。")).toBeVisible();
   await expect.element(dialog.getByText("白・青 チーム")).toBeVisible();
   await expect.element(dialog.getByText("黒・赤 チーム")).toBeVisible();
   await expect.element(dialog.getByText("投了", { exact: true })).toBeVisible();

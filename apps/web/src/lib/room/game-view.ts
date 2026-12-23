@@ -1,3 +1,4 @@
+import type { ResultSummary } from "#lib/games/shared/result-text.ts";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { Component, Snippet } from "svelte";
 import type { CpuOption, DisplayClock } from "./presentation";
@@ -48,7 +49,7 @@ export type GameView = {
   };
   cpuOptions: readonly CpuOption[];
   result?: {
-    reason: (seatName: (seat: number) => string | undefined) => string;
+    summary: ResultSummary;
     notes: ReadonlyMap<number, string>;
     stats?: ReadonlyMap<number, string>;
     teams?: ReadonlyMap<number, { label: string; stat?: string }>;

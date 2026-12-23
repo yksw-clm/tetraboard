@@ -141,7 +141,7 @@ test("結果をチーム順に分け、集計と各人の数を表示する", as
         })),
       },
       result: {
-        reason: () => "集計しました",
+        summary: { kind: "neutral", text: "集計しました" },
         draw: false,
         notes: new Map([[0, "時間切れ"]]),
         stats: new Map([
@@ -256,7 +256,11 @@ const finished: RoomSnapshot = {
 };
 const resultView: GameView = {
   ...view,
-  result: { reason: () => "対局が終わりました", draw: false, notes: new Map() },
+  result: {
+    summary: { kind: "neutral", text: "対局が終わりました" },
+    draw: false,
+    notes: new Map(),
+  },
 };
 
 test("レート戦の秒読みで対局者を紹介し、開始後は CPU の札を開ける", async () => {
@@ -559,7 +563,10 @@ test("レート戦の結果は保存を待って本人の順位を出し、除�
   const screen = await render(RoomFrame, {
     ...props,
     snapshot: ratedFinish,
-    view: { ...view, result: { reason: () => "終局", draw: false, notes: new Map() } },
+    view: {
+      ...view,
+      result: { summary: { kind: "neutral", text: "終局" }, draw: false, notes: new Map() },
+    },
   });
   const dialog = screen.getByRole("dialog", { name: "対局終了" });
   await expect.element(dialog.getByRole("status")).toHaveTextContent("結果を保存しています…");

@@ -110,7 +110,9 @@
         : game?.board[selection.from.y]?.[selection.from.x]?.kind;
     return piece ? `自分の番です。${pieceNames[piece]}の動ける先を出しています` : undefined;
   });
-  let result = $derived(game && snapshot.outcome ? describeResult(snapshot.outcome) : undefined);
+  let result = $derived(
+    game && snapshot.outcome ? describeResult(snapshot.outcome, game.sides) : undefined,
+  );
   const settings = $derived(
     resolveMatchSettings(snapshot.settings, rules, snapshot.status === "waiting" ? null : game),
   );

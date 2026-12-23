@@ -178,7 +178,7 @@ test("チームが脱落した結果にチームと投了を表示し、石数�
     outcome: fourReversi.outcome(state),
   });
   const dialog = screen.getByRole("dialog");
-  await expect.element(dialog.getByText("相手チームが脱落しました。")).toBeVisible();
+  await expect.element(dialog.getByText("投了しました。白・青チームの勝ちです。")).toBeVisible();
   await expect.element(dialog.getByText("白・青 チーム")).toBeVisible();
   await expect.element(dialog.getByText(/^\d+ 石$/)).not.toBeInTheDocument();
   await expect.element(dialog.getByRole("img", { name: "黒", exact: true })).toBeVisible();

@@ -17,7 +17,7 @@ export function replayLayout(seatCount: number) {
         : { render: content },
     play: { allowResign: false },
     cpuOptions: [],
-    result: { reason: () => "", draw: false, notes: new Map() },
+    result: { summary: { kind: "neutral", text: "" }, draw: false, notes: new Map() },
   };
   const snapshot: RoomSnapshot = {
     name: "",

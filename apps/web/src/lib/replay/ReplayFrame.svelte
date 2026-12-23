@@ -12,6 +12,7 @@
   import type { GameView } from "#lib/room/game-view.ts";
   import { matchName, readSeats } from "#lib/room/presentation.ts";
   import ResultSheet from "#lib/room/ResultSheet.svelte";
+  import { resultText } from "#lib/games/shared/result-text.ts";
   import RoomAside from "#lib/room/RoomAside.svelte";
   import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
   import { appearanceFamily } from "#lib/appearance/catalog.ts";
@@ -285,10 +286,14 @@
     playerLinks="same-tab"
     keyboard={resultKeyboard}
     outcome={snapshot.outcome}
-    reason={result.reason((seat) => {
-      const chair = chairs[seat];
-      return chair && matchName(chair, cpuOptions);
-    })}
+    reason={resultText(
+      result.summary,
+      (seat) => {
+        const chair = chairs[seat];
+        return chair && matchName(chair, cpuOptions);
+      },
+      ownSeat,
+    )}
     draw={result.draw}
     notes={result.notes}
     stats={result.stats}
