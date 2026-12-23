@@ -5,6 +5,8 @@ import { cpuOptions as gomoku } from "#lib/games/gomoku/presentation.ts";
 import { cpuOptions as reversi } from "#lib/games/reversi/presentation.ts";
 import { cpuOptions as shogi } from "#lib/games/shogi/presentation.ts";
 import type { LobbyMode } from "#lib/lobby/catalog.ts";
+import { isPlacement, publicRating } from "@tetraboard/rating/public";
+import { ratingSystem } from "#lib/rating/open-games.ts";
 import type {
   MatchPage,
   MatchResult,
@@ -83,6 +85,10 @@ type PlayerRow = {
   gameId: string;
   endedAt: number;
   rated: number;
+  origin: "room" | "legacy";
+  games: number | null;
+  ratingBefore: number | null;
+  ratingAfter: number | null;
   seat: number;
   rank: number;
   team: number | null;
@@ -97,6 +103,23 @@ function parseCpuLevel(json: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+function recentRating(row: PlayerRow): RecentMatch["rating"] {
+  const { origin, rated, gameId, games, ratingBefore, ratingAfter } = row;
+  if (
+    origin !== "room" ||
+    !rated ||
+    games === null ||
+    ratingBefore === null ||
+    ratingAfter === null
+  )
+    return;
+  const system = ratingSystem(gameId);
+  if (system === null) return;
+  return isPlacement(games - 1)
+    ? { placement: games }
+    : { delta: publicRating(system, ratingAfter) - publicRating(system, ratingBefore) };
 }
 
 /** 戦績の SQL（statsQuery）と同じ決まりで、本人の席の結果を決める。 */
@@ -125,7 +148,7 @@ export async function readRecentMatches(
     .prepare("SELECT source_account_id AS id FROM account_merges WHERE target_account_id = ?")
     .bind(accountId)
     .all<{ id: string }>();
-  const own = db.prepare(`
+  const ownSeatsQuery = db.prepare(`
     SELECT match_id, seat, ended_at FROM match_players
     WHERE account_id = ?1 AND ended_at IS NOT NULL
       ${before ? "AND ended_at <= ?2 AND (ended_at < ?2 OR match_id < ?3)" : ""}
@@ -134,7 +157,7 @@ export async function readRecentMatches(
   const ownRows = (
     await db.batch<OwnRow>(
       [accountId, ...sources.map(({ id }) => id)].map((id) =>
-        before ? own.bind(id, before.endedAt, before.id) : own.bind(id),
+        before ? ownSeatsQuery.bind(id, before.endedAt, before.id) : ownSeatsQuery.bind(id),
       ),
     )
   ).flatMap(({ results }) => results);
@@ -158,11 +181,13 @@ export async function readRecentMatches(
     db
       .prepare(`
     SELECT m.id, m.public_id AS publicId, m.game_id AS gameId, m.ended_at AS endedAt,
-      m.rated, p.seat, p.kind, p.cpu_level AS cpuLevel, p.rank, p.team,
+      m.rated, m.origin, p.seat, p.kind, p.cpu_level AS cpuLevel, p.rank, p.team,
+      rc.games, rc.rating_before AS ratingBefore, rc.rating_after AS ratingAfter,
       COALESCE(merges.target_account_id, p.account_id) AS accountId
     FROM matches m
     JOIN match_players p ON p.match_id = m.id
     LEFT JOIN account_merges merges ON merges.source_account_id = p.account_id
+    LEFT JOIN rating_changes rc ON rc.match_id = m.id AND rc.account_id = p.account_id
     WHERE m.id IN (SELECT value FROM json_each(?1))
     ORDER BY p.seat
   `)
@@ -174,12 +199,14 @@ export async function readRecentMatches(
   const matches: RecentMatch[] = [];
   for (const { match_id: id, seat: ownSeat } of page) {
     const rows = players.filter((row) => row.id === id);
-    const first = rows[0];
-    if (!first) continue;
-    const { publicId, gameId, endedAt, rated } = first;
+    const own = rows.find((row) => row.seat === ownSeat);
+    if (!own) continue;
+    const { publicId, gameId, endedAt, rated } = own;
+    const rating = recentRating(own);
     const opponents = rows
       .filter((row) => row.seat !== ownSeat && row.accountId !== accountId)
       .map((row) => {
+        const mate = own.team !== null && row.team === own.team ? { mate: true as const } : {};
         if (row.kind === "human") {
           const { name, avatar, deleted, recordOnly } = playerProfile(row.accountId, profiles);
           return {
@@ -187,23 +214,27 @@ export async function readRecentMatches(
             kind: row.kind,
             name,
             avatar,
+            ...mate,
             ...(deleted || recordOnly ? {} : { accountId: row.accountId }),
           };
         }
         return {
           seat: row.seat,
           kind: row.kind,
+          ...mate,
           name: matchName(
             { kind: "cpu", level: parseCpuLevel(row.cpuLevel) },
             cpuOptions.get(gameId) ?? [],
           ),
         };
-      });
+      })
+      .toSorted((a, b) => Number(Boolean(b.mate)) - Number(Boolean(a.mate)) || a.seat - b.seat);
     matches.push({
       publicId,
       gameId,
       endedAt,
       rated: Boolean(rated),
+      ...(rating && { rating }),
       ...matchResult(rows, ownSeat),
       opponents,
     });

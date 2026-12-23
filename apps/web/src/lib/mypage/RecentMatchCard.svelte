@@ -1,34 +1,61 @@
 <script lang="ts">
   import { avatarImage } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
+  import Trophy from "@tetraboard/ui/Trophy";
+  import ResultBadge from "@tetraboard/ui/ResultBadge";
+  import { placementGames } from "@tetraboard/rating/public";
   import FitText from "@tetraboard/ui/FitText";
   import { modeLabels } from "#lib/games/shared/mode.ts";
+  import GameIcon from "#lib/lobby/GameIcon.svelte";
+  import { signedDelta } from "#lib/room/rated-result.ts";
   import { lobbyGame } from "#lib/lobby/catalog.ts";
   import { endedDate, resultLabel, type RecentMatch } from "./records";
 
   let { match, now }: { match: RecentMatch; now: number } = $props();
   const game = $derived(lobbyGame(match.gameId));
+  const tone = $derived(
+    match.result === "win" || match.result === 1
+      ? "first"
+      : match.result === 2
+        ? "second"
+        : match.result === 3
+          ? "third"
+          : "rest",
+  );
 </script>
 
 <article>
-  <div class="heading">
+  <div class="thumbnail"><GameIcon game={game?.id} /></div>
+  <div class="body">
     <div class="game">
       <strong>
         <a class="replay" href={`/matches/${match.publicId}`}>{game?.name ?? match.gameId}</a>
       </strong>
       {#if game?.seats === 4}<small>{modeLabels[match.mode]}</small>{/if}
     </div>
-    <span class="result" class:win={match.result === 1 || match.result === "win"}>
-      {resultLabel(match.result)}
-    </span>
-  </div>
-  <div class="details">
+    <div class="outcome">
+      <ResultBadge text={resultLabel(match.result)} {tone} />
+      {#if match.rating}
+        {#if "delta" in match.rating}
+          <span class="delta" class:up={match.rating.delta > 0} class:down={match.rating.delta < 0}>
+            <span class="visually-hidden">レート</span>
+            {signedDelta(match.rating.delta)}
+          </span>
+        {:else}
+          <span class="placement">認定中 {match.rating.placement}/{placementGames}</span>
+        {/if}
+      {/if}
+      {#if match.rated}
+        <span class="rated"><Trophy />レート戦</span>
+      {/if}
+    </div>
     <ul role="list" aria-label="相手">
       {#each match.opponents as opponent (opponent.seat)}
         <li>
           {#snippet player()}
             <Avatar kind={opponent.kind} {...avatarImage(opponent.avatar)} />
             <FitText text={opponent.name} wrap />
+            {#if opponent.mate}<span class="mate">味方</span>{/if}
           {/snippet}
           {#if opponent.kind === "human" && opponent.accountId}
             <a class="opponent" href={`/users/${encodeURIComponent(opponent.accountId)}`}>
@@ -68,9 +95,10 @@
   article {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s2);
-    padding: var(--s3) var(--s4);
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s3);
+    padding: var(--s3);
     background: var(--c-surface);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-panel);
@@ -88,43 +116,83 @@
     transform: scale(var(--card-press-scale));
     box-shadow: var(--shadow-panel);
   }
-  .heading,
-  .details,
-  .game {
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "game time"
+      "outcome outcome"
+      "opponents opponents";
+    align-items: baseline;
+    gap: calc(var(--s1) * 1.5) var(--s2);
+  }
+  .game,
+  .outcome {
     display: flex;
     flex-wrap: wrap;
     gap: var(--s1) var(--s2);
+  }
+  .game {
+    grid-area: game;
     align-items: baseline;
   }
-  .heading,
-  .details {
-    justify-content: space-between;
+  .outcome {
+    grid-area: outcome;
+    align-items: center;
   }
   small,
   time,
-  ul {
+  ul,
+  .placement {
     color: var(--c-muted);
     font-size: var(--fs-label);
   }
-  .result {
-    padding: calc(var(--s1) / 2) var(--s2);
-    border-radius: var(--r-chip);
-    background: var(--c-chip);
-    color: var(--c-chip-text);
-    font-size: var(--fs-note);
+  .delta {
+    color: var(--c-muted);
     font-weight: var(--fw-strong);
   }
-  .win {
+  .up {
+    color: var(--c-accent-text);
+  }
+  .down {
+    color: var(--c-danger);
+  }
+  .rated,
+  .mate {
+    border-radius: var(--r-chip);
+    font-weight: var(--fw-strong);
+  }
+  .rated {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--s1) / 2);
+    padding-inline: var(--s1);
     background: var(--c-note-bg);
-    color: var(--c-gold-text);
+    color: var(--c-note-text);
+    font-size: var(--fs-small);
+    --trophy-size: 12px;
+  }
+  .mate {
+    flex: none;
+    padding-inline: var(--s1);
+    background: var(--c-accent-soft);
+    color: var(--c-accent-text);
+    font-size: var(--fs-compact);
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
   }
   ul {
-    flex: 0 1 auto;
-    max-width: 100%;
+    grid-area: opponents;
     min-width: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--s1) var(--s2);
+    gap: var(--s1) var(--s3);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -142,6 +210,7 @@
     font-weight: var(--fw-ui);
   }
   time {
-    margin-inline-start: auto;
+    grid-area: time;
+    white-space: nowrap;
   }
 </style>

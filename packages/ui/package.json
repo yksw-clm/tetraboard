@@ -30,6 +30,10 @@
       "svelte": "./src/Dialog.svelte",
       "default": "./src/Dialog.svelte"
     },
+    "./ResultBadge": {
+      "svelte": "./src/ResultBadge.svelte",
+      "default": "./src/ResultBadge.svelte"
+    },
     "./Avatar": {
       "svelte": "./src/Avatar.svelte",
       "default": "./src/Avatar.svelte"
