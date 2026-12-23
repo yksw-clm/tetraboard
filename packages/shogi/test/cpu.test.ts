@@ -84,14 +84,12 @@ function checkTransition(
 }
 
 // oxlint-disable-next-line vitest/expect-expect -- 比較と着手の検証は各局面で行う。
-test("固定種の対局の全局面で合法手、着手、取り消しが規則と一致する", () => {
-  for (const seed of [21, 41]) {
-    const random = seededRandom(seed);
-    let state = createInitialState();
-    while (state.status === "playing") {
-      const data = compare(state);
-      state = checkTransition(state, Math.floor(random() * data.actions.length), data);
-    }
+test.each([21, 41])("固定種 %i の対局の全局面で合法手、着手、取り消しが規則と一致する", (seed) => {
+  const random = seededRandom(seed);
+  let state = createInitialState();
+  while (state.status === "playing") {
+    const data = compare(state);
+    state = checkTransition(state, Math.floor(random() * data.actions.length), data);
   }
 });
 
