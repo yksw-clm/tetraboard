@@ -1,6 +1,6 @@
 # 0193 設定からほかの端末をログアウトする
 
-- 状態: 提案
+- 状態: 採用
 - 日付: 2026-12-23
 - 変える ADR: [0185](0185-link-and-unlink-login-methods.md) の「ほかのセッションを切る仕組み」と「足した・外したことの知らせ」、[0148](0148-logout-closes-sockets.md) の決定 3、[0009](0009-guest-account-session.md) の決定 2 の `sessions`、[0177](0177-settings-tabs.md) の決定 2 のアカウントのタブ
 
