@@ -92,6 +92,13 @@ export async function mergeGuest(
       .bind(...args),
     ...mergeTallyStatements(eligible).map((sql) => db.prepare(sql).bind(...args)),
     db
+      .prepare(`INSERT INTO notifications (account_id, kind, created_at, tournament_id, rank, tied, units, games, entrants)
+        SELECT ?2, kind, created_at, tournament_id, rank, tied, units, games, entrants FROM notifications
+        WHERE account_id = ?1 AND kind = 'tournament' AND ${eligible}
+          AND COALESCE((SELECT tournaments FROM notification_state WHERE account_id = ?2), 1) = 1
+        ON CONFLICT DO NOTHING`)
+      .bind(...args),
+    db
       .prepare(`INSERT INTO account_merges (source_account_id, target_account_id, merged_at)
         SELECT ?1, ?2, ?3 WHERE ${eligible}`)
       .bind(...args),

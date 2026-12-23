@@ -15,6 +15,7 @@ const data = {
     },
   },
   suspension: null,
+  bell: { unread: false },
   availableProviders: [],
 };
 

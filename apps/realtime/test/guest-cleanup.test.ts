@@ -56,6 +56,9 @@ test("ちょうど1日経ったゲストと設定を消し、退会の印は残�
     "INSERT INTO profiles (account_id,display_name,updated_at) VALUES ('guest','名前',11)",
     "INSERT INTO account_favorite_games VALUES ('guest','reversi',11)",
     "INSERT INTO appearance_choices VALUES ('guest','board','wood',11)",
+    "INSERT INTO notification_state (account_id, seen_at) VALUES ('guest',11)",
+    `INSERT INTO notifications (account_id, kind, created_at, tournament_id, rank, tied, units, games, entrants)
+      VALUES ('guest','tournament',11,'tournament',1,0,12,1,2)`,
   );
   expect(await cleanupGuests(env.DB, now)).toBe(1);
   for (const table of [
@@ -63,6 +66,8 @@ test("ちょうど1日経ったゲストと設定を消し、退会の印は残�
     "profiles",
     "account_favorite_games",
     "appearance_choices",
+    "notification_state",
+    "notifications",
     "deleted_accounts",
   ]) {
     expect(await env.DB.prepare(`SELECT * FROM ${table}`).first()).toBeNull();
@@ -282,6 +287,8 @@ test("内部 ID を持つ列はゲストの片付けでの扱いを決めた一�
     "appearance_choices.account_id",
     "board_posting_bans.account_id",
     "match_tallies.account_id", // 集計の元の席は match_players で守る。
+    "notification_state.account_id",
+    "notifications.account_id",
   ];
   const unrelated = [
     "account_merges.source_account_id", // 統合元は統合時に削除済み。

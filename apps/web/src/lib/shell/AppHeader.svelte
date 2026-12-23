@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onNavigate } from "$app/navigation";
+  import { onMount } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import Button from "@tetraboard/ui/Button";
   import type { PremiumMenu } from "#lib/premium/menu.ts";
@@ -12,10 +13,26 @@
   let {
     account,
     pathname,
+    bell = { unread: false },
     premiumMenu,
-  }: { account: Account; premiumMenu?: PremiumMenu; pathname: string } = $props();
+  }: {
+    account: Account;
+    premiumMenu?: PremiumMenu;
+    pathname: string;
+    bell?: { unread: boolean };
+  } = $props();
   let drawer = $state(false);
   let keyboard = $state(false);
+  let NotificationBell =
+    $state<typeof import("#lib/notifications/NotificationBell.svelte").default>();
+
+  onMount(() => {
+    void import("#lib/notifications/NotificationBell.svelte")
+      .then(({ default: Bell }) => {
+        NotificationBell = Bell;
+      })
+      .catch(() => {});
+  });
 
   onNavigate(() => {
     drawer = false;
@@ -50,6 +67,16 @@
   </div>
   <AppLogo />
   <div class="desktop"><AppNav {pathname} /></div>
+  {#if NotificationBell}
+    {#key account.state === "none" ? null : account.id}
+      <NotificationBell {account} {bell} />
+    {/key}
+  {:else}
+    <span class="bell-placeholder" aria-hidden="true">
+      <AppIcon icon="bell" />
+      {#if bell.unread}<span class="bell-dot"></span>{/if}
+    </span>
+  {/if}
   <AccountMenu {account} {premiumMenu} />
 </header>
 {#if drawer}<AppDrawer
@@ -76,6 +103,24 @@
   }
   .desktop {
     display: none;
+  }
+  .bell-placeholder {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-inline-start: auto;
+  }
+  .bell-dot {
+    position: absolute;
+    top: 8px;
+    right: 9px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--c-danger);
+    box-shadow: 0 0 0 2px var(--c-surface);
   }
   @media (min-width: 1024px) {
     header {

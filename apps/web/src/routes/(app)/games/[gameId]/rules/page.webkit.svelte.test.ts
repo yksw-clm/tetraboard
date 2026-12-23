@@ -13,6 +13,7 @@ test("375×548 で札と順番の番号が盤の図の枠に収まり、横ス�
       game: lobbyGames[0],
       account: { state: "none" },
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
     },
   });

@@ -13,6 +13,9 @@ async function seed(...statements: string[]) {
   await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
 }
 
+const notificationTimes = () =>
+  env.DB.prepare("SELECT created_at FROM notifications ORDER BY created_at").raw();
+
 afterEach(async () => {
   await seed(
     "DROP TRIGGER IF EXISTS fail_guests",
@@ -145,6 +148,21 @@ test("本番のスイッチが閉じていれば作らない", async () => {
   await scheduled("closed");
   expect(await tournaments()).toEqual([]);
   expect(log).toHaveBeenCalledWith("weekly tournaments: closed");
+});
+
+test("定期処理は 90 日より古い通知を 1,000 件まで消す", async () => {
+  const cutoff = now - 90 * dayMs;
+  await seed(
+    "INSERT INTO accounts VALUES ('notification-owner', 0)",
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1002)
+      INSERT INTO notifications (account_id, kind, tournament_id, created_at, rank, tied, units, games, entrants)
+      SELECT 'notification-owner', 'tournament', CAST(i AS TEXT),
+        CASE WHEN i = 1002 THEN ${cutoff} ELSE ${cutoff} - 1 END, 1, 0, 12, 1, 2 FROM n`,
+  );
+  await scheduled("closed");
+  expect(await notificationTimes()).toEqual([[cutoff - 1], [cutoff]]);
+  await scheduled("closed");
+  expect(await notificationTimes()).toEqual([[cutoff]]);
 });
 
 test("ゲストの片付けが失敗しても大会を作る", async () => {

@@ -10,6 +10,7 @@ test("大会の詳細とさらに古い大会をリンクで開き、一覧を�
     data: {
       account: { state: "none" },
       suspension: null,
+      bell: { unread: false },
       availableProviders: [],
       live: [],
       upcoming: [],

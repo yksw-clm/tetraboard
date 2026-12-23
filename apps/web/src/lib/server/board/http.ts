@@ -1,4 +1,5 @@
 import { isBoardId } from "#lib/board/id.ts";
+import { replyNotification } from "../notifications/reply.ts";
 import { isShortId } from "@tetraboard/short-id";
 import { hasDisallowedUrl, parseBoardBody, parseBoardTitle } from "#lib/board/text.ts";
 import type { BoardMatch, BoardWriteResponse } from "#lib/board/types.ts";
@@ -256,7 +257,7 @@ export async function replyResponse(
   const accountId = session.accountId;
   const requestId = input.requestId.toLowerCase();
   const id = deps.newId();
-  const [inserted, , result] = await db.batch([
+  const [inserted, , , result] = await db.batch([
     db
       .prepare(`INSERT INTO board_posts (id, topic_id, seq, author_account_id, request_id, body, created_at)
       SELECT ?5, t.id, COALESCE((SELECT MAX(seq) FROM board_posts WHERE topic_id = t.id), 0) + 1,
@@ -279,6 +280,7 @@ export async function replyResponse(
       .prepare(`UPDATE board_topics SET live_posts = live_posts + 1, sort_at = MAX(sort_at, ?2)
       WHERE id = ?1 AND changes() = 1`)
       .bind(number, now),
+    replyNotification(db, id),
     writeState(
       db,
       `(SELECT CASE

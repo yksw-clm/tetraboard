@@ -22,6 +22,7 @@ test("空では送れず、受付後はフォームを開き直せて、429 の�
     form: null,
     data: {
       account: { state: "none" },
+      bell: { unread: false },
       availableProviders: [],
       suspension: null,
       suspensionRequested: false,
@@ -56,6 +57,7 @@ test("空では送れず、受付後はフォームを開き直せて、429 の�
 test("利用停止中だけ利用停止についてを選べる", async () => {
   const data = {
     account: { state: "none" } as const,
+    bell: { unread: false },
     availableProviders: [],
     suspension: null,
     suspensionRequested: false,
