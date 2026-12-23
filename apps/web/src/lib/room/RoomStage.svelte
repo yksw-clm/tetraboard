@@ -9,6 +9,7 @@
   import { stillPremiumRings } from "@tetraboard/ui/premium-ring";
   import { onMount, tick, type Snippet } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
+  import { boardLayer } from "./board-layer";
   import type { GameView } from "./game-view";
   import {
     chairName,
@@ -203,6 +204,7 @@
           class:waiting
           class:placeholder={!render}
           data-room-board={!render ? "" : undefined}
+          {@attach boardLayer}
         >
           {@render render?.()}
         </div>
