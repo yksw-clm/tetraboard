@@ -25,6 +25,7 @@ test("本人なしの通知設定にはログインの案内を出す", async ()
     data: {
       ...data,
       canSave: false,
+      vapidPublicKey: null,
       member: false,
       settings: { announcements: true, tournaments: true, replies: true },
     },

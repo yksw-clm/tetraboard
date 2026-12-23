@@ -35,15 +35,75 @@ const hasStatic = (path: string) =>
 // TB-78（利用規約とプライバシーポリシー）が入るまでルートがない。切り替えの前に要る（docs/cutover.md の前提）。
 const waitingForTb78 = ["/terms", "/privacy"];
 
-test.each(games)("%s の旧ランキングはクエリを外して 301 で送る", (game) => {
+function expectRedirect(
+  path: string,
+  expected: string,
+  ratedOpen?: Parameters<typeof legacyRedirect>[1],
+) {
+  const response = legacyRedirect(new URL(origin + path), ratedOpen);
+  expect(response?.status).toBe(301);
+  expect(response?.headers.get("Cache-Control")).toBe(`public, max-age=${legacyRedirectMaxAge}`);
+  expect(response?.headers.get("Location")).toBe(expected);
+  const target = new URL(expected, origin);
+  expect(legacyRedirect(target, ratedOpen)).toBeNull();
+  expect(hasRoute(target.pathname) || hasStatic(target.pathname)).toBe(true);
+}
+
+test.each(
+  games.flatMap((id) => [
+    [id, "rankings", `/games/${id}/ranking`] as const,
+    [id, "tournaments", `/tournaments?game=${id}`] as const,
+  ]),
+)("%s の旧ロビーの %s タブを %s へ直接転送する", (id, tab, destination) => {
+  expect.hasAssertions();
   for (const suffix of ["", "/"]) {
-    const url = new URL(`/games/${game}${suffix}?lobbyTab=rankings&from=old`, origin);
-    const response = legacyRedirect(url);
-    expect(response?.status).toBe(301);
-    expect(response?.headers.get("Location")).toBe(`/games/${game}/ranking`);
-    expect(response?.headers.get("Cache-Control")).toBe(`public, max-age=${legacyRedirectMaxAge}`);
+    expectRedirect(`/games/${id}${suffix}?lobbyTab=${tab}&from=old&matchmaking=1`, destination);
   }
-  expect(hasRoute(`/games/${game}/ranking`)).toBe(true);
+});
+
+test.each(games)("%s の旧レート戦を現在の設定に従って転送する", (id) => {
+  expect.hasAssertions();
+  for (const suffix of ["", "/"]) {
+    const search = id === "four-shogi" ? "?from=old&rated=1" : "?from=old";
+    expectRedirect(`/games/${id}${suffix}?matchmaking=1&from=old`, `/games/${id}${search}`);
+  }
+});
+
+test.each([
+  ["/games/four-shogi", "matchmaking=1&from=old", "four-shogi"],
+  ["/games/four-reversi/matchmaking", "from=old", "four-reversi"],
+  ["/games/shogi/matchmaking", "from=old", "shogi"],
+] as const)("%s の転送先はレート戦の公開状態で変わる", (path, search, id) => {
+  expect.hasAssertions();
+  for (const suffix of ["", "/"]) {
+    const source = `${path}${suffix}?${search}`;
+    expectRedirect(source, `/games/${id}?from=old&rated=1`, (gameId) => gameId === id);
+    expectRedirect(source, `/games/${id}?from=old`, () => false);
+    expectRedirect(
+      `${source}&rated=0&rated=1`,
+      `/games/${id}?from=old&rated=1`,
+      (gameId) => gameId === id,
+    );
+  }
+});
+
+test.each(["", "0", "01", "true"])("matchmaking=%s は転送しない", (value) => {
+  expect(legacyRedirect(new URL(`/games/four-shogi?matchmaking=${value}`, origin))).toBeNull();
+});
+
+test.each([
+  "/profile?next=https://evil.example/",
+  "/games/four-shogi?matchmaking=1&returnTo=//evil.example",
+  "/games/game-x?url=https%3A%2F%2Fevil.example",
+  "/guest/name/",
+])("%s は同じサイトのパスへ転送する", (path) => {
+  const location = legacyRedirect(new URL(origin + path))?.headers.get("Location");
+  expect(location).toMatch(/^\/(?!\/)/);
+  expect(new URL(location!, origin).origin).toBe(origin);
+});
+
+test("先頭が // のパスは旧 URL の表に当たらない", () => {
+  expect(legacyRedirect(new URL(origin + "//evil.example/profile"))).toBeNull();
 });
 
 test("ほかのタブは今のゲームページで答える", () => {
@@ -58,6 +118,9 @@ test.each([
   ["/how-to-play/index.html", "/"],
   ["/games/four-reversi/matchmaking", "/games/four-reversi"],
   ["/games/shogi/matchmaking", "/games/shogi"],
+  ["/profile", "/account"],
+  ["/games/game-x", "/games/four-reversi"],
+  ["/guest/name", "/games/four-reversi"],
   ["/account/setup", "/account"],
   ["/account/settings", "/settings"],
   ["/account/deletion", "/settings/account-deletion"],
@@ -76,17 +139,9 @@ test.each([
   expect(legacyUrls.find((row) => row.path.test(path))?.action).toBe(301);
   for (const suffix of ["", "/"]) {
     for (const search of ["", query]) {
-      const response = legacyRedirect(new URL(path + suffix + search, origin));
-      expect(response?.status).toBe(301);
-      expect(response?.headers.get("Cache-Control")).toBe(
-        `public, max-age=${legacyRedirectMaxAge}`,
-      );
       const expected =
         destination + (destination.includes("?") && search ? `&${search.slice(1)}` : search);
-      expect(response?.headers.get("Location")).toBe(expected);
-      const target = new URL(expected, origin);
-      expect(legacyRedirect(target)).toBeNull();
-      expect(hasRoute(target.pathname) || hasStatic(target.pathname)).toBe(true);
+      expectRedirect(path + suffix + search, expected);
     }
   }
 });
@@ -142,6 +197,8 @@ test.each([
     "/api/avatars/unknown/extra",
     "/four-shogi/formations",
     "/four-shogi/formations/old",
+    "/lobby/chat",
+    "/lobby/chat/reports",
   ].map((path) => ({ path, action: 404 })),
 ])("$path の扱いは $action で、ルートに渡す", ({ path, action }) => {
   expect(legacyUrls.find((row) => row.path.test(path))?.action).toBe(action);

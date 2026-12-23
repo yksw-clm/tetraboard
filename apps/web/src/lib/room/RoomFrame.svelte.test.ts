@@ -29,6 +29,8 @@ afterEach(() => {
   localStorage.removeItem(settingsKey);
   localStorage.removeItem("tetraboard:rating-prompt");
   sessionStorage.removeItem("rated-elimination:abc:0");
+  sessionStorage.removeItem("tetraboard:chat-greeting:abc");
+  sessionStorage.removeItem("tetraboard:chat-hidden:abc");
   window.dispatchEvent(
     new StorageEvent("storage", { key: settingsKey, storageArea: localStorage }),
   );
@@ -803,6 +805,50 @@ test("自分の発言とチャットを見ている間はトーストを出さ�
   await expect.element(toast).not.toBeInTheDocument();
 });
 
+test("隠した送り手の新着ではトーストを出さない", async () => {
+  await page.viewport(1280, 800);
+  sessionStorage.setItem("tetraboard:chat-hidden:abc", '["player0001"]');
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot,
+    chatPlayerId: "player0000",
+  });
+  await screen.getByRole("tab", { name: "棋譜" }).click();
+  const message: ChatMessage = {
+    id: "hidden",
+    playerId: "player0001",
+    seat: 1,
+    sentAt: 123,
+    kind: "text",
+    text: "こんにちは",
+  };
+  const toast = screen.getByRole("button", { name: /^チャットを開く:/ });
+  await screen.rerender({ recentChat: [message] });
+  await expect.element(toast).not.toBeInTheDocument();
+  await screen.rerender({ recentChat: [{ ...message, id: "next", playerId: "player0002" }] });
+  await expect.element(toast).toBeVisible();
+});
+
+test("あいさつを送れてから印を付け、対局が終わると文を切り替える", async () => {
+  await page.viewport(1280, 800);
+  const stamp = vi.fn<(id: string) => boolean>().mockReturnValueOnce(false).mockReturnValue(true);
+  const screen = await render(RoomFrame, { ...props, view, snapshot, stamp });
+  const start = screen.getByRole("button", { name: "よろしくお願いします", exact: true });
+  await start.click();
+  expect(stamp).toHaveBeenCalledWith("greeting_start");
+  await expect.element(start).toBeEnabled();
+  await start.click();
+  await expect
+    .element(screen.getByRole("button", { name: "よろしくお願いします（送りました）" }))
+    .toBeDisabled();
+  await screen.rerender({ snapshot: finished });
+  const end = screen.getByRole("button", { name: "ありがとうございました", exact: true });
+  await end.click();
+  expect(stamp).toHaveBeenLastCalledWith("greeting_end");
+  await expect.element(start).toBeEnabled();
+});
+
 test("引いたプロフィールを席の札とチャットに出す", async () => {
   await page.viewport(1280, 800);
   const profile = {
@@ -1009,6 +1055,20 @@ test("大会の待合せは準備完了を表示せず、観戦に招待でき�
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await screen.rerender({ snapshot: { ...waiting, tournament: { ...tournament, aborted: true } } });
   await expect.element(screen.getByText("対局を取りやめました")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "次の対局へ" }))
+    .toHaveAttribute("href", "/tournaments/next/winter");
+  await screen.rerender({
+    snapshot: {
+      ...waiting,
+      status: "playing",
+      yourSeat: null,
+      tournament: { ...tournament, youReplaced: true },
+    },
+  });
+  await expect
+    .element(screen.getByRole("link", { name: "次の対局へ" }))
+    .toHaveAttribute("href", "/tournaments/next/winter");
 });
 
 test("バッジは保存後の対象局だけで読み、結果を開き直しても読み直さない", async () => {

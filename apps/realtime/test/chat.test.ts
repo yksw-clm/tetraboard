@@ -111,6 +111,23 @@ test("着席者の発言を全員に配り、接続直後に履歴を送る", as
   expect(await updatedAt()).toBe(before);
 });
 
+test("着席者が対局前のあいさつを送れる", async () => {
+  const roomId = "chat-greeting";
+  const room = exports.GameRoom.getByName(roomId);
+  unwrap(await room.create({ ...input, roomId }));
+  unwrap(await room.join({ playerId }));
+  const host = await connect(room, playerId);
+  expect(await host.next()).toMatchObject({ type: "chat", replace: true });
+
+  host.send({ type: "stamp", requestId: "greeting", stamp: "greeting_start" });
+  expect(await host.next()).toMatchObject({
+    type: "chat",
+    replace: false,
+    messages: [{ kind: "stamp", stamp: "greeting_start" }],
+  });
+  expect(await host.next()).toMatchObject({ result: { ok: true } });
+});
+
 test("101 件目で最古の発言を消す", async () => {
   const stub = exports.GameRoom.getByName("chat-limit");
   unwrap(await stub.create({ ...input, roomId: "chat-limit" }));

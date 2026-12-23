@@ -29,6 +29,9 @@ export const WEEKLY_TOURNAMENTS = [
   { gameId: "four-reversi", day: 1, startHour: 11, endHour: 13, offset: 2 },
 ] as const;
 
+export const TOURNAMENT_NOTICE_MINUTES = 10;
+export const TOURNAMENT_NOTICE_MS = TOURNAMENT_NOTICE_MINUTES * 60_000;
+
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
@@ -68,4 +71,14 @@ export function weeklyTournamentsBetween(from: number, until: number): WeeklyTou
   return tournaments.toSorted(
     (a, b) => a.startsAt - b.startsAt || a.gameId.localeCompare(b.gameId),
   );
+}
+
+export function weeklyTournamentNoticeLabel(game: WeeklyTournament["gameId"]): string {
+  const { startHour } = WEEKLY_TOURNAMENTS.find(({ gameId }) => gameId === game)!;
+  return new Intl.DateTimeFormat("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(BASE_SATURDAY_UTC + startHour * HOUR_MS - TOURNAMENT_NOTICE_MS);
 }

@@ -24,6 +24,8 @@ export type ErrorEvent =
   | "guest_cleanup_failed"
   | "session_cleanup_failed"
   | "notification_cleanup_failed"
+  | "tournament_push_failed"
+  | "push_cleanup_failed"
   | "weekly_tournaments_failed"
   | "rollback_window_invalid"
   | "uncaught_error"

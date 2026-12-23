@@ -16,5 +16,11 @@ export const load: PageServerLoad = async ({ params, locals, setHeaders }) => {
       : null,
   ]);
   if (!tournament) error(404);
-  return { ...tournament, boardTopic: topic?.id ?? null };
+  return {
+    ...tournament,
+    boardTopic: topic?.id ?? null,
+    push: Boolean(env.VAPID_PUBLIC_KEY),
+    vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null,
+    suspended: !!locals.session?.suspension,
+  };
 };

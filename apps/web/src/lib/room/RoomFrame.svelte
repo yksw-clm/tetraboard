@@ -24,6 +24,14 @@
   import { howToPlay } from "#lib/how-to-play/lazy.ts";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
+  import {
+    readGreeting,
+    saveGreeting,
+    updateGreeting,
+    type GreetingStamp,
+    type GreetingState,
+  } from "#lib/chat/greeting.ts";
+  import { readHiddenSenders, saveHiddenSenders } from "#lib/chat/hidden-senders.ts";
   import { reportTargets, type ReportTarget } from "#lib/report/targets.ts";
   import RoomAside from "./RoomAside.svelte";
   import { appearanceFamilyInfo } from "#lib/appearance/catalog.ts";
@@ -236,6 +244,75 @@
   });
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
   const ownNote = $derived(ownSeat === null ? undefined : seats.notes[ownSeat]);
+  let greetingState = $state.raw<GreetingState>({ end: false, startSent: false });
+  let hiddenSenders = $state<readonly string[]>([]);
+  let chatStorageRoom: string | undefined;
+  let previousStatus: RoomSnapshot["status"] | undefined;
+  let wasPlaying = false;
+
+  function changeGreeting(event: Parameters<typeof updateGreeting>[1]) {
+    const next = updateGreeting(greetingState, event);
+    if (next.end === greetingState.end && next.startSent === greetingState.startSent) return;
+    greetingState = next;
+    saveGreeting(roomId, next);
+  }
+
+  $effect(() => {
+    if (practice) return;
+    if (chatStorageRoom !== roomId) {
+      chatStorageRoom = roomId;
+      greetingState = readGreeting(roomId);
+      hiddenSenders = readHiddenSenders(roomId);
+      previousStatus = undefined;
+      wasPlaying = false;
+    }
+    if (leaving) {
+      wasPlaying = false;
+      return;
+    }
+    if (!snapshot) return;
+    const status = snapshot.status;
+    const out = ownNote?.kind === "out";
+    const ownPlaying = status === "playing" && ownSeat !== null && !out;
+    if (wasPlaying && !ownPlaying && ownSeat !== null && (status === "finished" || out)) {
+      untrack(() => changeGreeting("finished"));
+    } else if (status === "playing" && previousStatus !== undefined && previousStatus !== status) {
+      untrack(() => changeGreeting("started"));
+    }
+    previousStatus = status;
+    wasPlaying = ownPlaying;
+  });
+
+  const greeting = $derived.by(() => {
+    if (!snapshot || practice || ownSeat === null) return;
+    const own = snapshot.seats[ownSeat];
+    if (own?.kind !== "human") return;
+    if (!snapshot.seats.some((seat) => seat?.kind === "human" && seat.playerId !== own.playerId)) {
+      return;
+    }
+    const id: GreetingStamp = greetingState.end ? "greeting_end" : "greeting_start";
+    return { stamp: id, sent: !greetingState.end && greetingState.startSent };
+  });
+
+  async function sendGreeting(id: GreetingStamp) {
+    const sendingRoom = roomId;
+    const state = greetingState;
+    const sent = await stamp?.(id);
+    if (sent && roomId === sendingRoom && greetingState === state) changeGreeting(id);
+    return sent;
+  }
+
+  function hideSender(playerId: string) {
+    if (hiddenSenders.includes(playerId)) return;
+    hiddenSenders = [...hiddenSenders, playerId];
+    saveHiddenSenders(roomId, hiddenSenders);
+    if (toast?.playerId === playerId) dismissToast();
+  }
+
+  function unhideSender(playerId: string) {
+    hiddenSenders = hiddenSenders.filter((id) => id !== playerId);
+    saveHiddenSenders(roomId, hiddenSenders);
+  }
   const currentSeat = $derived(snapshot?.pendingSeats[0]);
   const currentChair = $derived(currentSeat === undefined ? undefined : chairs[currentSeat]);
   // 帯に並べるゲームのボタン。帯の高さは変えず、文と 1 行に並べる（ADR 0160）。
@@ -419,7 +496,9 @@
       dismissToast();
       return;
     }
-    const message = recentChat.findLast(({ playerId }) => playerId !== chatPlayerId);
+    const message = recentChat.findLast(
+      ({ playerId }) => playerId !== chatPlayerId && !hiddenSenders.includes(playerId),
+    );
     if (message === undefined) return;
     if (!chatOpen) unread = true;
     if (ready && !viewingChat) {
@@ -439,6 +518,7 @@
     reportInitial = {
       kind: "chat_message",
       messageId: message.id,
+      playerId: message.playerId,
       label: playerProfile(message.playerId, players).name,
       body: message.kind === "text" ? message.text : stampText(message.stamp),
     };
@@ -543,6 +623,10 @@
     {ownReady}
     {reviewSettings}
     {myTurn}
+    tournamentNext={snapshot?.tournament &&
+    (snapshot.tournament.aborted || snapshot.tournament.youReplaced)
+      ? `/tournaments/next/${encodeURIComponent(snapshot.tournament.tournamentId)}`
+      : undefined}
     actions={statusActions}
     toggleReady={statusReady ? () => send({ type: "ready", ready: !ownReady }) : undefined}
     rematch={finished && hideResult ? practice?.rematch : undefined}
@@ -567,6 +651,11 @@
     {cooldown}
     {chat}
     {stamp}
+    {greeting}
+    {sendGreeting}
+    {hiddenSenders}
+    {hideSender}
+    {unhideSender}
     report={reportMessage}
   />
 {/snippet}
@@ -655,6 +744,7 @@
       {chairs}
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
+      tournament={snapshot.tournament}
       rated={snapshot.rated ? { gameId: snapshot.gameId, info: snapshot.rated } : undefined}
       loginHref={!practice && loginReturn && ownSeat !== null
         ? `/login?${new URLSearchParams({ returnTo: loginReturn })}`
@@ -728,6 +818,8 @@
         {roomId}
         targets={reportTargets(snapshot, players)}
         initial={reportInitial}
+        {hiddenSenders}
+        {hideSender}
         close={closeReport}
       />
     {/snippet}
