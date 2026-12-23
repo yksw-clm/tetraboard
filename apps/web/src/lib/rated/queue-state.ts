@@ -16,7 +16,7 @@ export const queueMessages = {
 
 export type QueueError = keyof typeof queueMessages;
 export type QueueState =
-  | { type: "waiting"; others: number; paused: boolean }
+  | { type: "waiting"; others: number; paused: boolean; cpuFill: boolean }
   | { type: "saving" | "login" | "suspended" | "cancelled" }
   | { type: "error"; reason: QueueError }
   | { type: "room"; roomId: string };
@@ -27,7 +27,7 @@ export type QueueTransition =
 
 export type QueueAction = QueueTransition | { type: "connect"; ticket: string };
 
-export const waiting: QueueState = { type: "waiting", others: 0, paused: false };
+export const waiting: QueueState = { type: "waiting", others: 0, paused: false, cpuFill: false };
 
 export function failure(reason: QueueError): QueueTransition {
   return { type: "state", state: { type: "error", reason } };
@@ -42,7 +42,7 @@ export function inProgress(roomId: string, status: "playing" | "finished"): Queu
 export function queueMessage(message: RatedQueueMessage): QueueTransition {
   switch (message.type) {
     case "waiting":
-      return { type: "state", state: message };
+      return { type: "state", state: { ...message, cpuFill: message.cpuFill ?? false } };
     case "matched":
       return { type: "state", state: { type: "room", roomId: message.roomId } };
     case "rated_in_progress":

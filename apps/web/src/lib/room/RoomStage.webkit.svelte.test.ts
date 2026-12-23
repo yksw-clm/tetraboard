@@ -213,6 +213,8 @@ test.each([
   [375, 500],
   [375, 548],
   [390, 664],
+  [1024, 768],
+  [1280, 800],
 ])("%ix%i で四人用の待合せを盤の上に収め、札にも駒台にもかけない", async (width, height) => {
   await page.viewport(width, height);
   for (const gameId of ["four-reversi", "four-gomoku", "four-shogi"]) {
@@ -255,11 +257,13 @@ test.each([
       .element()
       .getBoundingClientRect();
     const board = rect(".board");
-    // 自分を左下に置き、盤の向きに合わせて時計回りに並べる（ADR 0074）。
-    for (const [upper, lower, edge] of [
-      ["left", "bottom", "left"],
-      ["top", "right", "right"],
-    ] as const) {
+    // スマホでは自分を左下に置き、盤の向きに合わせて時計回りに並べる（ADR 0074）。
+    for (const [upper, lower, edge] of width >= 1024
+      ? []
+      : ([
+          ["left", "bottom", "left"],
+          ["top", "right", "right"],
+        ] as const)) {
       const above = rect(`.${upper}-card`);
       const below = rect(`.${lower}-card`);
       expect(above[edge]).toBe(board[edge]);
@@ -279,9 +283,17 @@ test.each([
       "[data-room-card], [data-room-panel]",
     )) {
       const other = element.getBoundingClientRect();
-      expect(other.bottom <= lobby.top || other.top >= lobby.bottom).toBe(true);
+      expect(
+        other.bottom <= lobby.top ||
+          other.top >= lobby.bottom ||
+          other.right <= lobby.left ||
+          other.left >= lobby.right,
+      ).toBe(true);
     }
-    const gap = parseFloat(getComputedStyle(panel.element()).getPropertyValue("--s2"));
+    // 最後の席の行と「友達を呼ぶ」の間は、低い板（330px 未満）では --s2、ほかでは --s3 を必ず空ける。
+    // 板の余りは文字の行の高さで変わるので、余りに頼らない。
+    const style = getComputedStyle(panel.element());
+    const gap = parseFloat(style.getPropertyValue(lobby.height < 330 ? "--s2" : "--s3"));
     expect(invite.top - rect(".lobby .row:nth-last-child(2)").bottom).toBeGreaterThanOrEqual(gap);
     expect(invite.bottom).toBeLessThan(lobby.bottom);
     await screen.unmount();

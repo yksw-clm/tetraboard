@@ -197,3 +197,86 @@ test.each(["deletions", "lobby"])("%s は --exported-at がなければ止める
   expect(result.stdout).toBe("");
   expect(result.stderr).toMatch(/--exported-at/u);
 });
+
+test("書き出しの時点で片付けられるゲストだけを違いから外す", () => {
+  const { source, restored, target } = exportAndTarget();
+  source.exec("INSERT INTO guest_cleanup VALUES (1, 'off', 10, '', 20)");
+  restored.exec("INSERT INTO accounts VALUES ('guest', 11)");
+  expect(() => checkExport(source, target, 86400011)).not.toThrow();
+  expect(() => checkExport(source, target, 86400010)).toThrow(/accounts/u);
+  source.exec("UPDATE guest_cleanup SET since = 11");
+  expect(() => checkExport(source, target, 86400011)).toThrow(/accounts/u);
+  source.exec("UPDATE guest_cleanup SET since = 10");
+  restored.exec("INSERT INTO ratings VALUES ('guest', 'reversi', 1500, NULL, 1, 12)");
+  expect(() => checkExport(source, target, 86400011)).toThrow(/accounts/u);
+});
+
+test.each([
+  ["期限切れのセッション", "INSERT INTO sessions VALUES ('tok', 'guest', 11, 12, 1)"],
+  [
+    "書き出しの時刻ちょうどに切れたセッション",
+    "INSERT INTO sessions VALUES ('tok', 'guest', 11, 86400011, 1)",
+  ],
+  ["ルームの席", "INSERT INTO open_room_seats VALUES ('room', 'guest')"],
+  ["レート戦の印", "INSERT INTO rated_entries VALUES ('guest', 'reversi', 'room', 11)"],
+  [
+    "通報",
+    "INSERT INTO reports (id, reporter_id, target_kind, target_id, target_account_id, snapshot, reason, dedup_key, created_at) VALUES ('r', 'guest', 'account', 'other', 'other', '{}', 'other', 'key', 11)",
+  ],
+  [
+    "運営の操作",
+    "INSERT INTO moderation_actions (id, admin_id, action, target_kind, target_id, report_count, created_at) VALUES ('m', 'admin', 'suspend', 'account', 'guest', 1, 11)",
+  ],
+  ["利用停止", "INSERT INTO account_suspensions VALUES ('guest', '理由', 11, 12, 'admin')"],
+  [
+    "フィードバック",
+    "INSERT INTO feedback (id, account_id, kind, body, created_at) VALUES ('f', 'guest', 'bug', '本文', 11)",
+  ],
+])("戻した時点に期限で消える行（%s）が残っていたゲストは違いから外す", (_name, statement) => {
+  const { source, restored, target } = exportAndTarget();
+  source.exec("INSERT INTO guest_cleanup VALUES (1, 'on', 10, '', 20)");
+  restored.exec("INSERT INTO accounts VALUES ('guest', 11)");
+  restored.exec(statement);
+  expect(() => checkExport(source, target, 86400011)).not.toThrow();
+});
+
+test.each([
+  [
+    "書き出しの時刻に有効なセッション",
+    "INSERT INTO sessions VALUES ('tok', 'guest', 11, 86400012, 1)",
+  ],
+  [
+    "対局の記録",
+    "INSERT INTO matches (id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail) VALUES ('m', 'reversi', 1, '{}', 2, 11, 12, '{}')",
+    "INSERT INTO match_players (match_id, seat, kind, account_id, rank) VALUES ('m', 0, 'human', 'guest', 1)",
+  ],
+  [
+    "レートの変化",
+    "INSERT INTO rating_changes VALUES ('m', 'guest', 'reversi', 1, 1500, 1510, NULL, NULL, 11)",
+  ],
+  [
+    "大会の結果",
+    "INSERT INTO legacy_tournaments VALUES ('t', '大会', 'four-shogi', NULL, NULL, 11)",
+    "INSERT INTO legacy_tournament_results VALUES ('t', 'guest', 1, 12, 1)",
+  ],
+  [
+    "画像",
+    "INSERT INTO avatar_images (id, account_id, format, state, created_at) VALUES ('i', 'guest', 'png', 'active', 11)",
+  ],
+  ["ログイン手段", "INSERT INTO account_identities VALUES ('google', 'subject', 'guest', 11)"],
+  ["記録だけのアカウント", "INSERT INTO legacy_record_accounts VALUES ('guest', '名前')"],
+  ["統合先", "INSERT INTO account_merges VALUES ('source', 'guest', 11)"],
+])("期限で消えない行（%s）があるアカウントが書き出しになければ止める", (_name, ...statements) => {
+  const { source, restored, target } = exportAndTarget();
+  source.exec("INSERT INTO guest_cleanup VALUES (1, 'on', 10, '', 20)");
+  restored.exec("INSERT INTO accounts VALUES ('guest', 11)");
+  for (const statement of statements) restored.exec(statement);
+  expect(() => checkExport(source, target, 86400011)).toThrow(/accounts/u);
+});
+
+test.each(["行", "表"])("書き出しに片付けの%sがなければゲストも照合する", (missing) => {
+  const { source, restored, target } = exportAndTarget();
+  if (missing === "表") source.exec("DROP TABLE guest_cleanup");
+  restored.exec("INSERT INTO accounts VALUES ('guest', 11)");
+  expect(() => checkExport(source, target, 86400011)).toThrow(/accounts/u);
+});

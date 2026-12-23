@@ -11,11 +11,12 @@ import {
 } from "@tetraboard/realtime-api";
 import { newShortId } from "@tetraboard/short-id";
 import { ratedEntryGraceMs } from "@tetraboard/rating-store";
+import { findGame } from "../games.ts";
 import { readTicket } from "../ticket-request.ts";
 import { HEARTBEAT_TIMEOUT_MS } from "../room/presence.ts";
 import { blockingEntry, formRoom, matchStartPaused, shuffle } from "./formation.ts";
 import { isQueueOpen } from "./open.ts";
-import { pairPlayers } from "./pairing.ts";
+import { pairPlayers, type Group } from "./pairing.ts";
 import {
   consume,
   deleteTickets,
@@ -38,13 +39,15 @@ function close(ws: WebSocket, reason: keyof typeof ratedQueueClose) {
   ws.close(ratedQueueClose[reason], reason);
 }
 
+type PlannedGroup = Group & { gameId: string; settings: unknown };
+
 type Attachment = { accountId: string; acceptedAt: number; session?: string };
 
 export class MatchQueue extends DurableObject implements MatchQueueRpc {
   readonly #sql: SqlStorage;
   readonly #sockets = new Map<string, WebSocket>();
 
-  readonly #sent = new WeakMap<WebSocket, { others: number; paused: boolean }>();
+  readonly #sent = new WeakMap<WebSocket, { others: number; paused: boolean; cpuFill: boolean }>();
   #pausedGames: Set<string>;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -180,13 +183,19 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     for (const [gameId, rows] of Map.groupBy(waiting, (row) => row.game_id)) {
       const others = rows.length - 1;
       const paused = this.#pausedGames.has(gameId);
+      const cpuFill = (findGame(gameId)?.ratedCpu?.tiers.length ?? 0) > 0;
       for (const { account_id } of rows) {
         const ws = this.#sockets.get(account_id);
         if (!ws || ws.readyState !== WebSocket.OPEN) continue;
         const previous = this.#sent.get(ws);
-        if (previous?.others === others && previous.paused === paused) continue;
-        send(ws, { type: "waiting", others, paused });
-        this.#sent.set(ws, { others, paused });
+        if (
+          previous?.others === others &&
+          previous.paused === paused &&
+          previous.cpuFill === cpuFill
+        )
+          continue;
+        send(ws, { type: "waiting", others, paused, cpuFill });
+        this.#sent.set(ws, { others, paused, cpuFill });
       }
     }
   }
@@ -312,7 +321,7 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
   }
 
   #plan(now: number) {
-    const groups: Extract<Progress, { step: "entries" }>[] = [];
+    const groups: PlannedGroup[] = [];
     let next = Infinity;
     const waiting = this.#sql
       .exec<Player>(
@@ -322,20 +331,30 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
       .toArray();
     for (const [gameId, rows] of Map.groupBy(waiting, (p) => p.game_id)) {
       if (!isQueueOpen(gameId)) continue;
-      const { seats, settings } = ratedQueueSettings[gameId];
-      const plan = pairPlayers(rows, seats, now);
+      const { seats, settings, fillAfterMs } = ratedQueueSettings[gameId];
+      const tiers = findGame(gameId)?.ratedCpu?.tiers ?? [];
+      const plan = pairPlayers(rows, seats, now, tiers, fillAfterMs);
       next = Math.min(next, plan.widenAt ?? Infinity, plan.fillAt ?? Infinity);
-      for (const accountIds of plan.groups)
-        groups.push({ step: "entries", gameId, settings, accountIds });
+      for (const group of plan.groups) groups.push({ ...group, gameId, settings });
     }
     return { groups, next };
   }
 
-  #reserve(group: Extract<Progress, { step: "entries" }>) {
+  #reserve({ gameId, settings, accountIds, cpuCount, tierId }: PlannedGroup) {
     const roomId = newShortId();
-    const progress = { ...group, accountIds: shuffle(group.accountIds) };
+    const progress: Progress =
+      tierId === undefined
+        ? { step: "entries", gameId, settings, accountIds: shuffle(accountIds) }
+        : {
+            step: "entries",
+            gameId,
+            settings,
+            accountIds,
+            order: shuffle([...accountIds, ...Array<null>(cpuCount).fill(null)]),
+            tierId,
+          };
     this.ctx.storage.transactionSync(() => {
-      for (const id of group.accountIds) {
+      for (const id of accountIds) {
         this.#sql.exec(
           "UPDATE players SET state = 'matching', retry_at = NULL, room_id = ? WHERE account_id = ?",
           roomId,
