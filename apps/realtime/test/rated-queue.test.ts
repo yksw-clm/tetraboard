@@ -829,7 +829,7 @@ test("ルームが設定を断ったら行と印を消して記録する", async
 });
 
 const fillMs = ratedQueueSettings["four-shogi"].fillAfterMs;
-const fourShogiTier = "four-shogi-rated-5-v1";
+const fourShogiTier = "four-shogi-rated-6-v1";
 
 async function expectSeats(ids: string[], cpuCount: number, tierId = fourShogiTier) {
   const [first] = await rows();

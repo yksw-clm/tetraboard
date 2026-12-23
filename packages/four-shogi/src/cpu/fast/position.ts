@@ -138,6 +138,35 @@ export class FastPosition {
     this.checks = checks ?? checkMask(this.board, this.kings, this.enemies, this.active);
   }
 
+  withTurn(side: number): FastPosition {
+    const state = this.metadata;
+    const turn = sides[side];
+    if (state.status === "finished" || turn === state.turn) return this;
+    if (!turn || !(this.active & (1 << side))) throw new Error("手番の陣営が残っていません");
+    this.work.spend();
+    const current = sides.indexOf(state.turn);
+    let passed = 0;
+    for (let index = current; index !== side; index = (index + 1) % sides.length)
+      passed |= 1 << index;
+    // パスでも通過した陣営の攻撃履歴と取り返しの猶予を消費する。
+    const attackRelations = state.attackRelations.flatMap((relation) => {
+      const pendingSides = relation.pendingSides.filter(
+        (pending) => !(passed & (1 << sides.indexOf(pending))),
+      );
+      return pendingSides.length ? [{ ...relation, pendingSides }] : [];
+    });
+    const recaptureSquares = { ...state.recaptureSquares };
+    for (const [index, skipped] of sides.entries())
+      if (passed & (1 << index)) recaptureSquares[skipped] = [];
+    return new FastPosition(
+      { ...state, turn, attackRelations, recaptureSquares },
+      this.work,
+      this.board,
+      this.kings,
+      this.checks,
+    );
+  }
+
   private canCapture(side: number, piece: FastPiece | null): boolean {
     return (
       piece === null ||

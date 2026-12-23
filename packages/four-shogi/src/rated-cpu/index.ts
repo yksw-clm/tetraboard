@@ -4,6 +4,27 @@ import { chooseDeepWithWork, type DeepSearchConfig } from "../cpu/deep.ts";
 import { defaultDeepWeights } from "../cpu/fast/evaluate.ts";
 import type { FourShogiView } from "../rules.ts";
 
+const candidateF = {
+  shape: "deep",
+  strategy: "paranoid",
+  weights: {
+    ...defaultDeepWeights,
+    threatenedEscape: 48,
+    trappedKing: 110,
+    unguardedLoss: 0.9,
+  },
+  depth: 9,
+  firstWidth: 32,
+  rootWidth: 12,
+  width: 6,
+  work: 2_150_000,
+  extensions: 3,
+  reusePlies: 2,
+  positionalOrdering: true,
+  margin: 10,
+  temperature: 4,
+} as const satisfies DeepSearchConfig;
+
 // ソロの Lv1〜3 の設定とは別に持つ。
 export const ratedCandidates = {
   A: {
@@ -62,26 +83,8 @@ export const ratedCandidates = {
     margin: 12,
     temperature: 5,
   },
-  F: {
-    shape: "deep",
-    strategy: "paranoid",
-    weights: {
-      ...defaultDeepWeights,
-      threatenedEscape: 48,
-      trappedKing: 110,
-      unguardedLoss: 0.9,
-    },
-    depth: 9,
-    firstWidth: 32,
-    rootWidth: 12,
-    width: 6,
-    work: 2_150_000,
-    extensions: 3,
-    reusePlies: 2,
-    positionalOrdering: true,
-    margin: 10,
-    temperature: 4,
-  },
+  F: candidateF,
+  G: { ...candidateF, strategy: "brs", evalOrdering: 3, quiescence: 4, history: true },
 } as const satisfies Record<string, CpuSearchConfig | DeepSearchConfig>;
 
 export type RatedCandidate = keyof typeof ratedCandidates;
@@ -94,6 +97,7 @@ const published = [
   { id: "four-shogi-rated-3-v1", rating: 17.49, candidate: "C" },
   { id: "four-shogi-rated-4-v1", rating: 21.2, candidate: "D" },
   { id: "four-shogi-rated-5-v1", rating: 25.24, candidate: "F" },
+  { id: "four-shogi-rated-6-v1", rating: 27.27, candidate: "G" },
 ] as const satisfies readonly (RatedCpuTier & { candidate: RatedCandidate })[];
 
 export function chooseRatedCandidate(
@@ -104,11 +108,24 @@ export function chooseRatedCandidate(
 ) {
   const config = ratedCandidates[candidate];
   if (config.shape !== "deep") return chooseWithConfig(view, seat, config, random);
+  return chooseGuardedDeep(view, seat, config, candidate, random).action;
+}
+
+export function chooseGuardedDeep(
+  view: FourShogiView,
+  seat: Seat,
+  config: DeepSearchConfig,
+  candidate: string,
+  random: () => number,
+) {
   const choice = chooseDeepWithWork(view, seat, config, random);
-  if (!choice.mismatch) return choice.action;
+  if (!choice.mismatch) return choice;
   // 速い進め方が規則とずれた。合法な候補が残ればそれを、なければ D の読みで指す（ADR 0079 の決定 2）。
   console.error("レート戦の CPU の速い進め方が規則とずれました", candidate, view.moveNumber);
-  return choice.action ?? chooseWithConfig(view, seat, ratedCandidates.D, random);
+  return {
+    ...choice,
+    action: choice.action ?? chooseWithConfig(view, seat, ratedCandidates.D, random),
+  };
 }
 
 export const ratedCpu = {

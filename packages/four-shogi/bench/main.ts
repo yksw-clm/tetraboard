@@ -15,9 +15,12 @@ switch (command) {
   case "timing":
     await import("./timing.ts");
     break;
+  case "workerd-timing":
+    await import("./workerd-timing.ts");
+    break;
   default:
     console.log(
-      "Usage: bun run --cwd packages/four-shogi bench <match|rated-match|timing|length|tune> [--help]",
+      "Usage: bun run --cwd packages/four-shogi bench <match|rated-match|timing|workerd-timing|length|tune> [--help]",
     );
     if (command && command !== "--help") process.exitCode = 1;
 }
