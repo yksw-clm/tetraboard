@@ -1,4 +1,8 @@
-import { ACCOUNT_SUSPENDED_CLOSE } from "@tetraboard/realtime-api";
+import {
+  ACCOUNT_SUSPENDED_CLOSE,
+  TICKET_PROTOCOL,
+  TICKET_PROTOCOL_PREFIX,
+} from "@tetraboard/realtime-api";
 import type {
   ChatMessage,
   ChatStampId,
@@ -222,8 +226,7 @@ export function connectRoom(roomId: string, events: Events) {
       spectatorTicket = spectator === true;
       const endpoint = new URL(`/ws/rooms/${encodeURIComponent(roomId)}`, location.href);
       endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
-      endpoint.searchParams.set("ticket", ticket);
-      socket = new WebSocket(endpoint);
+      socket = new WebSocket(endpoint, [TICKET_PROTOCOL, TICKET_PROTOCOL_PREFIX + ticket]);
       let opened = false;
       socket.addEventListener("open", () => {
         if (current !== generation) return;

@@ -10,7 +10,10 @@ class Socket extends EventTarget {
   readyState = Socket.CONNECTING;
   send = vi.fn<(message: string) => void>();
 
-  constructor(readonly url: URL) {
+  constructor(
+    readonly url: URL,
+    readonly protocols: string[],
+  ) {
     super();
     Socket.instances.push(this);
   }
@@ -58,7 +61,8 @@ test("券でつなぎ、待っている人数を受け取る。組んでいる�
     signal: expect.any(AbortSignal),
   });
   const [first] = Socket.instances;
-  expect(first?.url.href).toBe("wss://example.test/ws/rated/reversi?ticket=ticket-1");
+  expect(first?.url.href).toBe("wss://example.test/ws/rated/reversi");
+  expect(first?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.ticket-1"]);
   first!.open();
   const waiting = { type: "waiting", others: 1, paused: true } as const;
   first!.message(waiting);
@@ -70,7 +74,7 @@ test("券でつなぎ、待っている人数を受け取る。組んでいる�
   await vi.advanceTimersByTimeAsync(1);
   expect(fetch).toHaveBeenCalledTimes(2);
   const second = Socket.instances[1]!;
-  expect(second.url.searchParams.get("ticket")).toBe("ticket-2");
+  expect(second.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.ticket-2"]);
   second.open();
   second.message({ type: "matched", roomId: "room" });
   expect(state).toHaveBeenLastCalledWith({ type: "room", roomId: "room" });
