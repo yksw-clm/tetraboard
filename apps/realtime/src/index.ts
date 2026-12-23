@@ -98,7 +98,7 @@ export default {
           },
         },
         {
-          event: "background_failed",
+          event: "tournament_finalize_check_failed",
           entry: "checkEndedTournaments",
           run: () => checkEndedTournaments(env.DB, now),
         },
