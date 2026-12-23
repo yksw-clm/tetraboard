@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAccountChanged, SHOWN_ACCOUNT_HEADER, useShownAccount } from "#lib/shown-account.ts";
   import Button from "@tetraboard/ui/Button";
   import { onDestroy } from "svelte";
   import { post } from "#lib/room/request.ts";
@@ -9,6 +10,7 @@
     type MatchKind,
   } from "./kinds";
 
+  const shownAccount = useShownAccount();
   let {
     gameId,
     matchKind,
@@ -57,11 +59,16 @@
       page: location.pathname,
       viewport: { width: window.innerWidth, height: window.innerHeight },
     };
-    let response = await post("/api/feedback", payload, signal);
-    if (response.status === 401 && !signal.aborted) {
+    const headers = shownAccount.headers();
+    let response = await post("/api/feedback", payload, signal, headers);
+    if (response.status === 401 && !signal.aborted && headers[SHOWN_ACCOUNT_HEADER] === undefined) {
       const guest = await post("/api/session/guest", undefined, signal);
       if (!guest.ok) return failure(guest.status);
-      response = await post("/api/feedback", payload, signal);
+      response = await post("/api/feedback", payload, signal, headers);
+    }
+    if (await isAccountChanged(response)) {
+      error = await shownAccount.changed();
+      return;
     }
     if (response.status !== 201) return failure(response.status);
     const result = (await response.json()) as { id?: unknown };
@@ -81,9 +88,13 @@
         const response = await fetch(`/api/feedback/${encodeURIComponent(id)}`, {
           method: "PATCH",
           signal,
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...shownAccount.headers() },
           body: JSON.stringify({ body: comment }),
         });
+        if (await isAccountChanged(response)) {
+          error = await shownAccount.changed();
+          return;
+        }
         if (!response.ok) return failure(response.status);
         thanks = true;
       }

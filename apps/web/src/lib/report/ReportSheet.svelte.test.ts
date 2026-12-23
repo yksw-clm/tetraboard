@@ -5,6 +5,8 @@ import { render } from "vitest-browser-svelte";
 import "@tetraboard/ui/tokens.css";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import ReportSheet from "./ReportSheet.svelte";
+import ShownAccountTestProvider from "#lib/ShownAccountTestProvider.svelte";
+import { roomAccountChangedMessage } from "#lib/shown-account.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -160,4 +162,68 @@ test("書き込みを直接選び、ログインが必要なときに案内す�
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ target: { kind: "board_post", postId }, reason: "personal_info" }),
   });
+});
+
+test("ページの通報は表示中のひとことを理由に選び、roomId を付けずに送る", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json({ error: { code: "login_required" } }, { status: 403 }));
+  vi.stubGlobal("fetch", send);
+  const subject = {
+    kind: "account",
+    accountId: "page-player",
+    label: "すずめ",
+    avatar: { kind: "preset", id: autoAvatar("page-player") },
+  } as const;
+  const screen = await render(ReportSheet, { initial: subject, close: () => {} });
+  const messageReason = screen.getByRole("radio", { name: "不適切なひとこと" });
+  await expect.element(messageReason).not.toBeInTheDocument();
+  await screen.rerender({ initial: { ...subject, message: "対局募集中" } });
+  await expect.element(screen.getByText("「対局募集中」")).toBeVisible();
+  await expect
+    .element(screen.getByRole("radio", { name: "暴言・嫌がらせ" }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByText(/^席/)).not.toBeInTheDocument();
+  await messageReason.click();
+  await screen.getByRole("button", { name: "通報する" }).click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("ログインすると通報できます。");
+  expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({
+    target: { kind: "account", accountId: "page-player" },
+    reason: "inappropriate_message",
+  });
+});
+
+test("本人が替わったときは通報のシートと理由と補足を残す", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json({ error: { code: "account_changed" } }, { status: 409 }));
+  vi.stubGlobal("fetch", send);
+  const close = vi.fn<() => void>();
+  const screen = await render(
+    ReportSheet,
+    { roomId, targets: [{ kind: "room_name", label: "待ち合わせ" }], close },
+    {
+      wrapper: ShownAccountTestProvider,
+      wrapperProps: {
+        account: { read: () => "shown", changed: async () => roomAccountChangedMessage },
+      },
+    },
+  );
+  await screen.getByRole("button", { name: /ルーム名.*待ち合わせ/ }).click();
+  const reason = screen.getByRole("radio", { name: "宣伝・スパム" });
+  const note = screen.getByPlaceholder("運営だけが読みます");
+  await reason.click();
+  await note.fill("詳しい内容");
+  await screen.getByRole("button", { name: "通報する" }).click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent(roomAccountChangedMessage);
+  await expect.element(screen.getByRole("dialog")).toBeVisible();
+  await expect.element(reason).toBeChecked();
+  await expect.element(note).toHaveValue("詳しい内容");
+  expect(close).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    "/api/reports",
+    expect.objectContaining({
+      headers: { "Content-Type": "application/json", "X-TetraBoard-Account": "shown" },
+    }),
+  );
 });

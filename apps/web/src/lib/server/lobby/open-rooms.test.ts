@@ -5,7 +5,12 @@ import { fourReversi } from "@tetraboard/four-reversi";
 import { shogi } from "@tetraboard/shogi";
 import { expect, test } from "vitest";
 import { autoAvatar, avatarPresets } from "#lib/profile/avatars.ts";
-import { openRoomPlayersStatement, openRoomsStatement, readOpenRooms } from "./open-rooms";
+import {
+  openRoomPlayersStatement,
+  openRoomsStatement,
+  readOpenRoomRows,
+  readOpenRooms,
+} from "./open-rooms";
 
 test("公開ルームは本人、空席あり、満席、対局中の順に読み、ロビーとゲームで絞る", async () => {
   const insert = env.DB.prepare(`INSERT INTO open_rooms
@@ -215,12 +220,35 @@ test("ホストのいないレート戦も一覧に載り、ホストの印は�
     {
       roomId: "rated-room",
       status: "playing",
+      rated: true,
       seats: [
         { kind: "human", host: false },
         { kind: "human", host: false },
       ],
     },
   ]);
+});
+
+test("公開ルームのレート戦の印はレート戦だけに付ける", () => {
+  const row = {
+    game_id: shogi.id,
+    name: "対局",
+    settings: JSON.stringify(shogi.defaultSettings),
+    status: "playing",
+    seats: "[null,null]",
+    host_id: "",
+    open_seats: 0,
+    mine: 0,
+  };
+  const [ordinary, rated] = readOpenRoomRows(
+    [
+      { ...row, room_id: "ordinary-room", rated: 0 },
+      { ...row, room_id: "rated-room", rated: 1 },
+    ],
+    [],
+  );
+  expect(ordinary).not.toHaveProperty("rated");
+  expect(rated).toHaveProperty("rated", true);
 });
 
 test("ロビーは募集中を優先し、残りを対局中で埋める。同じ更新時刻ではルーム ID 順", async () => {

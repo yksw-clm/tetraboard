@@ -2,7 +2,7 @@
   import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { avatarImage } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
-  import Trophy from "@tetraboard/ui/Trophy";
+  import RatedMark from "@tetraboard/ui/RatedMark";
   import ResultBadge from "@tetraboard/ui/ResultBadge";
   import { placementGames } from "@tetraboard/rating/public";
   import FitText from "@tetraboard/ui/FitText";
@@ -38,7 +38,7 @@
         {/if}
       {/if}
       {#if match.rated}
-        <span class="rated"><Trophy />レート戦</span>
+        <RatedMark />
       {/if}
     </div>
     <ul role="list" aria-label="相手">
@@ -155,22 +155,9 @@
   .down {
     color: var(--c-danger);
   }
-  .rated,
   .mate {
     border-radius: var(--r-chip);
     font-weight: var(--fw-strong);
-  }
-  .rated {
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--s1) / 2);
-    padding-inline: var(--s1);
-    background: var(--c-note-bg);
-    color: var(--c-note-text);
-    font-size: var(--fs-small);
-    --trophy-size: 12px;
-  }
-  .mate {
     flex: none;
     padding-inline: var(--s1);
     background: var(--c-accent-soft);

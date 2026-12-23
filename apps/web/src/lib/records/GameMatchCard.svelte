@@ -3,7 +3,7 @@
   import FitText from "@tetraboard/ui/FitText";
   import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import ResultBadge from "@tetraboard/ui/ResultBadge";
-  import Trophy from "@tetraboard/ui/Trophy";
+  import RatedMark from "@tetraboard/ui/RatedMark";
   import { endedDate, resultLabel, resultTone } from "#lib/mypage/records.ts";
   import { avatarImage } from "#lib/profile/avatars.ts";
   import { matchKindLabels } from "./match-kind.ts";
@@ -14,10 +14,10 @@
 
 <article>
   <div class="details">
-    {#if match.kind !== "human"}
-      <span class={match.kind}>
-        {#if match.kind === "rated"}<Trophy />{/if}{matchKindLabels[match.kind]}
-      </span>
+    {#if match.kind === "rated"}
+      <RatedMark />
+    {:else if match.kind !== "human"}
+      <span class={match.kind}>{matchKindLabels[match.kind]}</span>
     {/if}
     {#if match.moves !== null}<span>{match.moves}手</span>{/if}
   </div>
@@ -88,7 +88,6 @@
     color: var(--c-muted);
     font-size: var(--fs-small);
   }
-  .rated,
   .tournament {
     display: inline-flex;
     align-items: center;
@@ -96,11 +95,6 @@
     border-radius: var(--r-chip);
     padding-inline: var(--s1);
     font-weight: var(--fw-strong);
-  }
-  .rated {
-    background: var(--c-note-bg);
-    color: var(--c-note-text);
-    --trophy-size: var(--s3);
   }
   .tournament,
   .viewer {

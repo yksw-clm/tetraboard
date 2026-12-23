@@ -1,13 +1,20 @@
 import { createGuestSession } from "#lib/guest-session.ts";
 /** ロビーとルームの両方が使う要求。ルームの接続の部品（`connection.ts`）をロビーに読ませないよう分ける。 */
-export async function post(url: string, body?: unknown, signal?: AbortSignal) {
+export async function post(
+  url: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+) {
   return fetch(url, {
     method: "POST",
     ...(signal ? { signal } : {}),
     ...(body === undefined
-      ? {}
+      ? headers
+        ? { headers }
+        : {}
       : {
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...headers },
           body: JSON.stringify(body),
         }),
   });

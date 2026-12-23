@@ -28,6 +28,8 @@ export const detailUser: AdminUser = {
   id,
   profile,
   storedName: null,
+  message: null,
+  favoriteGames: [],
   at: 0,
   deleted: false,
   recordOnly: false,

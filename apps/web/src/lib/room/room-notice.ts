@@ -1,5 +1,11 @@
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
-import { countArrivals, noticeText, roomNotice, type SeatPlayers } from "./arrivals.ts";
+import {
+  countArrivals,
+  noticeText,
+  roomNotice,
+  seatPlayers,
+  type SeatPlayers,
+} from "./arrivals.ts";
 
 export function watchRoomNotice() {
   let hidden: { tag: string; baseline: SeatPlayers; status: string; title?: string } | undefined;
@@ -36,7 +42,7 @@ export function watchRoomNotice() {
     const tag = `room-${roomId}`;
     if (hidden && hidden.tag !== tag) reset();
     if (hidden && hidden.status !== "waiting") return;
-    const current = snapshot.seats.map((seat) => (seat?.kind === "human" ? seat.playerId : null));
+    const current = seatPlayers(snapshot);
     if (!hidden) {
       if (snapshot.status === "waiting")
         hidden = { tag, baseline: current, status: snapshot.status };

@@ -12,6 +12,7 @@
     reportStatuses,
     reportsHref,
     resetName,
+    profileMessageActionDetail,
     statusLabels,
     suspensionActionDetail,
     targetLabels,
@@ -31,7 +32,7 @@
   let busy = $state(false);
   const imageAction = { avatar: "resetAvatar", cover: "resetCover" } as const;
   let confirming = $state<
-    "reset" | "resetPlayer" | (typeof imageAction)[keyof typeof imageAction]
+    "reset" | "resetPlayer" | "resetMessage" | (typeof imageAction)[keyof typeof imageAction]
   >();
   const confirmingImage = $derived(
     imageKinds.find((kind) => imageAction[kind.name] === confirming),
@@ -108,6 +109,8 @@
               <span class="context admin-muted">
                 {#if item.kind === "board_post"}
                   {item.snapshot.body?.slice(0, 80)}・最新 {adminTime(item.createdAt)}
+                {:else if item.kind === "account" && item.roomId === null}
+                  プレイヤーページ・最新 {adminTime(item.createdAt)}
                 {:else}
                   {gameName(item.gameId ?? "")}・ルーム {item.roomId}・最新 {adminTime(
                     item.createdAt,
@@ -138,6 +141,8 @@
         {#if item.boardAuthorId}
           <p>書いた人 <a href={usersHref(item.boardAuthorId)}>{item.boardAuthorId}</a></p>
         {/if}
+      {:else if item.kind === "account" && item.roomId === null}
+        <p class="admin-muted">プレイヤーページから</p>
       {:else}
         <p class="admin-muted">{gameName(item.gameId ?? "")}・ルーム {item.roomId}</p>
       {/if}
@@ -168,15 +173,17 @@
                 : "退会で消えた"}
           </p>
         {:else if item.kind === "room_name"}
-          <div>{item.snapshot.name}・{roomStatuses[item.snapshot.status]}</div>
+          <div>
+            {item.snapshot.name}・{item.snapshot.status && roomStatuses[item.snapshot.status]}
+          </div>
         {:else}
           {#if item.name}<div>{item.name}</div>{/if}
-          <div>
-            {item.snapshot.roomName}・{roomStatuses[item.snapshot.status]}{item.snapshot.seat !==
-            undefined
-              ? `・席 ${item.snapshot.seat + 1}`
-              : ""}
-          </div>
+          {#if item.roomId !== null}<div>
+              {item.snapshot.roomName}・{item.snapshot.status &&
+                roomStatuses[item.snapshot.status]}{item.snapshot.seat !== undefined
+                ? `・席 ${item.snapshot.seat + 1}`
+                : ""}
+            </div>{/if}
           {#if item.kind === "chat_message"}
             <p class="message">
               {item.snapshot.stamp ? stampText(item.snapshot.stamp) : item.snapshot.text}
@@ -206,6 +213,18 @@
               preset: null,
             },
           ]}
+          {#if item.snapshot.message !== undefined || item.currentMessage !== null}
+            <div class="report-messages">
+              <div>
+                <strong>通報の時点のひとこと</strong>
+                <div><bdi>{item.snapshot.message ?? "（なし）"}</bdi></div>
+              </div>
+              <div>
+                <strong>今のひとこと</strong>
+                <div><bdi>{item.currentMessage ?? "（なし）"}</bdi></div>
+              </div>
+            </div>
+          {/if}
           {#each images as { kind, label, reported, current, preset } (kind.name)}
             {#if reported || current || preset}
               <div class="report-images">
@@ -259,6 +278,11 @@
                 {report.member ? "ログイン" : "ゲスト"}
                 {report.accountId.slice(-4)}
               </a>
+            {/if}
+            {#if report.message !== undefined && report.message !== item.snapshot.message}
+              <p class="profile-message">
+                通報の時点のひとこと <bdi>{report.message ?? "（なし）"}</bdi>
+              </p>
             {/if}
             {#if report.note}<p class="note">{report.note}</p>{/if}
           </li>
@@ -462,6 +486,11 @@
                 </Button>
               {/if}
               {#if item.kind === "account"}
+                {#if item.reports.some(({ reason }) => reason === "inappropriate_message")}
+                  <Button variant="danger" onclick={() => (confirming = "resetMessage")}>
+                    {actionLabels.reset_profile_message}
+                  </Button>
+                {/if}
                 {#each imageKinds as kind (kind.name)}
                   {#if item.reports.some(({ reason }) => reason === kind.reportReason)}
                     <Button variant="danger" onclick={() => (confirming = imageAction[kind.name])}>
@@ -477,7 +506,9 @@
               ? actionLabels[confirmingImage.resetAction]
               : confirming === "resetPlayer"
                 ? "名前を戻す"
-                : "ルーム名を戻す"}
+                : confirming === "resetMessage"
+                  ? actionLabels.reset_profile_message
+                  : "ルーム名を戻す"}
             <Dialog
               {busy}
               label={resetLabel}
@@ -491,14 +522,20 @@
                     ? "カバー画像を外しますか？"
                     : confirmingImage === avatarKind
                       ? "アップロードされたアイコンを外し、用意した絵柄に戻しますか？"
-                      : "名前を未設定に戻しますか？"}
+                      : confirming === "resetMessage"
+                        ? "ひとことを消しますか？"
+                        : "名前を未設定に戻しますか？"}
               </h2>
               {#if item.kind === "account"}
-                <p>
-                  「{reportReasonLabels[
-                    confirmingImage?.reportReason ?? "inappropriate_name"
-                  ]}」の通報だけを対応済みにします。ほかの理由の通報は残ります。
-                </p>
+                {#if confirming === "resetMessage"}
+                  <p>
+                    「不適切なひとこと」の通報だけを対応済みにします。ほかの理由の通報は残ります。本人は書き直せます。
+                  </p>
+                {:else}<p>
+                    「{reportReasonLabels[
+                      confirmingImage?.reportReason ?? "inappropriate_name"
+                    ]}」の通報だけを対応済みにします。ほかの理由の通報は残ります。
+                  </p>{/if}
               {/if}
               <div class="buttons">
                 <Button onclick={() => (confirming = undefined)} disabled={busy}>戻る</Button>
@@ -546,6 +583,12 @@
                 <div>{suspensionActionDetail(action.detail)}</div>
               {:else if action.action === "reset_display_name" && action.detail}
                 <div>元の名前 {JSON.parse(action.detail).from ?? "未設定"}</div>
+              {:else if action.action === "reset_profile_message" && action.detail}
+                <div class="profile-message">
+                  元のひとこと <bdi>
+                    {profileMessageActionDetail(action.detail)}
+                  </bdi>
+                </div>
               {:else if imageKinds.some((kind) => kind.resetAction === action.action) && action.detail}
                 <div>元の画像 ID 末尾 {JSON.parse(action.detail).image?.slice(-8) ?? "未設定"}</div>
               {/if}
@@ -617,6 +660,15 @@
     background: var(--c-row);
     border-radius: var(--r-chip);
     padding: var(--s3);
+  }
+  .report-messages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s3);
+  }
+  .report-messages,
+  .profile-message {
+    overflow-wrap: anywhere;
   }
   .report-images {
     display: flex;

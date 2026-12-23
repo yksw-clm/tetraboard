@@ -1,8 +1,8 @@
 import { logError } from "@tetraboard/error-log";
 import { isBoardId } from "#lib/board/id.ts";
 import type { ChatStampId, GameRoomRpc } from "@tetraboard/realtime-api";
-import { coverKind, imageKinds, type ImageKind } from "#lib/images/kinds.ts";
-import { resetName, type ReportStatus } from "#lib/admin/presentation.ts";
+import { imageKinds, type ImageKind } from "#lib/images/kinds.ts";
+import { resetName, revealStoredText, type ReportStatus } from "#lib/admin/presentation.ts";
 import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
 import { loadPlayers } from "#lib/server/profile/players.ts";
 import { ACTION_RETENTION_MS, cleanupReports, REPORT_RETENTION_MS } from "../report/retention";
@@ -38,6 +38,8 @@ interface ReportRow {
 interface ReportSnapshot {
   name?: string;
   avatarImage?: string | null;
+  message?: string | null;
+  source?: "page";
   roomName?: string;
   hostId?: string | null;
   seat?: number;
@@ -51,7 +53,7 @@ interface ReportSnapshot {
   topicKind?: "tournament" | "free" | "match";
   seq?: number;
   title?: string | null;
-  status: "waiting" | "playing" | "finished";
+  status?: "waiting" | "playing" | "finished";
 }
 
 function present(row: ReportRow) {
@@ -129,6 +131,7 @@ export type Action =
   | "dismiss"
   | "reset_room_name"
   | "reset_display_name"
+  | "reset_profile_message"
   | "hide_chat_message"
   | "unhide_chat_message"
   | ImageKind["resetAction"];
@@ -225,20 +228,20 @@ export async function reportDetails(
       )
     ORDER BY actions.created_at DESC, actions.id DESC
   `)
-          // 対応の記録は 1 年見せる。対応前の名前と画像 ID は 180 日を過ぎたら見せない。
+          // 対応の記録は 1 年見せる。対応前の名前、ひとこと、画像 ID は 180 日を過ぎたら見せない。
           .bind(target.kind, target.id, now - ACTION_RETENTION_MS, status, cutoff)
           .all<ActionRow>();
   const item = present(latest);
-  const [players, currentCover, boardPost, chatMessageState] = await Promise.all([
+  const [players, currentProfile, boardPost, chatMessageState] = await Promise.all([
     loadPlayers(db, item.playerId ? [item.playerId] : []),
     // 公開の可否によらず、運営の操作で外れる画像を見せる。
     target.kind === "account"
       ? db
           .prepare(
-            `SELECT ${coverKind.column} FROM profiles WHERE account_id = ${mergedAccount("?1")}`,
+            `SELECT cover_image, message FROM profiles WHERE account_id = ${mergedAccount("?1")}`,
           )
           .bind(target.id)
-          .first<string>(coverKind.column)
+          .first<{ cover_image: string | null; message: string | null }>()
       : null,
     target.kind === "board_post"
       ? db
@@ -258,7 +261,8 @@ export async function reportDetails(
     ...item,
     currentName: player?.name,
     currentAvatar: player?.avatar,
-    currentCover,
+    currentCover: currentProfile?.cover_image ?? null,
+    currentMessage: revealStoredText(currentProfile?.message ?? null),
     boardPost,
     chatMessageState,
     boardAuthorId: target.kind === "board_post" ? latest.target_account_id : null,
@@ -270,6 +274,7 @@ export async function reportDetails(
       reason: row.reason,
       note: row.note,
       name: present(row).name,
+      message: present(row).snapshot.message,
       avatarImage: row.avatar_image,
       coverImage: row.cover_image,
       createdAt: row.created_at,
@@ -314,17 +319,29 @@ export async function moderateReports(
   }
 
   const resetPlayerName = action === "reset_display_name";
+  const resetMessage = action === "reset_profile_message";
   const imageKind = imageKinds.find((kind) => kind.resetAction === action);
-  if ((resetPlayerName || imageKind) && target.kind !== "account") return "already_handled";
-  // 名前や画像を外すときは、その理由の通報だけを片付ける。
-  const reason = resetPlayerName ? "inappropriate_name" : imageKind?.reportReason;
+  const profileColumn = resetPlayerName
+    ? "display_name"
+    : resetMessage
+      ? "message"
+      : imageKind?.column;
+  if (profileColumn && target.kind !== "account") return "already_handled";
+  // プロフィールの項目を外すときは、その理由の通報だけを片付ける。
+  const reason = resetPlayerName
+    ? "inappropriate_name"
+    : resetMessage
+      ? "inappropriate_message"
+      : imageKind?.reportReason;
   const handled = reason ? `${open} AND reason = '${reason}'` : open;
   const profileAccount = mergedAccount("?5");
   const detailSql = resetPlayerName
     ? `(SELECT json_object('from', display_name) FROM profiles WHERE account_id = ${profileAccount})`
-    : imageKind
-      ? `json_object('image', (SELECT ${imageKind.column} FROM profiles WHERE account_id = ${profileAccount}))`
-      : null;
+    : resetMessage
+      ? `json_object('message', (SELECT message FROM profiles WHERE account_id = ${profileAccount}))`
+      : imageKind
+        ? `json_object('image', (SELECT ${imageKind.column} FROM profiles WHERE account_id = ${profileAccount}))`
+        : null;
   const id = crypto.randomUUID();
   // 残っている未対応の行だけを、記録の追加と同じ batch で変更する。
   const written = await db.batch([
@@ -338,11 +355,11 @@ export async function moderateReports(
       FROM reports WHERE ${handled} HAVING COUNT(*) > 0
     `)
       .bind(id, adminId, action, target.kind, target.id, memo, detail, now, ...scope),
-    ...(resetPlayerName || imageKind
+    ...(profileColumn
       ? [
           db
             .prepare(`
-      UPDATE profiles SET ${imageKind?.column ?? "display_name"} = NULL, updated_at = ?2
+      UPDATE profiles SET ${profileColumn} = NULL, updated_at = ?2
       WHERE account_id = ${mergedAccount("?1")} AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?3)
     `)
             .bind(target.id, now, id),

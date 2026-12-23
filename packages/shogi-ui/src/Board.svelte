@@ -19,6 +19,7 @@
     selected,
     lastMove,
     check,
+    hints = [],
     label,
     onSquare,
   }: {
@@ -27,6 +28,7 @@
     selected?: Square;
     lastMove?: Square;
     check?: Square;
+    hints?: readonly Square[];
     label?: (square: Square) => string;
     onSquare?: (square: Square) => void;
   } = $props();
@@ -68,6 +70,9 @@
       {/if}
       {#each pieces as { x, y, eliminated, ...piece } (y * 9 + x)}
         <g class:eliminated><Piece {...piece} x={x + 0.06} y={y + 0.06} size={0.88} /></g>
+      {/each}
+      {#each hints as hint (hint.y * 9 + hint.x)}
+        <rect x={hint.x + 0.05} y={hint.y + 0.05} width=".9" height=".9" rx=".1" class="hint" />
       {/each}
       {#if selected}<rect
           x={selected.x + 0.03}
@@ -113,6 +118,11 @@
     fill: none;
     stroke: var(--c-shogi-mark);
     stroke-width: 0.07;
+  }
+  .hint {
+    fill: color-mix(in srgb, var(--c-hint) 14%, transparent);
+    stroke: var(--c-hint);
+    stroke-width: 0.08;
   }
   .last-move {
     fill: var(--c-last-move);

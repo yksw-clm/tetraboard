@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import AccountDeletion from "./+page.svelte";
+import { accountChangedMessage } from "#lib/shown-account.ts";
 
 const data = {
   account: {
@@ -97,4 +98,16 @@ test("Premium の契約を止められなかったときは、退会していな
   await expect
     .element(screen.getByRole("heading", { name: "退会しました" }))
     .not.toBeInTheDocument();
+});
+
+test("本人が替わったときは退会の確認欄に案内を出す", async () => {
+  vi.spyOn(window, "fetch").mockResolvedValue(
+    Response.json({ error: { code: "account_changed" } }, { status: 409 }),
+  );
+  const screen = await render(AccountDeletion, { params: {}, data });
+  const input = screen.getByRole("textbox");
+  await input.fill("退会する");
+  await screen.getByRole("button", { name: "退会する", exact: true }).click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent(accountChangedMessage);
+  await expect.element(input).toHaveValue("退会する");
 });
