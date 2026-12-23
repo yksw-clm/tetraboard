@@ -239,3 +239,19 @@ test("追加の結果を該当する行に出し、結果のクエリだけを�
     { state: {}, shallow: true, replace: true },
   );
 });
+
+test("「つなぎました」は、その方法が今のアカウントにつながっているときだけ出す", async () => {
+  page.url.search = "?link=linked&provider=discord";
+  const missing = await show(member);
+  await expect.element(missing.getByRole("listitem").nth(1)).toBeVisible();
+  expect(missing.getByRole("status").elements()).toHaveLength(0);
+  expect(goto).toHaveBeenCalledOnce();
+  missing.unmount();
+
+  vi.clearAllMocks();
+  page.url = new URL("https://tetraboard.net/settings/account?link=linked&provider=discord");
+  const screen = await show({ ...member, providers: ["google", "discord"] });
+  await expect
+    .element(screen.getByRole("listitem").nth(1).getByRole("status"))
+    .toHaveTextContent("Discord をつなぎました。");
+});

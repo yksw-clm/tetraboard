@@ -51,7 +51,11 @@
     ]);
     const text = texts.get(result);
     if (!text) return;
-    messages[provider] = { text, tone: result === "linked" ? "ok" : "error" };
+    // 「つなぎました」は、その方法が今のアカウントに本当につながっているときだけ出す。
+    const connected = account.state === "member" && account.providers.includes(provider);
+    if (result !== "linked" || connected) {
+      messages[provider] = { text, tone: result === "linked" ? "ok" : "error" };
+    }
     url.searchParams.delete("link");
     url.searchParams.delete("provider");
     void goto(url, { state: page.state, shallow: true, replace: true });
