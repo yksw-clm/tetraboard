@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
-import { providerLabels, type Account } from "#lib/auth.ts";
+import type { Account } from "#lib/auth.ts";
 import AccountSummary from "./AccountSummary.svelte";
 import AppHeader from "./AppHeader.svelte";
 import LoginForm from "./LoginForm.svelte";
@@ -23,7 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("本人の欄に本人なし、ゲスト、ログイン中の案内が出る", async () => {
+test("本人の欄に本人なし、ゲスト、メンバーの案内が出る", async () => {
   const screen = await render(AccountSummary, { account: none as Account });
   await expect
     .element(screen.getByText("ログインすると、ほかの端末でも記録を続けられます。"))
@@ -50,19 +50,9 @@ test("本人の欄に本人なし、ゲスト、ログイン中の案内が出�
   await screen.rerender({ account: member });
   await expect.element(mypage).toHaveAttribute("href", "/account");
   await expect.element(screen.getByText("プレイヤーmber")).toBeVisible();
-  await expect.element(screen.getByText("Google でログイン中")).toBeVisible();
+  await expect.element(screen.getByText(/でログイン中/)).not.toBeInTheDocument();
   await expect.element(screen.getByRole("link", { name: /ログイン/ })).not.toBeInTheDocument();
 });
-
-test.each(["google", "x", "discord"] as const)(
-  "%s でログイン中の文とロゴを表示する",
-  async (provider) => {
-    const screen = await render(AccountSummary, { account: { ...member, providers: [provider] } });
-    const label = screen.getByText(`${providerLabels[provider]} でログイン中`);
-    await expect.element(label).toBeVisible();
-    expect(label.element().querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-  },
-);
 
 test("ヘッダーにマーク画像付きの TetraBoard ホームリンクが出る", async () => {
   const screen = await render(AppHeader, { account: none, pathname: "/" });
@@ -90,6 +80,7 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   await expect.element(account).toHaveAttribute("aria-expanded", "false");
   await account.click();
   await expect.element(account).toHaveAttribute("aria-expanded", "true");
+  await expect.element(screen.getByText(/でログイン中/)).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("link", { name: "マイページ" }))
     .toHaveAttribute("href", "/account");

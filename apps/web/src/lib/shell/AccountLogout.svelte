@@ -5,7 +5,19 @@
   import Sheet from "@tetraboard/ui/Sheet";
   import SheetActions from "@tetraboard/ui/SheetActions";
   import { invalidateAll } from "$app/navigation";
-  let { close, busy = $bindable(false) }: { close: () => void; busy?: boolean } = $props();
+  import type { ComponentProps } from "svelte";
+
+  let {
+    close,
+    busy = $bindable(false),
+    variant = "menu",
+    size = "default",
+  }: {
+    close: () => void;
+    busy?: boolean;
+    variant?: ComponentProps<typeof Button>["variant"];
+    size?: ComponentProps<typeof Button>["size"];
+  } = $props();
   let failed = $state(false);
   let confirming = $state(false);
   const disconnectSeconds = PLAYING_DISCONNECT_MS / 1000;
@@ -59,9 +71,10 @@
   }
 </script>
 
-<div>
+<div class:standalone={variant !== "menu"}>
   <Button
-    variant="menu"
+    {variant}
+    {size}
     onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
       logout(event.currentTarget, true)}
     aria-disabled={busy}
@@ -94,6 +107,12 @@
 {/if}
 
 <style>
+  .standalone {
+    display: contents;
+  }
+  .standalone .failure {
+    grid-column: 1 / -1;
+  }
   .confirmation {
     display: grid;
     gap: var(--s3);

@@ -435,19 +435,25 @@ test("旧 URL への POST は転送しない", async () => {
   expect(response.status).toBe(404);
 });
 
-test.each(["/account", "/login", "/login/merge", "/settings", "/settings/account-deletion"])(
-  "%s の応答に noindex を付ける",
-  async (path) => {
-    const response = await runHandle(
-      {
-        event: requestEvent(path),
-        resolve: async () => new Response(),
-      },
-      "production",
-    );
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
-  },
-);
+test.each([
+  "/account",
+  "/login",
+  "/login/merge",
+  "/settings",
+  "/settings/sound",
+  "/settings/appearance",
+  "/settings/account",
+  "/settings/account-deletion",
+])("%s の応答に noindex を付ける", async (path) => {
+  const response = await runHandle(
+    {
+      event: requestEvent(path),
+      resolve: async () => new Response(),
+    },
+    "production",
+  );
+  expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+});
 
 test.each(["production", "staging"])("robots.txt の sitemap の案内（%s）", async (deployEnv) => {
   const event = requestEvent("/robots.txt");

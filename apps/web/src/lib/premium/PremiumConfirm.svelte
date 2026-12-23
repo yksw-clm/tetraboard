@@ -127,12 +127,12 @@
           variant="primary"
           size="large"
           type="submit"
-          formaction="/settings?/portal"
+          formaction="/settings/account?/portal"
           disabled={busy}
         >
           支払いと解約（Stripe）
         </Button>
-        <Button size="large" href="/settings">設定で契約を見る</Button>
+        <Button size="large" href="/settings/account">設定で契約を見る</Button>
       {:else}
         <Button variant="primary" size="large" type="submit" disabled={busy}>
           カードの入力へ進む（Stripe）

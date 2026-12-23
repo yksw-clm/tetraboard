@@ -2,7 +2,7 @@ import { env, withEnv } from "cloudflare:workers";
 import { afterEach, expect, test, vi } from "vitest";
 import { fakeStripe } from "../../../../test/fake-stripe";
 import { actions as premiumActions } from "../../../routes/(app)/premium/+page.server";
-import { actions, load } from "../../../routes/(app)/settings/+page.server";
+import { actions, load } from "../../../routes/(app)/settings/(tabs)/account/+page.server";
 import type { Session } from "../account/session";
 
 vi.mock("#lib/premium/perks.ts", async (importOriginal) => {
@@ -43,7 +43,7 @@ function setup({ open = false, configured = true, allowed = true } = {}) {
     portal: (session: Session | null = member) =>
       withEnv(testEnv, () =>
         actions.portal({
-          url: new URL("https://example.test/settings?/portal"),
+          url: new URL("https://example.test/settings/account?/portal"),
           locals: { session },
         } as Parameters<typeof actions.portal>[0]),
       ),
@@ -91,9 +91,6 @@ test("受付を閉じていても設定に契約が出て Stripe のポータル
       scheduledPlan: null,
       trialing: false,
     },
-    appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
-    premium: true,
-    canSave: true,
     portalAvailable: true,
     offered: false,
     suspended: false,
@@ -106,7 +103,7 @@ test("受付を閉じていても設定に契約が出て Stripe のポータル
   ]);
   const body = new URLSearchParams(fake.requests[1]?.body);
   expect(body.get("customer")).toBe("cus_portal");
-  expect(body.get("return_url")).toBe("https://example.test/settings");
+  expect(body.get("return_url")).toBe("https://example.test/settings/account");
 });
 
 test("利用停止中も契約を見てポータルへ移動できるが、新しい申し込みは断る", async () => {
@@ -133,10 +130,11 @@ test("利用停止中も契約を見てポータルへ移動できるが、新�
 
 test("顧客なしと設定なしは 404、未ログインはログイン画面へ送る", async () => {
   const { settings, portal, fake } = setup();
-  await expect(settings(null)).resolves.toMatchObject({ premiumSummary: null });
+  await expect(settings(null)).resolves.toMatchObject({ premiumSummary: null, offered: false });
+  await expect(setup({ open: true }).settings(null)).resolves.toMatchObject({ offered: true });
   await expect(portal(null)).rejects.toMatchObject({
     status: 303,
-    location: "/login?returnTo=%2Fsettings",
+    location: "/login?returnTo=%2Fsettings%2Faccount",
   });
   await expect(portal()).rejects.toMatchObject({ status: 404 });
   expect(fake.requests).toHaveLength(0);
