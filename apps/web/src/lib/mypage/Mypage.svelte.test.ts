@@ -16,6 +16,7 @@ const empty = {
   trends: [],
   tournamentWins: [],
   knockouts: [],
+  tournaments: [],
   recent: { matches: [], before: null },
 };
 

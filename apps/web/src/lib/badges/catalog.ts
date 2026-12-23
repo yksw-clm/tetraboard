@@ -2,10 +2,10 @@ import { lobbyGame, type LobbyGame } from "#lib/lobby/catalog.ts";
 import type { MypageData } from "#lib/mypage/records.ts";
 
 export type BadgeGameId = LobbyGame["id"];
-export type BadgeKind = "games" | "wins" | "knockouts" | "perfect";
+export type BadgeKind = "games" | "wins" | "knockouts" | "perfect" | "tournaments";
 export type BadgeTier = 0 | 1 | 2 | 3;
 export type BadgeShow = "progress" | "earned";
-export type BadgeData = Pick<MypageData, "standings" | "knockouts">;
+export type BadgeData = Pick<MypageData, "standings" | "knockouts" | "tournaments">;
 
 export interface BadgeDef {
   kind: BadgeKind;
@@ -22,7 +22,7 @@ export interface BadgeProgress {
   next: number | null;
 }
 
-const counted = "人どうしの対局とレート戦で";
+const counted = "人どうしの対局、レート戦、大会で";
 
 export function badgeDefs(gameId: BadgeGameId): BadgeDef[] {
   const defs: BadgeDef[] = [
@@ -63,9 +63,18 @@ export function badgeDefs(gameId: BadgeGameId): BadgeDef[] {
         name: "完全優勝",
         unit: "回",
         thresholds: [1, 2, 3],
-        condition: counted + "、3 人を全員倒して優勝する",
+        condition: counted + " 3 人を全員倒して優勝する",
       },
     );
+  }
+  if (gameId === "four-shogi" || gameId === "four-reversi") {
+    defs.push({
+      kind: "tournaments",
+      name: "大会参加",
+      unit: "回",
+      thresholds: [1, 5, 20],
+      condition: "大会で対局する（同じ大会は何局指しても 1 回）",
+    });
   }
   return defs;
 }
@@ -82,7 +91,7 @@ export function badgeTier(
 
 export function badgeCounts(
   gameId: BadgeGameId,
-  { standings, knockouts }: BadgeData,
+  { standings, knockouts, tournaments }: BadgeData,
 ): Record<BadgeKind, number> {
   const winningResult = lobbyGame(gameId)?.seats === 4 ? 1 : "win";
   let games = 0;
@@ -99,6 +108,7 @@ export function badgeCounts(
     wins,
     knockouts: knockoutsRow?.knockouts ?? 0,
     perfect: knockoutsRow?.perfect ?? 0,
+    tournaments: tournaments.find((row) => row.gameId === gameId)?.count ?? 0,
   };
 }
 

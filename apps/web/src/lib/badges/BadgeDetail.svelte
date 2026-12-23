@@ -61,7 +61,11 @@
     </ol>
     <div class="condition">
       <p>{def.condition}</p>
-      <p class="note">ふつうのルームで CPU が入った対局は数えません。シングルスだけを数えます。</p>
+      {#if def.kind !== "tournaments"}
+        <p class="note">
+          ふつうのルームで CPU が入った対局は数えません。シングルスだけを数えます。
+        </p>
+      {/if}
     </div>
     <SheetActions>
       <div class="actions"><Button size="large" onclick={close}>閉じる</Button></div>

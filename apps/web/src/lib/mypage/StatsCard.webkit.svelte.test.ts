@@ -16,6 +16,7 @@ test("375px でバッジが 1 行に収まり、累計の札で列が広がら�
     trends: [],
     tournamentWins: [],
     knockouts: [],
+    tournaments: [],
     recent: { matches: [], before: null },
   };
   const screen = await render(PlayerRecords, {
@@ -26,7 +27,7 @@ test("375px でバッジが 1 行に収まり、累計の札で列が広がら�
   });
   const shelf = screen.getByRole("region", { name: "バッジ" });
   const buttons = shelf.getByRole("button");
-  await expect.element(buttons).toHaveLength(4);
+  await expect.element(buttons).toHaveLength(5);
   const columns = () => buttons.elements().map((button) => button.getBoundingClientRect());
   const initial = columns();
 
