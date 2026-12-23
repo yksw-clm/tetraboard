@@ -9,29 +9,29 @@ test("モードと持ち時間は変わった項目だけを知らせる", () =>
     settingsChange("four-shogi", defaultSettings, { ...defaultSettings, timeControl }),
   ).toEqual({
     text: "持ち時間が 3分＋10秒 に変わりました。",
-    modeChanged: false,
-    timeChanged: true,
+    changedKeys: ["time"],
   });
   const doubles = { ...defaultSettings, mode: "doubles" };
   expect(settingsChange("four-shogi", defaultSettings, doubles)).toEqual({
     text: "モードがダブルスに変わりました。",
-    modeChanged: true,
-    timeChanged: false,
+    changedKeys: ["mode"],
   });
   expect(settingsChange("four-shogi", defaultSettings, { ...doubles, timeControl })).toEqual({
     text: "モードと持ち時間が変わりました。",
-    modeChanged: true,
-    timeChanged: true,
+    changedKeys: ["mode", "time"],
   });
 });
 
-test("ゲーム固有のルールの変更と、順序や不要な項目だけが異なる場合を区別する", () => {
-  expect(
-    settingsChange("four-shogi", defaultSettings, {
-      ...defaultSettings,
-      threePlayerAttackProhibited: false,
-    }),
-  ).toEqual({ text: "ルールが変わりました。", modeChanged: false, timeChanged: false });
+test("三人攻撃禁止の変更と、順序や不要な項目だけが異なる場合を区別する", () => {
+  const allowed = { ...defaultSettings, threePlayerAttackProhibited: false };
+  expect(settingsChange("four-shogi", defaultSettings, allowed)).toEqual({
+    text: "三人攻撃禁止がなしに変わりました。",
+    changedKeys: ["threePlayerAttack"],
+  });
+  expect(settingsChange("four-shogi", allowed, defaultSettings)).toEqual({
+    text: "三人攻撃禁止がありに変わりました。",
+    changedKeys: ["threePlayerAttack"],
+  });
   expect(
     settingsChange("four-shogi", defaultSettings, {
       timeControl: defaultSettings.timeControl,

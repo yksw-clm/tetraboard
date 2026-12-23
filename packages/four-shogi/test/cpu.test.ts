@@ -4,7 +4,8 @@ import { readWork } from "../src/engine/work.ts";
 import { sides, type Side } from "../src/engine/types.ts";
 import { fourShogi, type FourShogiState } from "../src/index.ts";
 import { initial } from "./cpu-helpers.ts";
-import { fixture } from "./helpers.ts";
+import { fromEngine } from "../src/action.ts";
+import { fixture, move } from "./helpers.ts";
 
 // `{ timeout: 15_000 }` のテストは CPU が探索する。CI でほかのパッケージと CPU を取り合うと、
 // 既定の 5 秒を超えうる（ADR 0054）。重いテストはファイルを分け、Vitest がファイルごとに並べて走らせる。
@@ -14,17 +15,15 @@ const context = () => ({ now: 0, random: seededRandom(0) });
 for (const mode of ["singles", "doubles"] as const) {
   for (const restricted of [true, false]) {
     test(
-      `${mode} / 三人攻撃禁止 ${restricted} で Lv1 と Lv2 が決めた手数まで合法手を指す`,
+      `${mode} / 三人攻撃禁止 ${restricted} で CPU が決めた手数まで合法手を指す`,
       { timeout: 15_000 },
       () => {
         let state = initial(mode, restricted);
         const random = seededRandom(31);
-        // 続けて指すのは軽い Lv1 と Lv2 だけにする。Lv3 の合法手は決めた局面のテストで確かめ、
-        // Lv3 で続けて指す対局は CI の外の `bench match` で回す（ADR 0054）。
-        const playing = [1, 2] as const;
-        for (let ply = 0; ply < 6 && state.status === "playing"; ply++) {
+        const includeLevel3 = mode === "singles" && !restricted;
+        const playing = includeLevel3 ? ([1, 2, 3, 1] as const) : ([1, 2, 1, 2, 1, 2] as const);
+        for (const level of playing) {
           const [seat] = fourShogi.pendingSeats(state);
-          const level = playing[ply % playing.length]!;
           const view = fourShogi.view(state, { kind: "seat", seat: seat! });
           const action = choose(view, seat!, level, random);
           expect(action).not.toBeNull();
@@ -143,3 +142,32 @@ for (const mode of ["singles", "doubles"] as const) {
     }
   });
 }
+
+test("禁止なしなら CPU は既に 2 人が攻めている相手の飛車を取れる", () => {
+  const restricted = {
+    ...initial("singles", true),
+    ...fixture({
+      threePlayerAttackProhibited: true,
+      pieces: [
+        { side: "south", kind: "pawn", at: "D4" },
+        { side: "west", kind: "rook", at: "D3" },
+      ],
+      attackRelations: (["east", "north"] as const).map((attacker) => ({
+        attacker,
+        target: "west",
+        reasons: ["check"],
+        targetPieceIds: [],
+        pendingSides: sides.filter((side) => side !== attacker),
+      })),
+    }),
+  };
+  const state = { ...restricted, threePlayerAttackProhibited: false };
+  const seat = fourShogi.pendingSeats(state)[0]!;
+  const action = choose(fourShogi.view(state, { kind: "seat", seat }), seat, 1, seededRandom(0));
+  expect(action).toEqual(fromEngine(move("D4", "D3", true)));
+  expect(fourShogi.decide(restricted, seat, action!, context())).toEqual({
+    ok: false,
+    reason: "three_player_attack",
+  });
+  expect(fourShogi.decide(state, seat, action!, context()).ok).toBe(true);
+});

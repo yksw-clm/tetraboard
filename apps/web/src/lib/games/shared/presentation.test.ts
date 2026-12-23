@@ -43,6 +43,10 @@ test.each([
       subtitle: `シングルス・${heading}`,
       chips: ["シングルス", chip],
       waitingSubtitle: heading,
+      waitingSettings: [
+        { key: "mode", label: "シングルス" },
+        { key: "time", label: heading },
+      ],
     });
   },
 );

@@ -52,7 +52,7 @@
   let progress: ReturnType<typeof practiceProgress> | undefined;
   const placeholder: GameView = $derived({
     header: { title: game.name, subtitle: "", chips: [], icon: entry?.shape.icon },
-    waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+    waiting: { settings: [], subtitle: "", note: "", ready: "", startingTime: 0 },
     seats: { order: [], notes: [] },
     seatCount: game.seats,
     moves: null,

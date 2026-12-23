@@ -159,3 +159,15 @@ test("自分の一手だけを読む段で 1 局を 12 手まで指す", () => {
   }
   expect(state.moveNumber).toBe(12);
 });
+
+test("三人攻撃禁止なしでも段 1 と段 2 が続けて合法手を指す", () => {
+  let state = initial("singles", false);
+  for (const candidate of ["A", "B", "A", "B"] as const) {
+    const [seat] = fourShogi.pendingSeats(state);
+    const action = select(fourShogi.view(state, viewer(seat!)), seat!, candidate);
+    expect(action).not.toBeNull();
+    const decision = fourShogi.decide(state, seat!, action!, context());
+    if (!decision.ok) throw new Error(decision.reason);
+    state = decision.events.reduce(fourShogi.apply, state);
+  }
+});
