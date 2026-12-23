@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0135](0135-premium-ended-at.md) で変更: `premium_subscriptions` に `ended_at` を足し、終わった日をそこから出す
+- 一部を [0141](0141-premium-checkout-locale.md) で変更: よくある質問に解約の予約と切り替えの予約の問いを足し、解約の予約中は再開の手順を出す
 - 日付: 2026-12-23
 
 ## 状況
