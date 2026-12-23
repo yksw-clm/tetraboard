@@ -224,3 +224,41 @@ test("ゲストには「閉じる」の下にログインの案内を出し、�
     .element(dialog.getByRole("link", { name: "ログインして記録を残す" }))
     .not.toBeInTheDocument();
 });
+
+test.each([
+  { ownSeat: 0, open: true, label: "次の対局へ" },
+  { ownSeat: 0, open: false, label: "大会のページへ" },
+  { ownSeat: null, open: true, label: null },
+])("大会の結果で次の移動先を出す（$label）", async ({ ownSeat, open, label }) => {
+  const screen = await render(ResultSheet, {
+    keyboard: false,
+    outcome: { detail: null, placements: [{ seat: 0, rank: 1 }] },
+    reason: "対局が終わりました",
+    draw: false,
+    notes: new Map(),
+    chairs,
+    ownSeat,
+    close: vi.fn<() => void>(),
+    tournament: {
+      tournamentId: "tournament-id",
+      endsAt: Date.now() + (open ? 10 : 4) * 60_000,
+      startDeadline: null,
+      aborted: false,
+      saved: true,
+      youReplaced: false,
+    },
+  });
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(dialog).toBeVisible();
+  const action = dialog.element().querySelector(".actions a");
+  expect(action?.textContent?.trim() ?? null).toBe(label);
+  expect(action?.getAttribute("href") ?? null).toBe(
+    label ? "/tournaments/next/tournament-id" : null,
+  );
+  expect(dialog.element().textContent).toContain(
+    open
+      ? "対局が終わりました"
+      : "このあとは対局を始めません。指している対局が終わると、結果が決まります。",
+  );
+  expect(dialog.element().textContent?.includes("このあとは対局を始めません。")).toBe(!open);
+});

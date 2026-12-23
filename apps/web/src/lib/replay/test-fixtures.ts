@@ -36,6 +36,7 @@ export function replayLayout(seatCount: number) {
     leftSeats: [],
     readySeats: [],
     startsAt: null,
+    lastMatch: null,
     disconnectedSeats: [],
     pendingSeats: [0],
     game: null,

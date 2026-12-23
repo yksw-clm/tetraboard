@@ -85,6 +85,36 @@ async function expectRemoved(room: Room) {
   ).toEqual({ tables: [], keys: [], alarm: null });
 }
 
+test("直近の結果は保存後も元の席で見え、次の対局で消える", async () => {
+  const name = "archive-last-match";
+  const { room, snapshot } = await start(name);
+  await connect(room, "host");
+  const resign = async (stub: Room, seat: number | undefined) =>
+    unwrap(await stub.resign({ playerId: seat === 0 ? "host" : "guest" }));
+  const finished = await resign(room, snapshot.pendingSeats[0]);
+  const result = { outcome: finished.outcome, players: snapshot.seats, yourSeat: 0 };
+  expect(finished.lastMatch).toEqual({ ...result, yourSeat: finished.yourSeat, publicId: null });
+  await runAlarmLikeProduction(room);
+  const [row] = (await archived(name)).results;
+  assert(row);
+  const saved = { ...result, publicId: row.public_id };
+  await evictDurableObject(room);
+  const restored: Room = exports.GameRoom.getByName(name);
+  const read = async (playerId: string | null) => unwrap(await restored.snapshot({ playerId }));
+  expect(await read("host")).toMatchObject({ status: "waiting", lastMatch: saved });
+  expect((await read(null)).lastMatch).toEqual({ ...saved, yourSeat: null });
+  unwrap(await restored.ready({ playerId: "host", ready: true }));
+  expect(unwrap(await restored.ready({ playerId: "guest", ready: true })).lastMatch).toBeNull();
+  expect(unwrap(await restored.ready({ playerId: "guest", ready: false })).lastMatch).toEqual({
+    ...saved,
+    yourSeat: 1,
+  });
+  unwrap(await restored.ready({ playerId: "host", ready: false }));
+  const next = await startReadyMatch(restored, "host");
+  expect(next.lastMatch).toBeNull();
+  expect((await resign(restored, next.pendingSeats[0])).lastMatch?.publicId).toBeNull();
+});
+
 test.each(["resign", "moves"])("終局した対局を保存し、D1 の棋譜を再生できる (%s)", async (how) => {
   const name = "archive-" + how;
   const { room, snapshot } = await start(name);
@@ -366,7 +396,7 @@ test("公開 ID が重なった書き込みを取り消し、別の ID で再試
   const other = { ...match, id: "public-id-second" };
   await env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind("public-id-player").run();
   await archiveMatch(env.DB, match, () => firstId);
-  await archiveMatch(env.DB, match, () => secondId);
+  expect(await archiveMatch(env.DB, match, () => secondId)).toBe(firstId);
   const readTally = () =>
     env.DB.prepare(`
     SELECT period, matches, wins FROM match_tallies

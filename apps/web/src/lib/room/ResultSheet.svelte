@@ -12,6 +12,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import Dialog from "@tetraboard/ui/Dialog";
   import Sheet from "@tetraboard/ui/Sheet";
+  import { entryClosesAtFromEnd } from "@tetraboard/tournament";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import RatedResult from "./RatedResult.svelte";
   import { ratedSeatResult, signedDelta } from "./rated-result";
@@ -34,6 +35,7 @@
     playerLinks,
     rated,
     loginHref,
+    tournament,
   }: {
     keyboard: boolean;
     /** ルームが閉じたか。真なら見出しの下に一文を出す。 */
@@ -51,6 +53,7 @@
     ownSeat: number | null;
     close: () => void;
     playerLinks?: "same-tab" | "new-tab";
+    tournament?: RoomSnapshot["tournament"];
     rated?: { gameId: string; info: NonNullable<RoomSnapshot["rated"]> };
     /** ゲストに出す「ログインして記録を残す」の行き先。 */
     loginHref?: string;
@@ -80,6 +83,22 @@
   const rematch = $derived(
     rated && ownSeat !== null ? `/games/${rated.gameId}?rated=1` : undefined,
   );
+  const nextTournament = $derived(
+    tournament && ownSeat !== null
+      ? `/tournaments/next/${encodeURIComponent(tournament.tournamentId)}`
+      : undefined,
+  );
+  const entryDeadline = $derived(tournament ? entryClosesAtFromEnd(tournament.endsAt) : null);
+  let now = $state(Date.now());
+  const entryClosed = $derived(entryDeadline !== null && now >= entryDeadline);
+  $effect(() => {
+    if (entryDeadline === null) return;
+    const currentTime = Date.now();
+    now = currentTime;
+    if (currentTime >= entryDeadline) return;
+    const timer = setTimeout(() => (now = Date.now()), entryDeadline - currentTime);
+    return () => clearTimeout(timer);
+  });
   const showDeltas = $derived(rated?.info.result?.excluded === false);
 
   function resultLabel(rank: number | undefined) {
@@ -188,9 +207,16 @@
         {/each}
       </ol>
     {/if}
+    {#if nextTournament && entryClosed}
+      <p>このあとは対局を始めません。指している対局が終わると、結果が決まります。</p>
+    {/if}
     <SheetActions>
-      <div class="actions" class:pair={!!rematch}>
-        {#if rematch}<Button size="large" variant="primary" href={rematch}>
+      <div class="actions" class:pair={!!(rematch || nextTournament)}>
+        {#if nextTournament}
+          <Button size="large" variant="primary" href={nextTournament}>
+            {entryClosed ? "大会のページへ" : "次の対局へ"}
+          </Button>
+        {:else if rematch}<Button size="large" variant="primary" href={rematch}>
             もう一度マッチング
           </Button>{/if}
         <Button size="large" onclick={close}>閉じる</Button>

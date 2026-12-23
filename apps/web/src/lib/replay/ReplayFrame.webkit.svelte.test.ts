@@ -8,53 +8,98 @@ import { replayLayout } from "./test-fixtures";
 // oxlint-disable-next-line import/no-unassigned-import -- 実際のレイアウトと同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
 
-test.each([2, 4])("375×548 で %i 席の盤の大きさを保ち、再生の帯が収まる", async (seatCount) => {
-  await page.viewport(375, 548);
-  const { view, snapshot } = replayLayout(seatCount);
-  const room = await render(RoomFrame, {
-    roomId: "0123456789",
-    view,
-    snapshot,
-    ready: true,
-    serverTime: 0,
-    error: "",
-    home: () => {},
-    join: () => {},
-    send: () => {},
-  });
-  const roomBoard = room.container.querySelector(".board")!.getBoundingClientRect();
-  await room.unmount();
-
-  const replay = await render(ReplayFrame, {
-    publicId: "0123456789",
-    endedAt: 0,
-    view,
-    position: {
+test.each([2, 4])(
+  "375×548 で %i 席の盤の大きさを保ち、再生の帯が収まる（対局した人）",
+  async (seatCount) => {
+    await page.viewport(375, 548);
+    const { view, snapshot } = replayLayout(seatCount);
+    const room = await render(RoomFrame, {
+      roomId: "0123456789",
+      view,
+      snapshot,
+      ready: true,
       serverTime: 0,
-      snapshot: { ...snapshot, status: "finished", outcome: { placements: [], detail: null } },
-    },
-    moves: [{ mark: "", text: "開始", move: false }],
-    step: 130,
-    last: 130,
-    go: () => {},
-  });
-  await expect.element(replay.getByRole("button", { name: "結果" })).toBeVisible();
-  const rect = (selector: string) =>
-    replay.container.querySelector(selector)!.getBoundingClientRect();
-  expect(rect(".board").width).toBe(roomBoard.width);
-  expect(rect(".board").height).toBe(roomBoard.height);
-  expect(roomBoard.width).toBeGreaterThan(0);
-  expect(rect(".status").height).toBe(52);
-  expect(rect(".status").bottom).toBe(548);
-  expect(rect(".status").right).toBeLessThanOrEqual(375);
-  expect(rect(".status").top).toBeGreaterThanOrEqual(rect(".bottom-card").bottom);
-  await replay.getByRole("button", { name: "手の一覧（130 / 130 手）" }).click();
-  await expect.element(replay.getByRole("region", { name: "手の一覧" })).toBeVisible();
-  expect(rect(".move-popup").right).toBeLessThanOrEqual(375);
-  expect(rect(".move-popup").top).toBeGreaterThanOrEqual(0);
-  expect(rect(".move-popup").bottom).toBeLessThan(rect(".status").top);
-  expect(document.documentElement.scrollHeight).toBe(548);
-});
+      error: "",
+      home: () => {},
+      join: () => {},
+      send: () => {},
+    });
+    const roomBoard = room.container.querySelector(".board")!.getBoundingClientRect();
+    await room.unmount();
+
+    const replay = await render(ReplayFrame, {
+      publicId: "0123456789",
+      endedAt: 0,
+      view,
+      position: {
+        serverTime: 0,
+        snapshot: {
+          ...snapshot,
+          yourSeat: 0,
+          status: "finished",
+          outcome: { placements: [], detail: null },
+        },
+      },
+      moves: [{ mark: "", text: "開始", move: false }],
+      step: 130,
+      last: 130,
+      go: () => {},
+    });
+    await expect.element(replay.getByRole("button", { name: "結果" })).toBeVisible();
+    const rect = (selector: string) =>
+      replay.container.querySelector(selector)!.getBoundingClientRect();
+    expect(rect(".board").width).toBe(roomBoard.width);
+    expect(rect(".board").height).toBe(roomBoard.height);
+    expect(roomBoard.width).toBeGreaterThan(0);
+    expect(rect(".status").height).toBe(52);
+    expect(rect(".status").bottom).toBe(548);
+    expect(rect(".status").right).toBeLessThanOrEqual(375);
+    expect(rect(".status").top).toBeGreaterThanOrEqual(rect(".bottom-card").bottom);
+    await replay.getByRole("button", { name: "手の一覧（130 / 130 手）" }).click();
+    await expect.element(replay.getByRole("region", { name: "手の一覧" })).toBeVisible();
+    expect(rect(".move-popup").right).toBeLessThanOrEqual(375);
+    expect(rect(".move-popup").top).toBeGreaterThanOrEqual(0);
+    expect(rect(".move-popup").bottom).toBeLessThan(rect(".status").top);
+    expect(document.documentElement.scrollHeight).toBe(548);
+  },
+);
+
+test.each([2, 4])(
+  "375×548 で %i 席の棋譜を対局していない人が開くと、遊ぶ入口が札・盤・帯に重ならない",
+  async (seatCount) => {
+    await page.viewport(375, 548);
+    const { view, snapshot } = replayLayout(seatCount);
+    const replay = await render(ReplayFrame, {
+      publicId: "0123456789",
+      endedAt: 0,
+      view,
+      position: {
+        serverTime: 0,
+        snapshot: { ...snapshot, status: "finished", outcome: { placements: [], detail: null } },
+      },
+      moves: [{ mark: "", text: "開始", move: false }],
+      step: 130,
+      last: 130,
+      go: () => {},
+    });
+    const name = seatCount === 4 ? "四人将棋" : "リバーシ";
+    const band = replay.getByRole("region", { name: "このゲームを遊ぶ" });
+    await expect.element(band.getByRole("link", { name: `${name}を遊ぶ` })).toBeVisible();
+    await expect.element(band.getByText("登録なしですぐ遊べます。", { exact: true })).toBeVisible();
+    const rect = (selector: string) =>
+      replay.container.querySelector(selector)!.getBoundingClientRect();
+    const bar = band.element().getBoundingClientRect();
+    expect(bar.top).toBe(48);
+    expect(bar.height).toBe(44);
+    for (const selector of [".top-card", ".board", ".bottom-card", ".status"]) {
+      expect(rect(selector).top).toBeGreaterThanOrEqual(bar.bottom);
+    }
+    expect(rect(".bottom-card").bottom).toBeLessThanOrEqual(rect(".status").top);
+    expect(rect(".status").bottom).toBe(548);
+    expect(rect(".board").width).toBeGreaterThan(0);
+    expect(document.documentElement.scrollHeight).toBe(548);
+  },
+);
 
 test("旧版の再生と結果では時計や CPU の強さを出さず、記録だけの席にメニューを出さない", async () => {
   await page.viewport(390, 664);
