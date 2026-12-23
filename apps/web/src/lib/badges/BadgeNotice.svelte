@@ -15,7 +15,15 @@
     ...(single ? [game] : []),
     ...badges.map(({ def, tier }) => `${def.name} ★${tier}`),
   ]);
-  const spoken = $derived(badges.map(({ def, tier }) => `${def.name} 星${tier}`).join("、"));
+  // 40px の絵には累計の数を出さないので、★3 の数は読み上げで伝える。
+  const spoken = $derived(
+    badges
+      .map(
+        ({ def, tier, count }) =>
+          `${def.name} 星${tier}${tier === 3 ? ` 累計${count.toLocaleString("ja-JP")}${def.unit}` : ""}`,
+      )
+      .join("、"),
+  );
 </script>
 
 <div class="notice" class:earned={badges.length > 0} role="status">
@@ -101,11 +109,11 @@
   .stack > span {
     display: grid;
   }
-  /* 重ねたバッジは、白い台の縁で 1 枚ずつ区切る（後のバッジの台が前のバッジに重なる）。 */
+  /* 重ねたバッジは、丸いメダルに沿った白い縁で 1 枚ずつ区切る（後のメダルの縁が前のメダルに重なる）。 */
   .many > span {
     position: relative;
     padding: var(--bw-strong);
-    border-radius: var(--r-chip);
+    border-radius: 50%;
     background: var(--c-surface);
   }
   .many > span + span {

@@ -34,7 +34,10 @@ test("三つのバッジは一覧から個別の説明を開く", async () => {
       { def: knockouts!, count: 3, tier: 1, next: 15 },
     ],
   });
-  const button = screen.getByRole("button", { name: /バッジを 3 つ獲得 四人将棋/ });
+  // 40px の絵には累計の数を出さないので、読み上げに入れる。
+  const button = screen.getByRole("button", {
+    name: "バッジを 3 つ獲得 四人将棋 対局数 星3 累計100局、優勝数 星2、撃破数 星1",
+  });
   await expect.element(button).toBeVisible();
   expect(summary(button.element())).toBe("対局数 ★3 · 優勝数 ★2 · 撃破数 ★1");
   await button.click();
