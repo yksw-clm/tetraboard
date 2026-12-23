@@ -97,6 +97,20 @@ test.each(["pointerup", "click"])("%s でも先読みせずに音声を有効に
   expect(fetchAudio).toHaveBeenCalledTimes(1);
 });
 
+test("盤が着手音の準備より先に出ても、準備のあとのアイドルで残りを読む", () => {
+  const { player, fetchAudio } = fakePlayer();
+  vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+  const idle = vi.mocked(window.requestIdleCallback);
+  player.prepareRest();
+  expect(idle).not.toHaveBeenCalled();
+  expect(fetchAudio).not.toHaveBeenCalled();
+  player.prepare();
+  expect(fetchAudio.mock.calls).toEqual([[soundUrls.move, undefined]]);
+  expect(idle).toHaveBeenCalledOnce();
+  idle.mock.calls[0]![0]({ didTimeout: false, timeRemaining: () => 10 });
+  expect(fetchAudio).toHaveBeenCalledTimes(6);
+});
+
 test("盤が出たと知らされるまでは、load のあとも残りを読まない", () => {
   const { player, fetchAudio } = fakePlayer();
   vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
@@ -111,7 +125,6 @@ test("盤が出たあと、load 後のアイドルで残りを指定順に一度
   const { player, open, fetchAudio } = fakePlayer();
   const state = vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
   const idle = vi.mocked(window.requestIdleCallback);
-  player.prepareRest();
   player.prepare();
   player.prepareRest();
   player.prepareRest();

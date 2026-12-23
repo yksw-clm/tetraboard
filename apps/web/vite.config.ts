@@ -5,6 +5,7 @@ import { defineBrowserCommand, playwright } from "@vitest/browser-playwright";
 import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { browserContextOptions, browserInstances } from "../../vitest.browser.ts";
+import { serverCpuGuard } from "./src/vite/server-cpu-guard.ts";
 
 // 起動方法にかかわらず、両 Worker が同じ dev registry を使う（ADR 0005）。
 process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
@@ -13,6 +14,7 @@ process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
 
 export default defineConfig({
   plugins: [
+    serverCpuGuard(),
     sveltekit({
       compilerOptions: {
         // Force runes mode for the project, except for libraries. Can be removed in svelte 6.
