@@ -4,16 +4,21 @@ import { emptyMypage, readMypage } from "#lib/server/account/mypage.ts";
 import { readHandleClaims } from "#lib/server/profile/handle-quota.ts";
 import { imageSwitch } from "#lib/server/images/switch.ts";
 import type { MypageData } from "#lib/mypage/records.ts";
+import { premiumEntry } from "#lib/premium/entry.ts";
 import { statsAccess } from "#lib/mypage/stats-access.ts";
 import { isPremium } from "#lib/server/premium/entitlement.ts";
 import { premiumOffered } from "#lib/server/premium/offer.ts";
-import { readCover } from "#lib/server/profile/cover.ts";
+import { hasSelectedCover, readCover } from "#lib/server/profile/cover.ts";
 import type { PageServerLoad } from "./$types";
 
 type AccountPage = {
   mypage: MypageData;
   now: number;
   cover: string | null;
+  coverUploads: "open" | "closed";
+  premium: boolean;
+  coverEntry: boolean;
+  hasSelectedCover: boolean;
   avatarUploads: "open" | "closed";
   handleChange?: HandleChange;
   statsEntry?: boolean;
@@ -22,21 +27,45 @@ type AccountPage = {
 export const load = (async ({ locals, parent }): Promise<AccountPage> => {
   const now = Date.now();
   if (!locals.session)
-    return { mypage: emptyMypage, now, cover: null, avatarUploads: "closed" as const };
-  const [mypage, handleChange, uploadsOpen, cover] = await Promise.all([
+    return {
+      mypage: emptyMypage,
+      now,
+      cover: null,
+      avatarUploads: "closed",
+      coverUploads: "closed",
+      premium: false,
+      coverEntry: false,
+      hasSelectedCover: false,
+    };
+  const [mypage, handleChange, uploadsOpen, cover, selectedCover] = await Promise.all([
     readMypage(env.DB, locals.session.accountId, { premium: true }),
     parent().then(async ({ account }) => {
       if (account.state !== "member") return undefined;
       const claims = await readHandleClaims(env.DB, account.id);
       return summarizeHandleChange(claims, account.profile.handle, now);
     }),
-    env.AVATAR_UPLOADS === "open" && imageSwitch(env.DB).then(({ state }) => state === "open"),
+    (env.AVATAR_UPLOADS === "open" || env.COVER_UPLOADS === "open") &&
+      imageSwitch(env.DB).then(({ state }) => state === "open"),
     readCover(env.DB, locals.session.accountId, now),
+    hasSelectedCover(env.DB, locals.session.accountId),
   ]);
-  const avatarUploads = uploadsOpen ? ("open" as const) : ("closed" as const);
+  const avatarUploads = uploadsOpen && env.AVATAR_UPLOADS === "open" ? "open" : "closed";
+  const coverUploads = uploadsOpen && env.COVER_UPLOADS === "open" ? "open" : "closed";
   const { premiumUntil, ...records } = mypage;
-  const statsEntry =
-    statsAccess(isPremium(premiumUntil ?? null, now), premiumOffered(env)) !== "hidden";
-  const result = { mypage: records, now, cover, avatarUploads, statsEntry };
+  const premium = isPremium(premiumUntil ?? null, now);
+  const offered = premiumOffered(env);
+  const statsEntry = statsAccess(premium, offered) !== "hidden";
+  const coverEntry = premiumEntry(premium, offered && coverUploads === "open") === "entry";
+  const result: AccountPage = {
+    mypage: records,
+    now,
+    cover,
+    avatarUploads,
+    coverUploads,
+    premium,
+    coverEntry,
+    hasSelectedCover: selectedCover,
+    statsEntry,
+  };
   return handleChange ? { ...result, handleChange } : result;
 }) satisfies PageServerLoad;

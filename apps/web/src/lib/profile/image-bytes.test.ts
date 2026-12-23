@@ -1,10 +1,18 @@
-import { avatarKind } from "#lib/images/kinds.ts";
+import { avatarKind, coverKind } from "#lib/images/kinds.ts";
 import { expect, test } from "vitest";
 import { checkImage } from "#lib/images/check.ts";
-import { png, vp8, vp8x, webp, webpChunk } from "#lib/server/images/test-image.ts";
+import {
+  coverJpeg,
+  coverWebp,
+  png,
+  vp8,
+  vp8x,
+  webp,
+  webpChunk,
+} from "#lib/server/images/test-image.ts";
 import { avatarMaxBytes, avatarSize } from "./avatars";
 import { encodeAvatarPng, encodePalettePng } from "./avatar-png";
-import { normalizeImageBytes } from "./image-bytes";
+import { encodeCover, normalizeImageBytes } from "./image-bytes";
 
 const { width, height } = avatarSize;
 
@@ -69,4 +77,93 @@ test("WebP の追加チャンクと印を除いて透過と RIFF の長さを保
 test("途中で切れたチャンクは整えられない", () => {
   expect(normalizeImageBytes(png().subarray(0, -1))).toBeNull();
   expect(normalizeImageBytes(webp(vp8()).subarray(0, -1))).toBeNull();
+});
+
+test("カバー JPEG の付加情報を除き、プログレッシブ走査は残す", () => {
+  const jpeg = coverJpeg({ exif: true, progressive: true });
+  const app0WithThumbnail = Uint8Array.of(
+    0xff,
+    0xe0,
+    0,
+    19,
+    74,
+    70,
+    73,
+    70,
+    0,
+    1,
+    1,
+    0,
+    0,
+    1,
+    0,
+    1,
+    1,
+    1,
+    255,
+    0,
+    0,
+  );
+  const input = new Uint8Array([...jpeg.subarray(0, 2), ...app0WithThumbnail, ...jpeg.subarray(2)]);
+  expect(checkImage(input, coverKind)).toBeNull();
+  const output = normalizeImageBytes(input)!;
+  expect(output).toEqual(coverJpeg({ progressive: true }));
+  expect(checkImage(output, coverKind)).toEqual({ format: "jpeg" });
+});
+
+test("カバーの WebP が上限を超えると品質を下げて出し直す", async () => {
+  const largeFrame = new Uint8Array(coverKind.maxBytes);
+  largeFrame.set(vp8(1500, 500).subarray(8));
+  const oversized = webp(webpChunk("VP8 ", largeFrame));
+  const qualities: number[] = [];
+  const context = { save() {}, fillRect() {}, restore() {} };
+  const canvas = {
+    ...coverKind.size,
+    getContext: () => context,
+    toBlob(callback: BlobCallback, type: string, quality: number) {
+      qualities.push(quality);
+      callback(new Blob([quality === 0.9 ? oversized : coverWebp()], { type }));
+    },
+  } as unknown as HTMLCanvasElement;
+  const result = await encodeCover(canvas);
+  expect(qualities).toEqual([0.9, 0.8]);
+  expect(typeof result === "string" ? result : result.blob.size).toBe(coverWebp().length);
+});
+
+test("WebP を作れないカバーは白で不透明にしてから JPEG にする", async () => {
+  const operations: Array<string | number[]> = [];
+  const context = {
+    globalCompositeOperation: "source-over",
+    fillStyle: "",
+    save() {},
+    fillRect(...box: number[]) {
+      operations.push(this.globalCompositeOperation, this.fillStyle, box);
+    },
+    restore() {},
+  };
+  const canvas = {
+    ...coverKind.size,
+    getContext: () => context,
+    toBlob(callback: BlobCallback, type: string) {
+      operations.push(type);
+      callback(
+        type === "image/webp"
+          ? new Blob([], { type: "image/png" })
+          : new Blob([coverJpeg({ exif: true })], { type }),
+      );
+    },
+  } as unknown as HTMLCanvasElement;
+  const result = await encodeCover(canvas);
+  expect(operations).toEqual([
+    "destination-over",
+    "#fff",
+    [0, 0, 1500, 500],
+    "image/webp",
+    "image/jpeg",
+  ]);
+  if (typeof result === "string") throw new Error(result);
+  expect(result.blob.type).toBe("image/jpeg");
+  const bytes = new Uint8Array(await result.blob.arrayBuffer());
+  expect(bytes).toEqual(coverJpeg());
+  expect(checkImage(bytes, coverKind)).toEqual({ format: "jpeg" });
 });

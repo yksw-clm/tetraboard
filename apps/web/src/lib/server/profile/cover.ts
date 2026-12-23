@@ -20,3 +20,16 @@ export function readCover(db: D1Database, accountId: string, now: number): Promi
     .bind(accountId, now)
     .first<string>("id");
 }
+
+export async function hasSelectedCover(db: D1Database, accountId: string): Promise<boolean> {
+  const id = await db
+    .prepare(`
+      SELECT cover_image FROM profiles
+      WHERE account_id = COALESCE(
+        (SELECT target_account_id FROM account_merges WHERE source_account_id = ?1), ?1
+      )
+    `)
+    .bind(accountId)
+    .first<string>("cover_image");
+  return id !== null;
+}
