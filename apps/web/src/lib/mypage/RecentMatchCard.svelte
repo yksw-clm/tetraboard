@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { avatarImage } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import Trophy from "@tetraboard/ui/Trophy";
@@ -53,8 +54,14 @@
       {#each match.opponents as opponent (opponent.seat)}
         <li>
           {#snippet player()}
-            <Avatar kind={opponent.kind} {...avatarImage(opponent.avatar)} />
+            <Avatar
+              ringSpace
+              kind={opponent.kind}
+              premium={opponent.premium}
+              {...avatarImage(opponent.avatar)}
+            />
             <FitText text={opponent.name} wrap />
+            <PremiumNameSuffix premium={opponent.premium} />
             {#if opponent.mate}<span class="mate">味方</span>{/if}
           {/snippet}
           {#if opponent.kind === "human" && opponent.accountId}

@@ -1,11 +1,9 @@
 <script lang="ts">
-  import { browser } from "$app/env";
   import { goto } from "$app/navigation";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import { onMount } from "svelte";
   import { useShogiLook } from "@tetraboard/shogi-ui/look";
   import { gameEntry, gamePreload } from "#lib/games/index.ts";
-  import type { GameDefinition, GameTypes } from "@tetraboard/game-core";
   import { gameRules } from "#lib/games/rules.ts";
   import { eventSteps } from "#lib/replay/frames.ts";
   import MoveList from "#lib/replay/MoveList.svelte";
@@ -14,27 +12,35 @@
   import type { GameView } from "#lib/room/game-view.ts";
   import type { PracticePlayer } from "#lib/room/presentation.ts";
   import RoomFrame from "#lib/room/RoomFrame.svelte";
+  import type { PracticeGame } from "./match";
   import { practiceProgress } from "./progress";
   import { clearPractice } from "./storage";
 
-  let { game, player }: { game: LobbyGame; player: PracticePlayer } = $props();
+  let {
+    game,
+    player,
+    rules,
+  }: {
+    game: LobbyGame;
+    player: PracticePlayer;
+    rules: PracticeGame | undefined;
+  } = $props();
   const look = useShogiLook();
   const entry = $derived(gameEntry(game.id));
   const Game = $derived(entry?.component);
   let snapshot = $state.raw<RoomSnapshot>();
   let events = $state.raw<readonly unknown[]>([]);
-  let definition = $state.raw<GameDefinition<GameTypes>>();
   // 手の一覧（ADR 0061 の決定 7）。再生画面と同じ区切りと書き方で、手が進むたびに作り直す。
   const moves = $derived.by(() => {
     const describe = gameRules(game.id);
-    if (!definition || !describe || !snapshot) return undefined;
+    if (!rules || !describe || !snapshot) return undefined;
     try {
-      const steps = eventSteps(definition, describe.isAutomaticEvent, {
+      const steps = eventSteps(rules, describe.isAutomaticEvent, {
         events,
         settings: snapshot.settings,
         seatCount: snapshot.seatCount,
       });
-      return steps && replayMoves(definition, describe.describeStep, steps);
+      return steps && replayMoves(rules, describe.describeStep, steps);
     } catch {
       return null;
     }
@@ -43,7 +49,6 @@
   let serverTime = $state(0);
   let selectionEpoch = $state(0);
   let matchNumber = $state(0);
-  let leaving = false;
   let progress: ReturnType<typeof practiceProgress> | undefined;
   const placeholder: GameView = $derived({
     header: { title: game.name, subtitle: "", chips: [], icon: entry?.shape.icon },
@@ -60,36 +65,25 @@
   });
 
   onMount(() => {
-    let disposed = false;
-    async function load() {
-      // サーバーの出力に CPU 付きの規則を入れないよう、ブラウザでだけ読み込む（ADR 0061 の決定 1）。
-      if (!browser) return;
-      try {
-        const { loadPracticeRules } = await import("./cpu-rules");
-        const rules = await loadPracticeRules(game.id);
-        if (disposed || leaving) return;
-        if (!rules?.cpu) throw new Error("CPU の規則がありません。");
-        definition = rules;
-        progress = practiceProgress(
-          rules,
-          game,
-          (value, played) => {
-            if (snapshot?.version !== value.version) selectionEpoch++;
-            serverTime = Date.now();
-            snapshot = value;
-            events = played;
-          },
-          (notice) => (error = notice),
-        );
-        progress.start();
-      } catch {
-        if (!disposed && !leaving) error = "練習対局を始められませんでした。";
-      }
+    try {
+      if (!rules?.cpu) throw new Error("CPU の規則がありません。");
+      progress = practiceProgress(
+        rules,
+        game,
+        (value, played) => {
+          if (snapshot?.version !== value.version) selectionEpoch++;
+          serverTime = Date.now();
+          snapshot = value;
+          events = played;
+        },
+        (notice) => (error = notice),
+      );
+      progress.start();
+    } catch {
+      error = "練習対局を始められませんでした。";
     }
-    void load();
     const tick = setInterval(() => (serverTime = Date.now()), 1000);
     return () => {
-      disposed = true;
       clearInterval(tick);
       progress?.close();
     };
@@ -105,7 +99,6 @@
   }
 
   function leave(path: string) {
-    leaving = true;
     progress?.leave();
     progress?.close();
     clearPractice(game.id);

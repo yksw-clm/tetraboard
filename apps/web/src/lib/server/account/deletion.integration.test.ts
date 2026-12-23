@@ -1,3 +1,4 @@
+import { imageKey, imageKinds } from "#lib/images/kinds.ts";
 import { reversi } from "@tetraboard/reversi";
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
@@ -7,8 +8,6 @@ import { DELETE } from "../../../routes/api/account/+server";
 import { isAdmin } from "../admin/auth";
 import { findAdminUser } from "../admin/user-detail";
 import { completeLogin } from "../auth/login";
-import { avatarKey } from "../images/avatars";
-import { png } from "../images/test-image";
 import { loadOwnProfile, loadPlayers } from "../profile/players";
 import { createGuest, resolveSession } from "./session";
 
@@ -426,6 +425,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "accounts.id",
     "appearance_choices.account_id", // アカウントの削除で連鎖して消す。
     "avatar_images.account_id",
+    "cover_images.account_id",
     "deleted_accounts.account_id",
     "feedback.account_id",
     "feedback.checked_by",
@@ -472,19 +472,27 @@ test("記録だけのアカウントの行は、アカウントがなければ�
 
 test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 から消す", async () => {
   const { id, source, cookie } = await fixture("deletion-images");
-  const images = [id, source].map((owner) => ({ owner, imageId: crypto.randomUUID() }));
-  for (const { owner, imageId } of images) {
+  const images = imageKinds.flatMap((kind) =>
+    [id, source].map((owner) => ({
+      kind,
+      owner,
+      imageId: crypto.randomUUID(),
+      format: kind.formats[1],
+    })),
+  );
+  for (const { kind, owner, imageId, format } of images) {
     await env.DB.prepare(
-      "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, 'png', 'pending', 0, NULL)",
+      `INSERT INTO ${kind.table} (id, account_id, format, state, created_at, retired_at) VALUES (?, ?, ?, 'pending', 0, NULL)`,
     )
-      .bind(imageId, owner)
+      .bind(imageId, owner, format)
       .run();
-    await env.IMAGE_BUCKET.put(avatarKey(imageId, "png"), png());
+    await env.IMAGE_BUCKET.put(imageKey(kind, imageId, format), "image");
   }
   const bucket = env.IMAGE_BUCKET;
   const states: { state: string; retired_at: number | null }[] = [];
   const deletion = vi.fn<(keys: string[]) => Promise<void>>(async (keys) => {
-    const rows = await env.DB.prepare("SELECT state, retired_at FROM avatar_images").all<
+    const kind = imageKinds.find(({ prefix }) => keys[0]?.startsWith(`${prefix}/`))!;
+    const rows = await env.DB.prepare(`SELECT state, retired_at FROM ${kind.table}`).all<
       (typeof states)[number]
     >();
     states.push(...rows.results);
@@ -495,18 +503,21 @@ test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 
   ) as Promise<Response>);
   expect(response.status).toBe(204);
   await vi.waitFor(async () => {
-    expect(await env.DB.prepare("SELECT id FROM avatar_images").first()).toBeNull();
+    for (const kind of imageKinds) {
+      expect(await env.DB.prepare(`SELECT id FROM ${kind.table}`).first()).toBeNull();
+    }
   });
-  expect(deletion).toHaveBeenCalledExactlyOnceWith(
-    expect.arrayContaining(images.map(({ imageId }) => avatarKey(imageId, "png"))),
+  expect(deletion).toHaveBeenCalledTimes(2);
+  expect(deletion.mock.calls.flatMap(([keys]) => keys).toSorted()).toEqual(
+    images.map(({ kind, imageId, format }) => imageKey(kind, imageId, format)).toSorted(),
   );
   expect(states).toEqual(
-    Array.from({ length: 2 }, () => ({
+    Array.from({ length: images.length }, () => ({
       state: "retired",
       retired_at: expect.any(Number),
     })),
   );
-  for (const { imageId } of images) {
-    expect(await bucket.head(avatarKey(imageId, "png"))).toBeNull();
+  for (const { kind, imageId, format } of images) {
+    expect(await bucket.head(imageKey(kind, imageId, format))).toBeNull();
   }
 });

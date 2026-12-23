@@ -1,3 +1,4 @@
+import { imageKinds } from "#lib/images/kinds.ts";
 import { json, type RequestEvent } from "@sveltejs/kit";
 import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 import { logError } from "@tetraboard/error-log";
@@ -60,12 +61,13 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   const { pathname } = event.url;
   const adminPath = pathname === "/admin" || pathname.startsWith("/admin/");
   // 画像の受付は開いているかを先に確かめるので、Origin はルートで断る。
-  const avatarUpload =
-    event.route?.id === "/api/account/images/avatars" && event.request.method === "POST";
+  const imageUpload =
+    event.request.method === "POST" &&
+    imageKinds.find(({ prefix }) => event.route?.id === `/api/account/images/${prefix}`);
   const stripeWebhook =
     event.route?.id === "/api/stripe/webhook" && event.request.method === "POST";
   const originAllowed = stripeWebhook || allowsOrigin(event.request, event.url);
-  if (!avatarUpload && !originAllowed) {
+  if (!imageUpload && !originAllowed) {
     const response = new Response(null, { status: 403 });
     if (staging) response.headers.set("X-Robots-Tag", "noindex, nofollow");
     return response;
@@ -81,14 +83,16 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   }
 
   // 配信する画像は誰にでも同じ。Cookie を読まず、更新もしない。
-  const publicImage = event.route?.id === "/api/images/avatars/[id]";
+  const publicImage = imageKinds.some(
+    ({ prefix }) => event.route?.id === `/api/images/${prefix}/[id]`,
+  );
   // 利用状況の受け口はセッションを使わない。ページを開くたびに呼ばれるので、D1 に触れない（ADR 0113）。
   const usage = event.route?.id === "/api/usage";
   const skipSession =
     publicImage ||
     usage ||
     stripeWebhook ||
-    (avatarUpload && (env.AVATAR_UPLOADS !== "open" || !originAllowed));
+    (imageUpload && (env[imageUpload.binding] !== "open" || !originAllowed));
   const { session, setCookie } = skipSession
     ? { session: null, setCookie: undefined }
     : await resolveSession(env.DB, event.request, Date.now());

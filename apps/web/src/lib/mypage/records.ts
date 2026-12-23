@@ -25,6 +25,7 @@ export interface RecentMatch {
     kind: "human" | "cpu";
     name: string;
     avatar?: AvatarRef;
+    premium?: true;
     accountId?: string;
     mate?: true;
   }[];

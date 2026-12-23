@@ -267,6 +267,52 @@ test("退会した人だけを外し、書いた印を消す", async () => {
   expect(await entries()).toEqual([]);
 });
 
+test.each([
+  ["期限なし", null],
+  ["期限の前", 60_000],
+])("利用を止めている人（%s）は退会の人と同じに外す", async (_, endsIn) => {
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO accounts (id, created_at) VALUES (?, 0)").bind(
+      prefix + "b",
+    ),
+    env.DB.prepare(
+      "INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id) VALUES (?, 'other', 0, ?, 'admin')",
+    ).bind(prefix + "b", endsIn === null ? null : now + endsIn),
+  ]);
+  onTestFinished(async () => {
+    await env.DB.prepare("DELETE FROM accounts WHERE id = ?")
+      .bind(prefix + "b")
+      .run();
+  });
+  await join("a");
+  const b = await join("b");
+  await tick();
+  expect(await b.closed).toMatchObject({ reason: "account_deleted" });
+  expect(await rows()).toMatchObject([{ seq: 1, state: "waiting" }]);
+  expect(await entries()).toEqual([]);
+});
+
+test("止めた期間が過ぎた人は組む", async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO accounts (id, created_at) VALUES (?, 0)").bind(
+      prefix + "b",
+    ),
+    env.DB.prepare(
+      "INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id) VALUES (?, 'other', 0, ?, 'admin')",
+    ).bind(prefix + "b", Date.now()),
+  ]);
+  onTestFinished(async () => {
+    await env.DB.prepare("DELETE FROM accounts WHERE id = ?")
+      .bind(prefix + "b")
+      .run();
+  });
+  await join("a");
+  await join("b");
+  await tick();
+  expect((await entries()).length).toBe(2);
+});
+
 test("参加と cancel を待っている人に知らせる", async () => {
   const a = await join("a");
   const b = await join("b");

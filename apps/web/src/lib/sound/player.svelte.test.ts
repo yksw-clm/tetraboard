@@ -97,14 +97,41 @@ test.each(["pointerup", "click"])("%s でも先読みせずに音声を有効に
   expect(fetchAudio).toHaveBeenCalledTimes(1);
 });
 
-test("load 後のアイドルで残りを指定順に一度だけ読み込む", () => {
+test("盤が着手音の準備より先に出ても、準備のあとのアイドルで残りを読む", () => {
+  const { player, fetchAudio } = fakePlayer();
+  vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+  const idle = vi.mocked(window.requestIdleCallback);
+  player.prepareRest();
+  expect(idle).not.toHaveBeenCalled();
+  expect(fetchAudio).not.toHaveBeenCalled();
+  player.prepare();
+  expect(fetchAudio.mock.calls).toEqual([[soundUrls.move, undefined]]);
+  expect(idle).toHaveBeenCalledOnce();
+  idle.mock.calls[0]![0]({ didTimeout: false, timeRemaining: () => 10 });
+  expect(fetchAudio).toHaveBeenCalledTimes(6);
+});
+
+test("盤が出たと知らされるまでは、load のあとも残りを読まない", () => {
+  const { player, fetchAudio } = fakePlayer();
+  vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+  const idle = vi.mocked(window.requestIdleCallback);
+  player.prepare();
+  window.dispatchEvent(new Event("load"));
+  expect(idle).not.toHaveBeenCalled();
+  expect(fetchAudio.mock.calls).toEqual([[soundUrls.move, undefined]]);
+});
+
+test("盤が出たあと、load 後のアイドルで残りを指定順に一度だけ読み込む", () => {
   const { player, open, fetchAudio } = fakePlayer();
   const state = vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
   const idle = vi.mocked(window.requestIdleCallback);
   player.prepare();
+  player.prepareRest();
+  player.prepareRest();
   expect(idle).not.toHaveBeenCalled();
   state.mockReturnValue("complete");
   window.dispatchEvent(new Event("load"));
+  expect(idle).toHaveBeenCalledOnce();
   expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 3000 });
   expect(fetchAudio).toHaveBeenCalledTimes(1);
   idle.mock.calls[0]![0]({ didTimeout: false, timeRemaining: () => 10 });
@@ -159,6 +186,7 @@ test("音を切っている間は残りを読まず、試し聞きか音を入�
   const { player, fetchAudio } = fakePlayer();
   settings.setSound("off");
   player.prepare();
+  player.prepareRest();
   vi.mocked(window.requestIdleCallback).mock.calls[0]![0]({
     didTimeout: false,
     timeRemaining: () => 10,

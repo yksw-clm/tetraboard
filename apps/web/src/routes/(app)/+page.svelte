@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { page } from "$app/state";
   import { websiteJsonLd } from "#lib/seo/structured-data.ts";
@@ -8,7 +9,7 @@
   import { flip as svelteFlip } from "svelte/animate";
   import FitText from "@tetraboard/ui/FitText";
   import { readDuration, readEase } from "@tetraboard/ui/motion";
-  import { gameEntry } from "#lib/games/index.ts";
+  import { hasGame } from "#lib/games/ids.ts";
   import { lobbyGame, lobbyGames } from "#lib/lobby/catalog.ts";
   import ContinueCard from "#lib/lobby/ContinueCard.svelte";
   import GameCard from "#lib/lobby/GameCard.svelte";
@@ -140,6 +141,7 @@
       <h1 class="greeting">
         <AccountAvatar account={data.account} />
         <FitText text={`おかえりなさい、${data.account.profile.name}さん`} />
+        <PremiumNameSuffix premium={data.account.premium} />
       </h1>
       {#if data.previous && previousGame}
         {@const previous = data.previous}
@@ -203,7 +205,7 @@
           <li animate:flip>
             <GameCard
               {game}
-              href={gameEntry(game.id) ? `/games/${game.id}` : undefined}
+              href={hasGame(game.id) ? `/games/${game.id}` : undefined}
               favorite={favorites.selected.has(game.id)}
               onfavorite={(event) => toggleFavorite(game.id, event)}
               rating={data.ratings.find(({ gameId }) => gameId === game.id)}
@@ -230,7 +232,7 @@
   .greeting {
     display: flex;
     align-items: center;
-    gap: var(--s2);
+    gap: var(--s1);
     --avatar-size: var(--app-avatar-size);
     margin: 0;
     --fit-base: var(--fs-lobby-greeting);

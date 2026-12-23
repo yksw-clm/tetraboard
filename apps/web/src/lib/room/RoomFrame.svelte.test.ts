@@ -21,6 +21,7 @@ vi.mock("@tetraboard/rating/public", async (importOriginal) => {
 
 beforeEach(() => {
   vi.spyOn(soundPlayer, "prepare").mockImplementation(() => {});
+  vi.spyOn(soundPlayer, "prepareRest").mockImplementation(() => {});
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({}));
 });
 afterEach(() => {
@@ -118,6 +119,14 @@ test("2 席を上下に並べて箱を省き、対局中だけ席の印を出す
   expect(find(".top-card")?.textContent).toContain("パス");
   expect(find(".top-card")?.textContent).not.toContain("手番");
   await expect.element(screen.getByRole("status")).toHaveTextContent("自分の番です");
+});
+
+test("局面が届くまでは着手音だけを読み、届いてから残りの音を読む", async () => {
+  const screen = await render(RoomFrame, { ...props, ready: false, view, snapshot: undefined });
+  expect(soundPlayer.prepare).toHaveBeenCalledOnce();
+  expect(soundPlayer.prepareRest).not.toHaveBeenCalled();
+  await screen.rerender({ ready: true, snapshot });
+  expect(soundPlayer.prepareRest).toHaveBeenCalled();
 });
 
 test("結果をチーム順に分け、集計と各人の数を表示する", async () => {

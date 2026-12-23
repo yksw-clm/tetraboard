@@ -26,6 +26,7 @@
   onMount(() => {
     loadSettings();
     soundPlayer.prepare();
+    soundPlayer.prepareRest();
     return soundPlayer.cancelPreview;
   });
 

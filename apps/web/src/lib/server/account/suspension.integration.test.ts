@@ -2,6 +2,7 @@ import { env, withEnv } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { DELETE } from "../../../routes/api/account/+server";
 import { PUT as profile } from "../../../routes/api/account/profile/+server";
+import { POST as cover } from "../../../routes/api/account/images/covers/+server";
 import { POST as avatar } from "../../../routes/api/account/images/avatars/+server";
 import { POST as create } from "../../../routes/api/rooms/+server";
 import { POST as join } from "../../../routes/api/rooms/[roomId]/join/+server";
@@ -27,6 +28,7 @@ test("利用停止中はルーム作成・着席・プロフィール変更・�
     [`/api/rooms/${roomId}/join`, "POST", join, 403],
     ["/api/account/profile", "PUT", profile, 403],
     ["/api/account/images/avatars", "POST", avatar, 403],
+    ["/api/account/images/covers", "POST", cover, 403],
     ["/api/reports", "POST", report, 403],
     ["/api/account", "DELETE", DELETE, 409],
   ] as const) {
@@ -36,7 +38,7 @@ test("利用停止中はルーム作成・着席・プロフィール変更・�
       headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
       body: JSON.stringify({ confirm: "退会する" }),
     });
-    const response = await (withEnv({ ...env, AVATAR_UPLOADS: "open" }, () =>
+    const response = await (withEnv({ ...env, AVATAR_UPLOADS: "open", COVER_UPLOADS: "open" }, () =>
       handler({ request, url, params: { roomId }, locals: { session } } as never),
     ) as Response | Promise<Response>);
     expect(response.status).toBe(status);

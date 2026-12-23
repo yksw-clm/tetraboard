@@ -3,6 +3,7 @@ import { appearanceCatalog, isAppearanceFamily } from "#lib/appearance/catalog.t
 import { getAccount } from "#lib/server/account/account.ts";
 import { allowsOrigin } from "#lib/server/origin.ts";
 import { premiumUntilSql } from "#lib/server/premium/entitlement.ts";
+import { readBody } from "#lib/server/read-body.ts";
 import type { RequestHandler } from "./$types";
 
 const headers = { "Cache-Control": "no-store" };
@@ -21,8 +22,8 @@ export const PUT: RequestHandler = async ({ locals, request, url, params }) => {
   const { family } = params;
   if (!isAppearanceFamily(family)) return failure("unknown_family", 404);
 
-  const body: unknown = await request.json().catch(() => null);
-  const choice = body && typeof body === "object" && "choice" in body ? body.choice : undefined;
+  const body = await readBody(request, false);
+  const choice = body?.choice;
   const entry = appearanceCatalog[family].find(({ id }) => id === choice);
   if (!entry) return failure("unknown_choice", 400);
   const { success } = await env.FAVORITE_RATE_LIMITER.limit({ key: `appearance:${account.id}` });

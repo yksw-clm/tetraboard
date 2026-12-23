@@ -38,6 +38,10 @@
       "svelte": "./src/Avatar.svelte",
       "default": "./src/Avatar.svelte"
     },
+    "./PremiumNameSuffix": {
+      "svelte": "./src/PremiumNameSuffix.svelte",
+      "default": "./src/PremiumNameSuffix.svelte"
+    },
     "./SeatBadge": {
       "svelte": "./src/SeatBadge.svelte",
       "default": "./src/SeatBadge.svelte"

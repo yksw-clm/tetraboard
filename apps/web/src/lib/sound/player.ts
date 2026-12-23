@@ -54,6 +54,7 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
 
   let prepared = false;
   let loadedDeferred = false;
+  let restWanted = false;
   let cancelDeferred: (() => void) | undefined;
 
   // 音を切っている人には残りを読まない。音を入れたあとの試し聞きか操作で読む。
@@ -75,10 +76,19 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
     }
   }
 
+  /** 着手音だけを先に読む。残りは prepareRest のあとのアイドルか、最初の操作で読む。 */
   function prepare() {
     if (prepared) return;
     prepared = true;
     load("move");
+    if (restWanted) prepareRest();
+  }
+
+  /** 盤が出たあと（設定のページでは開いたとき）に呼ぶ。load のあとのアイドルで残りを読む。 */
+  function prepareRest() {
+    // 盤が先に出たら、着手音を読み始めてから残りを読む。
+    restWanted = true;
+    if (!prepared || loadedDeferred || cancelDeferred) return;
     if (document.readyState === "complete") waitForIdle();
     else {
       window.addEventListener("load", waitForIdle, { once: true });
@@ -242,7 +252,15 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
     };
   }
 
-  return { prepare, play, preview, cancelPreview, listen, stopClock: () => stop(true) };
+  return {
+    prepare,
+    prepareRest,
+    play,
+    preview,
+    cancelPreview,
+    listen,
+    stopClock: () => stop(true),
+  };
 }
 
 export const soundPlayer = createPlayer();

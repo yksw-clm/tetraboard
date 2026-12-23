@@ -1,10 +1,11 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import FitText from "@tetraboard/ui/FitText";
   import { providerLabels, type Account } from "#lib/auth.ts";
   import ProfileEditor from "./ProfileEditor.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
-  import GreenBand from "@tetraboard/ui/GreenBand";
+  import CoverBand from "#lib/players/CoverBand.svelte";
   import ProviderLogo from "#lib/shell/ProviderLogo.svelte";
   import { joinedMonth } from "./records";
   import type { HandleChange } from "#lib/profile/handle-quota.ts";
@@ -12,6 +13,7 @@
   const suspensionNotice = useSuspensionNotice();
   let {
     account,
+    cover = null,
     createdAt,
     total,
     handleChange,
@@ -19,6 +21,7 @@
     now,
   }: {
     account: Account;
+    cover?: string | null;
     createdAt: number | null;
     total: number;
     handleChange?: HandleChange;
@@ -28,76 +31,60 @@
   let editing = $state(false);
 </script>
 
-<GreenBand compact>
-  <div class="profile">
-    <span class="avatar-frame"><AccountAvatar {account} /></span>
-    <div class="details">
-      {#if account.state === "none"}
-        <h1>マイページ</h1>
-        <p>ログインすると、ほかの端末でも記録を続けられます。</p>
-        <a href="/login">ログイン</a>
-      {:else}
-        <h1><FitText text={account.profile.name} /></h1>
-        {#if account.state === "member" && account.profile.handle}<p>
-            @{account.profile.handle}
-          </p>{/if}
-        {#if account.state === "guest"}
-          <p>ゲストで遊んでいます</p>
-        {:else}
-          {#each account.providers as provider (provider)}
-            <p><ProviderLogo {provider} /> {providerLabels[provider]} でログイン中</p>
-          {/each}
-        {/if}
-        <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
-        <div class="actions">
-          <button
-            type="button"
-            onclick={async () => {
-              if (!(await suspensionNotice?.block("いまはプロフィールを変えられません")))
-                editing = true;
-            }}
-          >
-            {account.profile.nameSet ? "プロフィールを編集" : "名前とアイコンを決める"}
-          </button>
-          {#if account.state === "guest"}
-            <a href="/login">ログインして記録を残す</a>
-          {/if}
-        </div>
-      {/if}
-    </div>
-  </div>
-  {#if editing && account.state !== "none"}
-    <ProfileEditor {account} {handleChange} {avatarUploads} {now} close={() => (editing = false)} />
+{#snippet avatar()}
+  <span class="avatar-frame"><AccountAvatar {account} /></span>
+{/snippet}
+
+{#snippet details()}
+  {#if account.state === "none"}
+    <h1>マイページ</h1>
+    <p>ログインすると、ほかの端末でも記録を続けられます。</p>
+    <a class="login" href="/login">ログイン</a>
+  {:else}
+    <h1><FitText text={account.profile.name} /><PremiumNameSuffix premium={account.premium} /></h1>
+    {#if account.state === "member" && account.profile.handle}<p>
+        @{account.profile.handle}
+      </p>{/if}
+    {#if account.state === "guest"}
+      <p>ゲストで遊んでいます</p>
+    {:else}
+      {#each account.providers as provider (provider)}
+        <p><ProviderLogo {provider} /> {providerLabels[provider]} でログイン中</p>
+      {/each}
+    {/if}
+    <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
   {/if}
-</GreenBand>
+{/snippet}
+
+{#snippet actions()}
+  <button
+    type="button"
+    onclick={async () => {
+      if (!(await suspensionNotice?.block("いまはプロフィールを変えられません"))) editing = true;
+    }}
+  >
+    {account.state !== "none" && account.profile.nameSet
+      ? "プロフィールを編集"
+      : "名前とアイコンを決める"}
+  </button>
+  {#if account.state === "guest"}
+    <a href="/login">ログインして記録を残す</a>
+  {/if}
+{/snippet}
+
+<CoverBand {cover} {avatar} {details} actions={account.state === "none" ? undefined : actions} />
+
+{#if editing && account.state !== "none"}
+  <ProfileEditor {account} {handleChange} {avatarUploads} {now} close={() => (editing = false)} />
+{/if}
 
 <style>
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s2);
-    margin-top: var(--s2);
-  }
-  .profile {
-    display: flex;
-    align-items: center;
-    gap: var(--s4);
-  }
   .avatar-frame {
     --avatar-size: var(--mypage-avatar);
     --app-avatar-icon: var(--mypage-avatar-icon);
     display: inline-grid;
     flex: none;
     border-radius: 50%;
-  }
-  .avatar-frame:global([data-premium]) {
-    outline: var(--bw-strong) solid var(--c-crown);
-  }
-  .details {
-    grid-template-columns: minmax(0, 1fr);
-    display: grid;
-    flex: 1;
-    min-width: 0;
   }
   h1 {
     --fit-base: var(--fs-lobby-greeting);
@@ -113,7 +100,7 @@
     color: var(--c-mypage-profile-note);
     --provider-logo-size: var(--fs-label);
   }
-  .details > a {
+  a.login {
     margin-top: var(--s2);
   }
   a,

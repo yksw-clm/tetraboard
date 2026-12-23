@@ -1,10 +1,10 @@
+import { avatarKind } from "#lib/images/kinds.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 // oxlint-disable-next-line import/no-unassigned-import -- 画面と同じトークンで確認する。
 import "@tetraboard/ui/tokens.css";
 import { testProfile } from "../../../test/profile";
-import { avatarSize } from "#lib/profile/avatars.ts";
 import { checkImage } from "#lib/images/check.ts";
 import { encodeAvatar } from "#lib/profile/image-bytes.ts";
 import { encodePalettePng } from "#lib/profile/avatar-png.ts";
@@ -123,7 +123,7 @@ test("WebP が作れないとき、透過 PNG を作ってサーバーの検査�
   expect(toBlob).toHaveBeenCalledExactlyOnceWith(expect.any(Function), "image/webp", 0.9);
   expect(result).toBeTypeOf("object");
   if (typeof result === "string") throw new Error(result);
-  const checked = checkImage(new Uint8Array(await result.blob.arrayBuffer()), avatarSize);
+  const checked = checkImage(new Uint8Array(await result.blob.arrayBuffer()), avatarKind);
   expect(checked).toEqual({ format: "png" });
   expect(result.blob.type).toBe("image/png");
 });

@@ -104,6 +104,7 @@ test("観戦者がルーム名と着席者を通報でき、重複を除いて 1
     status: "open",
     action_id: null,
     avatar_image: null,
+    cover_image: null,
     handled_at: null,
     created_at: 2 * hour,
   };
