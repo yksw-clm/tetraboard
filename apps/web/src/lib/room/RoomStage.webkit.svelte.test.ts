@@ -300,9 +300,9 @@ test.each([
   }
 });
 
-// 帯のボタン（play.actions）はどのゲームでも渡せる。スマホの帯を高くするのは枠なので、
-// 駒台のない 4 席のゲームでも帯が札に重ならないことを確かめる（ADR 0037 の決定 5）。
-test("375x548 で 4 席のゲームが帯にボタンを渡すと、帯を 72px にして札に重ねない", async () => {
+// 帯のボタン（play.actions）はどのゲームでも渡せる。帯の高さは変えず、文とボタンを 1 行に並べるので、
+// 盤は大きさを変えず、帯も札に重ならないことを確かめる（ADR 0160）。
+test("375x548 で 4 席のゲームが帯にボタンを渡しても、帯を 52px の 1 行にして盤を縮めない", async () => {
   await page.viewport(375, 548);
   const screen = await render(RoomFrame, {
     ...props,
@@ -341,9 +341,99 @@ test("375x548 で 4 席のゲームが帯にボタンを渡すと、帯を 72px 
   const rect = (selector: string) =>
     screen.container.querySelector(selector)!.getBoundingClientRect();
   const status = rect(".status");
-  expect(status.height).toBe(72);
+  expect(status.height).toBe(52);
+  expect(rect(".board").width).toBe(352);
+  const button = screen.getByRole("button", { name: "提案する" }).element().getBoundingClientRect();
+  expect(button.top).toBeGreaterThanOrEqual(status.top);
+  expect(button.bottom).toBeLessThanOrEqual(status.bottom);
   expect(status.bottom).toBe(548);
   expect(status.top).toBeGreaterThanOrEqual(rect(".bottom-card").bottom);
   expect(status.top).toBeGreaterThanOrEqual(rect(".left-card").bottom);
   expect(document.documentElement.scrollHeight).toBe(548);
 });
+
+// 練習の終局で結果を出しても、閉じて帯に「結果を見る」「対局を始める」を並べても、
+// 帯の高さは対局中と同じで、盤と札は 1px も動かない（ADR 0160）。
+test.each([
+  { width: 375, height: 548, seatCount: 4 },
+  { width: 390, height: 664, seatCount: 4 },
+  { width: 390, height: 664, seatCount: 2 },
+])(
+  "$widthx$height の練習（$seatCount 席）で、対局中・結果を出した後・閉じた後の盤と札の位置を変えない",
+  async ({ width, height, seatCount }) => {
+    await page.viewport(width, height);
+    const seats = Array.from({ length: seatCount }, (_, seat) =>
+      seat === 0
+        ? ({ kind: "human", playerId: "me" } as const)
+        : ({ kind: "cpu", level: 1 } as const),
+    );
+    const playing: RoomSnapshot = {
+      name: "",
+      gameId: seatCount === 4 ? "four-reversi" : "reversi",
+      settings: null,
+      status: "playing",
+      seatCount,
+      seats,
+      hostId: "me",
+      rated: null,
+      yourSeat: 0,
+      leftSeats: [],
+      readySeats: [],
+      startsAt: null,
+      disconnectedSeats: [],
+      pendingSeats: [0],
+      game: null,
+      version: "playing",
+      outcome: null,
+    };
+    const finishedView: GameView = {
+      ...view,
+      seatCount,
+      board: { render: createRawSnippet(() => ({ render: () => "<div></div>" })) },
+      result: {
+        summary: { kind: "neutral", text: "盤が埋まりました" },
+        notes: new Map(),
+        draw: false,
+      },
+    };
+    const screen = await render(RoomFrame, {
+      ...props,
+      ready: true,
+      view: finishedView,
+      snapshot: playing,
+      practice: { player: { name: "プレイヤー" }, rematch: () => {} },
+    });
+    const selectors = [".board", ".top-card", ".bottom-card", ".left-card", ".right-card"];
+    const positions = () =>
+      selectors.flatMap((selector) => {
+        const element = screen.container.querySelector(selector);
+        if (!element) return [];
+        const rect = element.getBoundingClientRect();
+        return [
+          { selector, top: rect.top, left: rect.left, width: rect.width, height: rect.height },
+        ];
+      });
+    const before = positions();
+    await screen.rerender({
+      snapshot: {
+        ...playing,
+        status: "finished",
+        pendingSeats: [],
+        version: "finished",
+        outcome: {
+          detail: null,
+          placements: seats.map((_, seat) => ({ seat, rank: seat + 1 })),
+        },
+      },
+    });
+    const sheet = screen.getByRole("button", { name: "閉じる", exact: true });
+    await expect.element(sheet).toBeVisible();
+    expect(positions()).toEqual(before);
+    await sheet.click();
+    await expect.element(screen.getByRole("button", { name: "対局を始める" })).toBeVisible();
+    expect(positions()).toEqual(before);
+    const status = screen.container.querySelector(".status")!.getBoundingClientRect();
+    expect(status.bottom).toBe(height);
+    expect(document.documentElement.scrollHeight).toBe(height);
+  },
+);
