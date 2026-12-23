@@ -56,7 +56,7 @@
 - PR を出す前に `bun run check` を通します。CI では同じ検査を `static`（`check:static`）、`unit`（`test:unit`）、`browser`（`test:browser`）の 3 ジョブに分けて並行に実行します。整形がずれていたら `bun run format` で直します。
 - 技術上の判断は `docs/adr/NNNN-短い名前.md` に ADR として書きます。番号は連番です。判断を変えるときは、古い ADR を書き換えず、新しい ADR を足して古いほうの状態を「置き換え済み」にします。
   一部だけを変えるときは、古い ADR の本文は書き換えず、状態の行の下に「`- 一部を [NNNN](NNNN-名前.md) で変更: 何を`」の行を足します。状態は変えません。
-- 画面や realtime の Worker から Durable Object を呼ぶ形（RPC のメソッドと引数、`fetch` に渡す要求）を変える PR では、まだ入れ替わっていないかもしれない版（直前 1 時間のうちに上げた版）すべての Durable Object でも動くようにします。D1 の列や表も同じです。消す・意味を変える PR は、使うのをやめた版のデプロイが成功してから 1 時間以上たってからマージします。本番では、使うのをやめる変更と消す変更を同じ 1 回のデプロイに入れません。消す変更は、使うのをやめた版を本番に上げてから 1 時間以上たってから、別のデプロイで上げます。1 時間はステージングと本番のそれぞれで数えます。（[ADR 0140](docs/adr/0140-realtime-deploy-skip-and-delay.md)）。
+- 本番を開くまで（[切り替え](docs/cutover.md)の付け替えまで）は、古い版の Durable Object や開いたままのタブとの互換のために、PR を分けたりマージを待ったりしません。本番を開いてからは、Durable Object を呼ぶ形（RPC のメソッドと引数、`fetch` に渡す要求）と D1 の列や表を、前の本番の版でも動くように変えます。前の本番の版が使うものを消す・意味を変える PR は、本文に `prod-split-after: #<使うのをやめた PR の番号>` の行を書きます。ステージングのためにマージを待つことはしません（[ADR 0158](docs/adr/0158-no-wait-before-launch.md)、[デプロイの手順](docs/deploy.md#デプロイとマイグレーション)）。
 - ゲームのルール（`docs/rules/` と規則のパッケージ）を変える PR では、同じ PR で遊び方のページの文（`apps/web/src/lib/how-to-play/content.ts`）も直します（[ADR 0084](docs/adr/0084-how-to-play.md)）。
 
 ## 参照先

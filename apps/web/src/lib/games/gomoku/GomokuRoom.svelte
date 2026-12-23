@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { startingTime } from "#lib/room/presentation.ts";
   import { useStoneLookStyle } from "#lib/games/shared/stone-look.ts";
   import { squareName } from "../shared/square";
   import type { GomokuView, Square } from "@tetraboard/gomoku";
@@ -109,7 +110,7 @@
     subtitle: labels.waitingSubtitle,
     note: "石の色（黒・白）は始めるときに抽選で決まります。黒には禁手（三三・四四・長連）があります。",
     ready: "全員が準備完了になると、石の色を決めて対局が始まります",
-    startingTime: timeControl.mainMs,
+    startingTime: startingTime(timeControl),
   },
   seats: { order, notes: [undefined, undefined], badge, clock: game?.clock },
   seatCount: snapshot.seatCount,

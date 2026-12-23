@@ -161,14 +161,15 @@
   const introSeconds = $derived(
     closed || stopped || !ready ? null : ratedIntroCountdown(snapshot, serverTime),
   );
-  const statusReady = $derived(waiting && !closed && ownSeat !== null);
+  // レート戦のルームは準備完了を受けない（ADR 0121 の決定 2）。
+  const statusReady = $derived(waiting && !closed && ownSeat !== null && !snapshot?.rated);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
   const ownNote = $derived(ownSeat === null ? undefined : seats.notes[ownSeat]);
   const currentSeat = $derived(snapshot?.pendingSeats[0]);
   const currentChair = $derived(currentSeat === undefined ? undefined : chairs[currentSeat]);
-  // 帯に並べるゲームのボタン。あるときは、枠がスマホの帯を高くする（ADR 0037 の決定 5）。
+  // 帯に並べるゲームのボタン。帯の高さは変えず、文と 1 行に並べる（ADR 0160）。
   const statusActions = $derived(
     snapshot?.status === "playing" && play.actions?.length ? play.actions : undefined,
   );
@@ -432,6 +433,7 @@
       myTurn,
       detail: play.detail,
       currentName: currentChair && matchName(currentChair, cpuOptions),
+      rated: !!snapshot?.rated,
     })}
     {waiting}
     {ready}
@@ -498,7 +500,6 @@
     inert={resultOpen || introSeconds !== null}
     {status}
     {statusReady}
-    statusActions={statusActions !== undefined || (!!practice && finished && hideResult)}
   />
   <RoomAside
     inert={resultOpen || introSeconds !== null}

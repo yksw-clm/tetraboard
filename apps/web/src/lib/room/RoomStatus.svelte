@@ -1,5 +1,7 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
+  import { observeResize } from "@tetraboard/ui/observe-resize";
+  import { onMount } from "svelte";
   import type { GameView } from "./game-view";
 
   let {
@@ -28,10 +30,41 @@
     /** 接続の数の上限で止まったときのつなぎ直すボタン。ほかのボタンより先に出す。 */
     reopen?: { readonly label: string; readonly onclick: () => void };
   } = $props();
+  const MIN_FONT = 9;
+  let box: HTMLDivElement;
+  let label: HTMLSpanElement;
+  /*
+   * 帯の高さは、ボタンの有無や数によらず同じにする（盤と札を動かさないため。ADR 0160）。文は帯の中で折り返し、
+   * それでも入らないときだけ、入るまで 0.5px ずつ小さくする。省略はしない。
+   */
+  function fit() {
+    label.style.fontSize = "";
+    let size = Number.parseFloat(getComputedStyle(label).fontSize);
+    while (size > MIN_FONT && label.scrollHeight > label.clientHeight) {
+      size = Math.max(MIN_FONT, size - 0.5);
+      label.style.fontSize = `${size}px`;
+    }
+  }
+  $effect(() => {
+    void status;
+    void actions;
+    void rematch;
+    void showResult;
+    void resign;
+    void toggleReady;
+    void reopen;
+    fit();
+  });
+  onMount(() => observeResize(box, fit));
 </script>
 
-<div class="status" class:waiting class:with-actions={!reopen && (!!actions?.length || !!rematch)}>
-  <span role="status">
+<div
+  bind:this={box}
+  class="status"
+  class:waiting
+  class:with-actions={!reopen && (!!actions?.length || !!rematch)}
+>
+  <span role="status" bind:this={label}>
     {#if waiting || reopen}
       {#each status.split(/(?<=、)/) as phrase}<span class="phrase">{phrase}</span>{/each}
     {:else}
@@ -78,14 +111,20 @@
   }
   .status span {
     flex: 1;
+    min-width: 0;
     color: var(--c-accent-text);
     font-weight: var(--fw-strong);
   }
   .phrase {
     display: inline-block;
   }
+  [role="status"] {
+    max-height: 100%;
+    overflow: hidden;
+  }
   .actions {
     display: flex;
+    flex: none;
     gap: var(--s1);
   }
   .status.waiting span {
@@ -121,14 +160,9 @@
       gap: 6px;
       padding: var(--s2) 10px;
     }
+    /* ボタンがあっても文と 1 行に並べ、帯をボタンのないときと同じ高さに保つ。 */
     .status.with-actions {
-      display: grid;
-      align-content: center;
-      gap: 2px;
-    }
-    .with-actions .actions {
-      --control-sm: 28px;
-      justify-content: end;
+      gap: var(--s1);
     }
   }
 </style>

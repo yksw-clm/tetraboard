@@ -28,7 +28,6 @@
     lobby,
     status,
     statusReady = false,
-    statusActions = false,
     inert = false,
     playerLinks,
     roomId,
@@ -40,8 +39,6 @@
     lobby?: Snippet;
     status: Snippet;
     statusReady?: boolean;
-    /** 状態の帯にゲームのボタンが並ぶか。スマホでは帯を 2 段にするので高くする。 */
-    statusActions?: boolean;
     inert?: boolean;
     playerLinks?: "same-tab" | "new-tab";
     roomId?: string;
@@ -205,7 +202,6 @@
   class:status-ready={statusReady}
   class:two-seats={twoSeats}
   class:no-panel={!panel}
-  class:status-actions={statusActions}
 >
   <div class="stage" class:loading={!render}>
     {#each slots as slot (slot)}
@@ -528,10 +524,6 @@
     }
     main.status-ready {
       --status-h: 88px;
-    }
-    /* 帯にゲームのボタンが並ぶときは、文とボタンを 2 段にするので帯を高くする。盤の式もこの高さで解く。 */
-    main.status-actions {
-      --status-h: 72px;
     }
     .stage {
       width: var(--board-size);

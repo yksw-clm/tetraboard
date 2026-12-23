@@ -251,15 +251,7 @@
     rightLabel="対局の再生"
     mobileSubtitle="対局の再生"
   />
-  <RoomStage
-    playerLinks="same-tab"
-    view={stageView}
-    {chairs}
-    {snapshot}
-    {serverTime}
-    {status}
-    statusActions={false}
-  />
+  <RoomStage playerLinks="same-tab" view={stageView} {chairs} {snapshot} {serverTime} {status} />
   <RoomAside
     {record}
     bind:selected={asideTab}

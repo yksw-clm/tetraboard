@@ -82,7 +82,7 @@ test("待合せと対局中のヘッダーで作成時の設定を優先する",
   receive({ ...waiting, settings });
   await expect.element(header.getByText("ダブルス", { exact: true })).toBeVisible();
   await expect.element(header.getByText("持ち時間なし＋30秒", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText("00:00", { exact: true }).first()).toBeVisible();
+  await expect.element(screen.getByText("00:30", { exact: true }).first()).toBeVisible();
 
   const game = fourReversi.view(start("singles"), { kind: "spectator" });
   receive({ ...playing(game), settings });
