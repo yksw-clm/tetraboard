@@ -4,16 +4,23 @@
 
   let {
     cover,
+    preview,
+    topActions = false,
     avatar,
     details,
     actions,
   }: {
     cover: string | null;
+    preview?: string;
+    topActions?: boolean;
     avatar: Snippet;
     details: Snippet;
     actions?: Snippet;
   } = $props();
 
+  const src = $derived(
+    preview ?? (cover ? `/api/images/covers/${encodeURIComponent(cover)}` : null),
+  );
   let loaded = $state(false);
 
   function showImage() {
@@ -44,12 +51,11 @@
   </div>
 {/snippet}
 
-{#if cover}
+{#if src}
   <!-- 読む前と読めなかったときも同じ高さと並びで緑の地にし、画像だけを後から出す。中身をずらさない。 -->
   <div class="cover-wrap">
     <div class="cover" data-loaded={loaded || undefined}>
-      {#key cover}
-        {@const src = `/api/images/covers/${encodeURIComponent(cover)}`}
+      {#key src}
         <img
           {src}
           width="1500"
@@ -78,11 +84,14 @@
   </div>
 {:else}
   <GreenBand compact>
+    {#if topActions && actions}
+      <div class="actions green-top">{@render actions()}</div>
+    {/if}
     <div class="profile">
       {@render avatar()}
       <div class="details">
         {@render details()}
-        {#if actions}<div class="actions green">{@render actions()}</div>{/if}
+        {#if actions && !topActions}<div class="actions green">{@render actions()}</div>{/if}
       </div>
     </div>
   </GreenBand>
@@ -107,6 +116,10 @@
   }
   .actions.green {
     margin-top: var(--s2);
+  }
+  .green-top {
+    justify-content: flex-end;
+    margin: calc(-1 * var(--s2)) 0 var(--s2);
   }
   .cover-wrap {
     container-type: inline-size;

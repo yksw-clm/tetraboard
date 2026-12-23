@@ -8,6 +8,9 @@
   let {
     account,
     cover = null,
+    coverUploads = "closed",
+    premium = false,
+    hasSelectedCover = false,
     mypage,
     statsEntry,
     now,
@@ -16,6 +19,9 @@
   }: {
     account: Account;
     cover?: string | null;
+    coverUploads?: "open" | "closed";
+    premium?: boolean;
+    hasSelectedCover?: boolean;
     mypage: MypageData;
     statsEntry?: boolean | undefined;
     now: number;
@@ -28,6 +34,9 @@
   <ProfileBand
     {account}
     {cover}
+    {coverUploads}
+    {premium}
+    {hasSelectedCover}
     createdAt={mypage.createdAt}
     total={mypage.total}
     {handleChange}

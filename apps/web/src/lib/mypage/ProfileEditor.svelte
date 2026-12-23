@@ -6,7 +6,9 @@
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
   import FitText from "@tetraboard/ui/FitText";
-  import GreenBand from "@tetraboard/ui/GreenBand";
+  import CoverBand from "#lib/players/CoverBand.svelte";
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
+  import PremiumBadge from "#lib/premium/PremiumBadge.svelte";
   import Sheet from "@tetraboard/ui/Sheet";
   import type { Account } from "#lib/auth.ts";
   import { avatarPresets, avatarImage, type AvatarPresetId } from "#lib/profile/avatars.ts";
@@ -29,12 +31,20 @@
     close,
     handleChange = { windowUsed: 0, totalUsed: 0, nextAt: null, pastHandles: [] },
     avatarUploads = "closed",
+    cover = null,
+    coverUploads = "closed",
+    premium = false,
+    hasSelectedCover = false,
     now = Date.now(),
   }: {
     account: Exclude<Account, { state: "none" }>;
     close: () => void;
     handleChange?: HandleChange;
     avatarUploads?: "open" | "closed";
+    cover?: string | null;
+    coverUploads?: "open" | "closed";
+    premium?: boolean;
+    hasSelectedCover?: boolean;
     now?: number;
   } = $props();
 
@@ -67,12 +77,21 @@
   $effect(() => {
     if (error) alert?.scrollIntoView({ block: "nearest" });
   });
+  let cropKind = $state<"avatar" | "cover">("avatar");
   let bitmap = $state.raw<ImageBitmap>();
+  let coverChange = $state<DraftImage | null>();
+  let coverInput = $state<HTMLInputElement>();
+  let coverButton = $state<HTMLButtonElement>();
   let active = false;
   let editor: HTMLElement;
   let fileInput = $state<HTMLInputElement>();
   let avatarButton = $state<HTMLButtonElement>();
 
+  const canUploadCover = $derived(account.state === "member" && premium && coverUploads === "open");
+  const hasCover = $derived(
+    coverChange === undefined ? hasSelectedCover || cover !== null : coverChange !== null,
+  );
+  const shownCover = $derived(premium && coverChange === undefined ? cover : null);
   const currentHandle = $derived(account.profile.handle);
   const limit = $derived(handleLimit(handleChange));
   const freshHandle = $derived(newHandle(handle, currentHandle, handleChange));
@@ -87,7 +106,15 @@
   );
   const bandImage = $derived(selected === "image" && ownImage ? ownImage : presetImage);
   const displayHandle = $derived(handle.trim().replace(/^@/, "").toLowerCase());
-  const dialogLabel = $derived(bitmap ? "画像の切り抜き" : confirming ? confirmLabel : label);
+  const dialogLabel = $derived(
+    bitmap
+      ? cropKind === "cover"
+        ? "カバー画像の位置"
+        : "画像の切り抜き"
+      : confirming
+        ? confirmLabel
+        : label,
+  );
   const messages: Record<string, string> = {
     invalid_name: "名前は URL や改行を含まない 1〜10 文字で入力してください。",
     reserved_name: "未設定の名前と同じ形の名前や「退会したプレイヤー」は使えません。",
@@ -103,6 +130,7 @@
     image_requires_login: "画像を上げるにはログインしてください。",
     rate_limited: "短い間に画像のアップロードが続きました。1 分ほど待ってからお試しください。",
     image_unavailable: uploadError,
+    premium_required: "カバー画像を設定するには Premium が必要です。",
   };
 
   async function errorMessage(response: Response, fallback: string): Promise<string> {
@@ -162,10 +190,13 @@
     if (picker) void focusSelected();
   }
 
-  async function readFile(event: Event & { currentTarget: HTMLInputElement }) {
+  async function readFile(
+    event: Event & { currentTarget: HTMLInputElement },
+    kind: "avatar" | "cover",
+  ) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
-    if (!file || !canUpload || reading || saving) return;
+    if (!file || !(kind === "cover" ? canUploadCover : canUpload) || reading || saving) return;
     error = "";
     reading = true;
     try {
@@ -181,6 +212,7 @@
         decoded.close();
         return;
       }
+      cropKind = kind;
       bitmap = decoded;
       await tick();
       editor?.closest("dialog")?.scrollTo(0, 0);
@@ -200,11 +232,16 @@
   async function back() {
     finishCrop();
     await tick();
-    avatarButton?.focus();
+    (cropKind === "cover" ? coverButton : avatarButton)?.focus();
   }
 
   function useCrop(result: DraftImage, source: ImageBitmap) {
     if (bitmap !== source) return;
+    if (cropKind === "cover") {
+      coverChange = result;
+      void back();
+      return;
+    }
     finishCrop();
     own = result;
     selected = "image";
@@ -227,6 +264,7 @@
       name !== initial.name ||
       handle !== initial.handle ||
       selected !== initial.selected ||
+      coverChange !== undefined ||
       (selected === "image" && own && "blob" in own)
     )
       void confirmDismiss();
@@ -257,12 +295,16 @@
         return;
       }
       const image = selected === "image" ? own : undefined;
-      if (image && "blob" in image && !image.id) {
+      for (const [draft, kind] of [
+        [image, "avatars"],
+        [coverChange, "covers"],
+      ] as const) {
+        if (!draft || !("blob" in draft) || draft.id) continue;
         failure = uploadError;
-        const uploaded = await fetch("/api/account/images/avatars", {
+        const uploaded = await fetch(`/api/account/images/${kind}`, {
           method: "POST",
-          headers: { "Content-Type": image.blob.type },
-          body: image.blob,
+          headers: { "Content-Type": draft.blob.type },
+          body: draft.blob,
         });
         if (!uploaded.ok) {
           error = await errorMessage(
@@ -273,7 +315,7 @@
         }
         const result: { id?: string } = await uploaded.json();
         if (!result.id) throw new Error("Missing image ID");
-        image.id = result.id;
+        draft.id = result.id;
         failure = "プロフィールを保存できませんでした。";
       }
       const response = await fetch("/api/account/profile", {
@@ -282,6 +324,7 @@
         body: JSON.stringify({
           name,
           avatar: preset,
+          cover: coverChange === null ? null : coverChange?.id,
           ...(account.state === "member" ? { handle, image: image?.id ?? null } : {}),
         }),
       });
@@ -318,7 +361,7 @@
 {#snippet content()}
   <div class="editor" bind:this={editor}>
     {#if bitmap}
-      <AvatarCrop {bitmap} {back} done={useCrop} />
+      <AvatarCrop {bitmap} kind={cropKind} {back} done={useCrop} />
     {:else if confirming}
       <h2 class="confirm-title" id="{uid}-confirm">{confirmLabel}</h2>
       <div class="confirm-actions">
@@ -347,34 +390,104 @@
             </Button>
           {/snippet}
         </ProfileEditorBar>
-        <div class="band">
-          <GreenBand compact>
-            <div class="identity">
+        {#snippet avatar()}
+          <button
+            type="button"
+            class="avatar avatar-frame"
+            aria-label="アイコンを変える"
+            aria-expanded={picker}
+            aria-controls={picker ? `${uid}-picker` : undefined}
+            disabled={saving}
+            onclick={togglePicker}
+            bind:this={avatarButton}
+          >
+            <Avatar ringSpace {premium} {...bandImage} />
+            <span class="camera">{@render camera()}</span>
+          </button>
+        {/snippet}
+        {#snippet details()}
+          <h1 class="name">
+            <FitText text={name.trim() || "名前"} /><PremiumNameSuffix {premium} />
+          </h1>
+          {#if account.state === "guest"}
+            <span class="chip handle">ゲスト</span>
+          {:else if displayHandle}
+            <span class="handle">@{displayHandle}</span>
+          {/if}
+        {/snippet}
+        {#snippet coverActions()}
+          {#if premium}
+            {#if canUploadCover}
               <button
                 type="button"
-                class="avatar"
-                aria-label="アイコンを変える"
-                aria-expanded={picker}
-                aria-controls={picker ? `${uid}-picker` : undefined}
-                disabled={saving}
-                onclick={togglePicker}
-                bind:this={avatarButton}
+                class="cover-action"
+                disabled={saving || reading}
+                bind:this={coverButton}
+                onclick={() => coverInput?.click()}
               >
-                <Avatar {...bandImage} />
-                <span class="camera">{@render camera()}</span>
+                {@render camera()}{hasCover ? "カバーを変える" : "カバーを追加"}
               </button>
-              <div class="who">
-                <strong><FitText text={name.trim() || "名前"} /></strong>
-                {#if account.state === "guest"}
-                  <span class="chip">ゲスト</span>
-                {:else if displayHandle}
-                  <span>@{displayHandle}</span>
-                {/if}
-              </div>
-            </div>
-          </GreenBand>
+            {/if}
+            {#if hasCover}
+              <button
+                type="button"
+                class="cover-action"
+                disabled={saving || reading}
+                onclick={() => (coverChange = null)}
+              >
+                外す
+              </button>
+            {/if}
+          {:else}
+            <a class="cover-action" href="/premium">
+              {@render camera()}カバー画像<PremiumBadge --premium-badge-font-size="11px" />
+            </a>
+          {/if}
+        {/snippet}
+        <div class="band">
+          <CoverBand
+            cover={shownCover}
+            preview={premium ? coverChange?.preview : undefined}
+            topActions
+            {avatar}
+            {details}
+            actions={premium && !canUploadCover && !hasCover ? undefined : coverActions}
+          />
         </div>
-        <input type="file" accept="image/*" hidden bind:this={fileInput} onchange={readFile} />
+        {#if !premium}
+          <p class="cover-note">
+            {#if hasCover}
+              <span>Premium が切れたので、カバー画像は隠れています。</span>
+              <button
+                type="button"
+                class="note-action"
+                disabled={saving || reading}
+                onclick={() => (coverChange = null)}
+              >
+                外す
+              </button>
+            {:else}
+              <span>カバー画像は Premium の特典です。</span>
+              <a class="note-action" href="/premium">くわしく</a>
+            {/if}
+          </p>
+        {/if}
+        <input
+          type="file"
+          accept="image/*"
+          hidden
+          bind:this={fileInput}
+          onchange={(event) => readFile(event, "avatar")}
+        />
+        {#if canUploadCover}
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            bind:this={coverInput}
+            onchange={(event) => readFile(event, "cover")}
+          />
+        {/if}
         {#if picker}
           <section class="picker" id={`${uid}-picker`} aria-labelledby={`${uid}-picker-title`}>
             <div class="picker-head">
@@ -529,11 +642,6 @@
   .band {
     margin-inline: calc(-1 * var(--s4));
   }
-  .identity {
-    display: flex;
-    align-items: center;
-    gap: var(--s4);
-  }
   .avatar {
     position: relative;
     flex: none;
@@ -562,20 +670,69 @@
     background: var(--c-surface);
     color: var(--c-accent);
   }
-  .who {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-width: 0;
-    flex: 1;
+  .camera::before {
+    content: "";
+    position: absolute;
+    inset: -10px;
   }
-  .who strong {
+  .name {
     --fit-base: var(--fs-lobby-greeting);
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    margin: 0;
     font-size: var(--fs-lobby-greeting);
   }
-  .who span {
+  .handle {
     overflow-wrap: anywhere;
     font-size: var(--fs-label);
     color: var(--c-mypage-profile-note);
+  }
+  .cover-action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 44px;
+    min-height: 44px;
+    padding: var(--s1) var(--s3);
+    border: var(--bw) solid rgb(255 255 255 / 90%);
+    border-radius: var(--r-pill);
+    background: rgb(0 0 0 / 78%);
+    color: white;
+    font-size: var(--fs-label);
+    font-weight: var(--fw-strong);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .cover-action :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+  .cover-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--s1);
+    margin: 0 calc(-1 * var(--s4));
+    padding-inline: var(--s4);
+    border-bottom: var(--bw) solid var(--c-border);
+    background: var(--c-row);
+    color: var(--c-muted);
+    font-size: var(--fs-label);
+  }
+  .note-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: var(--s1);
+    border: 0;
+    background: none;
+    color: var(--c-accent-text);
+    font: inherit;
+    font-weight: var(--fw-strong);
+    cursor: pointer;
   }
   .chip {
     justify-self: start;

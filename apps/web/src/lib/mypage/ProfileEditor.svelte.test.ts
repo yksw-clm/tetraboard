@@ -320,3 +320,98 @@ test("切り抜いた画像は保存時に上げ、プロフィール保存の�
     fetch.mockRestore();
   }
 });
+
+test.each([
+  {
+    premium: true,
+    cover: "saved-cover",
+    hasSelectedCover: true,
+    coverUploads: "open",
+    choose: "カバーを変える",
+    note: null,
+    remove: true,
+  },
+  {
+    premium: true,
+    cover: null,
+    hasSelectedCover: false,
+    coverUploads: "open",
+    choose: "カバーを追加",
+    note: null,
+    remove: false,
+  },
+  {
+    premium: false,
+    cover: null,
+    hasSelectedCover: false,
+    coverUploads: "open",
+    choose: null,
+    note: "カバー画像は Premium の特典です。",
+    remove: false,
+  },
+  {
+    premium: false,
+    cover: null,
+    hasSelectedCover: true,
+    coverUploads: "open",
+    choose: null,
+    note: "Premium が切れたので、カバー画像は隠れています。",
+    remove: true,
+  },
+  {
+    premium: true,
+    cover: "saved-cover",
+    hasSelectedCover: true,
+    coverUploads: "closed",
+    choose: null,
+    note: null,
+    remove: true,
+  },
+  {
+    premium: true,
+    cover: null,
+    hasSelectedCover: false,
+    coverUploads: "closed",
+    choose: null,
+    note: null,
+    remove: false,
+  },
+] as const)(
+  "カバーの操作を資格と受付に合わせる ($premium, $hasSelectedCover, $coverUploads)",
+  async ({ choose, note, remove, ...props }) => {
+    const screen = await render(ProfileEditor, { account, close: () => {}, ...props });
+    await expect.element(screen.getByRole("dialog")).toBeVisible();
+    const upload = screen.getByRole("button", { name: /カバーを(変える|追加)/ });
+    expect(upload.elements().map((button) => button.textContent?.trim())).toEqual(
+      choose ? [choose] : [],
+    );
+    expect(screen.container.querySelector(".cover-action[href='/premium']") !== null).toBe(
+      !props.premium,
+    );
+    expect(screen.container.querySelector(".cover-note span")?.textContent).toBe(note ?? undefined);
+    expect(screen.getByRole("button", { name: "外す", exact: true }).elements()).toHaveLength(
+      Number(remove),
+    );
+  },
+);
+
+test("期限が切れて隠れたカバーの削除は保存時にだけ送る", async () => {
+  const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({}));
+  try {
+    const screen = await render(ProfileEditor, {
+      account,
+      close: () => {},
+      hasSelectedCover: true,
+    });
+    await screen.getByRole("button", { name: "外す", exact: true }).click();
+    expect(send).not.toHaveBeenCalled();
+    await screen.getByRole("button", { name: "保存", exact: true }).click();
+    expect(send).toHaveBeenCalledWith(
+      "/api/account/profile",
+      expect.objectContaining({ method: "PUT" }),
+    );
+    expect(JSON.parse(send.mock.calls[0]![1]!.body as string)).toHaveProperty("cover", null);
+  } finally {
+    send.mockRestore();
+  }
+});

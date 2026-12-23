@@ -51,6 +51,15 @@
     background: var(--c-surface);
     border-bottom: var(--bw) solid var(--c-border);
   }
+  /* 小さい見た目のまま、上下の余白も押せるようにする。 */
+  header > :global(button) {
+    position: relative;
+  }
+  header > :global(button)::after {
+    content: "";
+    position: absolute;
+    inset: -6px -2px;
+  }
   h2 {
     outline: none;
     margin: 0;

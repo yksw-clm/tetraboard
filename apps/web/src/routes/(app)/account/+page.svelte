@@ -11,6 +11,9 @@
 {#key data.mypage}
   <Mypage
     cover={data.cover}
+    coverUploads={data.coverUploads}
+    premium={data.premium}
+    hasSelectedCover={data.hasSelectedCover}
     account={data.account}
     mypage={data.mypage}
     now={data.now}

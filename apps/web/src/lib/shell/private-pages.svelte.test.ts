@@ -21,6 +21,9 @@ test.each([
           ...data,
           now: 0,
           cover: null,
+          coverUploads: "closed",
+          premium: false,
+          hasSelectedCover: false,
           avatarUploads: "closed",
           mypage: {
             createdAt: null,

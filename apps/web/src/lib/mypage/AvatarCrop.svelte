@@ -1,23 +1,30 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
-  import { avatarSize } from "#lib/profile/avatars.ts";
-  import { encodeAvatar, type CropResult } from "#lib/profile/image-bytes.ts";
+  import { avatarKind, coverKind } from "#lib/images/kinds.ts";
+  import { encodeAvatar, encodeCover, type CropResult } from "#lib/profile/image-bytes.ts";
   import ProfileEditorBar from "./ProfileEditorBar.svelte";
 
   let {
     bitmap,
+    kind = "avatar",
     back,
     done,
   }: {
     bitmap: ImageBitmap;
+    kind?: "avatar" | "cover";
     back: () => void;
     done: (result: Exclude<CropResult, string>, source: ImageBitmap) => void;
   } = $props();
 
   const description = $props.id();
-  const title = "画像の切り抜き";
+  const cover = $derived(kind === "cover");
+  const title = $derived(cover ? "カバー画像の位置" : "画像の切り抜き");
+  const { size } = $derived(cover ? coverKind : avatarKind);
+  const ratio = $derived(size.width / size.height);
+  let mode = $state<"phone" | "pc">("phone");
   let stage: HTMLDivElement;
   let width = $state(0);
+  let height = $state(0);
   let display = $state<HTMLCanvasElement>();
   let card = $state<HTMLCanvasElement>();
   let chat = $state<HTMLCanvasElement>();
@@ -26,40 +33,44 @@
   let y = $state(0.5);
   let busy = $state(false);
   let error = $state("");
-  const shortest = $derived(Math.min(bitmap.width, bitmap.height));
+  const cropHeight = $derived(Math.min(bitmap.width / ratio, bitmap.height));
+  const cropWidth = $derived(cropHeight * ratio);
   const pointers = new Map<number, PointerEvent>();
 
-  function clampCenter(value: number, length: number, scale: number) {
-    const half = shortest / (length * scale * 2);
+  function clampCenter(value: number, length: number, frame: number, scale: number) {
+    const half = frame / (length * scale * 2);
     return Math.max(half, Math.min(1 - half, value));
   }
 
   function move(dx: number, dy: number, scale = zoom, anchorX = 0, anchorY = 0) {
     const next = Math.max(1, Math.min(4, scale));
-    const anchorShift = shortest * (1 / zoom - 1 / next);
+    const anchorShift = 1 / zoom - 1 / next;
     x = clampCenter(
-      x + (anchorShift * anchorX - (dx * shortest) / next) / bitmap.width,
+      x + ((anchorShift * anchorX - dx / next) * cropWidth) / bitmap.width,
       bitmap.width,
+      cropWidth,
       next,
     );
     y = clampCenter(
-      y + (anchorShift * anchorY - (dy * shortest) / next) / bitmap.height,
+      y + ((anchorShift * anchorY - dy / next) * cropHeight) / bitmap.height,
       bitmap.height,
+      cropHeight,
       next,
     );
     zoom = next;
   }
 
   function draw(canvas: HTMLCanvasElement) {
-    const size = shortest / zoom;
+    const frameWidth = cropWidth / zoom;
+    const frameHeight = cropHeight / zoom;
     const ctx = canvas.getContext("2d")!;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(
       bitmap,
-      x * bitmap.width - size / 2,
-      y * bitmap.height - size / 2,
-      size,
-      size,
+      x * bitmap.width - frameWidth / 2,
+      y * bitmap.height - frameHeight / 2,
+      frameWidth,
+      frameHeight,
       0,
       0,
       canvas.width,
@@ -79,11 +90,11 @@
 
   function pointerMove(event: PointerEvent) {
     const prev = pointers.get(event.pointerId);
-    if (!prev || !width) return;
+    if (!prev || !width || !height) return;
     const other = [...pointers.values()].find((p) => p.pointerId !== event.pointerId);
     pointers.set(event.pointerId, event);
     const dx = (event.clientX - prev.clientX) / width;
-    const dy = (event.clientY - prev.clientY) / width;
+    const dy = (event.clientY - prev.clientY) / height;
     if (!other) {
       move(dx, dy);
       return;
@@ -92,7 +103,7 @@
     const distance = Math.hypot(event.clientX - other.clientX, event.clientY - other.clientY);
     const rect = stage.getBoundingClientRect();
     const anchorX = ((prev.clientX + other.clientX) / 2 - rect.left) / width - 0.5;
-    const anchorY = ((prev.clientY + other.clientY) / 2 - rect.top) / width - 0.5;
+    const anchorY = ((prev.clientY + other.clientY) / 2 - rect.top) / height - 0.5;
     move(
       dx / 2,
       dy / 2,
@@ -108,7 +119,7 @@
 
   $effect(() => {
     function wheel(event: WheelEvent) {
-      if (!width) return;
+      if (!width || !height) return;
       event.preventDefault();
       const rect = stage.getBoundingClientRect();
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? width : 1);
@@ -117,7 +128,7 @@
         0,
         zoom * Math.exp(-delta / 400),
         (event.clientX - rect.left) / width - 0.5,
-        (event.clientY - rect.top) / width - 0.5,
+        (event.clientY - rect.top) / height - 0.5,
       );
     }
     stage.addEventListener("wheel", wheel, { passive: false });
@@ -125,20 +136,20 @@
   });
 
   function keys(event: KeyboardEvent) {
-    if (!width) return;
-    const step = (event.shiftKey ? 16 : 4) / width;
+    if (!width || !height) return;
+    const step = event.shiftKey ? 16 : 4;
     switch (event.key) {
       case "ArrowLeft":
-        move(step, 0);
+        move(step / width, 0);
         break;
       case "ArrowRight":
-        move(-step, 0);
+        move(-step / width, 0);
         break;
       case "ArrowUp":
-        move(0, step);
+        move(0, step / height);
         break;
       case "ArrowDown":
-        move(0, -step);
+        move(0, -step / height);
         break;
       case "+":
       case "=":
@@ -163,10 +174,10 @@
     error = "";
     try {
       const canvas = document.createElement("canvas");
-      canvas.width = avatarSize.width;
-      canvas.height = avatarSize.height;
+      canvas.width = size.width;
+      canvas.height = size.height;
       draw(canvas);
-      const result = await encodeAvatar(canvas);
+      const result = await (cover ? encodeCover(canvas) : encodeAvatar(canvas));
       if (typeof result !== "string") {
         done(result, source);
         return;
@@ -183,24 +194,52 @@
 <ProfileEditorBar {title} back dismiss={back} {busy}>
   <Button size="small" variant="primary" disabled={busy} onclick={finish}>決める</Button>
 </ProfileEditorBar>
-<div class="crop">
+<div class="crop" class:cover>
+  {#if cover}
+    <div class="modes" role="group" aria-label="見え方">
+      <button type="button" aria-pressed={mode === "phone"} onclick={() => (mode = "phone")}>
+        スマホ
+      </button>
+      <button type="button" aria-pressed={mode === "pc"} onclick={() => (mode = "pc")}>PC</button>
+    </div>
+  {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (切り抜きの枠をポインターとキーで操作する) -->
   <div
     class="stage"
+    class:pc={mode === "pc"}
     role="group"
     aria-label="切り抜く範囲"
     aria-describedby={description}
     tabindex="0"
     bind:this={stage}
     bind:clientWidth={width}
+    bind:clientHeight={height}
     onpointerdown={pointerDown}
     onpointermove={pointerMove}
     onlostpointercapture={pointerEnd}
     onkeydown={keys}
   >
-    <canvas bind:this={display} width="640" height="640"></canvas>
-    <div class="mask" aria-hidden="true"></div>
+    <canvas bind:this={display} width={cover ? 900 : 640} height={cover ? 300 : 640}></canvas>
+    {#if cover}
+      <div class="window" aria-hidden="true">
+        <div class="name-zone"><span>名前が重なる所</span></div>
+      </div>
+    {:else}
+      <div class="mask" aria-hidden="true"></div>
+    {/if}
   </div>
+  {#if cover}
+    <div class="cover-previews">
+      <figure>
+        <div class="mini phone"><canvas bind:this={card} width="300" height="100"></canvas></div>
+        <figcaption>スマホ</figcaption>
+      </figure>
+      <figure>
+        <div class="mini pc"><canvas bind:this={chat} width="300" height="100"></canvas></div>
+        <figcaption>PC</figcaption>
+      </figure>
+    </div>
+  {/if}
   <div class="zoom">
     <Button
       size="icon"
@@ -228,16 +267,23 @@
       ＋
     </Button>
   </div>
-  <p class="hint">ドラッグで動かし、2 本の指かつまみで大きさを合わせます</p>
+  <p class="hint">
+    {#if cover}
+      暗くした所は{mode === "phone" ? "スマホ" : " PC "}では見えません。
+    {/if}
+    ドラッグで動かし、2 本の指かつまみで大きさを合わせます
+  </p>
   <p class="sr" id={description}>
     矢印キーで動かし、Shift と矢印で大きく動かします。＋と－で大きさを変え、0 で元に戻します。
   </p>
   <p class="sr" aria-live="polite">大きさ {Math.round(zoom * 100)}%</p>
-  <div class="preview">
-    <canvas bind:this={card} width="50" height="50"></canvas>
-    <canvas bind:this={chat} width="24" height="24"></canvas>
-    <span>札とチャットでの見え方</span>
-  </div>
+  {#if !cover}
+    <div class="preview">
+      <canvas bind:this={card} width="50" height="50"></canvas>
+      <canvas bind:this={chat} width="24" height="24"></canvas>
+      <span>札とチャットでの見え方</span>
+    </div>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
 
@@ -257,6 +303,129 @@
     background: var(--c-avatar);
     touch-action: none;
     cursor: grab;
+  }
+  .cover .stage {
+    width: 100%;
+    aspect-ratio: 3;
+    background: white;
+    border-radius: var(--r-button);
+  }
+  .modes {
+    display: flex;
+    justify-self: start;
+    overflow: hidden;
+    border: var(--bw) solid var(--c-border);
+    border-radius: var(--r-pill);
+  }
+  .modes button {
+    min-height: 44px;
+    padding-inline: var(--s4);
+    border: 0;
+    background: var(--c-surface);
+    color: var(--c-text);
+    font-size: var(--fs-label);
+    font-weight: var(--fw-strong);
+    cursor: pointer;
+  }
+  .modes button[aria-pressed="true"] {
+    background: var(--c-accent);
+    color: var(--c-surface);
+    --focus-color: var(--c-surface);
+  }
+  .modes button:focus-visible {
+    outline-offset: -3px;
+  }
+  .window {
+    position: absolute;
+    inset: 0 calc(100% / 6);
+    border-inline: 2px dashed white;
+    box-shadow: 0 0 0 999px rgb(0 0 0 / 50%);
+    pointer-events: none;
+  }
+  .pc .window {
+    inset: 14.84375% 0;
+    border: 0;
+    border-block: 2px dashed white;
+  }
+  .name-zone {
+    position: absolute;
+    inset: 39% 4% 4%;
+    border: 2px solid rgb(255 255 255 / 85%);
+    border-radius: var(--r-button);
+    background: repeating-linear-gradient(
+      135deg,
+      rgb(255 255 255 / 18%) 0 6px,
+      transparent 6px 12px
+    );
+  }
+  .pc .name-zone {
+    inset: 55% 45% 4% 10.6%;
+  }
+  .name-zone span {
+    display: table;
+    margin: 2px;
+    padding-inline: var(--s1);
+    border-radius: var(--r-chip);
+    background: rgb(0 0 0 / 65%);
+    color: white;
+    font-size: var(--fs-label);
+    white-space: nowrap;
+  }
+  .cover-previews {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: var(--s3);
+    font-size: var(--fs-label);
+    color: var(--c-muted);
+  }
+  figure {
+    margin: 0;
+  }
+  .mini {
+    position: relative;
+    overflow: hidden;
+    background: white;
+    border-radius: var(--r-button);
+  }
+  .mini::before,
+  .mini::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    bottom: 12%;
+    background: rgb(255 255 255 / 85%);
+    border-radius: var(--r-pill);
+  }
+  .mini::before {
+    left: 5%;
+    height: 32%;
+    aspect-ratio: 1;
+  }
+  .mini::after {
+    left: 24%;
+    width: 33%;
+    height: 8%;
+    bottom: 24%;
+  }
+  .mini.pc::after {
+    left: 16%;
+    width: 24%;
+  }
+  .mini.phone {
+    aspect-ratio: 2;
+  }
+  .mini.pc {
+    aspect-ratio: 1280 / 300;
+  }
+  .mini canvas {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    display: block;
+    width: 100%;
+  }
+  .mini.phone canvas {
+    width: 150%;
   }
   .stage:active {
     cursor: grabbing;
