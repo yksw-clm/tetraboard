@@ -9,7 +9,7 @@ import {
   type GameRoomRpc,
 } from "@tetraboard/realtime-api";
 import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { resolvePlayingSeats } from "@tetraboard/playing-seats";
+import { playingSeatStaleMs, resolvePlayingSeats } from "@tetraboard/playing-seats";
 import { ratedEntryGraceMs, resolveRatedEntries } from "@tetraboard/rating-store";
 import { findGame } from "../src/games.ts";
 import { saveProgress, type Player } from "../src/rated/storage.ts";
@@ -435,7 +435,7 @@ async function reserve() {
   return { id, a, b, accountIds };
 }
 
-test("印を書いたあとに起き直すと、同じ組の控えを読んでルームを作る", async () => {
+test("rated_entries だけが残った組は、起き直して全員の印を書いてから成立する", async () => {
   const { id, accountIds } = await reserve();
   await env.DB.batch(
     accountIds.map((account) =>
@@ -458,7 +458,128 @@ test("印を書いたあとに起き直すと、同じ組の控えを読んで�
     { rating: 1750, games: 12 },
     { rating: 1500, games: 0 },
   ]);
+  expect(await formationSeats(id)).toEqual(
+    accountIds.map((account_id) => ({ account_id, created_at: Date.now(), match_id: "" })),
+  );
 });
+
+async function formationSeats(roomId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT account_id, created_at, match_id FROM playing_seats WHERE room_id = ? ORDER BY account_id",
+  )
+    .bind(roomId)
+    .all<{ account_id: string; created_at: number; match_id: string }>();
+  return results;
+}
+
+function ratedInput(roomId: string, accountIds: string[]) {
+  return {
+    roomId,
+    gameId: "reversi",
+    settings: ratedQueueSettings.reversi.settings,
+    seats: accountIds.map((playerId) => ({
+      kind: "human" as const,
+      playerId,
+      rating: 1500,
+      sigma: null,
+      games: 0,
+    })),
+  };
+}
+
+test("create から起き直すと、別ルームで対局中の人に知らせて残りを待ち行列に戻す", async () => {
+  const { id, a, b, accountIds } = await reserve();
+  const otherRoom = crypto.randomUUID();
+  const [blocked, waiting] = accountIds as [string, string];
+  assert((await room(otherRoom).createRated(ratedInput(otherRoom, [blocked, prefix + "c"]))).ok);
+  await env.DB.batch([
+    ...accountIds.map((accountId) =>
+      env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', ?, ?)").bind(
+        accountId,
+        id,
+        Date.now(),
+      ),
+    ),
+    env.DB.prepare("INSERT INTO playing_seats VALUES (?, ?, '', 0)").bind(blocked, otherRoom),
+    env.DB.prepare("INSERT INTO playing_seats VALUES (?, ?, '', 0)").bind(waiting, id),
+  ]);
+  await runInDurableObject(queue, (_, { storage }) => {
+    saveProgress(storage.sql, id, {
+      step: "create",
+      input: ratedInput(id, accountIds),
+      attempts: 1,
+    });
+  });
+  await evictDurableObject(queue);
+  await tick();
+  expect(await a.closed).toMatchObject({ reason: "rated_in_progress" });
+  expect(a.messages.at(-1)).toEqual({
+    type: "rated_in_progress",
+    roomId: otherRoom,
+    status: "playing",
+  });
+  await expect.poll(() => b.messages.at(-1)).toMatchObject({ type: "waiting" });
+  expect(await rows()).toMatchObject([{ account_id: waiting, state: "waiting", room_id: null }]);
+  expect(await entries()).toEqual([]);
+  expect(await formationSeats(id)).toEqual([]);
+  expect(await formationSeats(otherRoom)).toHaveLength(1);
+  expect(
+    await runInDurableObject(queue, (_, { storage }) =>
+      storage.sql.exec("SELECT * FROM groups_pending").toArray(),
+    ),
+  ).toEqual([]);
+});
+
+test("createRated を呼ぶ前に残っていた組の印の時刻を更新する", async () => {
+  const { id, accountIds } = await reserve();
+  const old = Date.now() - 60_000;
+  await env.DB.batch(
+    accountIds.flatMap((accountId) => [
+      env.DB.prepare("INSERT INTO rated_entries VALUES (?, 'reversi', ?, ?)").bind(
+        accountId,
+        id,
+        old,
+      ),
+      env.DB.prepare("INSERT INTO playing_seats VALUES (?, ?, '', ?)").bind(accountId, id, old),
+    ]),
+  );
+  await evictDurableObject(queue);
+  const createRated = GameRoom.prototype.createRated;
+  const create = vi.spyOn(GameRoom.prototype, "createRated").mockImplementation(async function (
+    this: GameRoom,
+    input,
+  ) {
+    expect(await formationSeats(id)).toEqual(
+      accountIds.map((account_id) => ({ account_id, created_at: Date.now(), match_id: "" })),
+    );
+    return createRated.call(this, input);
+  });
+  await tick();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(await rows()).toMatchObject([{ state: "matched" }, { state: "matched" }]);
+});
+
+test.each([false, true])(
+  "isPlaying の例外を記録し、12 時間を過ぎた印だけ消す (%s)",
+  async (stale) => {
+    const roomId = crypto.randomUUID();
+    const accountId = prefix + "a";
+    const createdAt = Date.now() - playingSeatStaleMs - (stale ? 1 : 0);
+    await env.DB.prepare("INSERT INTO playing_seats VALUES (?, ?, 'match', ?)")
+      .bind(accountId, roomId, createdAt)
+      .run();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const live = await resolvePlayingSeats(env.DB, [accountId], {
+      now: Date.now(),
+      askRoom: async () => {
+        throw new Error("届かない");
+      },
+    });
+    expect(live.get(accountId)).toEqual(stale ? undefined : { roomId, createdAt });
+    expect(await formationSeats(roomId)).toHaveLength(stale ? 0 : 1);
+    expect(log).toHaveBeenCalledExactlyOnceWith({ event: "playing_seat_check_failed", roomId });
+  },
+);
 
 test("組んでいる間の別ゲームへの接続を断り、cancel した人は成立後に退室する", async () => {
   const { id, a } = await reserve();
@@ -567,18 +688,7 @@ test("ルームを作れたあと matched にする前に起き直しても、�
       ),
     ),
   );
-  const input = {
-    roomId: id,
-    gameId: "reversi",
-    settings: ratedQueueSettings.reversi.settings,
-    seats: accountIds.map((playerId) => ({
-      kind: "human" as const,
-      playerId,
-      rating: 1500,
-      sigma: null,
-      games: 0,
-    })),
-  };
+  const input = ratedInput(id, accountIds);
   const created = await room(id).createRated(input);
   assert(created.ok);
   await runInDurableObject(queue, (_, { storage }) => {

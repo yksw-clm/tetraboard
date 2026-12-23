@@ -61,6 +61,7 @@ import {
   isStarted,
   addCpuToRoom,
   canStart,
+  COUNTDOWN_MS,
   createRoom,
   createRatedRoom,
   createTournamentRoom,
@@ -774,12 +775,25 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         const accountIds = room.seats.flatMap((seat) =>
           seat?.kind === "human" ? [seat.playerId] : [],
         );
-        const claim = await claimRoomSeats(this.env.DB, roomId, matchId, accountIds);
-        if (claim === null) return;
+        const claim = await claimRoomSeats(
+          this.env.DB,
+          roomId,
+          matchId,
+          accountIds,
+          START_SWITCH_TIMEOUT_MS,
+        );
         const latest = this.#room;
         if (latest?.startsAt !== startsAt || latest.seats !== room.seats) {
-          if (claim.claimed !== null)
+          if (claim && claim.claimed !== null)
             await releasePlayingSeatsStatement(this.env.DB, { roomId, matchId }).run();
+          return;
+        }
+        if (claim === null) {
+          logError("playing_seats_claim_retry", { roomId });
+          const retryAt = Date.now() + COUNTDOWN_MS;
+          this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", retryAt);
+          this.#room = { ...latest, startsAt: retryAt };
+          this.#broadcast();
           return;
         }
         if (claim.blocked.length) {

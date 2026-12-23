@@ -1,3 +1,5 @@
+import { logError } from "@tetraboard/error-log";
+
 export interface Statement<S> {
   bind(...values: unknown[]): S;
   first<T = Record<string, unknown>>(): Promise<T | null>;
@@ -10,6 +12,7 @@ export interface Database<S extends Statement<S>> {
 }
 
 export const playingSeatGraceMs = 60_000;
+export const playingSeatStaleMs = 12 * 60 * 60 * 1000;
 
 export function claimPlayingSeatStatements<S extends Statement<S>>(
   db: Database<S>,
@@ -109,7 +112,8 @@ export async function resolvePlayingSeat<S extends Statement<S>>(
   try {
     if (await askRoom(roomId, accountId)) return { roomId, createdAt };
   } catch {
-    return { roomId, createdAt };
+    logError("playing_seat_check_failed", { roomId });
+    if (now - createdAt <= playingSeatStaleMs) return { roomId, createdAt };
   }
   await db
     .prepare("DELETE FROM playing_seats WHERE account_id = ? AND room_id = ? AND created_at = ?")

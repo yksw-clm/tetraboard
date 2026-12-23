@@ -3,7 +3,12 @@ import {
   isUniqueConflict,
   resolvePlayingSeats,
 } from "@tetraboard/playing-seats";
-import { askPlayingRoom, releaseRatedRoom } from "../room/playing-seats.ts";
+import {
+  askPlayingRoom,
+  formationSeatsStatement,
+  refreshFormationSeats,
+  releaseRatedRoom,
+} from "../room/playing-seats.ts";
 import { exports } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
 import { eloPolicy, skillPolicy } from "@tetraboard/rating";
@@ -110,12 +115,19 @@ export async function formRoom(
     const { accountIds, gameId } = progress;
     let written = false;
     if (recover) {
-      const { results } = await db
-        .prepare("SELECT account_id FROM rated_entries WHERE room_id = ? AND game_id = ?")
-        .bind(roomId, gameId)
-        .all<{ account_id: string }>();
-      written = accountIds.every((id) => results.some((row) => row.account_id === id));
-      if (!written && results.length) await releaseRatedRoom(db, roomId);
+      const [{ results: entries }, { results: seats }] = await Promise.all([
+        db
+          .prepare("SELECT account_id FROM rated_entries WHERE room_id = ? AND game_id = ?")
+          .bind(roomId, gameId)
+          .all<{ account_id: string }>(),
+        formationSeatsStatement(db, roomId).all<{ account_id: string }>(),
+      ]);
+      written = accountIds.every(
+        (id) =>
+          entries.some((row) => row.account_id === id) &&
+          seats.some((row) => row.account_id === id),
+      );
+      if (!written) await releaseRatedRoom(db, roomId);
     }
     if (!written) {
       try {
@@ -155,6 +167,24 @@ export async function formRoom(
       progress = { step: "create", input: await snapshots(db, roomId, progress), attempts: 0 };
     }
     saveProgress(sql, roomId, progress);
+  }
+
+  if (progress.step === "create" && progress.attempts < 3) {
+    const { gameId, seats } = progress.input;
+    const accountIds = seats.flatMap((seat) => (seat.kind === "human" ? [seat.playerId] : []));
+    const refreshed = await refreshFormationSeats(db, roomId, accountIds);
+    if (refreshed.kind === "blocked") {
+      await releaseRatedRoom(db, roomId);
+      const blocked = new Map<string, LiveRatedEntry>();
+      for (const [id, seat] of refreshed.blocked) {
+        blocked.set(id, { ...seat, gameId, status: "playing" });
+      }
+      return { kind: "blocked", blocked };
+    }
+    if (refreshed.kind === "release") {
+      progress = { step: "release", discard: false, deleted: refreshed.deleted };
+      saveProgress(sql, roomId, progress);
+    }
   }
 
   if (progress.step === "create") {

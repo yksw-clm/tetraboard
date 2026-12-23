@@ -8,6 +8,7 @@ import {
   releasePlayingSeatsStatement,
   resolvePlayingSeats,
   waitingSeatsStatement,
+  type PlayingSeat,
 } from "@tetraboard/playing-seats";
 import { releaseRoomEntriesStatement } from "@tetraboard/rating-store";
 
@@ -22,23 +23,85 @@ export function releaseRatedRoom(db: D1Database, roomId: string) {
   ]);
 }
 
+export function formationSeatsStatement(db: D1Database, roomId: string) {
+  return db
+    .prepare("SELECT account_id FROM playing_seats WHERE room_id = ? AND match_id = ''")
+    .bind(roomId);
+}
+
+export async function refreshFormationSeats(
+  db: D1Database,
+  roomId: string,
+  accountIds: string[],
+): Promise<
+  | { kind: "ready" }
+  | { kind: "release"; deleted: string[] }
+  | { kind: "blocked"; blocked: Map<string, PlayingSeat> }
+> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const now = Date.now();
+    const { results } = await db
+      .prepare(
+        `UPDATE playing_seats SET created_at = ?
+         WHERE room_id = ? AND match_id = '' AND account_id IN (SELECT value FROM json_each(?))
+         RETURNING account_id`,
+      )
+      .bind(now, roomId, JSON.stringify(accountIds))
+      .all<{ account_id: string }>();
+    const missing = accountIds.filter((id) => !results.some((row) => row.account_id === id));
+    if (missing.length === 0) return { kind: "ready" };
+    try {
+      const inserts = await db.batch(
+        claimPlayingSeatStatements(db, {
+          roomId,
+          matchId: "",
+          accountIds: missing,
+          now,
+          replaceRoom: false,
+        }),
+      );
+      const deleted = missing.filter((_, index) => inserts[index]?.meta.changes === 0);
+      return deleted.length ? { kind: "release", deleted } : { kind: "ready" };
+    } catch (error) {
+      if (!isUniqueConflict(error)) throw error;
+      const blocked = await resolvePlayingSeats(db, missing, {
+        now: Date.now(),
+        askRoom: askPlayingRoom,
+      });
+      for (const [id, seat] of blocked) {
+        if (seat.roomId === roomId) blocked.delete(id);
+      }
+      if (blocked.size) return { kind: "blocked", blocked };
+    }
+  }
+  return { kind: "release", deleted: [] };
+}
+
 export async function claimRoomSeats(
   db: D1Database,
   roomId: string,
   matchId: string,
   accountIds: string[],
+  timeoutMs: number,
 ): Promise<{ claimed: string[] | null; blocked: string[] } | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const [, ...inserts] = await db.batch(
-        claimPlayingSeatStatements(db, {
-          roomId,
-          matchId,
-          accountIds,
-          now: Date.now(),
-          replaceRoom: true,
-        }),
-      );
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("playing seats claim timeout")), timeoutMs);
+      });
+      const [, ...inserts] = await Promise.race([
+        db.batch(
+          claimPlayingSeatStatements(db, {
+            roomId,
+            matchId,
+            accountIds,
+            now: Date.now(),
+            replaceRoom: true,
+          }),
+        ),
+        timeout,
+      ]);
       return {
         claimed: accountIds.filter((_, index) => inserts[index]?.meta.changes === 1),
         blocked: [],
@@ -48,13 +111,15 @@ export async function claimRoomSeats(
         logError("playing_seats_claim_failed", { roomId, matchId }, error);
         return { claimed: null, blocked: [] };
       }
-      const live = await resolvePlayingSeats(db, accountIds, {
-        now: Date.now(),
-        askRoom: askPlayingRoom,
-      });
-      const blocked = [...live].flatMap(([id, seat]) => (seat.roomId === roomId ? [] : [id]));
-      if (blocked.length) return { claimed: null, blocked };
+    } finally {
+      clearTimeout(timer);
     }
+    const live = await resolvePlayingSeats(db, accountIds, {
+      now: Date.now(),
+      askRoom: askPlayingRoom,
+    });
+    const blocked = [...live].flatMap(([id, seat]) => (seat.roomId === roomId ? [] : [id]));
+    if (blocked.length) return { claimed: null, blocked };
   }
   return null;
 }
