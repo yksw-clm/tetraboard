@@ -1,3 +1,4 @@
+import { avatarKind } from "#lib/images/kinds.ts";
 import { env, withEnv } from "cloudflare:workers";
 import { afterEach, expect, test, vi } from "vitest";
 import { handle } from "../../../hooks.server";
@@ -8,7 +9,7 @@ import { GET } from "../../../routes/api/images/avatars/[id]/+server";
 import { avatarPresets } from "#lib/profile/avatars.ts";
 import { PUT } from "../../../routes/api/account/profile/+server";
 import { avatarKey, avatarMaxBytes, avatarUploadLimit, avatarUploadWindow } from "./avatars";
-import { sweepAvatarImages } from "./sweep";
+import { sweepImages } from "./sweep";
 import { png, vp8, webp } from "./test-image";
 
 const uploadUrl = new URL("https://example.com/api/account/images/avatars");
@@ -176,7 +177,7 @@ test("移した画像を直近のアップロードに数えず、退役時は�
   await env.DB.prepare("UPDATE avatar_images SET state = 'retired', retired_at = ? WHERE id = ?")
     .bind(now, id)
     .run();
-  await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now);
+  await sweepImages(avatarKind, env.DB, env.IMAGE_BUCKET, now);
   expect(await env.IMAGE_BUCKET.head(key)).toBeNull();
   expect(
     await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(id).first(),
@@ -291,7 +292,7 @@ test("古い pending と retired を古い順で 20 件まで片付ける", asyn
     .bind(member)
     .run();
 
-  await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now);
+  await sweepImages(avatarKind, env.DB, env.IMAGE_BUCKET, now);
   for (const { id, key } of [old, retired]) {
     expect(await env.IMAGE_BUCKET.head(key)).toBeNull();
     expect(
@@ -316,7 +317,7 @@ test("上げては選び直しても、24 時間の回数は戻らない", async
     const { id } = (await uploaded.json()) as { id: string };
     const chosen = await putProfile(member, id);
     expect(chosen.status).toBe(200);
-    await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, Date.now());
+    await sweepImages(avatarKind, env.DB, env.IMAGE_BUCKET, Date.now());
   }
   await error(await post(member, png(), uploadUrl.origin, "192.0.2.2"), 429, "image_limit");
 });
@@ -419,7 +420,7 @@ test("30 日以内の未対応の「不適切なアイコン」の通報が指�
       ),
     ),
   ]);
-  await sweepAvatarImages(env.DB, env.IMAGE_BUCKET, now);
+  await sweepImages(avatarKind, env.DB, env.IMAGE_BUCKET, now);
   expect(await env.IMAGE_BUCKET.head(keep.key)).not.toBeNull();
   expect(
     await env.DB.prepare("SELECT id FROM avatar_images WHERE id = ?").bind(keep.id).first("id"),

@@ -38,6 +38,8 @@ test.each([
   expect(config.gateName).toBe(`tetraboard-${environment}-gate`);
   expect(config.database.name).toBe(dbName);
   expect(worker.env.DB.name).toBe(dbName);
+  expect(config.coverUploads).toBe(environment === "local" ? "open" : "closed");
+  expect(worker.env.COVER_UPLOADS.value).toBe(config.coverUploads);
   expect(config.avatarUploads).toBe(environment === "prod" ? "closed" : "open");
   expect(worker.env.AVATAR_UPLOADS.value).toBe(config.avatarUploads);
   expect(config.imageBucket).toBe(`tetraboard-${environment}-images`);

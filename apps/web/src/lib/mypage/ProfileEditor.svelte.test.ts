@@ -1,3 +1,4 @@
+import { avatarKind } from "#lib/images/kinds.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -5,7 +6,7 @@ import { render } from "vitest-browser-svelte";
 import "@tetraboard/ui/tokens.css";
 import { testProfile } from "../../../test/profile";
 import type { Account } from "#lib/auth.ts";
-import { avatarSize, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
+import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { checkImage } from "#lib/images/check.ts";
 import { selectTestImage } from "./avatar-test-image";
 import ProfileEditor from "./ProfileEditor.svelte";
@@ -304,7 +305,7 @@ test("切り抜いた画像は保存時に上げ、プロフィール保存の�
     expect(upload?.method).toBe("POST");
     const blob = upload?.body as Blob;
     expect(new Headers(upload?.headers).get("Content-Type")).toBe(blob.type);
-    expect(checkImage(new Uint8Array(await blob.arrayBuffer()), avatarSize)).toEqual({
+    expect(checkImage(new Uint8Array(await blob.arrayBuffer()), avatarKind)).toEqual({
       format: "webp",
     });
     for (const [path, request] of puts) {

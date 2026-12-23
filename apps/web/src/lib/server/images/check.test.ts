@@ -1,29 +1,29 @@
+import { avatarKind, coverKind } from "#lib/images/kinds.ts";
 import { expect, test } from "vitest";
-import { avatarSize } from "./avatars";
 import { checkImage } from "#lib/images/check.ts";
-import { png, vp8, vp8l, vp8x, webp, webpChunk } from "./test-image";
+import { coverJpeg, png, vp8, vp8l, vp8x, webp, webpChunk } from "./test-image";
 
 test.each([webp(vp8()), webp(vp8l()), webp(vp8x(), webpChunk("ALPH", Uint8Array.of(0)), vp8())])(
   "WebP の静止画のヘッダーを通す (%#)",
   (image) => {
-    expect(checkImage(image, avatarSize)).toEqual({ format: "webp" });
+    expect(checkImage(image, avatarKind)).toEqual({ format: "webp" });
   },
 );
 
 test("インターレースのない PNG のヘッダーを通す", () => {
-  expect(checkImage(png(), avatarSize)).toEqual({ format: "png" });
+  expect(checkImage(png(), avatarKind)).toEqual({ format: "png" });
 });
 
 test.each(["EXIF", "XMP ", "ICCP", "ANIM", "ANMF"])("WebP の %s チャンクを断る", (kind) => {
-  expect(checkImage(webp(vp8(), webpChunk(kind)), avatarSize)).toBeNull();
+  expect(checkImage(webp(vp8(), webpChunk(kind)), avatarKind)).toBeNull();
 });
 
 test.each([0x20, 0x08, 0x04, 0x02])("VP8X の印 %s を断る", (flag) => {
-  expect(checkImage(webp(vp8x(flag), vp8()), avatarSize)).toBeNull();
+  expect(checkImage(webp(vp8x(flag), vp8()), avatarKind)).toBeNull();
 });
 
 test.each(["eXIf", "tEXt", "iCCP", "acTL"])("PNG の %s チャンクを断る", (kind) => {
-  expect(checkImage(png({ extra: [kind] }), avatarSize)).toBeNull();
+  expect(checkImage(png({ extra: [kind] }), avatarKind)).toBeNull();
 });
 
 test("指定と違う寸法、インターレース、画像チャンクの過不足を断る", () => {
@@ -36,9 +36,14 @@ test("指定と違う寸法、インターレース、画像チャンクの過�
     png({ width: 255 }),
     png({ interlace: 1 }),
   ]) {
-    expect(checkImage(image, avatarSize)).toBeNull();
+    expect(checkImage(image, avatarKind)).toBeNull();
   }
-  expect(checkImage(webp(vp8l(12, 34)), { width: 12, height: 34 })).toEqual({ format: "webp" });
+  expect(
+    checkImage(webp(vp8l(12, 34)), {
+      size: { width: 12, height: 34 },
+      formats: avatarKind.formats,
+    }),
+  ).toEqual({ format: "webp" });
 });
 
 test("末尾や長さが壊れた画像と、別の形式を断る", () => {
@@ -52,6 +57,27 @@ test("末尾や長さが壊れた画像と、別の形式を断る", () => {
     new TextEncoder().encode('<svg width="256" height="256"/>'),
     new TextEncoder().encode("GIF89a000000"),
   ]) {
-    expect(checkImage(image, avatarSize)).toBeNull();
+    expect(checkImage(image, avatarKind)).toBeNull();
+  }
+});
+
+test("JPEG のベースラインとプログレッシブをカバーで通す", () => {
+  for (const image of [coverJpeg(), coverJpeg({ progressive: true })]) {
+    expect(checkImage(image, coverKind)).toEqual({ format: "jpeg" });
+    expect(checkImage(image, { size: coverKind.size, formats: avatarKind.formats })).toBeNull();
+  }
+});
+
+test("JPEG の Exif、寸法違い、切断、重複した SOF、本文を超える長さを断る", () => {
+  const badLength = coverJpeg();
+  badLength[4] = 0xff;
+  for (const image of [
+    coverJpeg({ exif: true }),
+    coverJpeg({ width: 256 }),
+    coverJpeg().subarray(0, -1),
+    coverJpeg({ duplicateFrame: true }),
+    badLength,
+  ]) {
+    expect(checkImage(image, coverKind)).toBeNull();
   }
 });

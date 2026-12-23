@@ -1,3 +1,5 @@
+import { coverKind } from "#lib/images/kinds.ts";
+
 // ヘッダーとチャンクだけを組み、画素は入れない。
 function bytes(text: string) {
   return new TextEncoder().encode(text);
@@ -63,5 +65,40 @@ export function png({ width = 256, height = 256, interlace = 0, extra = [] as st
     ...extra.map((kind) => pngChunk(kind)),
     pngChunk("IDAT"),
     pngChunk("IEND"),
+  ]);
+}
+
+export function coverWebp() {
+  return webp(vp8(coverKind.size.width, coverKind.size.height));
+}
+
+function jpegSegment(marker: number, data: Uint8Array) {
+  const length = data.length + 2;
+  return join([Uint8Array.of(0xff, marker, length >> 8, length & 0xff), data]);
+}
+
+export function coverJpeg({
+  width = coverKind.size.width as number,
+  exif = false,
+  duplicateFrame = false,
+  progressive = false,
+} = {}) {
+  const { height } = coverKind.size;
+  const frame = jpegSegment(
+    progressive ? 0xc2 : 0xc0,
+    Uint8Array.of(8, height >> 8, height & 0xff, width >> 8, width & 0xff, 1, 1, 0x11, 0),
+  );
+  const scan = jpegSegment(0xda, Uint8Array.of(1, 1, 0, 0, 63, 0));
+  const entropy = Uint8Array.of(1, 0xff, 0x00, 0xff, 0xd0, 2);
+  return join([
+    Uint8Array.of(0xff, 0xd8),
+    jpegSegment(0xe0, join([bytes("JFIF"), Uint8Array.of(0, 1, 1, 0, 0, 1, 0, 1, 0, 0)])),
+    ...(exif ? [jpegSegment(0xe1, bytes("Exif\0\0"))] : []),
+    frame,
+    ...(duplicateFrame ? [frame] : []),
+    scan,
+    entropy,
+    ...(progressive ? [scan, entropy] : []),
+    Uint8Array.of(0xff, 0xd9),
   ]);
 }

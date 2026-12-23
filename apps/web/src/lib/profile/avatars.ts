@@ -1,7 +1,13 @@
-import type { ImageFormat } from "#lib/images/check.ts";
+import {
+  avatarKind,
+  imageContentType,
+  imageIdPattern,
+  imageKey,
+  type ImageFormat,
+} from "../images/kinds.ts";
 
-export const avatarSize = { width: 256, height: 256 };
-export const avatarMaxBytes = 256 * 1024;
+export const avatarSize = avatarKind.size;
+export const avatarMaxBytes = avatarKind.maxBytes;
 
 export const avatarPresets = [
   { id: "a7e7ab0a-0001-4000-8000-000000000001", name: "にこにこ将棋駒", file: "shogi-smile.webp" },
@@ -56,11 +62,11 @@ export function autoAvatar(accountId: string): AvatarPresetId {
 }
 
 export function avatarKey(id: string, format: ImageFormat): string {
-  return `avatars/${id}.${format}`;
+  return imageKey(avatarKind, id, format);
 }
 
 export function avatarContentType(format: ImageFormat): string {
-  return `image/${format}`;
+  return imageContentType(format);
 }
 
-export const avatarIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const avatarIdPattern = imageIdPattern;

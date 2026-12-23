@@ -1,3 +1,4 @@
+import { avatarKind } from "#lib/images/kinds.ts";
 import { checkImage } from "#lib/images/check.ts";
 import { avatarMaxBytes, avatarSize } from "./avatars";
 import { encodeAvatarPng } from "./avatar-png";
@@ -58,7 +59,7 @@ export async function encodeAvatar(canvas: HTMLCanvasElement): Promise<CropResul
       : webp;
     if (!blob || (!context && blob.type !== "image/webp")) return "invalid_image";
     const bytes = normalizeImageBytes(new Uint8Array(await blob.arrayBuffer()));
-    const checked = bytes && checkImage(bytes, avatarSize);
+    const checked = bytes && checkImage(bytes, avatarKind);
     if (!bytes || !checked) return "invalid_image";
     if (bytes.length > avatarMaxBytes) {
       if (context) return "invalid_image";
