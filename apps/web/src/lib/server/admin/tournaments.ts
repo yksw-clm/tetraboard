@@ -1,6 +1,7 @@
 import {
   NEXT_TOURNAMENT_NUMBER_SQL,
   TOURNAMENT_OVERLAP_SQL,
+  TOURNAMENT_TOPICS_SQL,
   parseTournamentSettings,
   tournamentStatus,
   weeklyTournamentsBetween,
@@ -99,6 +100,8 @@ export async function createSpecialTournament(
       FROM tournaments WHERE id = ?3
     `)
       .bind(crypto.randomUUID(), adminId, id, now),
+    // 大会の話題も同じ batch で作る（ADR 0175 の決定 5）。
+    db.prepare(TOURNAMENT_TOPICS_SQL).bind(now),
     // 断った理由も同じ取引で読む。直後の中止や毎週の作成で理由が変わらないようにする。
     db
       .prepare(`
@@ -122,7 +125,7 @@ export async function createSpecialTournament(
     );
   }
 
-  const [created, , overlaps, weekly] = await db.batch<TournamentSummary>(statements);
+  const [created, , , overlaps, weekly] = await db.batch<TournamentSummary>(statements);
   const tournament = created.results[0];
   if (tournament) return { status: "created", id, number: tournament.number } as const;
   const conflict = overlaps.results[0];
@@ -149,6 +152,14 @@ export async function cancelTournament(db: D1Database, id: string, adminId: stri
       .prepare(`
       UPDATE tournaments SET cancelled_at = ?2 WHERE ${canCancel}
       RETURNING number
+    `)
+      .bind(id, now),
+    // 書き込みのない大会の話題を一覧から外す（ADR 0175 の決定 5）。
+    db
+      .prepare(`
+      UPDATE board_topics SET empty_until = ?2
+      WHERE tournament_id = ?1 AND live_posts = 0
+        AND EXISTS (SELECT 1 FROM tournaments WHERE id = ?1 AND cancelled_at = ?2)
     `)
       .bind(id, now),
   ]);

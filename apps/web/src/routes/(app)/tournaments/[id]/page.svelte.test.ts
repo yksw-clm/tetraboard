@@ -12,6 +12,7 @@ test("開催前は時計、開始までの時間、点の決まりを出す", as
       availableProviders: [],
       version: "current",
       next: null,
+      boardTopic: 12,
       event: {
         number: 49,
         title: "第49回 四人将棋大会",
@@ -31,6 +32,9 @@ test("開催前は時計、開始までの時間、点の決まりを出す", as
   await expect.element(screen.getByText("あと 2日 4時間")).toBeVisible();
   await expect.element(screen.getByRole("heading", { name: "点の決まり" })).toBeVisible();
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("link", { name: "大会の話題へ ›" }))
+    .toHaveAttribute("href", "/board/12");
   expect(
     document.head.querySelector('meta[property="og:image"]')?.getAttribute("content"),
   ).toContain("/ogp/four-shogi.jpg");
