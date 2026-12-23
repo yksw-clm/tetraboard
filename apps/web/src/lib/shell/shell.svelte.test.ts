@@ -72,6 +72,7 @@ test("PC ではヘッダーのナビを強調し、アカウントメニュー�
   await expect
     .element(nav.getByRole("link", { name: "フィードバック" }))
     .toHaveAttribute("href", "/feedback");
+  await expect.element(nav.getByRole("link", { name: "掲示板" })).toHaveAttribute("href", "/board");
   await expect.element(nav.getByRole("link", { name: "マイページ" })).not.toBeInTheDocument();
   await expect
     .element(screen.getByRole("button", { name: "ナビゲーションを開く" }))
@@ -113,6 +114,9 @@ test.each([
   await expect.element(screen.getByRole("link", { name: "ロビー" })).not.toBeInTheDocument();
   await trigger.click();
   const drawer = page.getByRole("dialog", { name: "ナビゲーション" });
+  await expect
+    .element(drawer.getByRole("link", { name: "掲示板" }))
+    .toHaveAttribute("href", "/board");
   await expect
     .element(drawer.getByRole("link", { name: "ロビー" }))
     .toHaveAttribute("aria-current", "page");
