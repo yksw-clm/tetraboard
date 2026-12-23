@@ -3,7 +3,7 @@
 // --sources を使うときは apps/web で bun run build --sourcemap を実行する。
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { assetSize, client, initialAssets, kib, readAsset } from "./initial-assets";
+import { assetSize, client, initialAssets, kib, practiceRoutes, readAsset } from "./initial-assets";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -13,12 +13,7 @@ const defaultRoutes = [
   "/(app)",
   "/(app)/games/[gameId]",
   "/(app)/games/[gameId]/rules",
-  "/games/shogi/practice",
-  "/games/four-shogi/practice",
-  "/games/reversi/practice",
-  "/games/four-reversi/practice",
-  "/games/gomoku/practice",
-  "/games/four-gomoku/practice",
+  ...practiceRoutes(),
   "/rooms/[roomId]",
   "/matches/[matchId]",
   "/(app)/users/[id]",

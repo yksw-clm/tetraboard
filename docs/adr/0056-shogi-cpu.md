@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0061](0061-practice-match.md) で変更: 決定 6 の例外として、練習の画面と CPU の Worker だけが `apps/web/src/lib/practice/cpu-rules.ts` から CPU 付きの `@tetraboard/shogi` を遅延読み込みする（そこだけ lint を外す）。サーバーの出力には入れない
+- 一部を [0146](0146-practice-board-sooner.md) で変更: 決定 6 の例外を、将棋の練習のルートが `apps/web/src/lib/practice/rules/shogi.ts` を静的に読む形にする（lint を外すのはそのファイルだけ。読める所は lint で限る）。サーバーの出力に入らないことはビルドで確かめる
 - 日付: 2026-12-21
 
 ## 状況

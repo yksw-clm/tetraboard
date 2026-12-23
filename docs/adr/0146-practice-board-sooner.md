@@ -28,7 +28,9 @@
 - 各ルートは、そのゲームの CPU 付きの規則（`#lib/practice/rules/<id>.ts`）を静的に読む。SvelteKit は静的に読むモジュールを HTML の `modulepreload` に載せるので、規則を最初の JS と並行して読める。ほかのゲームの規則は読まない。
   - 1 つのルートのまま HTML で先読みすることはできない。SvelteKit は SSR のビルドをクライアントのビルドより先に作るので、サーバーはゲームごとのチャンクの名前を知れない。
 - CPU の Worker は、今までどおり `cpu-rules.ts` から同じモジュールを動的に読む。練習の画面は `cpu-rules.ts` を読まない。
-- 0061 の決定 1 の「サーバーの生成物に将棋の CPU を入れない」は変えない。ルートは `browser` が真のときだけ規則を渡し、SSR では規則を使わない。`@tetraboard/shogi` に `"sideEffects": false` を付け、使わない読み込みが SSR のビルドから消えるようにする。`packages/shogi/src` に、読み込んだだけで効く処理はない。本番と同じ形のビルドで、サーバーの出力に `packages/shogi/src/cpu` が入らないことを確かめた（2026-12-23）。
+- 0061 の決定 1 の「サーバーの生成物に将棋の CPU を入れない」は変えない。ルートは `browser` が真のときだけ規則を渡し、SSR では規則を使わない。`@tetraboard/shogi` に `"sideEffects": false` を付け、使わない読み込みが SSR のビルドから消えるようにする。`packages/shogi/src` に、読み込んだだけで効く処理はない。
+  - 消えることは、tree-shaking・`browser` が定数として伝わること・`"sideEffects": false` の 3 つに頼る。どれかが崩れてもビルドが通らないよう、`vite.config.ts` のプラグイン（`src/vite/server-cpu-guard.ts`）が、SSR のビルドの出力に `packages/shogi/src/cpu/` のモジュールが残っていたらビルドを落とす。出力のファイル名や書き方には頼らず、CI の時間も増えない。
+- [0056](0056-shogi-cpu.md) の決定 6 の例外（lint を外して `@tetraboard/shogi` を読む所）は、`cpu-rules.ts` から `#lib/practice/rules/shogi.ts` に移る。`rules/shogi.ts` は誰でも静的に読める再エクスポートなので、`.oxlintrc.json` で、それを読めるのを将棋の練習のルートと `cpu-rules.ts`（Worker）だけに限る。ほかから読むと、その画面の bundle に将棋の CPU が入る。
 - 練習できるゲームを足すときは、ルートも足す。練習できるゲームとルートが一致することはテストで確かめる。
 
 ## 理由
