@@ -25,14 +25,30 @@ export const load: PageServerLoad = async ({ params, request, locals, setHeaders
     });
   }
   const ownAppearance = readAppearance(env.DB, locals.session?.accountId ?? null);
-  if (!room) return { suspension, shape: null, players: new Map(), ...(await ownAppearance) };
+  // 結果のシートの「ログインして記録を残す」に使う。セッションがなければ、席に着くときにゲストになる。
+  const member = isMember(env.DB, locals.session?.accountId ?? null);
+  if (!room) {
+    const [appearance, guest] = await Promise.all([ownAppearance, member.then((m) => !m)]);
+    return { suspension, shape: null, players: new Map(), guest, ...appearance };
+  }
   const { seats, ...shape } = room;
-  const [players, appearance] = await Promise.all([
+  const [players, appearance, memberViewer] = await Promise.all([
     loadPlayersWithCovers(
       env.DB,
       seats.flatMap((seat) => (seat?.kind === "human" ? [seat.playerId] : [])),
     ),
     ownAppearance,
+    member,
   ]);
-  return { suspension, shape, players, ...appearance };
+  return { suspension, shape, players, guest: !memberViewer, ...appearance };
 };
+
+/** ログインの手段を持つアカウントか（ADR 0029）。セッションがなければ偽。 */
+async function isMember(db: D1Database, accountId: string | null): Promise<boolean> {
+  if (accountId === null) return false;
+  const found = await db
+    .prepare("SELECT 1 AS found FROM account_identities WHERE account_id = ? LIMIT 1")
+    .bind(accountId)
+    .first<number>("found");
+  return found !== null;
+}
