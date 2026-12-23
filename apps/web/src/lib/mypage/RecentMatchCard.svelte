@@ -2,7 +2,7 @@
   import { avatarImage } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
   import Trophy from "@tetraboard/ui/Trophy";
-  import ResultBadge from "../../../../../packages/ui/src/ResultBadge.svelte";
+  import ResultBadge from "@tetraboard/ui/ResultBadge";
   import { placementGames } from "@tetraboard/rating/public";
   import FitText from "@tetraboard/ui/FitText";
   import { modeLabels } from "#lib/games/shared/mode.ts";
