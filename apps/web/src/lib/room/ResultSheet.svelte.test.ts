@@ -258,7 +258,7 @@ test.each([
   expect(dialog.element().textContent).toContain(
     open
       ? "対局が終わりました"
-      : "大会は終わりました。指している対局が終わると、結果が決まります。",
+      : "このあとは対局を始めません。指している対局が終わると、結果が決まります。",
   );
-  expect(dialog.element().textContent?.includes("大会は終わりました。")).toBe(!open);
+  expect(dialog.element().textContent?.includes("このあとは対局を始めません。")).toBe(!open);
 });
