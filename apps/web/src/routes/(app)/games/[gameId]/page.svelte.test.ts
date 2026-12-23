@@ -24,6 +24,17 @@ vi.mock("#lib/rated/connection.ts", () => ({
 }));
 
 const guest = { state: "guest", id: "guest", profile: testProfile("guest") } satisfies Account;
+const intro = {
+  name: "四人将棋",
+  lead: "四人将棋は、9×9 の盤を 4 人で囲んで指す将棋です。",
+  questions: [
+    {
+      question: "登録しなくても遊べますか？",
+      answer: ["はい。登録もログインも要りません。"],
+    },
+  ],
+};
+
 function gamePage(
   account: Account,
   rooms: OpenRoom[] = [],
@@ -36,6 +47,7 @@ function gamePage(
     data: {
       account,
       game: lobbyGames[0],
+      intro,
       rooms,
       suspension: null,
       bell: { unread: false },
@@ -52,6 +64,34 @@ afterEach(() => {
   appPage.url = new URL("/", location.origin);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+test("紹介と閉じた FAQ を表示し、質問を押すと答えが見える", async () => {
+  const screen = await gamePage(guest);
+  const section = screen.getByRole("region", { name: "四人将棋について" });
+  await expect.element(section.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect.element(section.getByRole("heading", { name: "よくある質問" })).toBeVisible();
+  await expect.element(section.getByText(intro.lead)).toBeVisible();
+  const summary = section.getByText("登録しなくても遊べますか？", { exact: true });
+  const details = summary.element().closest("details");
+  expect(details?.open).toBe(false);
+  const answer = section.getByText("はい。登録もログインも要りません。");
+  await expect.element(answer).toBeInTheDocument();
+  await expect.element(answer).not.toBeVisible();
+  await summary.click();
+  expect(details?.open).toBe(true);
+  await expect.element(answer).toBeVisible();
+});
+
+test("公式 X は新しいタブで開く", async () => {
+  const screen = await gamePage(guest);
+  const link = screen.getByRole("link", {
+    name: "TetraBoard の公式 X（@tetraboard、新しいタブで開く）",
+  });
+  await expect.element(link).toHaveTextContent("公式 X @tetraboard");
+  await expect.element(link).toHaveAttribute("href", "https://x.com/tetraboard");
+  await expect.element(link).toHaveAttribute("target", "_blank");
+  await expect.element(link).toHaveAttribute("rel", "noopener noreferrer");
 });
 
 test("公開ルームがないときは件数と案内を出す", async () => {
@@ -214,6 +254,7 @@ test.each([
     data: {
       account: guest,
       game: lobbyGames.find(({ id }) => id === gameId)!,
+      intro: { name, lead: "", questions: [] },
       rooms: [],
       suspension: null,
       bell: { unread: false },

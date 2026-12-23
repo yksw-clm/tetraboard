@@ -6,13 +6,13 @@ import {
   type SeatOccupant,
 } from "@tetraboard/realtime-api";
 import { lobbySettings, type LobbyGame } from "#lib/lobby/catalog.ts";
-import type { PracticeOptions } from "./options";
+import { practiceTimeControl, type PracticeOptions } from "./options";
 
 export type PracticeGame = GameDefinition<GameTypes>;
 
 export const practiceName = "CPU と練習";
 export function practiceSettings(game: LobbyGame, options: PracticeOptions) {
-  return lobbySettings(game, options.mode, { mainMs: 600_000, byoyomiMs: 30_000 }, true);
+  return lobbySettings(game, options.mode, practiceTimeControl, true);
 }
 
 export type PracticeRecord = {
