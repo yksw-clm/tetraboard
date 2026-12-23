@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from "$app/state";
   import { PLACE_UNITS } from "@tetraboard/tournament";
   import GreenBand from "@tetraboard/ui/GreenBand";
   import Trophy from "@tetraboard/ui/Trophy";
@@ -9,6 +10,7 @@
   import PlayerName from "#lib/tournaments/PlayerName.svelte";
   import Standings from "#lib/tournaments/Standings.svelte";
   import TournamentCard from "#lib/tournaments/TournamentCard.svelte";
+  import TournamentPush from "#lib/tournaments/TournamentPush.svelte";
   import { pointsLabel } from "#lib/tournaments/display.ts";
   import type { PageData } from "./$types";
 
@@ -82,6 +84,17 @@
             {current.start}〜{current.end}{current.status === "finished" ? " · 終了" : ""}
           </p>
           {#if current.countdown}<p class="countdown">{current.countdown}</p>{/if}
+          {#if current.status === "upcoming" && data.vapidPublicKey && (current.gameId === "four-shogi" || current.gameId === "four-reversi")}
+            {#key data.vapidPublicKey}
+              <TournamentPush
+                game={current.gameId}
+                publicKey={data.vapidPublicKey}
+                special={current.kind === "special"}
+                canSave={data.account.state !== "none"}
+                loginUrl={`/login?returnTo=${encodeURIComponent(page.url.pathname + page.url.search)}`}
+              />
+            {/key}
+          {/if}
         {/if}
       {:else if legacy}
         <p>

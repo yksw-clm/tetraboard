@@ -316,6 +316,7 @@ test("内部 ID を持つ列はゲストの片付けでの扱いを決めた一�
     "open_rooms.seats", // 同上。
     "premium_customers.account_id", // ゲストは加入できない。
     "premium_subscriptions.account_id", // 同上。
+    "push_subscriptions.owner_id", // 購読は通知の片付けが扱う。
     "reports.snapshot", // 通報者と対象者は専用の列で守る。
     "reports.target_id", // アカウントが対象なら target_account_id で守る。
   ];

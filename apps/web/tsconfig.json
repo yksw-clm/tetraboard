@@ -4,5 +4,6 @@
     "strict": true,
     "types": ["$app/types", "@cloudflare/vitest-plugin/types"]
   },
+  "exclude": ["src/service-worker.ts"],
   "include": ["src", "test", "vite.config.ts", "vitest.workers.config.ts", ".cloudflare/types"]
 }

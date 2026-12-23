@@ -26,7 +26,8 @@
     "@tetraboard/shogi": "workspace:*",
     "@tetraboard/short-id": "workspace:*",
     "@tetraboard/tournament": "workspace:*",
-    "@tetraboard/usage-events": "workspace:*"
+    "@tetraboard/usage-events": "workspace:*",
+    "@tetraboard/web-push": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.0.3",
