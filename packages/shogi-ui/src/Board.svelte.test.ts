@@ -4,10 +4,19 @@ import { pieces, wood } from "./assets";
 import LookFixture from "./LookFixture.test.svelte";
 import Board from "./Board.svelte";
 import HandStand from "./HandStand.svelte";
+import { shogiLook } from "./look";
 
 function imageUrls(element: Element) {
   return [...element.querySelectorAll("image")].map((image) => image.getAttribute("href"));
 }
+
+test("ダークの盤は炭色で、駒の画像だけを描く", async () => {
+  const look = shogiLook("dark");
+  const screen = await render(LookFixture, { look });
+  const board = screen.container.querySelector<HTMLElement>(".shogi-board")!;
+  expect(board.style.getPropertyValue("--c-wood").trim()).toBe("#444444");
+  expect(imageUrls(board)).toEqual([look.pieces]);
+});
 
 test("木目と駒を SVG で描き、マスの操作を座標で届ける", async () => {
   const square = vi.fn<(value: { x: number; y: number }) => void>();
