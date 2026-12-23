@@ -24,6 +24,13 @@ test("退会を本人と統合元にやり直し、再実行で変更しない",
       VALUES ('feedback', 'member', 'bug', 'body', 1);
     INSERT INTO reports (id, reporter_id, target_kind, target_id, snapshot, reason, note, dedup_key, created_at)
       VALUES ('report', 'merged', 'account', 'other', '{}', 'other', 'note', 'key', 1);
+    INSERT INTO board_topics
+      (id, kind, title, author_account_id, request_id, created_at, listed_at, sort_at, live_posts)
+      VALUES (1, 'free', '題', 'member', 't1', 1, 1, 3, 3);
+    INSERT INTO board_posts (id, topic_id, seq, author_account_id, request_id, body, created_at)
+      VALUES ('p1', 1, 1, 'member', 't1', '本文', 1),
+        ('p2', 1, 2, 'other', 'r2', '残す返信', 2),
+        ('p3', 1, 3, 'merged', 'r3', '消す返信', 3);
   `);
 
   const show = vi.fn<Parameters<typeof replayDeletions>[3]>();
@@ -39,6 +46,14 @@ test("退会を本人と統合元にやり直し、再実行で変更しない",
   ]);
   expect(restored.prepare("SELECT * FROM feedback").all()).toEqual([]);
   expect(restored.prepare("SELECT note FROM reports").all()).toEqual([{ note: null }]);
+  expect(
+    restored.prepare("SELECT title, deleted_at, live_posts, sort_at FROM board_topics").all(),
+  ).toEqual([{ title: null, deleted_at: 20, live_posts: 1, sort_at: 2 }]);
+  expect(restored.prepare("SELECT body, deleted_by FROM board_posts ORDER BY seq").all()).toEqual([
+    { body: "", deleted_by: "account_deleted" },
+    { body: "残す返信", deleted_by: null },
+    { body: "", deleted_by: "account_deleted" },
+  ]);
   expect(replayDeletions(source, target, true, show)).toBe(0);
   expect(show).toHaveBeenLastCalledWith({ count: 0, ids: [] });
   expect(restored.prepare("SELECT * FROM deleted_accounts ORDER BY account_id").all()).toEqual(
@@ -46,12 +61,12 @@ test("退会を本人と統合元にやり直し、再実行で変更しない",
   );
 });
 
-test("画像の表を足す前の書き出しでも退会をやり直す", () => {
+test("画像と掲示板の表を足す前の書き出しでも退会をやり直す", () => {
   const source = database();
   const restored = database();
-  source.exec("DROP TABLE avatar_images");
+  source.exec("DROP TABLE avatar_images; DROP TABLE board_posts; DROP TABLE board_topics");
   source.exec("INSERT INTO deleted_accounts VALUES ('member', 20)");
-  restored.exec("DROP TABLE avatar_images");
+  restored.exec("DROP TABLE avatar_images; DROP TABLE board_posts; DROP TABLE board_topics");
   restored.exec("INSERT INTO accounts VALUES ('member', 1)");
   expect(replayDeletions(source, connectSqlite(restored), true, () => {})).toBe(0);
   expect(restored.prepare("SELECT * FROM deleted_accounts").all()).toEqual([
