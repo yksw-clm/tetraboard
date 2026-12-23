@@ -176,6 +176,26 @@ DO の中の保存待ち（終局した対局の棋譜など）は D1 からは�
 - [ ] 【作業者・オーナー】切り替えのあとの直しで本番の realtime を上げるときは、[realtime のデプロイ](deploy.md#realtime-のデプロイ)に沿って上げる。急がない直しはまとめる。
 - [ ] 【作業者】ブラウザーの開発者ツールで、新版のページに `beacon.min.js` の読み込みと `/cdn-cgi/rum` への送信がないことを確かめる。あれば、HTML の応答の `Cache-Control` に `no-transform` が付いているかを見る（[ADR 0110](adr/0110-no-transform-html.md)）。ゾーンの Web Analytics の設定は変えない。
 
+## ゲストの片付けを入れる
+
+もう入れない、記録のないゲストのアカウントの片付け（[ADR 0157](adr/0157-guest-cleanup.md)）は、切った状態でデプロイする。D1 の `guest_cleanup` に行がない間は動かない。
+
+- **いつ:** 戻し方 B を選べる期間（S + 2 時間）が過ぎ、上の「切り替えのあとに確かめること」が済んでから入れる。切り替えの日の段の間（アカウントの段と対局の段の間）には入れない。
+- **入れる前に確かめる:** 【作業者】`SELECT name FROM d1_migrations WHERE name = '0038_guest_cleanup.sql'` が 1 行返る。`SELECT * FROM guest_cleanup` が空か `off` である。realtime の定期処理が 1 回成功し、ログに `guest cleanup: off` が出ている。
+- **入れる:** 【オーナー】`since` に新版を開いた時刻（S の Unix 時刻のミリ秒）を入れる。旧版から移したアカウントは、それより前の `created_at` なので対象にならない。
+
+  ```sql
+  INSERT INTO guest_cleanup (id, state, since, cursor, updated_at)
+  VALUES (1, 'on', <S のミリ秒>, '', <今のミリ秒>)
+  ON CONFLICT (id) DO UPDATE SET state = 'on', updated_at = excluded.updated_at;
+  ```
+
+  `cf d1 execute <D1 の ID> --remote --command '<上の文>'` で流す。入れ直すときも同じ文でよい（`since` とカーソルは変わらない）。
+
+- **入れたあと:** 【作業者】次の毎時 23 分の定期処理のログに `guest accounts deleted: <数>` が出て、Cron が成功していることを確かめる。最初の 180 日は、新版で作って 180 日使われていないゲストがまだいないので、ほぼ 0 が続く。
+- **止める:** 【オーナー】`UPDATE guest_cleanup SET state = 'off', updated_at = <今のミリ秒> WHERE id = 1` を流す。次の回から何もしない。デプロイは要らない。カーソルは残るので、入れ直すと続きから見る。
+- ステージングも同じ文で入れ、同じ文で止める。`since` はステージングで入れる時刻にする。
+
 ## 戻し方
 
 | 時点                                             | 戻し方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 失うもの                                                                                     |

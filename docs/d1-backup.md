@@ -51,7 +51,7 @@ Cloudflare の仕様は 2026-12-22 に確かめた。[D1 の読み込みと書�
 
 ## 3. 原因を止める
 
-1. 【オーナー】間違った書き込みが続いているなら、[前の版に戻す](deploy.md#前の版に戻す)か、原因の機能を止める。
+1. 【オーナー】間違った書き込みが続いているなら、[前の版に戻す](deploy.md#前の版に戻す)か、原因の機能を止める。 ゲストの片付けが原因なら、`UPDATE guest_cleanup SET state = 'off', updated_at = <Unix 時刻のミリ秒> WHERE id = 1` で止める。
 2. 【作業者】ログや行の値で止まったことを確かめる。壊れた表・行・時刻を調べ、作業記録に書く。
 
 ## 4. 壊れた所だけ直す
@@ -115,6 +115,7 @@ route を外しても開いている WebSocket は切れない。realtime をデ
 | 必ず直す                       | `open_rooms`、`open_room_seats`                                                                                                  | 道具でロビーを直す。                                                                                                                                                                                                                                           |
 | 必ず直す                       | `deleted_accounts` と退会に伴って消す行                                                                                          | 道具で退会をやり直す。                                                                                                                                                                                                                                         |
 | 必ず直す                       | `image_switch`                                                                                                                   | 戻すと画像の全体のスイッチも R の時点に戻る。戻す前に管理画面の「画像」で今の状態を控え、戻したあとで違っていれば、控えた状態に切り替え直す。サイトを止めていて管理画面を開けないときは、`SELECT state FROM image_switch` で控える（行がなければ「ふつう」）。 |
+| 必ず直す | `guest_cleanup` | 戻すとゲストの片付けのスイッチとカーソルも R の時点に戻る（[ADR 0157](adr/0157-guest-cleanup.md)）。戻す前に `SELECT state, since FROM guest_cleanup` で控え（行がなければ「切」）、戻したあとで違っていれば、[ゲストの片付けを入れる](cutover.md#ゲストの片付けを入れる)の文で控えた状態に直す。カーソルは戻ったままでよい。戻す点よりあとに片付けたゲストはよみがえるが、誰も入れず、次の片付けでまた消える。道具の確かめも、片付けの条件に当てはまるアカウントを違いに数えない。 |
 | 足し直す                       | `accounts`、`account_identities`、`account_merges`、`profiles`、`handle_history`、`legacy_profile_ids`、`legacy_record_accounts` | 壊れた表でなければ、アカウントとその周りの行を足す。                                                                                                                                                                                                           |
 | 足し直す                       | `matches`、`match_players`、`match_events`、`legacy_tournaments`、`legacy_tournament_results`                                    | 壊れた表でなければ、対局の記録を足す。                                                                                                                                                                                                                         |
 | 足し直す                       | `reports`、`moderation_actions`                                                                                                  | 壊れた表でなければ、通報と処分を足し、下の手順で処分を反映する。                                                                                                                                                                                               |
