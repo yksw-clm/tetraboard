@@ -32,6 +32,13 @@ export function entryClosesAt(
   return policy === "last_departure" ? (lastDepartureAt(startsAt, endsAt) ?? endsAt) : endsAt;
 }
 
+export function entryClosesAtFromEnd(
+  endsAt: number,
+  policy: "last_departure" | "end" = ENTRY_CLOSES_AT,
+): number {
+  return policy === "last_departure" ? endsAt - TOURNAMENT_DEPARTURE_INTERVAL_MS : endsAt;
+}
+
 export interface TournamentCandidate {
   accountId: string;
   seq: number;

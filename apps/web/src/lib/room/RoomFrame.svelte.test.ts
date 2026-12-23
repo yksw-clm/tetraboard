@@ -1008,6 +1008,20 @@ test("大会の待合せは準備完了を表示せず、観戦に招待でき�
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await screen.rerender({ snapshot: { ...waiting, tournament: { ...tournament, aborted: true } } });
   await expect.element(screen.getByText("対局を取りやめました")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "次の対局へ" }))
+    .toHaveAttribute("href", "/tournaments/next/winter");
+  await screen.rerender({
+    snapshot: {
+      ...waiting,
+      status: "playing",
+      yourSeat: null,
+      tournament: { ...tournament, youReplaced: true },
+    },
+  });
+  await expect
+    .element(screen.getByRole("link", { name: "次の対局へ" }))
+    .toHaveAttribute("href", "/tournaments/next/winter");
 });
 
 test("バッジは保存後の対象局だけで読み、結果を開き直しても読み直さない", async () => {
