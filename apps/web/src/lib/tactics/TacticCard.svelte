@@ -50,7 +50,7 @@
   }
   .name {
     min-width: 0;
-    min-height: 2.6em;
+    min-height: 1.3em;
     display: grid;
     align-items: center;
     --fit-base: var(--fs-label);
@@ -66,11 +66,11 @@
     font-size: var(--fs-note);
   }
   .ranks {
-    min-height: 2.6em;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 var(--s1);
-    min-height: 2.6em;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 var(--s2);
+    min-height: 1.3em;
     font-size: var(--fs-compact);
     color: var(--c-muted);
     font-variant-numeric: tabular-nums;

@@ -88,7 +88,7 @@
         <span class="notice" class:emphasis={active.emphasis}>
           {@render active.visual?.()}
           <span class="notice-copy">
-            <span class="notice-label">{active.label}</span>
+            <span class="notice-label"><FitText text={active.label} /></span>
             <FitText text={active.text} wrap />
           </span>
         </span>
@@ -177,7 +177,9 @@
     --fit-base: var(--fs-label);
   }
   .notice-label {
+    min-width: 0;
     color: var(--c-muted);
+    --fit-base: var(--fs-compact);
   }
   @keyframes notice-in {
     from {
