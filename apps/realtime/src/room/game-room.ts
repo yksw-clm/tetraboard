@@ -32,7 +32,6 @@ import {
   tournamentRoomSaved,
   tournamentRoomStarted,
 } from "../tournament/notifications.ts";
-import { deliverRoomNotice } from "./notifications.ts";
 import { postChat, readChatMessage, readChatMessages } from "./chat.ts";
 import { writeOpenRoom } from "./open-rooms.ts";
 import { archiveMatch, type RatedArchive } from "./archive.ts";
@@ -188,8 +187,7 @@ function decideContext(): DecideContext {
   };
 }
 
-function loadRoom(storage: DurableObjectStorage): LoadedRoom | null {
-  const { sql } = storage;
+function loadRoom(sql: SqlStorage): LoadedRoom | null {
   const values = readRoom(sql);
   if (values === null) return null;
   const game = findGame(values.gameId);
@@ -206,7 +204,7 @@ function loadRoom(storage: DurableObjectStorage): LoadedRoom | null {
   const matchPlayers = readMatchPlayers(sql);
   const droppedSeats = readDroppedSeats(sql);
   const rated = readRatedRoom(sql);
-  const tournament = rated === null ? readTournamentRoom(storage) : null;
+  const tournament = rated === null ? readTournamentRoom(sql) : null;
   const table = fixedTable({ rated, tournament });
   return {
     values,
@@ -277,7 +275,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         return;
       }
       migrate(ctx.storage);
-      this.#room = loadRoom(ctx.storage);
+      this.#room = loadRoom(ctx.storage.sql);
       const room = this.#room;
       if (room !== null && room.matchPlayers.length > 0) {
         const outcome = room.game.outcome(room.state);
@@ -708,9 +706,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           if (room.rated !== null) await ratedStarted(roomId);
           if (starting.tournament !== null) {
             const { tournamentId, replaced } = starting.tournament;
-            await deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomStarted", () =>
-              tournamentRoomStarted(tournamentId, { roomId, replaced }),
-            );
+            await tournamentRoomStarted(tournamentId, { roomId, replaced });
           }
         }
         return;
@@ -831,13 +827,11 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     } else {
       const { abortReason, returnees } = fixed;
       if (abortReason !== null && abortReason !== "deadline") {
-        await deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomAborted", () =>
-          tournamentRoomAborted(tournament.tournamentId, {
-            roomId,
-            reason: abortReason,
-            returnees,
-          }),
-        );
+        await tournamentRoomAborted(tournament.tournamentId, {
+          roomId,
+          reason: abortReason,
+          returnees,
+        });
       }
     }
     for (const ws of this.ctx.getWebSockets()) {
@@ -1320,9 +1314,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const roomId = room.values.roomId;
       if (room.tournament !== null && roomId !== null) {
         const { tournamentId } = room.tournament;
-        await deliverRoomNotice("tournament_queue_notice_failed", "tournamentRoomSaved", () =>
-          tournamentRoomSaved(tournamentId, { roomId, matchId: match.id }),
-        );
+        await tournamentRoomSaved(tournamentId, { roomId, matchId: match.id });
       }
       this.#broadcast();
     }
@@ -1343,7 +1335,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         now,
       );
       sql.exec("UPDATE room SET starts_at = NULL, updated_at = ? WHERE id = 1", now);
-      const loaded = loadRoom(storage);
+      const loaded = loadRoom(sql);
       if (loaded === null) throw new Error("待機に戻すルームが見つからない");
       const room = updateCountdown(settleHost(loaded), now);
       sql.exec(
@@ -1725,7 +1717,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
             if (room.fixed === null) {
               storage.kv.put(createdKey, true);
             } else {
-              insertFixedRoom(storage, room);
+              insertFixedRoom(storage.sql, room);
               for (const [seat, occupant] of room.seats.entries()) {
                 writeSeat(storage.sql, seat, occupant, now);
               }

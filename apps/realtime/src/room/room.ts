@@ -17,7 +17,6 @@ import type {
   SeatOccupant,
 } from "@tetraboard/realtime-api";
 import { findGame, type AnyGame } from "../games.ts";
-
 import { tournamentSettings } from "../tournament/games.ts";
 
 export interface RoomValues {
@@ -374,7 +373,6 @@ export function passDisconnect(room: LoadedRoom, ctx: DecideContext): RoomDecisi
 
 export function renameRoom(room: LoadedRoom | null, name: string): RoomDecision {
   if (!room) return reject("room_not_found");
-  if (room.tournament !== null) return reject("tournament_room");
   const parsed = parseRoomName(name);
   if (parsed === null) return reject("invalid_room_name");
   if (parsed === room.values.name) return ok({ snapshot: makeSnapshot(room, null) });

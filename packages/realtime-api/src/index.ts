@@ -75,7 +75,7 @@ export function activeHumanSeatSql(seatsColumn: string): string {
 /** ルームの進行状況。 */
 export type RoomStatus = "waiting" | "playing" | "finished";
 
-/** 見る人ごとのルームの状態。 */
+/** 大会のルームを作るときの指定（ADR 0179 決定 1）。CPU の強さは、CPU の席と替える席のすべてに使う。 */
 export interface CreateTournamentRoomInput {
   readonly roomId: string;
   readonly tournamentId: string;
@@ -97,8 +97,10 @@ export interface TournamentRoomInfo {
   readonly saved: boolean;
 }
 
+/** 大会のルームを取りやめた理由。誰もつながらない、全員退室、終わりの時刻、開始を止めている。 */
 export type TournamentAbortReason = "nobody" | "left" | "ended" | "paused";
 
+/** 大会の待ち合わせ（TournamentQueue）が受ける、ルームからの知らせ（ADR 0179 決定 5）。 */
 export interface TournamentQueueRpc {
   tournamentRoomStarted(input: { roomId: string; replaced: readonly PlayerId[] }): Promise<void>;
   tournamentRoomAborted(input: {
@@ -109,6 +111,7 @@ export interface TournamentQueueRpc {
   tournamentRoomSaved(input: { roomId: string; matchId: string }): Promise<void>;
 }
 
+/** 見る人ごとのルームの状態。 */
 export interface RoomSnapshot {
   readonly name: string;
   readonly gameId: string;

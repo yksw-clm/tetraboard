@@ -228,44 +228,42 @@ export function readRatedRoom(sql: SqlStorage): RatedRoom | null {
   };
 }
 
-const originalTournamentSeatsKey = "tournamentOriginalSeats";
-
-export function readTournamentRoom(storage: DurableObjectStorage): TournamentRoom | null {
-  const [row] = storage.sql
+export function readTournamentRoom(sql: SqlStorage): TournamentRoom | null {
+  const [row] = sql
     .exec<{
       tournament_id: string;
       ends_at: number;
       cpu_level: string;
       replaced: string;
-    }>("SELECT tournament_id, ends_at, cpu_level, replaced FROM tournament WHERE id = 1")
+      original_seats: string;
+    }>(
+      "SELECT tournament_id, ends_at, cpu_level, replaced, original_seats FROM tournament WHERE id = 1",
+    )
     .toArray();
   if (row === undefined) return null;
-  const originalSeats = storage.kv.get<SeatOccupant[]>(originalTournamentSeatsKey);
-  if (originalSeats === undefined) throw new Error("大会の作成時の席がありません");
   return {
     tournamentId: row.tournament_id,
     endsAt: row.ends_at,
     cpuLevel: JSON.parse(row.cpu_level),
     replaced: JSON.parse(row.replaced) as PlayerId[],
-    originalSeats,
+    originalSeats: JSON.parse(row.original_seats) as SeatOccupant[],
   };
 }
 
-export function insertFixedRoom(storage: DurableObjectStorage, room: LoadedRoom): void {
+export function insertFixedRoom(sql: SqlStorage, room: LoadedRoom): void {
   const table = fixedTable(room);
   if (table === null || room.fixed === null) return;
-  const { sql } = storage;
   const { tournament, rated } = room;
   if (tournament !== null) {
     sql.exec(
-      `INSERT INTO ${table} (id, deadline_at, tournament_id, ends_at, cpu_level)
-      VALUES (1, ?, ?, ?, ?)`,
+      `INSERT INTO ${table} (id, deadline_at, tournament_id, ends_at, cpu_level, original_seats)
+      VALUES (1, ?, ?, ?, ?, ?)`,
       room.fixed.deadlineAt,
       tournament.tournamentId,
       tournament.endsAt,
       JSON.stringify(tournament.cpuLevel),
+      JSON.stringify(tournament.originalSeats),
     );
-    storage.kv.put(originalTournamentSeatsKey, tournament.originalSeats);
   } else {
     sql.exec(`INSERT INTO ${table} (id, deadline_at) VALUES (1, ?)`, room.fixed.deadlineAt);
   }

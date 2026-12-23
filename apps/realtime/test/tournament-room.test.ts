@@ -254,7 +254,7 @@ test("始まる前の退室と停止で席を CPU に替え、人間がいなく
   expect(await room.ratedEntryStatus({ accountId: "a" })).toBe("room_not_found");
 });
 
-test("席の操作、名前の変更、四人将棋の引分を断り、保存した終局の盤を残す", async () => {
+test("席の操作と四人将棋の引分を断り、保存した終局の盤を残す", async () => {
   const { now, input, room } = fixture("save", { gameId: fourShogi.id });
   unwrap(await room.createTournament({ ...input, endsAt: now + 6000 }));
   const playerId = "a";
@@ -264,7 +264,6 @@ test("席の操作、名前の変更、四人将棋の引分を断り、保存�
     room.removeCpu({ playerId, seat: 1 }),
     room.ready({ playerId, ready: true }),
     room.removePlayer({ playerId, seat: 1 }),
-    room.rename({ name: "新しい名前" }),
   ];
   for (const result of await Promise.all(forbidden))
     expect(result).toEqual(failure("tournament_room"));

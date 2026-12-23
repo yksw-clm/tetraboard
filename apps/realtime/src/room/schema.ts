@@ -117,6 +117,7 @@ const migrations = [
     ends_at INTEGER NOT NULL,
     cpu_level TEXT NOT NULL,
     replaced TEXT NOT NULL DEFAULT '[]',
+    original_seats TEXT NOT NULL,
     deadline_at INTEGER NOT NULL,
     started_at INTEGER,
     aborted_at INTEGER,
