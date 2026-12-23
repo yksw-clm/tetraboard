@@ -1,7 +1,9 @@
+import { invalidateAll } from "$app/navigation";
+import { createGuestSession } from "#lib/guest-session.ts";
 import { noPushGames, type PushGameId } from "./games.ts";
 import { pushSupport } from "./support.ts";
 
-export function pushDevice(publicKey: () => string | null | undefined) {
+export function pushDevice(publicKey: () => string | null | undefined, hasSession: () => boolean) {
   let support = $state<ReturnType<typeof pushSupport>>();
   let permission = $state<NotificationPermission>("default");
   let games = $state(noPushGames);
@@ -62,12 +64,18 @@ export function pushDevice(publicKey: () => string | null | undefined) {
         if (permission === "denied") support = "denied";
         if (permission !== "granted") return;
       }
+      const needsGuest = enabled && !hasSession();
+      if (needsGuest && !(await createGuestSession()).ok) {
+        failed = true;
+        return;
+      }
       const client = await import("./client.ts");
       if (readFailed) {
         games = (await client.readGames(key)) ?? noPushGames;
         readFailed = false;
       }
       games = (await client.setGames(key, { ...games, [game]: enabled })) ?? noPushGames;
+      if (needsGuest) await invalidateAll();
     } catch {
       failed = true;
     } finally {

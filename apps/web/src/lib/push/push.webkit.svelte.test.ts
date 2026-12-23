@@ -1,3 +1,5 @@
+import { invalidateAll } from "$app/navigation";
+import { createGuestSession } from "#lib/guest-session.ts";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import NotificationsPage from "../../routes/(app)/settings/(tabs)/notifications/+page.svelte";
@@ -13,7 +15,10 @@ vi.mock("./client.ts", () => ({
 }));
 vi.mock("./support.ts", () => ({ pushSupport: vi.fn<typeof pushSupport>() }));
 
-const loginUrl = "/login?returnTo=%2Ftournaments%2F1";
+vi.mock("$app/navigation", () => ({ invalidateAll: vi.fn<typeof invalidateAll>() }));
+vi.mock("#lib/guest-session.ts", () => ({
+  createGuestSession: vi.fn<typeof createGuestSession>(),
+}));
 const key =
   "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
 const off = { "four-shogi": false, "four-reversi": false };
@@ -25,6 +30,7 @@ beforeEach(() => {
   vi.mocked(readGames).mockResolvedValue(off);
   vi.mocked(setGames).mockResolvedValue(on);
   requestPermission.mockResolvedValue("granted");
+  vi.mocked(createGuestSession).mockResolvedValue(new Response(null, { status: 201 }));
   vi.stubGlobal("Notification", { permission: "default", requestPermission });
   vi.stubGlobal("requestIdleCallback", undefined);
 });
@@ -39,13 +45,14 @@ test("大会では許可を聞いたあとゲームをオンにし、止める�
   const screen = await render(TournamentPush, {
     game: "four-shogi",
     publicKey: key,
-    canSave: true,
-    loginUrl,
+    hasSession: true,
   });
   await screen.getByRole("button", { name: "毎週の開始を知らせる" }).click();
   expect(requestPermission).toHaveBeenCalledOnce();
   await expect.element(screen.getByText("毎週土曜 19:50 に知らせます")).toBeVisible();
   expect(setGames).toHaveBeenCalledWith(key, on);
+  expect(createGuestSession).not.toHaveBeenCalled();
+  expect(invalidateAll).not.toHaveBeenCalled();
   await expect
     .element(screen.getByRole("link", { name: "設定の「通知」" }))
     .toHaveAttribute("href", "/settings/notifications");
@@ -60,8 +67,7 @@ test("許可を断ると購読せず、許可の案内が出る", async () => {
   const screen = await render(TournamentPush, {
     game: "four-shogi",
     publicKey: key,
-    canSave: true,
-    loginUrl,
+    hasSession: true,
     special: true,
   });
   await screen.getByRole("button", { name: "開始を知らせる" }).click();
@@ -76,8 +82,7 @@ test("iOS のタブでは、押すと追加手順が開く", async () => {
   const screen = await render(TournamentPush, {
     game: "four-reversi",
     publicKey: key,
-    canSave: true,
-    loginUrl,
+    hasSession: true,
   });
   await screen.getByRole("button", { name: "ホーム画面に追加する方法 ›" }).click();
   await expect
@@ -91,8 +96,7 @@ test("非対応ブラウザでは Chrome や Safari を案内する", async () =
   const screen = await render(TournamentPush, {
     game: "four-shogi",
     publicKey: key,
-    canSave: true,
-    loginUrl,
+    hasSession: true,
   });
   await expect
     .element(
@@ -169,29 +173,66 @@ test("公開鍵がなくてもルームの通知だけを選べる", async () =>
   expect(readGames).not.toHaveBeenCalled();
 });
 
-test("セッションがなければ大会ページと通知設定で切り替えを無効にする", async () => {
-  const tournament = await render(TournamentPush, {
-    game: "four-shogi",
-    publicKey: key,
-    canSave: false,
-    loginUrl,
-  });
+test.each([false, true])(
+  "大会ページはセッションがなくても通知を保存できる（特別な回: %s）",
+  async (special) => {
+    const screen = await render(TournamentPush, {
+      game: "four-shogi",
+      publicKey: key,
+      hasSession: false,
+      special,
+    });
+    await expect.element(screen.getByText(/ログインしていなくても届きます。/u)).toBeVisible();
+    await expect.element(screen.getByRole("link", { name: "ログイン" })).not.toBeInTheDocument();
+    await expect.element(screen.getByText(/ログインするか、ゲストで/u)).not.toBeInTheDocument();
+    await screen
+      .getByRole("button", { name: special ? "開始を知らせる" : "毎週の開始を知らせる" })
+      .click();
+    await expect.poll(() => vi.mocked(invalidateAll).mock.calls.length).toBe(1);
+    expect(requestPermission).toHaveBeenCalledBefore(vi.mocked(createGuestSession));
+    expect(createGuestSession).toHaveBeenCalledBefore(vi.mocked(setGames));
+    expect(setGames).toHaveBeenCalledBefore(vi.mocked(invalidateAll));
+  },
+);
+
+test("通知設定でもログインの案内なしにゲストで大会の通知を保存できる", async () => {
+  const screen = await settings(key, false);
+  const card = screen.getByRole("group", { name: "ブラウザ通知（この端末）" });
+  await expect.element(card.getByRole("link", { name: "ログイン" })).not.toBeInTheDocument();
+  await expect.element(card.getByText(/ログインするか、ゲストで/u)).not.toBeInTheDocument();
+  const radio = card
+    .getByRole("group", { name: /四人将棋大会の開始/u })
+    .getByRole("radio", { name: "オン" });
+  await radio.click();
+  await expect.poll(() => vi.mocked(invalidateAll).mock.calls.length).toBe(1);
+  expect(requestPermission).toHaveBeenCalledBefore(vi.mocked(createGuestSession));
+  expect(createGuestSession).toHaveBeenCalledBefore(vi.mocked(setGames));
+  expect(setGames).toHaveBeenCalledBefore(vi.mocked(invalidateAll));
+  await expect.element(radio).toBeChecked();
+});
+
+test.each(["default", "denied"] as const)("許可が %s ならゲストを作らない", async (permission) => {
+  requestPermission.mockResolvedValue(permission);
+  const screen = await settings(key, false);
+  const shogi = screen.getByRole("group", { name: /四人将棋大会の開始/u });
+  await shogi.getByRole("radio", { name: "オン" }).click();
+  await expect.element(shogi.getByRole("radio", { name: "オフ" })).toBeChecked();
+  expect(requestPermission).toHaveBeenCalledOnce();
+  expect(createGuestSession).not.toHaveBeenCalled();
+  expect(setGames).not.toHaveBeenCalled();
+});
+
+test("ゲストを作れなかった場合は購読せずにエラーを表示する", async () => {
+  vi.mocked(createGuestSession).mockResolvedValue(new Response(null, { status: 503 }));
+  const screen = await settings(key, false);
+  const shogi = screen.getByRole("group", { name: /四人将棋大会の開始/u });
+  await shogi.getByRole("radio", { name: "オン" }).click();
   await expect
-    .element(tournament.getByRole("button", { name: "毎週の開始を知らせる" }))
-    .toBeDisabled();
-  await expect
-    .element(tournament.getByRole("link", { name: "ログイン" }))
-    .toHaveAttribute("href", loginUrl);
-  const settingsPage = await settings(key, false);
-  const card = settingsPage.getByRole("group", { name: "ブラウザ通知（この端末）" });
-  await expect
-    .element(card.getByText("ログインするか、ゲストで遊び始めると大会の開始の通知を選べます。"))
-    .toBeVisible();
-  await expect
-    .element(card.getByRole("link", { name: "ログイン" }))
-    .toHaveAttribute("href", "/login?returnTo=%2Fsettings%2Fnotifications");
-  const shogi = card.getByRole("group", { name: /四人将棋大会の開始/u });
-  await expect.element(shogi.getByRole("radio", { name: "オン" })).toBeDisabled();
+    .element(screen.getByRole("alert"))
+    .toHaveTextContent("通知の設定を保存できませんでした。");
+  await expect.element(shogi.getByRole("radio", { name: "オフ" })).toBeChecked();
+  expect(setGames).not.toHaveBeenCalled();
+  expect(invalidateAll).not.toHaveBeenCalled();
 });
 
 test("ルームの通知を許可しなければオフに戻す", async () => {

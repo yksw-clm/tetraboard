@@ -71,7 +71,7 @@
 </div>
 
 {#key data.vapidPublicKey}
-  <PushSettings publicKey={data.vapidPublicKey} canSave={data.canSave} />
+  <PushSettings publicKey={data.vapidPublicKey} hasSession={data.canSave} />
 {/key}
 
 <style>
