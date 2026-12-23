@@ -34,8 +34,7 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     gateName: `tetraboard-${environment}-gate`,
     realtimeName,
     avatarUploads: environment === "prod" ? ("closed" as const) : ("open" as const),
-    // ステージングは Stripe の試験モードで、申し込みから解約までを通して確かめるために開く（TB-135）。
-    premiumCheckout: staging ? ("open" as const) : ("closed" as const),
+    premiumCheckout: "closed" as const,
     imageBucket: `tetraboard-${environment}-images`,
     gameRoom: { worker: realtimeName, exportName: "GameRoom" },
     matchQueue: { worker: realtimeName, exportName: "MatchQueue" },
