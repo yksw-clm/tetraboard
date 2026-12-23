@@ -38,6 +38,8 @@ export function badgeNoticeEligible(snapshot: RoomSnapshot): boolean {
     snapshot.yourSeat !== null &&
     snapshot.outcome !== null &&
     snapshot.outcome.placements.every(({ team }) => team === undefined) &&
-    (snapshot.rated !== null || snapshot.seats.every((seat) => seat?.kind !== "cpu"))
+    (snapshot.rated !== null ||
+      snapshot.tournament !== null ||
+      snapshot.seats.every((seat) => seat?.kind !== "cpu"))
   );
 }

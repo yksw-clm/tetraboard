@@ -27,14 +27,15 @@ function match(
     account = own,
     secondAccount = "badge-rival-1",
     id = `badge-${at}`,
+    tournamentId = null as string | null,
   } = {},
 ) {
   return [
     env.DB.prepare(`
       INSERT INTO matches (id, public_id, room_id, game_id, rules_version, settings,
-        seat_count, started_at, ended_at, outcome_detail, rated)
-      VALUES (?, ?, ?, ?, 1, '{}', ?, 0, ?, '{}', ?)
-    `).bind(id, `public-${id}`, room, game, players, at, rated),
+        seat_count, started_at, ended_at, outcome_detail, rated, tournament_id)
+      VALUES (?, ?, ?, ?, 1, '{}', ?, 0, ?, '{}', ?, ?)
+    `).bind(id, `public-${id}`, room, game, players, at, rated, tournamentId),
     ...Array.from({ length: players }, (_, seat) => {
       const isCpu = cpu && seat === 1;
       return env.DB.prepare(`
@@ -147,6 +148,62 @@ test("統合元の局を含め、両方の席がある局は席番号の小さ�
   expect(await badges(4)).toEqual([]);
   // 同じ時刻は時点の集計に含む。最後の局の増え分は id と本人の最小席で選ぶ。
   expect(await badges("same-time")).toEqual([{ kind: "wins", tier: 1, count: 3 }]);
+});
+
+test("本人と統合元の大会参加を、点の付いた最初の局で一度だけ数える", async () => {
+  const account = "badge-tournament-self";
+  const merged = "badge-tournament-merged";
+  const tournaments = Array.from({ length: 7 }, (_, i) => `badge-tournament-${i + 1}`);
+  const [first, second, third, fourth, fifth, finalized, otherGame] = tournaments;
+  const points = [
+    ["badge-1", merged, first],
+    ["badge-1b", account, first],
+    ["badge-3", account, second],
+    ["badge-4", account, third],
+    ["badge-5", account, fourth],
+    ["badge-6", account, otherGame],
+    ["badge-7", account, fifth],
+  ] as const;
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(account),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(merged, account),
+    ...tournaments.map((id, i) =>
+      env.DB.prepare(`
+        INSERT INTO tournaments (id, number, game_id, kind, starts_at, ends_at, settings,
+          finalized_at, created_at)
+        VALUES (?, ?, ?, 'special', 0, 100, '{}', ?, 0)
+      `).bind(
+        id,
+        i + 1,
+        id === otherGame ? "four-reversi" : "four-shogi",
+        id === finalized ? 1 : null,
+      ),
+    ),
+    ...match(1, { account: merged, tournamentId: first!, cpu: true }),
+    ...match(1, { account, tournamentId: first!, room: "round-two", id: "badge-1b" }),
+    ...match(2, { account, tournamentId: finalized! }),
+    ...match(3, { account, tournamentId: second! }),
+    ...match(4, { account, tournamentId: third!, cpu: true }),
+    ...match(5, { account, tournamentId: fourth! }),
+    ...match(6, { account, tournamentId: otherGame!, game: "four-reversi" }),
+    ...match(7, { account, tournamentId: fifth! }),
+    ...points.map(([id, player, tournamentId]) =>
+      env.DB.prepare(`
+        INSERT INTO tournament_points (match_id, account_id, tournament_id, rank, units)
+        VALUES (?, ?, ?, 2, 12)
+      `).bind(id, player, tournamentId),
+    ),
+  ]);
+
+  expect(await badges(1, account)).toEqual([{ kind: "tournaments", tier: 1, count: 1 }]);
+  expect(await badges("round-two", account)).toEqual([]);
+  expect(await badges(2, account)).toEqual([]);
+  expect(await badges(4, account)).toEqual(games(1, 5));
+  expect(await badges(6, account)).toEqual([{ kind: "tournaments", tier: 1, count: 1 }]);
+  const earned = await badges(7, account);
+  expect(earned).toEqual([{ kind: "tournaments", tier: 2, count: 5 }]);
+  const mypage = await readMypage(env.DB, account);
+  expect(badgeCounts("four-shogi", mypage).tournaments).toBe(earned[0]?.count);
 });
 
 test("API はゲストのセッションを受け付け、保存しないレスポンスを返す", async () => {

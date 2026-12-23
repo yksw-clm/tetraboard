@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { badgeCountCaps, badgeNoticeEligible, badgeRaises, type BadgeDelta } from "./notice.ts";
 
-const counts: BadgeDelta = { games: 0, wins: 0, knockouts: 0, perfect: 0 };
+const counts: BadgeDelta = { games: 0, wins: 0, knockouts: 0, perfect: 0, tournaments: 0 };
 
 test("対局数は 5、20、100 局で段が上がり、それ以降は出さない", () => {
   for (const [games, tier, next] of [
@@ -31,6 +31,16 @@ test("撃破が複数増えたときは、またいだ目標の段を一度だ�
     ]);
   }
   expect(badgeRaises("four-shogi", { ...counts, knockouts: 53 }, delta)).toEqual([]);
+});
+
+test("大会参加は四人将棋と四人リバーシだけで、1・5・20 回で上がる", () => {
+  const delta = { ...counts, tournaments: 1 };
+  expect(badgeCountCaps("four-reversi", delta)).toEqual({ tournaments: 21 });
+  expect(badgeCountCaps("reversi", delta)).toEqual({});
+  expect(badgeRaises("four-shogi", { ...counts, tournaments: 5 }, delta)).toEqual([
+    expect.objectContaining({ count: 5, tier: 2 }),
+  ]);
+  expect(badgeRaises("four-shogi", { ...counts, tournaments: 6 }, delta)).toEqual([]);
 });
 
 test("4 人のゲームの優勝と 2 人のゲームの勝利で目標が違う", () => {
@@ -70,7 +80,7 @@ const snapshot: RoomSnapshot = {
   },
 };
 
-test("本人のシングルスの終局で、対人戦またはレート戦なら読む", () => {
+test("本人のシングルスの終局で、対人戦・レート戦・大会なら読む", () => {
   const seats = [snapshot.seats[0]!, { kind: "cpu", level: 1 } as const];
   expect(badgeNoticeEligible(snapshot)).toBe(true);
   expect(badgeNoticeEligible({ ...snapshot, yourSeat: null })).toBe(false);
@@ -95,6 +105,20 @@ test("本人のシングルスの終局で、対人戦またはレート戦な�
         saved: true,
         seats: [],
         result: null,
+      },
+    }),
+  ).toBe(true);
+  expect(
+    badgeNoticeEligible({
+      ...snapshot,
+      seats,
+      tournament: {
+        tournamentId: "winter",
+        endsAt: 0,
+        startDeadline: null,
+        aborted: false,
+        saved: true,
+        youReplaced: false,
       },
     }),
   ).toBe(true);

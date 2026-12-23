@@ -63,6 +63,14 @@
     margin-block-start: 0;
     opacity: 1;
   }
+  /* 部品と結果が同じ描画までに届いた場合も、高さ 0 から広げる。 */
+  @starting-style {
+    .earned {
+      grid-template-rows: 0fr;
+      margin-block-start: calc(-1 * var(--result-gap, 0px));
+      opacity: 0;
+    }
+  }
   .clip {
     min-height: 0;
     overflow: hidden;

@@ -955,11 +955,11 @@ test("バッジは保存後の対象局だけで読み、結果を開き直し�
       { seat: 1, rank: 2 },
     ],
   };
-  const finishedMatch = { ...snapshot, gameId: "reversi", status: "finished", outcome } as const;
+  const finishedMatch = { ...snapshot, gameId: "four-shogi", status: "finished", outcome } as const;
   const fetchBadges = vi.mocked(fetch).mockImplementation(async () =>
     Response.json({
-      gameId: "reversi",
-      badges: [{ kind: "games", tier: 1, count: 5 }],
+      gameId: "four-shogi",
+      badges: [{ kind: "tournaments", tier: 1, count: 1 }],
     }),
   );
   const requests = () =>
@@ -1007,11 +1007,28 @@ test("バッジは保存後の対象局だけで読み、結果を開き直し�
   });
   expect(requests()).toHaveLength(0);
 
-  await screen.rerender({ practice: undefined });
-  expect(requests()).toHaveLength(1);
-  await expect.element(dialog.getByRole("button", { name: /バッジを獲得/ })).toBeVisible();
+  await screen.rerender({
+    practice: undefined,
+    snapshot: {
+      ...finishedMatch,
+      seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }],
+      tournament: {
+        tournamentId: "winter",
+        endsAt: 0,
+        startDeadline: null,
+        aborted: false,
+        saved: true,
+        youReplaced: false,
+      },
+    },
+  });
+  await expect
+    .element(dialog.getByRole("button", { name: /バッジを獲得 四人将棋 大会参加 星1/ }))
+    .toBeVisible();
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await screen.getByRole("button", { name: "結果を見る" }).click();
-  await expect.element(dialog.getByRole("button", { name: /バッジを獲得/ })).toBeVisible();
+  await expect
+    .element(dialog.getByRole("button", { name: /バッジを獲得 四人将棋 大会参加 星1/ }))
+    .toBeVisible();
   expect(requests()).toHaveLength(1);
 });

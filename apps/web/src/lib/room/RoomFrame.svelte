@@ -2,7 +2,7 @@
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { SvelteMap } from "svelte/reactivity";
   import { playerProfile, type PlayerProfile } from "#lib/profile/players.ts";
-  import { onMount, untrack, type Snippet } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import { openedByKeyboard } from "@tetraboard/ui/keyboard";
   import type { ChatMessage, ChatStampId, RoomSnapshot } from "@tetraboard/realtime-api";
   import ChatPanel from "#lib/chat/ChatPanel.svelte";
@@ -12,7 +12,8 @@
   import ChatSheet from "#lib/chat/ChatSheet.svelte";
   import ChatToast from "#lib/chat/ChatToast.svelte";
   import { stampText } from "#lib/chat/stamps.ts";
-  import ReportSheet from "#lib/report/ReportSheet.svelte";
+  import Button from "@tetraboard/ui/Button";
+  import Sheet from "@tetraboard/ui/Sheet";
   import { reportTargets, type ReportTarget } from "#lib/report/targets.ts";
   import LeaveDialog from "./LeaveDialog.svelte";
   import ResignDialog from "./ResignDialog.svelte";
@@ -30,10 +31,8 @@
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
   import ResultSheet from "./ResultSheet.svelte";
-  import BadgeNotice from "#lib/badges/BadgeNotice.svelte";
   import type { BadgeProgress } from "#lib/badges/catalog.ts";
   import { badgeNoticeEligible } from "#lib/badges/notice.ts";
-  import { readEarnedBadges } from "#lib/badges/notice-client.ts";
   import { resultText } from "#lib/games/shared/result-text.ts";
   import RatedEliminationSheet from "./RatedEliminationSheet.svelte";
   import type { GameView } from "./game-view";
@@ -178,6 +177,7 @@
   const statusReady = $derived(waiting && !closed && ownSeat !== null && !fixedSeats);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
+  let BadgeNotice = $state<typeof import("#lib/badges/BadgeNotice.svelte").default>();
   let earnedBadges = $state.raw<BadgeProgress[]>([]);
   let badgeNoticeRequested = false;
   const playing = $derived(snapshot?.status === "playing");
@@ -192,9 +192,20 @@
     if (!canReadBadgeNotice || badgeNoticeRequested) return;
     badgeNoticeRequested = true;
     const request = new AbortController();
-    void readEarnedBadges(roomId, request.signal).then((badges) => {
-      if (!request.signal.aborted) earnedBadges = badges;
+    const component = import("#lib/badges/BadgeNotice.svelte").then(async ({ default: Notice }) => {
+      if (request.signal.aborted) return;
+      BadgeNotice = Notice;
+      await tick();
     });
+    const badges = import("#lib/badges/notice-client.ts").then(({ readEarnedBadges }) =>
+      request.signal.aborted ? [] : readEarnedBadges(roomId, request.signal),
+    );
+    void Promise.all([component, badges]).then(
+      ([, earned]) => {
+        if (!request.signal.aborted) earnedBadges = earned;
+      },
+      () => request.abort(),
+    );
     return () => request.abort();
   });
   const myTurn = $derived(ownSeat !== null && !!snapshot?.pendingSeats.includes(ownSeat));
@@ -395,6 +406,11 @@
     reporting = true;
   }
 
+  function closeReport() {
+    reporting = false;
+    reportInitial = undefined;
+  }
+
   function leaveFromHeader() {
     if (leaving) return;
     if (confirmLeave) leave = true;
@@ -561,7 +577,7 @@
   {#if resultOpen && result && snapshot?.outcome}
     {@const badgeGame = lobbyGame(snapshot.gameId)}
     {#snippet notice()}
-      {#if badgeGame && (canReadBadgeNotice || earnedBadges.length)}
+      {#if BadgeNotice && badgeGame && (canReadBadgeNotice || earnedBadges.length)}
         <BadgeNotice gameId={badgeGame.id} badges={earnedBadges} />
       {/if}
     {/snippet}
@@ -630,15 +646,19 @@
 {/if}
 
 {#if reporting && snapshot}
-  <ReportSheet
-    {roomId}
-    targets={reportTargets(snapshot, players)}
-    initial={reportInitial}
-    close={() => {
-      reporting = false;
-      reportInitial = undefined;
-    }}
-  />
+  {#await import("#lib/report/ReportSheet.svelte") then { default: ReportSheet }}
+    <ReportSheet
+      {roomId}
+      targets={reportTargets(snapshot, players)}
+      initial={reportInitial}
+      close={closeReport}
+    />
+  {:catch}
+    <Sheet label="通報する" close={closeReport}>
+      <p>通報画面を読み込めませんでした。</p>
+      <Button onclick={closeReport}>閉じる</Button>
+    </Sheet>
+  {/await}
 {/if}
 {#if leave && confirmLeave}
   <LeaveDialog
