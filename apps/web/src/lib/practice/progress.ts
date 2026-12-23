@@ -1,4 +1,4 @@
-import { gameVersion, type RoomSnapshot } from "@tetraboard/realtime-api";
+import { CPU_FAST_MOVE_GAP_MS, gameVersion, type RoomSnapshot } from "@tetraboard/realtime-api";
 import { practiceCpu } from "./cpu";
 import {
   actAtSeat,
@@ -68,7 +68,8 @@ export function practiceProgress(
 
     if (answer) {
       const { since } = answer.turn;
-      cpuTimer = setTimeout(play, Math.max(0, since + (ownOut ? 0 : 1000) - Date.now()));
+      const gap = ownOut ? CPU_FAST_MOVE_GAP_MS : 1000;
+      cpuTimer = setTimeout(play, Math.max(0, since + gap - Date.now()));
     } else if (!thinking) {
       const pending = [...turns.keys()].toSorted((a, b) => a - b);
       const seat = pending.find((candidate) => !turns.get(candidate)?.failed);

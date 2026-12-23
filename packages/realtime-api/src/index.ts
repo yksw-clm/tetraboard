@@ -16,6 +16,8 @@ export function parseRoomName(input: unknown): string | null {
   return parsePlainText(input, 20);
 }
 
+export const CPU_FAST_MOVE_GAP_MS = 500;
+
 export const CHAT_TEXT_MAX = 100;
 export const CHAT_INTERVAL_MS = 3000;
 
