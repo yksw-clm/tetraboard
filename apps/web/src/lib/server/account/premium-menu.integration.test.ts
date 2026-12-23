@@ -2,7 +2,7 @@ import { env, withEnv } from "cloudflare:workers";
 import { afterEach, expect, test, vi } from "vitest";
 import { countD1Trips } from "../../../../test/d1-trips";
 import { load } from "../../../routes/(app)/+layout.server";
-import { getAccount } from "./account";
+import { getAccount, getAccountWithPremium } from "./account";
 import type { Session } from "./session";
 
 vi.mock("#lib/premium/perks.ts", async (importOriginal) => {
@@ -65,6 +65,13 @@ test("アカウントとメニューの状態を同じ D1 の往復で読み、�
     .bind(accountId, now, now + 60_000)
     .run();
   expect(await menu(false)).toBe("member");
+  expect((await getAccountWithPremium(env.DB, member, now)).account).toEqual({
+    ...account,
+    premium: true,
+  });
+  expect(
+    (await getAccountWithPremium(env.DB, member, now + 8 * 24 * 60 * 60 * 1000)).account,
+  ).toEqual(account);
   for (const status of ["past_due", "unpaid", "paused"]) {
     await env.DB.prepare("UPDATE premium_subscriptions SET status = ? WHERE account_id = ?")
       .bind(status, accountId)

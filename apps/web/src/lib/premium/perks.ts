@@ -26,12 +26,11 @@ export const premiumPerks: readonly PremiumPerk[] = [
     ready: true,
   },
   {
-    // TODO(TB-138): 特典の公開時に ready を true にする。
     id: "gold",
-    title: "金色の枠と印",
-    body: "アイコンに金色の枠と Premium の印が付きます。",
+    title: "金色の枠",
+    body: "アイコンのまわりに磨いた金の枠が付き、ときどき光ります。ほかの人の画面でも見えます。",
     art: "gold",
-    ready: false,
+    ready: true,
   },
   {
     id: "shogi-skin",

@@ -38,7 +38,14 @@ test.each([375, 390])("%ipx で長い名前や日時がカードからはみ出�
             endedAt: Date.UTC(2025, 11, 21),
             opponents: [
               { seat: 1, kind: "human", name: "ゲスト1234" },
-              { seat: 2, kind: "human", name: longName, accountId: "friend", mate: true },
+              {
+                seat: 2,
+                kind: "human",
+                name: longName,
+                accountId: "friend",
+                mate: true,
+                premium: true,
+              },
               { seat: 3, kind: "cpu", name: "CPU（つよい）" },
             ],
           },
@@ -54,6 +61,12 @@ test.each([375, 390])("%ipx で長い名前や日時がカードからはみ出�
   const first = container.getByText("ゲスト1234", { exact: true }).element();
   const long = container.getByText(longName, { exact: true }).element();
   const cpu = container.getByText("CPU（つよい）", { exact: true }).element();
+  const ring = opponents.querySelector(".ring")!.getBoundingClientRect();
+  expect(ring.left).toBeGreaterThanOrEqual(opponents.getBoundingClientRect().left);
+  expect(ring.right).toBeLessThan(long.getBoundingClientRect().left);
+  await expect
+    .element(container.getByRole("link", { name: /（Premium）/ }))
+    .toHaveAttribute("href", "/users/friend");
   const time = container.getByText("2025年12月21日 09:00", { exact: true }).element();
   expect(getComputedStyle(time).whiteSpace).toBe("nowrap");
   expect(time.getBoundingClientRect().right).toBeLessThanOrEqual(bounds.right);

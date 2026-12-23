@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import Avatar from "@tetraboard/ui/Avatar";
   import type { RatedRoomInfo } from "@tetraboard/realtime-api";
   import { avatarImage } from "#lib/profile/avatars.ts";
@@ -30,13 +31,18 @@
         {@const chair = chairs[seat]}
         {@const rating = ratings[seat]}
         {#if chair && chair.kind !== "empty"}
+          {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
           <div class="card" class:mine={chair.kind === "self"}>
             <Avatar
+              ringSpace
+              {premium}
               kind={chair.kind === "cpu" ? "cpu" : "human"}
               {...avatarImage(chair.kind === "cpu" ? undefined : chair.avatar)}
             />
             <div class="identity">
-              <strong>{chair.kind === "cpu" ? "CPU" : chairName(chair)}</strong>
+              <strong>
+                {chair.kind === "cpu" ? "CPU" : chairName(chair)}<PremiumNameSuffix {premium} />
+              </strong>
               {#if rating}<RatingBadge {rating} />{/if}
             </div>
           </div>
@@ -90,8 +96,8 @@
     display: grid;
     align-content: center;
     justify-items: center;
-    gap: var(--s2);
-    padding: var(--s3) var(--s2);
+    gap: var(--s1);
+    padding: var(--s2);
     border-radius: var(--r-panel);
     background: var(--c-row);
     --avatar-size: 56px;

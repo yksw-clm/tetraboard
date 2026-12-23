@@ -96,10 +96,10 @@
       <li class="notice">まだ発言はありません。</li>
     {/if}
     {#each messages as message (message.id)}
-      {@const { name, avatar } = playerProfile(message.playerId, players)}
+      {@const { name, avatar, premium } = playerProfile(message.playerId, players)}
       <li class="message" class:own={message.playerId === playerId}>
         <div class="byline">
-          <Avatar {...avatarImage(avatar)} />
+          <Avatar ringSpace {premium} {...avatarImage(avatar)} />
           <strong><FitText text={name} /></strong>
           <time datetime={new Date(message.sentAt).toISOString()}>
             {clock.format(message.sentAt)}
