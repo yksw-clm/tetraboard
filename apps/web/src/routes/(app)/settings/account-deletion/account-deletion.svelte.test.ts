@@ -91,7 +91,7 @@ test("Premium の契約を止められなかったときは、退会していな
   await expect
     .element(screen.getByRole("alert"))
     .toHaveTextContent(
-      "Premium の契約を止められなかったため、退会していません。時間をおいてもう一度お試しください。",
+      "Premium の契約を止められたか確かめられなかったため、退会していません。もう一度お試しください。",
     );
   await expect
     .element(screen.getByRole("heading", { name: "退会しました" }))

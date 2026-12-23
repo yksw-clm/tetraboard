@@ -87,7 +87,7 @@ export function fakeStripe() {
       const key = headers.get("Idempotency-Key");
       const params = new URLSearchParams(body);
       if (path === "/v1/customers" && key) {
-        const customer = createdCustomers.get(key) ?? `cus_fake${customers.size + 1}`;
+        const customer = createdCustomers.get(key) ?? `cus_fake${createdCustomers.size + 1}`;
         createdCustomers.set(key, customer);
         customers.set(customer, { id: customer });
         return Response.json({ id: customer });

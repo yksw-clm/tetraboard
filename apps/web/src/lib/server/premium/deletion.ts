@@ -41,7 +41,7 @@ async function expireOpenCheckouts(stripe: Stripe, customer: string) {
       if (id) await stripe.post(`/v1/checkout/sessions/${id}/expire`, {}).catch(() => {});
     }
   } catch (error) {
-    if (!missing(error)) logError("premium_deletion_failed", { code: "checkout" });
+    if (!missing(error)) logError("premium_deletion_checkout_failed", {});
   }
 }
 
@@ -64,7 +64,7 @@ export async function stopPremiumBeforeDeletion({
   if (customers.length === 0) return true;
   const config = premiumConfig(env, { quiet: true });
   if (!config.ok) {
-    logError("premium_deletion_failed", { code: config.code });
+    logError("premium_deletion_refused", { code: config.code });
     return false;
   }
   const stripe = createStripe({
@@ -85,7 +85,7 @@ export async function stopPremiumBeforeDeletion({
     }
     return true;
   } catch (error) {
-    logError("premium_deletion_failed", {
+    logError("premium_deletion_refused", {
       status: error instanceof StripeApiError ? error.status : 500,
     });
     return false;

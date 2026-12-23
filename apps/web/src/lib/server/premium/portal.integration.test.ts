@@ -18,6 +18,7 @@ const stripePortal = { status: 303, location: "https://billing.stripe.com/p/sess
 
 function setup({ open = false, configured = true, allowed = true } = {}) {
   const fake = fakeStripe();
+  fake.customers.set("cus_portal", { id: "cus_portal" });
   vi.stubGlobal("fetch", fake.fetch);
   const limit = vi.fn<RateLimit["limit"]>(async () => ({ success: allowed }));
   const testEnv = {
@@ -92,9 +93,11 @@ test("受付を閉じていても設定に契約が出て Stripe のポータル
   });
   await expect(portal()).rejects.toMatchObject(stripePortal);
   expect(limit).toHaveBeenCalledExactlyOnceWith({ key: `premium:${accountId}` });
-  expect(fake.requests).toHaveLength(1);
-  expect(fake.requests[0]).toMatchObject({ method: "POST", path: "/v1/billing_portal/sessions" });
-  const body = new URLSearchParams(fake.requests[0]?.body);
+  expect(fake.requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+    "GET /v1/customers/cus_portal",
+    "POST /v1/billing_portal/sessions",
+  ]);
+  const body = new URLSearchParams(fake.requests[1]?.body);
   expect(body.get("customer")).toBe("cus_portal");
   expect(body.get("return_url")).toBe("https://example.test/settings");
 });
@@ -115,7 +118,10 @@ test("利用停止中も契約を見てポータルへ移動できるが、新�
     status: 403,
     data: { code: "account_suspended" },
   });
-  expect(fake.requests.map(({ path }) => path)).toEqual(["/v1/billing_portal/sessions"]);
+  expect(fake.requests.map(({ path }) => path)).toEqual([
+    "/v1/customers/cus_portal",
+    "/v1/billing_portal/sessions",
+  ]);
 });
 
 test("顧客なしと設定なしは 404、未ログインはログイン画面へ送る", async () => {

@@ -52,7 +52,7 @@
         error = "ルームの席にいる間は退会できません。ルームを出てから、もう一度お試しください。";
       } else if (response.status === 503) {
         error =
-          "Premium の契約を止められなかったため、退会していません。時間をおいてもう一度お試しください。";
+          "Premium の契約を止められたか確かめられなかったため、退会していません。もう一度お試しください。";
       } else {
         throw new Error("Account deletion failed");
       }

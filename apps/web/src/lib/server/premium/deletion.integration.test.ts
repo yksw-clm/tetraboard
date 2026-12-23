@@ -177,11 +177,29 @@ test("Stripe の顧客を消せないときや設定がないときは退会を�
   expect((await remove(cookie)).status).toBe(503);
   expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "active" });
   expect(await exists(accountId)).toBe(true);
-  expect(log).toHaveBeenCalledWith({ event: "premium_deletion_failed", code: "missing" });
-  expect(log).toHaveBeenCalledWith({ event: "premium_deletion_failed", status: 500 });
+  expect(log).toHaveBeenCalledWith({ event: "premium_deletion_refused", code: "missing" });
+  expect(log).toHaveBeenCalledWith({ event: "premium_deletion_refused", status: 500 });
 
   expect((await remove(cookie)).status).toBe(204);
   expect(fake.subscriptions.get(subscriptionId)).toMatchObject({ status: "canceled" });
+  expect(fake.refunds.size).toBe(0);
+  expect(await exists(accountId)).toBe(false);
+});
+
+test("Stripe では顧客が消えたのに応答が届かなかったら断り、押し直すと退会する", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { fake, remove } = setup();
+  const { cookie, accountId } = await member("premium-deletion-lost");
+  prepareStripe(fake, "active");
+  // Stripe では消えたが、応答は失敗として届いた場合。
+  fake.customers.delete(customer);
+  fake.respondNext(
+    Response.json({ error: { type: "api_error" } }, { status: 500 }),
+    `/v1/customers/${customer}`,
+  );
+  expect((await remove(cookie)).status).toBe(503);
+  expect(await exists(accountId)).toBe(true);
+  expect((await remove(cookie)).status).toBe(204);
   expect(fake.refunds.size).toBe(0);
   expect(await exists(accountId)).toBe(false);
 });
