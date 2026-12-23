@@ -1,8 +1,16 @@
 import { expect, test } from "vitest";
 import { render } from "vitest-browser-svelte";
 import HandStand from "./HandStand.svelte";
+import LookFixture from "./LookFixture.test.svelte";
+import { shogiLook } from "./look";
 // oxlint-disable-next-line import/no-unassigned-import -- 駒台の余白と枠に、実際の画面と同じトークンを使う。
 import "@tetraboard/ui/tokens.css";
+
+test("ダークの駒台は持ち駒の枚数を明るい地の丸で描く", async () => {
+  const screen = await render(LookFixture, { look: shogiLook("dark") });
+  const count = screen.getByRole("button", { name: "歩 1枚" }).element().querySelector("span")!;
+  expect(getComputedStyle(count).backgroundColor).toBe("rgb(242, 242, 242)");
+});
 
 // 駒台の駒の大きさは、コンテナクエリの単位（cqmin、cqmax）で決まる（ADR 0018、0020）。
 // ブラウザで効き方が分かれやすいので、描いた大きさで確かめる。

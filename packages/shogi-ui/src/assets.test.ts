@@ -21,8 +21,11 @@ function webpDimensions(bytes: Buffer): [width: number, height: number] {
   }
 }
 
-test("駒のスプライトは 560 × 296 で 80,000 バイト以下", () => {
-  const pieces = readFileSync(new URL("../assets/pieces.webp", import.meta.url));
-  expect(webpDimensions(pieces)).toEqual([560, 296]);
-  expect(pieces.length).toBeLessThanOrEqual(80_000);
-});
+test.each(["pieces.webp", "pieces-clear.webp", "pieces-dark.webp", "pieces-futamoji.webp"])(
+  "%s は 560 × 296 で 80,000 バイト以下",
+  (filename) => {
+    const pieces = readFileSync(new URL(`../assets/${filename}`, import.meta.url));
+    expect(webpDimensions(pieces)).toEqual([560, 296]);
+    expect(pieces.length).toBeLessThanOrEqual(80_000);
+  },
+);
