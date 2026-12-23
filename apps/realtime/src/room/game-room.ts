@@ -1269,6 +1269,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         if (roomId === null) throw new Error("レート戦のルーム ID がありません");
         rated = await this.#prepareRatedMatch(room.rated, roomId, match.id, gameId, now);
       }
+      const eventsJson = "[" + events.map(({ event }) => event).join(",") + "]";
+      const archivedEvents = room.game.knockouts || room.game.tactics ? JSON.parse(eventsJson) : [];
       await archiveMatch(this.env.DB, {
         ...(rated === undefined ? {} : { rated }),
         id: match.id,
@@ -1285,14 +1287,12 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         startedAt: match.started_at,
         endedAt: match.ended_at,
         settingsJson: settings,
-        eventsJson: "[" + events.map(({ event }) => event).join(",") + "]",
+        eventsJson,
         players: room.matchPlayers,
         turnOrder: room.game.turnOrder?.(room.state) ?? null,
-        knockouts:
-          room.game.knockouts?.(
-            room.state,
-            events.map(({ event }) => JSON.parse(event)),
-          ) ?? null,
+        knockouts: room.game.knockouts?.(room.state, archivedEvents) ?? null,
+        tactics:
+          room.game.tactics?.({ settings: JSON.parse(settings), events: archivedEvents }) ?? null,
         outcome,
       });
     } catch (error) {

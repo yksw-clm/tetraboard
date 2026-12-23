@@ -1,9 +1,11 @@
+import { readTactics } from "./tactics.ts";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import { env, withEnv } from "cloudflare:workers";
 import { expect, test, vi } from "vitest";
 import { countD1Trips } from "../../../../test/d1-trips.ts";
 import type { MatchPage } from "#lib/mypage/records.ts";
 import { GET } from "../../../routes/api/account/matches/+server";
+import { GET as getAccountTactics } from "../../../routes/api/account/tactics/+server";
 import { GET as getPublicMatches } from "../../../routes/api/users/[id]/matches/+server";
 import type { Session } from "./session";
 import { readMypage, readRecentMatches } from "./mypage";
@@ -596,4 +598,59 @@ test("統合元と本人が参加した大会をゲームごとに重複なく�
     { gameId: "four-reversi", count: 1 },
     { gameId: "four-shogi", count: 2 },
   ]);
+function tacticsRequest(session: Session | null) {
+  return getAccountTactics({
+    locals: { session },
+    setHeaders: (values) => expect(values["Cache-Control"]).toBe("no-store"),
+  } as Parameters<typeof getAccountTactics>[0]);
+}
+
+test("戦法は本人と統合元の数えるシングルスだけを順位ごとに集計する", async () => {
+  const own = "tactics-self";
+  const source = "tactics-merged";
+  const rivals = [
+    person("tactics-rival1", 1),
+    person("tactics-rival2", 2),
+    person("tactics-rival3", 4),
+  ];
+  const ownWithCpu = [person(own, 1), cpu(2), cpu(3), cpu(4)];
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(own),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, own),
+    ...saveMatch("tactics-merged-human", 1, [person(source, 2), ...rivals]),
+    ...saveMatch("tactics-unrated-cpu", 2, ownWithCpu),
+    ...saveMatch("tactics-rated-cpu", 3, ownWithCpu, "four-shogi", 1),
+    ...saveMatch("tactics-tournament", 4, [person(own, 4), cpu(1), cpu(2), cpu(3)]),
+    ...saveMatch("tactics-no-mask", 5, [person(own, 3), ...rivals]),
+    ...saveMatch("tactics-invalid-rank", 6, [person(own, 5), ...rivals]),
+    ...saveMatch(
+      "tactics-teams",
+      7,
+      [person(own, 1, 0), person("other", 2, 1), cpu(1), cpu(2)],
+      "four-shogi",
+      1,
+    ),
+    env.DB.prepare("UPDATE matches SET tournament_id = 'cup' WHERE id = 'tactics-tournament'"),
+    env.DB.prepare(`
+      UPDATE match_players SET tactics = CASE match_id
+        WHEN 'tactics-merged-human' THEN CASE seat WHEN 0 THEN 5 ELSE 8 END
+        WHEN 'tactics-rated-cpu' THEN 1
+        WHEN 'tactics-tournament' THEN 4
+        WHEN 'tactics-unrated-cpu' THEN 2
+        WHEN 'tactics-invalid-rank' THEN 16
+        WHEN 'tactics-teams' THEN 32
+      END WHERE match_id LIKE 'tactics-%'
+    `),
+  ]);
+  expect(await readTactics(env.DB, own)).toEqual([
+    { id: "tenshukaku", ranks: [1, 1, 0, 0] },
+    { id: "e-shape", ranks: [0, 1, 0, 1] },
+  ]);
+  const response = await tacticsRequest({
+    accountId: own,
+    tokenHash: "test-session",
+    suspension: null,
+  });
+  expect(await response.json()).toEqual({ used: ["tenshukaku", "e-shape"] });
+  await expect(tacticsRequest(null)).rejects.toMatchObject({ status: 401 });
 });

@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 一部を [0187](0187-count-ranking.md) で変更: 終局の保存に集計の文と `matches.tallied` を追加
+- 一部を [0188](0188-tactics-dex.md) で変更: `match_players` に席ごとの戦法を持つ `tactics` 列を足す
 - 一部を [0089](0089-monitoring.md) で変更: D1 に長く書けないときの知らせ
 - 一部を [0014](0014-room-cpu-seats.md) で変更: D1 の `match_players` に `cpu_level` を足し、CPU の席を `kind = 'cpu'` で保存する。Alarm で CPU の手も打つ
 - 一部を [0016](0016-staging-deploy.md) で変更: 決定 1 の `DB` の D1 の名前（`staging` は `tetraboard-staging`、`production` は `tetraboard-prod`。開発とテストは `tetraboard` のまま）

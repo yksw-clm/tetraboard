@@ -458,6 +458,7 @@
 
 {#snippet status()}
   <RoomStatus
+    notice={!practice && ready && snapshot?.status === "playing" ? view.notice : undefined}
     status={statusText({
       leaving,
       closed,

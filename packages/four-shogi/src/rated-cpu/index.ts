@@ -2,7 +2,7 @@ import { type RatedCpuTier, type Seat } from "@tetraboard/game-core";
 import { chooseWithConfig, type CpuSearchConfig } from "../cpu/choose.ts";
 import { chooseDeepWithWork, type DeepSearchConfig } from "../cpu/deep.ts";
 import { defaultDeepWeights } from "../cpu/fast/evaluate.ts";
-import type { FourShogiView } from "../game.ts";
+import type { FourShogiView } from "../rules.ts";
 
 // ソロの Lv1〜3 の設定とは別に持つ。
 export const ratedCandidates = {

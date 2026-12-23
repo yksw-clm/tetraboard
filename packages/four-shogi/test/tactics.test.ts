@@ -5,6 +5,8 @@ import {
   currentTactics,
   tactics,
   tacticsVersion,
+  tacticMask,
+  tacticIdsInMask,
   usedTactics,
   type TacticId,
 } from "../src/tactics.ts";
@@ -372,6 +374,8 @@ test("棋譜で各席の戦法が崩れても、成立した戦法を表の順�
   const expected = assigned.map(() => ["tenshukaku", "e-shape"]);
   const used = usedTactics(record);
   expect(used).toEqual(expected);
+  expect(fourShogi.tactics?.(record)).toEqual(used.map(tacticMask));
+  expect(fourShogi.tactics?.({ ...record, settings: { ...settings, mode: "doubles" } })).toBeNull();
   used[0]!.pop();
   expect(usedTactics(record)).toEqual(expected);
 });
@@ -396,4 +400,14 @@ test("公開する16戦法のID、名前、順番、駒の枚数を保つ", () =
   );
   expect(new Set(tactics.map(({ id }) => id)).size).toBe(16);
   for (const { pieces } of tactics) expect(pieces).toHaveLength(9);
+});
+
+test("戦法の表の順にビットを割り当て、表の順で戻す", () => {
+  for (const [bit, { id }] of tactics.entries()) {
+    expect(tacticMask([id])).toBe(2 ** bit);
+    expect(tacticIdsInMask(2 ** bit)).toEqual([id]);
+  }
+  const ids = tactics.map(({ id }) => id);
+  expect(tacticIdsInMask(tacticMask(ids.toReversed()))).toEqual(ids);
+  expect(tacticIdsInMask(tacticMask([]))).toEqual([]);
 });

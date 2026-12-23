@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { TacticId } from "@tetraboard/four-shogi/tactics-table";
+  import TacticEntry from "#lib/tactics/TacticEntry.svelte";
   import BadgeShelf from "#lib/badges/BadgeShelf.svelte";
   import type { BadgeShow } from "#lib/badges/catalog.ts";
   import { modeLabels } from "#lib/games/shared/mode.ts";
@@ -19,12 +21,14 @@
     knockouts,
     tournaments,
     statsEntry,
+    usedTactics,
     badges,
   }: Pick<
     MypageData,
     "standings" | "ratings" | "trends" | "tournamentWins" | "knockouts" | "tournaments"
   > & {
     badges: BadgeShow;
+    usedTactics?: readonly TacticId[] | undefined;
     statsEntry?: boolean | undefined;
   } = $props();
   let selected = $state<LobbyGame>();
@@ -156,6 +160,9 @@
   {#key game.id}
     <BadgeShelf gameId={game.id} {standings} {knockouts} {tournaments} show={badges} />
   {/key}
+  {#if usedTactics && game.id === "four-shogi" && mode === "singles"}
+    <TacticEntry used={usedTactics} />
+  {/if}
   {#if statsEntry}
     <a
       class="detail"

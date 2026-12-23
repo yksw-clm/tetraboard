@@ -54,6 +54,7 @@
   let offset = $state(0);
   let now = $state(0);
   let selectionEpoch = $state(0);
+  let connectionEpoch = $state(0);
   /** 退室やトップへ移る途中。画面を止め、帯を「退室しています…」にする（ADR 0162）。 */
   let leaving = $state(false);
   let mounted = false;
@@ -110,7 +111,10 @@
       connected: (value) => {
         ready = value;
         if (!value) pacer.reset();
-        if (!value) selectionEpoch++;
+        if (!value) {
+          selectionEpoch++;
+          connectionEpoch++;
+        }
       },
       error: (message) => {
         error = message;
@@ -272,6 +276,7 @@
     ready={ready && !leaving}
     {serverTime}
     {selectionEpoch}
+    {connectionEpoch}
     {act}
     children={frame}
   />

@@ -65,7 +65,7 @@ const games = new Map<string, Rules>([
   [
     "four-shogi",
     rules(
-      () => import("@tetraboard/four-shogi").then((m) => m.fourShogi),
+      () => import("@tetraboard/four-shogi/rules").then((m) => m.fourShogiRules),
       fourShogiAutomatic,
       fourShogiDescribe,
     ),

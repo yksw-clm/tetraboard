@@ -78,6 +78,7 @@ type Rebuilt = {
   outcome: Outcome<unknown>;
   turnOrder: readonly number[] | null;
   knockouts: readonly number[] | null;
+  tactics?: readonly number[] | null;
   exception?: Exception | undefined;
 };
 export type ReadGame = (
@@ -451,6 +452,7 @@ export async function convertMatches(
               cpu_level,
               turn_order: kifu.turnOrder?.[p.seat] ?? null,
               knockouts: kifu.knockouts?.[p.seat] ?? null,
+              tactics: kifu.tactics?.[p.seat] ?? null,
               ended_at,
             });
           }
