@@ -1,0 +1,72 @@
+main.board {
+  font-variant-numeric: tabular-nums;
+}
+main.board :where(h1, h2, p, figure) {
+  margin: 0;
+}
+main.board .board-heading {
+  font-size: var(--fs-lobby-title);
+  overflow-wrap: anywhere;
+}
+main.board .board-panel {
+  background: var(--c-surface);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-panel);
+}
+main.board .board-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  padding: var(--s6) var(--s4);
+  border: var(--bw-strong) dashed var(--c-border);
+  border-radius: var(--r-panel);
+  text-align: center;
+}
+main.board .board-muted {
+  color: var(--c-muted);
+  font-size: var(--fs-note);
+}
+main.board .board-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--board-touch);
+  width: fit-content;
+  color: var(--c-accent-text);
+  font-size: var(--fs-note);
+}
+main.board.board-stack {
+  display: grid;
+  gap: var(--s4);
+  box-sizing: border-box;
+  max-width: calc(var(--board-content-width) + var(--s4) * 2);
+  margin-inline: auto;
+  padding: var(--s4) var(--s4) var(--s8);
+}
+main.board .board-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: var(--s2);
+  border: var(--bw) solid var(--c-border);
+  border-radius: var(--r-button);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-size: max(var(--input-font-size-min, var(--fs-body)), var(--fs-body));
+}
+main.board textarea.board-field {
+  display: block;
+  max-height: 35dvh;
+  overflow-y: auto;
+  resize: none;
+}
+main.board .board-counter {
+  color: var(--c-muted);
+  font-size: var(--fs-small);
+}
+main.board :is(.board-field-error, .board-counter.invalid) {
+  color: var(--c-danger);
+}
+main.board :is(button, a).board-small {
+  min-height: var(--board-touch);
+}

@@ -49,7 +49,7 @@ export async function loadMatch(db: D1Database, id: string, accountId: string | 
   return match;
 }
 
-async function readMatch(
+export async function readMatch(
   db: D1Database,
   publicId: string,
   accountId: string | null,

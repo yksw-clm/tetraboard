@@ -50,3 +50,11 @@ export interface BoardWriteResponse {
   number: number;
   post: BoardPost | null;
 }
+
+export type BoardPosting =
+  | "unauthenticated"
+  | "login_required"
+  | "account_suspended"
+  | "board_banned"
+  | "board_closed"
+  | "open";
