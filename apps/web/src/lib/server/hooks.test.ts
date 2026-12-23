@@ -101,12 +101,13 @@ async function legacySession() {
 }
 
 test.each([
-  ["設定なし", undefined, false],
-  ["期間内", futureWindow, false],
-  ["期間後", pastWindow, true],
-  ["読めない設定", "invalid", false],
-] as const)("旧版のゲストを付け替える（%s）", async (_label, end, deleteLegacy) => {
-  await legacySession();
+  ["設定なし", undefined],
+  ["期間内", futureWindow],
+  ["期間後", pastWindow],
+  ["読めない設定", "invalid"],
+] as const)("旧版のゲストを付け替える（%s）", async (_label, end) => {
+  const old = await legacySession();
+  const before = await old.first();
   const event = requestEvent("/", { headers: { Cookie: legacyCookie } });
   const routeCookie = "route=value; Path=/";
   const response = await runLegacyHandle(
@@ -126,9 +127,20 @@ test.each([
   const token = await response.text();
   expect(response.headers.getSetCookie()).toEqual([
     `__Host-session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=15552000; Secure`,
-    ...(deleteLegacy ? [legacyDeletion] : []),
     routeCookie,
   ]);
+  expect(await old.first()).toEqual(before);
+
+  const next = requestEvent("/", {
+    headers: { Cookie: `__Host-session=${token}; ${legacyCookie}` },
+  });
+  const confirmed = await runLegacyHandle(
+    { event: next, resolve: async () => new Response("ok") },
+    end,
+  );
+  expect(next.locals.session?.accountId).toBe("test-legacy");
+  expect(confirmed.headers.getSetCookie()).toEqual(end === pastWindow ? [legacyDeletion] : []);
+  expect(await old.first()).toEqual(end === pastWindow ? null : before);
 });
 
 test("期間後は旧版のセッションが見つからなくても Cookie を消す", async () => {
@@ -155,24 +167,58 @@ test.each([
   const response = await runLegacyHandle({ event, resolve: async () => new Response("ok") }, end);
   expect(event.locals.session?.accountId).toBe("legacy-test-member");
   expect(response.headers.getSetCookie()).toEqual(cookies);
-  expect(await old.first()).toEqual(before);
+  expect(await old.first()).toEqual(end === pastWindow ? null : before);
 });
 
-test("新版の Cookie が無効なら期間後でも旧版の Cookie を次の要求まで残す", async () => {
+test("新版の Cookie が無効なら同じ要求で付け替える", async () => {
   const old = await legacySession();
   const before = await old.first();
   const event = requestEvent("/", {
-    headers: { Cookie: `__Host-session=invalid; ${legacyCookie}` },
+    headers: { Cookie: `__Host-session=invalid; ${legacyCookie}; __Host-session=also-invalid` },
   });
   const response = await runLegacyHandle(
-    { event, resolve: async () => new Response("ok") },
+    {
+      event,
+      resolve: async (next) => {
+        const token = readCookie(next.request, "session");
+        expect(token).toMatch(/^[0-9a-f]{64}$/);
+        expect(next.request.headers.get("Cookie")).toBe(`${legacyCookie}; __Host-session=${token}`);
+        return new Response(token);
+      },
+    },
     pastWindow,
   );
-  expect(event.locals.session).toBeNull();
+  expect(event.locals.session?.accountId).toBe("test-legacy");
+  const token = await response.text();
   expect(response.headers.getSetCookie()).toEqual([
-    "__Host-session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
+    `__Host-session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=15552000; Secure`,
   ]);
   expect(await old.first()).toEqual(before);
+});
+
+test("退会したゲストは旧版の Cookie で戻れない", async () => {
+  const old = await legacySession();
+  await env.DB.prepare("DELETE FROM accounts WHERE id = 'test-legacy'").run();
+  const event = requestEvent("/", { headers: { Cookie: legacyCookie } });
+  const response = await runLegacyHandle({ event, resolve: async () => new Response("ok") });
+  expect(await old.first()).toBeNull();
+  expect(event.locals.session).toBeNull();
+  expect(response.headers.getSetCookie()).toEqual([]);
+});
+
+test("停止したゲストは旧版の Cookie を付け替えても停止中のまま", async () => {
+  await legacySession();
+  await env.DB.prepare(
+    "INSERT INTO account_suspensions VALUES ('test-legacy', 'spam', ?, NULL, 'admin')",
+  )
+    .bind(Date.now())
+    .run();
+  const event = requestEvent("/", { headers: { Cookie: legacyCookie } });
+  await runLegacyHandle({ event, resolve: async () => new Response("ok") });
+  expect(event.locals.session).toMatchObject({
+    accountId: "test-legacy",
+    suspension: { reason: "spam", endsAt: null },
+  });
 });
 
 test("ゲスト作成の POST は付け替えたゲストをそのまま返す", async () => {

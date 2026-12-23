@@ -4,11 +4,12 @@ import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 import { logError } from "@tetraboard/error-log";
 import { env } from "cloudflare:workers";
 import { isLegacyGone, legacyRedirect } from "#lib/seo/legacy-urls.ts";
-import { readCookie, readRawCookie } from "#lib/server/account/cookie.ts";
+import { readRawCookie } from "#lib/server/account/cookie.ts";
 import {
   adoptLegacyGuest,
   LEGACY_GUEST_COOKIE,
   legacyGuestCookieDeletion,
+  legacyGuestHash,
   parseRollbackWindowEnd,
 } from "#lib/server/account/legacy-guest.ts";
 import { resolveSession, type Session } from "#lib/server/account/session.ts";
@@ -106,15 +107,16 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
   if (!skipSession) {
     const now = Date.now();
     const hasLegacyCookie = readRawCookie(request, LEGACY_GUEST_COOKIE) !== undefined;
-    const triedAdoption = hasLegacyCookie && readCookie(request, "session") === undefined;
-    if (triedAdoption) {
-      const adopted = await adoptLegacyGuest(env.DB, request, now);
-      if (adopted) {
-        request = adopted.request;
-        cookies.push(adopted.setCookie);
-      }
+    let result = await resolveSession(env.DB, request, now);
+    const adopted =
+      hasLegacyCookie && result.session === null
+        ? await adoptLegacyGuest(env.DB, request, now)
+        : null;
+    if (adopted) {
+      request = adopted.request;
+      cookies.push(adopted.setCookie);
+      result = await resolveSession(env.DB, request, now);
     }
-    const result = await resolveSession(env.DB, request, now);
     session = result.session;
     if (result.setCookie !== undefined) cookies.push(result.setCookie);
 
@@ -125,7 +127,13 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
       if (value !== undefined && end === null) {
         logError("rollback_window_invalid", {}, new Error("Invalid rollback window end"));
       }
-      if (end !== null && now >= end && (triedAdoption || session !== null)) {
+      if (end !== null && now >= end && !adopted) {
+        if (session !== null) {
+          const hash = await legacyGuestHash(request);
+          if (hash !== null) {
+            await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
+          }
+        }
         cookies.push(legacyGuestCookieDeletion(request));
       }
     }
@@ -141,6 +149,7 @@ async function handleRequest({ event, resolve }: Parameters<Handle>[0]) {
       : privatePage || isLegacyGone(pathname)
         ? "noindex"
         : null;
+  // event.cookies と event.fetch は元の要求の Cookie から作られるので、付け替えたセッションの Cookie は見えない。
   const routeEvent = request === event.request ? event : { ...event, request };
   const response =
     adminPath && !admin ? await resolveHidden(routeEvent, resolve) : await resolve(routeEvent);
