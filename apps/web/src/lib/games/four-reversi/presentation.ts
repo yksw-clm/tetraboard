@@ -1,3 +1,4 @@
+import type { ResultSummary } from "../shared/result-text";
 import type { FourReversiEvent, FourReversiView } from "@tetraboard/four-reversi";
 import type { DescribeStep } from "#lib/replay/moves.ts";
 import { stoneMoveLabel } from "../shared/move-label";
@@ -5,7 +6,6 @@ import {
   colors as colorOrder,
   teamForColor,
   type Color,
-  type EndReason,
   type FourReversiOutcomeDetail,
 } from "@tetraboard/four-reversi";
 import { colorNames } from "@tetraboard/stone-ui/colors";
@@ -38,11 +38,16 @@ const teamLabel = (team: number) =>
     .map((color) => colorNames[color])
     .join("・");
 
-const reasons: Record<EndReason, string> = {
+const reasons = {
   board_full: "盤が埋まりました。",
   all_passed: "全員が置けなくなりました。",
   last_player: "最後の 1 人が決まりました。",
-  team_eliminated: "相手チームが脱落しました。",
+  team_eliminated: "チームが脱落しました。",
+};
+
+const scoringReasons = {
+  singles: "石の多い順に順位が決まります。",
+  doubles: "チームの石の合計で勝ち負けが決まります。",
 };
 
 export function describeResult(
@@ -69,22 +74,29 @@ export function describeResult(
           }),
         )
       : undefined;
+  const winners = outcome.placements.filter(({ rank }) => rank === 1);
+  const [first] = winners;
+  const fallback = reasons[reason];
+  let summary: ResultSummary = { kind: "neutral", text: fallback };
+  if (reason === "board_full" || reason === "all_passed") {
+    summary = { kind: "neutral", text: fallback + scoringReasons[mode] };
+  } else if (reason === "last_player" && first) {
+    summary = { kind: "win", cause: reason, winner: { seat: first.seat }, fallback };
+  } else if (reason === "team_eliminated" && first?.team !== undefined) {
+    const elimination = eliminations?.[0];
+    if (elimination) {
+      const winner = { team: teamLabel(first.team), seats: winners.map(({ seat }) => seat) };
+      summary = {
+        kind: "loss",
+        cause: elimination.reason,
+        loser: elimination.seat,
+        winner,
+        fallback,
+      };
+    }
+  }
   return {
-    reason: (seatName) => {
-      if (reason === "last_player") {
-        const winner = outcome.placements.find(({ rank }) => rank === 1);
-        const name = winner && seatName(winner.seat);
-        if (name) return `最後の 1 人になったため、${name}さんの勝ちです。`;
-      }
-      if (reason === "board_full" || reason === "all_passed") {
-        const scoring =
-          mode === "doubles"
-            ? "チームの石の合計で勝ち負けが決まります。"
-            : "石の多い順に順位が決まります。";
-        return reasons[reason] + scoring;
-      }
-      return reasons[reason];
-    },
+    summary,
     notes: forfeitNotes(eliminations),
     stats,
     teams,

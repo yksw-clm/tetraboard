@@ -8,7 +8,7 @@ type StoneMove =
   | { type: "forfeited"; seat: number; reason: ForfeitReason };
 
 export function forfeitLabel(reason: ForfeitReason) {
-  return reason === "left" ? "退室" : forfeitCopy[reason].label;
+  return forfeitCopy[reason].label;
 }
 
 export function stoneMoveLabel(

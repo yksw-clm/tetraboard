@@ -1,17 +1,13 @@
+import type { ResultSummary } from "../shared/result-text";
 import type { GomokuEvent, GomokuView } from "@tetraboard/gomoku";
 import { colorNames } from "@tetraboard/stone-ui/colors";
 import type { DescribeStep } from "#lib/replay/moves.ts";
 import { stoneMoveLabel } from "../shared/move-label";
-import type { CpuLevels, EndReason, GomokuOutcomeDetail } from "@tetraboard/gomoku";
+import type { CpuLevels, GomokuOutcomeDetail } from "@tetraboard/gomoku";
 import type { ForbiddenReason } from "@tetraboard/gomoku/forbidden";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { GameView } from "#lib/room/game-view.ts";
-import {
-  waitingSeats,
-  cpuOptions as optionsForLevels,
-  forfeitNotes,
-  forfeitWinText,
-} from "../shared/presentation";
+import { waitingSeats, cpuOptions as optionsForLevels, forfeitNotes } from "../shared/presentation";
 
 export const shape = {
   title: "五目並べ",
@@ -34,18 +30,18 @@ const forbiddenNames: Record<ForbiddenReason, string> = {
   overline: "長連",
 };
 
-export function forbiddenLabel(reasons: readonly ForbiddenReason[]) {
+export function forbiddenLabel(forbidden: readonly ForbiddenReason[]) {
   return (Object.keys(forbiddenNames) as ForbiddenReason[])
-    .filter((reason) => reasons.includes(reason))
+    .filter((reason) => forbidden.includes(reason))
     .map((reason) => forbiddenNames[reason])
     .join("・");
 }
 
-const reasons: Record<EndReason, string> = {
+const reasons = {
   five: "5 つ並びました。",
   board_full: "盤が埋まりました。引き分けです。",
   no_legal_moves: "黒の打てる点がなくなりました。白の勝ちです。",
-  last_player: "相手が抜けたため、勝ちが決まりました。",
+  last_player: "対局者が抜けたため、勝ちが決まりました。",
 };
 
 export function describeResult(
@@ -55,17 +51,23 @@ export function describeResult(
   const winner = outcome.placements.find(({ rank }) => rank === 1);
   const notes = forfeitNotes(eliminations);
   if (reason === "five" && winner) notes.set(winner.seat, "五連");
-  if (reason === "no_legal_moves") {
-    const loser = outcome.placements.find(({ rank }) => rank === 2);
-    if (loser) notes.set(loser.seat, "打てる点なし");
+  const loser = outcome.placements.find(({ rank }) => rank === 2);
+  if (reason === "no_legal_moves" && loser) notes.set(loser.seat, "打てる点なし");
+  const fallback = reasons[reason];
+  let summary: ResultSummary = { kind: "neutral", text: fallback };
+  if (reason === "five" && winner) {
+    summary = { kind: "win", cause: reason, winner: { seat: winner.seat }, fallback };
+  }
+  if ((reason === "last_player" || reason === "no_legal_moves") && winner) {
+    const elimination = reason === "last_player" ? eliminations?.[0] : undefined;
+    const losingSeat = elimination?.seat ?? loser?.seat;
+    if (losingSeat !== undefined) {
+      const cause = reason === "last_player" ? (elimination?.reason ?? "dropped") : reason;
+      summary = { kind: "loss", cause, loser: losingSeat, winner: { seat: winner.seat }, fallback };
+    }
   }
   return {
-    reason: (seatName) => {
-      const name = winner && reason !== "board_full" ? seatName(winner.seat) : undefined;
-      if (reason === "five" && name) return `5 つ並びました。${name}さんの勝ちです。`;
-      if (reason === "last_player" && name) return forfeitWinText(eliminations?.[0]?.reason, name);
-      return reasons[reason];
-    },
+    summary,
     notes,
     draw: reason === "board_full",
   };

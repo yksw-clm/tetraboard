@@ -1,15 +1,11 @@
+import type { ResultSummary } from "../shared/result-text";
 import type { DescribeStep } from "#lib/replay/moves.ts";
 import { forfeitLabel } from "../shared/move-label";
 import { describeShogiMove } from "../shared/shogi-move-label";
 import type { CpuLevels, Position, ShogiEvent, ShogiView, Side } from "@tetraboard/shogi";
 import { impassePoints, MOVE_LIMIT } from "@tetraboard/shogi/adjudication";
 import type { GameEntry, GameView, SeatNote } from "#lib/room/game-view.ts";
-import {
-  waitingSeats,
-  cpuOptions as optionsForLevels,
-  forfeitCopy,
-  winText,
-} from "../shared/presentation";
+import { waitingSeats, cpuOptions as optionsForLevels, forfeitCopy } from "../shared/presentation";
 
 export const shape = {
   title: "将棋",
@@ -98,20 +94,22 @@ export function describeResult(
     invalid_declaration: "入玉宣言の条件を満たさなかった側の負けです。",
     move_limit: `${MOVE_LIMIT} 手に達したため、引き分けです。`,
   };
-  const winCauses: Record<typeof reason, string | undefined> = {
-    resigned: forfeitCopy.resigned.winCause,
-    timeout: forfeitCopy.timeout.winCause,
-    left: forfeitCopy.left.winCause,
-    disconnected: forfeitCopy.disconnected.winCause,
-    checkmate: "詰みで",
-    no_legal_actions: "相手の合法手がなくなったため",
-    perpetual_check: "連続王手の千日手で",
-    repetition: undefined,
-    impasse: "持将棋の点数差で",
-    declaration: "入玉宣言で",
-    invalid_declaration: "相手の入玉宣言が条件を満たさなかったため",
-    move_limit: undefined,
-  };
+  const fallback = reasons[reason];
+  let summary: ResultSummary = { kind: "neutral", text: fallback };
+  if (winnerSeat >= 0) {
+    const winningSeat = { seat: winnerSeat };
+    if (reason === "declaration") {
+      summary = { kind: "win", cause: reason, winner: winningSeat, fallback };
+    } else if (reason !== "repetition" && reason !== "move_limit") {
+      summary = {
+        kind: "loss",
+        cause: reason,
+        loser: 1 - winnerSeat,
+        winner: winningSeat,
+        fallback,
+      };
+    }
+  }
   const stats =
     reason === "declaration" && winner !== null && winnerSeat >= 0
       ? new Map([[winnerSeat, `${impassePoints(game, winner, true)} 点`]])
@@ -119,11 +117,7 @@ export function describeResult(
         ? new Map(game.sides.map((side, seat) => [seat, `${impassePoints(game, side)} 点`]))
         : undefined;
   return {
-    reason: (seatName) => {
-      const name = winnerSeat < 0 ? undefined : seatName(winnerSeat);
-      const cause = winCauses[reason];
-      return name && cause ? winText(cause, name) : reasons[reason];
-    },
+    summary,
     draw,
     notes: new Map(
       notes.flatMap((note, seat) => (note?.kind === "out" ? [[seat, note.label]] : [])),

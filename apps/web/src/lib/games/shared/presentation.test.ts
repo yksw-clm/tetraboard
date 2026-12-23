@@ -56,9 +56,6 @@ test("待合せの説明は、ダブルスでだけ組み方とチームの抽�
   );
 });
 
-test("脱落の理由ごとに勝因を表示する", () => {
-  expect(forfeitCopy.resigned.winCause).toBe("相手の投了で");
-  expect(forfeitCopy.left.winCause).toBe("相手の退出で");
-  expect(forfeitCopy.timeout.winCause).toBe("相手の時間切れで");
-  expect(forfeitCopy.disconnected.winCause).toBe("相手の切断で");
+test("退室のラベルと通知文をそろえる", () => {
+  expect(forfeitCopy.left).toEqual({ label: "退室", message: "退室しました" });
 });

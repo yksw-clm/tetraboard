@@ -198,7 +198,7 @@ test("結果の五連の石に輪を描き、勝者の行に五連を表示す�
   }
   receive({ ...playing(state, 1), status: "finished", outcome: gomoku.outcome(state) });
   const dialog = screen.getByRole("dialog", { name: "対局終了" });
-  await expect.element(dialog.getByText(/5 つ並びました。.+さんの勝ちです。/)).toBeVisible();
+  await expect.element(dialog.getByText("5 つ並べて勝ちました。")).toBeVisible();
   await expect.element(dialog.getByText("五連", { exact: true })).toBeVisible();
   await expect.element(dialog.getByText(/石$/)).not.toBeInTheDocument();
   expect(screen.container.querySelectorAll(".board .highlight")).toHaveLength(5);

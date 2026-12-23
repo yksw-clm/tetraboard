@@ -27,6 +27,7 @@
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
   import ResultSheet from "./ResultSheet.svelte";
+  import { resultText } from "#lib/games/shared/result-text.ts";
   import RatedEliminationSheet from "./RatedEliminationSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand, StopReason } from "./connection";
@@ -517,10 +518,14 @@
       {closed}
       keyboard={resultKeyboard}
       outcome={snapshot.outcome}
-      reason={result.reason((seat) => {
-        const chair = chairs[seat];
-        return chair && matchName(chair, cpuOptions);
-      })}
+      reason={resultText(
+        result.summary,
+        (seat) => {
+          const chair = chairs[seat];
+          return chair && matchName(chair, cpuOptions);
+        },
+        ownSeat,
+      )}
       draw={result.draw}
       notes={result.notes}
       stats={result.stats}
