@@ -178,12 +178,12 @@ test("ロビーは登録者のレートをお気に入りと同じ往復で読�
       favorites: ["shogi"],
       ratings: [{ gameId: "shogi", rating: 1523, games: 6 }],
     });
-    // お知らせはほかの情報と並べて読むので、直列の往復は増えない。
-    expect(trips()).toBe(5);
+    // お知らせと掲示板はほかの情報と並べて読むので、直列の往復は増えない。
+    expect(trips()).toBe(6);
     expect(await loadLobby(guest)).toMatchObject({ ratings: [] });
-    expect(trips()).toBe(10);
-    expect(await loadLobby(null)).toMatchObject({ ratings: [] });
     expect(trips()).toBe(12);
+    expect(await loadLobby(null)).toMatchObject({ ratings: [] });
+    expect(trips()).toBe(15);
   } finally {
     vi.restoreAllMocks();
   }

@@ -961,3 +961,90 @@ test("大会の待合せは準備完了を表示せず、観戦に招待でき�
   await screen.rerender({ snapshot: { ...waiting, tournament: { ...tournament, aborted: true } } });
   await expect.element(screen.getByText("対局を取りやめました")).toBeVisible();
 });
+
+test("バッジは保存後の対象局だけで読み、結果を開き直しても読み直さない", async () => {
+  await page.viewport(375, 548);
+  const outcome = {
+    detail: null,
+    placements: [
+      { seat: 0, rank: 1 },
+      { seat: 1, rank: 2 },
+    ],
+  };
+  const finishedMatch = { ...snapshot, gameId: "four-shogi", status: "finished", outcome } as const;
+  const fetchBadges = vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({
+      gameId: "four-shogi",
+      badges: [{ kind: "tournaments", tier: 1, count: 1 }],
+    }),
+  );
+  const requests = () =>
+    fetchBadges.mock.calls.filter(([path]) => path === "/api/rooms/abc/badges");
+  const screen = await render(RoomFrame, {
+    ...props,
+    snapshot: finishedMatch,
+    view: {
+      ...view,
+      result: { summary: { kind: "neutral", text: "終局" }, draw: false, notes: new Map() },
+    },
+  });
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(dialog).toBeVisible();
+  expect(requests()).toHaveLength(0);
+
+  await screen.rerender({ matchSaved: true, snapshot: { ...finishedMatch, yourSeat: null } });
+  expect(requests()).toHaveLength(0);
+  await screen.rerender({
+    snapshot: { ...finishedMatch, seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }] },
+  });
+  expect(requests()).toHaveLength(0);
+  await screen.rerender({
+    snapshot: {
+      ...finishedMatch,
+      outcome: {
+        ...outcome,
+        placements: outcome.placements.map((placement, team) => ({ ...placement, team })),
+      },
+    },
+  });
+  expect(requests()).toHaveLength(0);
+  await screen.rerender({
+    snapshot: finishedMatch,
+    practice: {
+      player: {
+        name: "あなた",
+        avatar: {
+          kind: "preset",
+          id: autoAvatar("practice"),
+        },
+      },
+      rematch: () => {},
+    },
+  });
+  expect(requests()).toHaveLength(0);
+
+  await screen.rerender({
+    practice: undefined,
+    snapshot: {
+      ...finishedMatch,
+      seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }],
+      tournament: {
+        tournamentId: "winter",
+        endsAt: 0,
+        startDeadline: null,
+        aborted: false,
+        saved: true,
+        youReplaced: false,
+      },
+    },
+  });
+  await expect
+    .element(dialog.getByRole("button", { name: /バッジを獲得 四人将棋 大会参加 星1/ }))
+    .toBeVisible();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await screen.getByRole("button", { name: "結果を見る" }).click();
+  await expect
+    .element(dialog.getByRole("button", { name: /バッジを獲得 四人将棋 大会参加 星1/ }))
+    .toBeVisible();
+  expect(requests()).toHaveLength(1);
+});
