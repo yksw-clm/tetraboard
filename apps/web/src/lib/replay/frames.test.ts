@@ -1,3 +1,6 @@
+import { replayMoveCount } from "@tetraboard/game-core";
+import { gameRules } from "#lib/games/rules.ts";
+import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { reversi, type ReversiEvent } from "@tetraboard/reversi";
 import { assert, expect, test } from "vitest";
 import { describeStep, isAutomaticEvent } from "../games/reversi/presentation";
@@ -137,4 +140,26 @@ test("終局していない出来事の列も 1 手ずつに区切れる（練�
     text: "G1",
     note: "黒パス",
   });
+});
+
+test("各ゲームで保存する手数は再生の最後の step と一致する", async () => {
+  const ctx = { now: 0, random: () => 0 };
+  for (const game of lobbyGames) {
+    const presentation = gameRules(game.id)!;
+    const def = await presentation.load();
+    const settings = def.defaultSettings;
+    const seatCount = game.seats;
+    const initial = def.initialState(settings, seatCount);
+    const setup = def.setup(initial, ctx);
+    const state = setup.reduce(def.apply, initial);
+    const seat = def.pendingSeats(state)[0];
+    assert(seat !== undefined);
+    const events =
+      game.id === "reversi"
+        ? recordWithPass().events
+        : [...setup, ...def.forfeit(state, seat, "resigned", { ...ctx, now: 1 })];
+    const steps = eventSteps(def, presentation.isAutomaticEvent, { settings, seatCount, events });
+    assert(steps);
+    expect(replayMoveCount(def, events as { type: string }[])).toBe(steps.length - 1);
+  }
 });

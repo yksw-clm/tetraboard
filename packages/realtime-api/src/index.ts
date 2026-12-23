@@ -140,7 +140,7 @@ export interface TournamentTicketInput {
 export interface RoomSnapshot {
   readonly name: string;
   readonly gameId: string;
-  /** ルームの設定。規則の parseSettings を通した値で、作ったあと変わらない。中身はゲームごとに違う。 */
+  /** ルームの設定。規則の parseSettings を通した値。中身はゲームごとに違い、待機中だけ変更できる。 */
   readonly settings: unknown;
   readonly hostId: PlayerId | null;
   readonly rated: RatedRoomInfo | null;
@@ -313,6 +313,12 @@ export interface GameRoomRpc {
   leaveWaiting(input: { readonly playerId: PlayerId }): Promise<void>;
   /** 退室させ、本人の接続を閉じる。 */
   suspendPlayer(input: { readonly playerId: PlayerId }): Promise<RoomResult<null>>;
+  /** ホストが待機中にルームの設定を変える。 */
+  updateSettings(input: {
+    readonly playerId: PlayerId;
+    readonly name: string;
+    readonly settings: unknown;
+  }): Promise<RoomResult<RoomSnapshot>>;
   /** ホストが対局前に CPU を座らせる。 */
   addCpu(input: {
     readonly playerId: PlayerId;
@@ -367,6 +373,12 @@ export type ClientMessage =
       readonly requestId: string;
       readonly seat?: Seat;
       readonly level: unknown;
+    }
+  | {
+      readonly type: "updateSettings";
+      readonly requestId: string;
+      readonly name: string;
+      readonly settings: unknown;
     }
   | { readonly type: "removeCpu"; readonly requestId: string; readonly seat: Seat }
   | { readonly type: "ready"; readonly requestId: string; readonly ready: boolean }

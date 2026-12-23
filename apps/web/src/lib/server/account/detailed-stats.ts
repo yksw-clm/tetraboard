@@ -1,3 +1,4 @@
+import type { MatchKind } from "#lib/records/match-kind.ts";
 import { isPlacement, publicRating } from "@tetraboard/rating/public";
 import { lobbyGame } from "#lib/lobby/catalog.ts";
 import {
@@ -15,7 +16,7 @@ import { playerProfile } from "#lib/profile/players.ts";
 import { ratingSystem } from "#lib/rating/open-games.ts";
 import { profileRows, readPlayers } from "#lib/server/profile/players.ts";
 import { matchResult } from "./mypage.ts";
-import { countedMatchSeats, ownSeats } from "./own-matches.ts";
+import { countedKind, ownSeats } from "./own-matches.ts";
 
 type SeatRow = {
   id: string;
@@ -23,8 +24,7 @@ type SeatRow = {
   detail: string;
   ownSeat: number;
   seat: number;
-  rated: number;
-  tournamentId: string | null;
+  matchKind: MatchKind;
   kind: "human" | "cpu";
   rank: number;
   team: number | null;
@@ -44,7 +44,7 @@ function matchSeats(db: D1Database, accountId: string, gameId: string, since: nu
       `
     WITH own AS (${ownSeats("ended_at >= ?2")})
     SELECT m.id, m.ended_at AS endedAt, m.outcome_detail AS detail, own.own_seat AS ownSeat,
-      m.rated, m.tournament_id AS tournamentId, p.kind, p.seat, p.rank, p.team, p.turn_order AS turnOrder,
+      m.kind AS matchKind, p.kind, p.seat, p.rank, p.team, p.turn_order AS turnOrder,
       COALESCE(merges.target_account_id, p.account_id) AS accountId
     FROM own
     JOIN matches m ON m.id = own.match_id
@@ -183,7 +183,7 @@ export async function readDetailedStats(
   let rankSum = 0;
   for (const players of played.values()) {
     const own = players.find(({ seat, ownSeat }) => seat === ownSeat)!;
-    if (!countedMatchSeats(own.rated, own.tournamentId, players)) continue;
+    if (!countedKind(own.matchKind)) continue;
     const resolved = matchResult(players, own.seat);
     if (seats === 4 && resolved.mode !== selectedMode) continue;
     const { result } = resolved;

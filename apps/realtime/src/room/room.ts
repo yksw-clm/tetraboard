@@ -97,6 +97,7 @@ export interface LoadedRoom {
 type Write =
   | { readonly kind: "rename" }
   | { readonly kind: "replaceTournamentSeats" }
+  | { readonly kind: "settings"; readonly settingsJson: string }
   | { readonly kind: "ready"; readonly seat: Seat; readonly ready: boolean }
   | { readonly kind: "removePlayer"; readonly seat: Seat }
   | { readonly kind: "create"; readonly settingsJson: string }
@@ -869,6 +870,35 @@ function waitingHost(room: LoadedRoom | null, playerId: PlayerId): RoomResult<Lo
   if (!isHost(room, playerId)) return reject("not_host");
   if (isStarted(room)) return reject("already_started");
   return ok(room);
+}
+
+export function updateRoomSettings(
+  room: LoadedRoom | null,
+  input: { playerId: PlayerId; name: string; settings: unknown },
+  now: number,
+): RoomDecision {
+  const waiting = waitingHost(room, input.playerId);
+  if (!waiting.ok) return waiting;
+  room = waiting.value;
+  const name = parseRoomName(input.name);
+  if (name === null) return reject("invalid_room_name");
+  const settings = room.game.parseSettings(input.settings);
+  if (settings === null) return reject("invalid_settings");
+  const settingsJson = encodeJson(settings);
+  const previousSettings = room.game.parseSettings(room.values.settings) ?? room.values.settings;
+  const settingsChanged = settingsJson !== encodeJson(previousSettings);
+  if (!settingsChanged && name === room.values.name)
+    return ok({ snapshot: makeSnapshot(room, input.playerId) });
+
+  const next = { ...room, values: { ...room.values, name } };
+  if (settingsChanged) {
+    next.values.settings = JSON.parse(settingsJson);
+    next.readySeats = new Set();
+  }
+  return changed(settingsChanged ? updateCountdown(next, now) : next, input.playerId, {
+    kind: "settings",
+    settingsJson: settingsChanged ? settingsJson : encodeJson(room.values.settings),
+  });
 }
 
 function cpuLevelJson(game: AnyGame, level: unknown, allowRated = false): string | undefined {

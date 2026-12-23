@@ -1,3 +1,4 @@
+import { automaticEvents } from "@tetraboard/reversi/replay";
 import type { ResultSummary } from "../shared/result-text";
 import type { ReversiEvent, ReversiView } from "@tetraboard/reversi";
 import { colorNames } from "@tetraboard/stone-ui/colors";
@@ -69,7 +70,7 @@ export function describeResult(
 }
 
 export function isAutomaticEvent(event: { type: string }): boolean {
-  return event.type === "passed";
+  return automaticEvents.includes(event.type);
 }
 
 export const describeStep: DescribeStep<ReversiEvent, ReversiView> = ({

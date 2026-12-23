@@ -35,6 +35,11 @@
       time
         ? `${timeOptionLabel("main", time.mainMs)}＋${timeOptionLabel("byoyomi", time.byoyomiMs)}`
         : undefined,
+      room.gameId === "four-shogi" &&
+      room.mode === "singles" &&
+      room.threePlayerAttackProhibited === false
+        ? "三人攻撃あり"
+        : undefined,
     ]
       .filter(Boolean)
       .join("・"),

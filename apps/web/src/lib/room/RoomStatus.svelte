@@ -11,6 +11,7 @@
     waiting,
     ready,
     ownReady,
+    reviewSettings = false,
     toggleReady,
     rematch,
     showResult,
@@ -24,6 +25,7 @@
     waiting: boolean;
     ready: boolean;
     ownReady: boolean;
+    reviewSettings?: boolean;
     toggleReady?: () => void;
     rematch?: () => void;
     showResult?: (event: MouseEvent) => void;
@@ -103,7 +105,7 @@
     <Button variant="primary" onclick={reopen.onclick}>{reopen.label}</Button>
   {:else if toggleReady}
     <Button
-      class="ready"
+      class={reviewSettings ? "ready review-settings" : "ready"}
       variant={ownReady ? undefined : "primary"}
       disabled={!ready}
       onclick={toggleReady}
@@ -191,6 +193,9 @@
     .notice {
       animation: none;
     }
+  }
+  .status :global(.review-settings) {
+    box-shadow: 0 0 0 var(--bw-strong) var(--c-accent-soft);
   }
   .phrase {
     display: inline-block;

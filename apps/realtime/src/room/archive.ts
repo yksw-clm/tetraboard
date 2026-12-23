@@ -26,6 +26,7 @@ interface MatchArchive {
   endedAt: number;
   settingsJson: string;
   eventsJson: string;
+  moves: number | null;
   players: readonly SeatOccupant[];
   turnOrder: readonly number[] | null;
   knockouts: readonly number[] | null;
@@ -45,8 +46,8 @@ export function archiveMatch(
     db
       .prepare(
         `INSERT INTO matches
-        (id, public_id, room_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail, rated, rating_exclusion, tournament_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+        (id, public_id, room_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail, rated, rating_exclusion, tournament_id, moves)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
       )
       .bind(
         match.id,
@@ -62,6 +63,7 @@ export function archiveMatch(
         Number(match.rated !== undefined),
         match.rated?.exclusion ?? null,
         match.tournamentId ?? null,
+        match.moves,
       ),
     ...match.players.map((occupant, seat) => {
       const placement = placements.get(seat);

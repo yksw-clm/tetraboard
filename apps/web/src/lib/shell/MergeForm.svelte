@@ -1,6 +1,9 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
   import { goto } from "$app/navigation";
+  import { notifyAccount } from "#lib/session-signal.ts";
+  /** 確かめたあとに移る先。サーバーが同じサイトのパスに絞って渡す。 */
+  let { returnTo = "/" }: { returnTo?: string } = $props();
   let busy = $state(false);
   let failed = $state(false);
 
@@ -11,7 +14,9 @@
     try {
       const response = await fetch("/api/account/merge", { method });
       if (!response.ok) throw new Error("merge");
-      await goto("/", { invalidateAll: true });
+      // 引き継ぎを決める時点では、もうログイン先の本人に切り替わっている。
+      notifyAccount(null);
+      await goto(returnTo, { invalidateAll: true });
     } catch {
       failed = true;
     } finally {

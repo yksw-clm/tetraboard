@@ -234,7 +234,7 @@ test("人間 1 人と CPU Lv1 3 席で四人将棋を終局し、D1 に保存す
   expect(random.mock.calls.length).toBeGreaterThan(3);
   expect(JSON.parse(match.events)).toHaveLength(100);
   const { results } = await env.DB.prepare(
-    "SELECT seat, kind, account_id, cpu_level FROM match_players JOIN matches ON match_id = id WHERE room_id = ? ORDER BY seat",
+    "SELECT seat, match_players.kind, account_id, cpu_level FROM match_players JOIN matches ON match_id = id WHERE room_id = ? ORDER BY seat",
   )
     .bind(roomId)
     .all();
@@ -302,7 +302,7 @@ test("人間 1 人と CPU Lv1 3 席で四人リバーシのダブルスを終局
   expect(match.game_id).toBe(fourReversi.id);
   expect(JSON.parse(match.outcome_detail)).toEqual(finished.outcome?.detail);
   const { results } = await env.DB.prepare(
-    "SELECT seat, kind, team, rank, cpu_level FROM match_players JOIN matches ON match_id = id WHERE room_id = ? ORDER BY seat",
+    "SELECT seat, match_players.kind, team, rank, cpu_level FROM match_players JOIN matches ON match_id = id WHERE room_id = ? ORDER BY seat",
   )
     .bind(roomId)
     .all();

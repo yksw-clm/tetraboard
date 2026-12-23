@@ -19,6 +19,8 @@
   import { forgetLeftRoom, rememberLeftRoom } from "#lib/lobby/open-rooms.ts";
   import { createSnapshotPacer } from "./snapshot-pacer.ts";
   import type { GameView } from "./game-view";
+  import { settingsChange, type SettingsChange } from "#lib/games/shared/room-settings.ts";
+  import type { UpdateSettingsCommand } from "./connection";
   import RoomFrame from "./RoomFrame.svelte";
 
   const suspensionNotice = useSuspensionNotice();
@@ -26,11 +28,14 @@
     roomId,
     shape = null,
     initialPlayers,
+    guest = false,
     notFound = $bindable(false),
   }: {
     roomId: string;
     shape?: Pick<RoomSnapshot, "gameId" | "seatCount"> | null;
     initialPlayers?: ReadonlyMap<string, PlayerProfile>;
+    /** ログインしていない人か。結果のシートにログインの案内を出す（ADR 0029）。 */
+    guest?: boolean;
     /**
      * 接続のあとでルームがないと分かったか。真のときは 404 の画面（ErrorPage）が title を持つので、
      * ページの側は PageMeta を出さない（title をどちらか 1 つにする。ADR 0076）。
@@ -38,6 +43,7 @@
     notFound?: boolean;
   } = $props();
   let snapshot = $state.raw<RoomSnapshot>();
+  let settingsNotice = $state<SettingsChange & { readyCleared: boolean }>();
   let finishedSnapshot = $state.raw<RoomSnapshot>();
   let resultDismissed = false;
   const displayedSnapshot = $derived(finishedSnapshot ?? snapshot);
@@ -73,7 +79,7 @@
       chips: [],
       icon: entry?.shape.icon,
     },
-    waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+    waiting: { settings: [], subtitle: "", note: "", ready: "", startingTime: 0 },
     seats: { order: [], notes: [] },
     seatCount: entry ? (shape?.seatCount ?? entry.shape.seatCount) : 4,
     moves: null,
@@ -105,6 +111,23 @@
             (!finishedSnapshot || finishedSnapshot === snapshot)
           )
             finishedSnapshot = value;
+        }
+        const ownSeat = value.yourSeat;
+        const ownOccupant = ownSeat === null ? null : value.seats[ownSeat];
+        const isHost = ownOccupant?.kind === "human" && ownOccupant.playerId === value.hostId;
+        if (value.status !== "waiting" || isHost) {
+          settingsNotice = undefined;
+        } else if (snapshot?.status === "waiting") {
+          const change = settingsChange(value.gameId, snapshot.settings, value.settings);
+          if (change) {
+            settingsNotice = {
+              ...change,
+              readyCleared:
+                ownSeat !== null &&
+                snapshot.yourSeat === ownSeat &&
+                snapshot.readySeats.includes(ownSeat),
+            };
+          }
         }
         snapshot = value;
         if (value.yourSeat !== null) forgetLeftRoom(roomId);
@@ -218,7 +241,8 @@
   function send(command: RoomCommand) {
     playingRoomId = undefined;
     error = "";
-    connection?.send(command);
+    if (connection?.send(command) && command.type === "ready" && command.ready)
+      settingsNotice = undefined;
   }
 </script>
 
@@ -233,6 +257,7 @@
 {#snippet frame(view: GameView)}
   <RoomFrame
     {initialPlayers}
+    loginReturn={guest ? `/rooms/${roomId}` : undefined}
     {gameId}
     {roomId}
     {view}
@@ -277,6 +302,9 @@
     stamp={(id: ChatStampId) => sendChat(() => connection?.stamp(id))}
     {join}
     {send}
+    settingsNotice={displayedSnapshot?.status === "waiting" ? settingsNotice : undefined}
+    updateSettings={(command: UpdateSettingsCommand) =>
+      connection?.updateSettings(command) ?? Promise.resolve(false)}
   />
 {/snippet}
 

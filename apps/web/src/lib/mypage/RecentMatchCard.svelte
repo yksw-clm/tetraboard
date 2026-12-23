@@ -10,19 +10,10 @@
   import GameIcon from "#lib/lobby/GameIcon.svelte";
   import { signedDelta } from "#lib/room/rated-result.ts";
   import { lobbyGame } from "#lib/lobby/catalog.ts";
-  import { endedDate, resultLabel, type RecentMatch } from "./records";
+  import { endedDate, resultLabel, resultTone, type RecentMatch } from "./records";
 
   let { match, now }: { match: RecentMatch; now: number } = $props();
   const game = $derived(lobbyGame(match.gameId));
-  const tone = $derived(
-    match.result === "win" || match.result === 1
-      ? "first"
-      : match.result === 2
-        ? "second"
-        : match.result === 3
-          ? "third"
-          : "rest",
-  );
 </script>
 
 <article>
@@ -35,7 +26,7 @@
       {#if game?.seats === 4}<small>{modeLabels[match.mode]}</small>{/if}
     </div>
     <div class="outcome">
-      <ResultBadge text={resultLabel(match.result)} {tone} />
+      <ResultBadge text={resultLabel(match.result)} tone={resultTone(match.result)} />
       {#if match.rating}
         {#if "delta" in match.rating}
           <span class="delta" class:up={match.rating.delta > 0} class:down={match.rating.delta < 0}>

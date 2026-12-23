@@ -89,6 +89,8 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
   /** 席の数として認める範囲。 */
   readonly seats: { readonly min: number; readonly max: number };
   readonly rating: RatingMethod;
+  /** 棋譜の再生で前の手にまとめる出来事の型（パスなど）。手数と再生の区切りに使う（ADR 0195）。 */
+  readonly automaticEvents?: readonly string[];
   readonly ratedRejects?: (action: T["action"]) => boolean;
   readonly defaultSettings: T["settings"];
 
@@ -272,3 +274,18 @@ export function replay<T extends GameTypes, Id extends string>(
 export * from "./clock.ts";
 
 export { seededRandom } from "./random.ts";
+
+/** 棋譜の先頭を 0 とし、自動の出来事は前の手にまとめる。 */
+export function replayMoveCount(
+  def: { readonly automaticEvents?: readonly string[] },
+  events: readonly { type: string }[],
+): number | null {
+  if (events[0]?.type !== "started") return null;
+  return events
+    .slice(1)
+    .reduce(
+      (moves, event, index) =>
+        moves + Number(index === 0 || !def.automaticEvents?.includes(event.type)),
+      0,
+    );
+}

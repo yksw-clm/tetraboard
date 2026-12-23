@@ -1,3 +1,4 @@
+import { createGuestSession } from "#lib/guest-session.ts";
 import { isSuspensionResponse } from "#lib/suspension/context.ts";
 import { goto } from "$app/navigation";
 import type { Account } from "#lib/auth.ts";
@@ -19,7 +20,7 @@ export async function createRoom(
   openShare = false,
 ): Promise<"account_suspended" | PlayingElsewhere | undefined> {
   if (account.state === "none") {
-    const guest = await post("/api/session/guest");
+    const guest = await createGuestSession();
     if (!guest.ok) throw new Error("guest");
   }
   const response = await post("/api/rooms", body);

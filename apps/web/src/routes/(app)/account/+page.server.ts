@@ -1,3 +1,4 @@
+import { matchFilter } from "#lib/records/match-kind.ts";
 import { env } from "cloudflare:workers";
 import { summarizeHandleChange, type HandleChange } from "#lib/profile/handle-quota.ts";
 import { emptyMypage, readMypage } from "#lib/server/account/mypage.ts";
@@ -28,7 +29,7 @@ type AccountPage = {
   statsEntry?: boolean;
 };
 
-export const load = (async ({ locals, parent }): Promise<AccountPage> => {
+export const load = (async ({ locals, parent, url }): Promise<AccountPage> => {
   const now = Date.now();
   if (!locals.session)
     return {
@@ -42,7 +43,10 @@ export const load = (async ({ locals, parent }): Promise<AccountPage> => {
       hasSelectedCover: false,
     };
   const [mypage, handleChange, uploadsOpen, cover, selectedCover, tactics] = await Promise.all([
-    readMypage(env.DB, locals.session.accountId, { premium: true }),
+    readMypage(env.DB, locals.session.accountId, {
+      premium: true,
+      filter: matchFilter(url.searchParams),
+    }),
     parent().then(async ({ account }) => {
       if (account.state !== "member") return undefined;
       const claims = await readHandleClaims(env.DB, account.id);

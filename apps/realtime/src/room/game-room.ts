@@ -14,7 +14,12 @@ import {
 } from "./playing-seats.ts";
 import { DurableObject, exports } from "cloudflare:workers";
 import { guard, logError, sanitizedError } from "@tetraboard/error-log";
-import type { DecideContext, Outcome, Seat } from "@tetraboard/game-core";
+import {
+  replayMoveCount,
+  type DecideContext,
+  type Outcome,
+  type Seat,
+} from "@tetraboard/game-core";
 import {
   ACCOUNT_SUSPENDED_CLOSE,
   CPU_FAST_MOVE_GAP_MS,
@@ -85,6 +90,7 @@ import {
   setReady,
   settleHost,
   updateCountdown,
+  updateRoomSettings,
   renameRoom,
   resignFromRoom,
   roomDeadline,
@@ -527,6 +533,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       this.#readyChecks.delete(playerId);
       this.#leave(playerId, ctx);
     }
+  }
+
+  updateSettings(
+    input: Parameters<GameRoomRpc["updateSettings"]>[0],
+  ): Promise<RoomResult<RoomSnapshot>> {
+    return guard("GameRoom.updateSettings", () => {
+      const now = Date.now();
+      return this.#save(updateRoomSettings(this.#room, input, now), now);
+    });
   }
 
   addCpu(input: Parameters<GameRoomRpc["addCpu"]>[0]): Promise<RoomResult<RoomSnapshot>> {
@@ -1370,7 +1385,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         rated = await this.#prepareRatedMatch(room.rated, roomId, match.id, gameId, now);
       }
       const eventsJson = "[" + events.map(({ event }) => event).join(",") + "]";
-      const archivedEvents = room.game.knockouts || room.game.tactics ? JSON.parse(eventsJson) : [];
+      const archivedEvents = JSON.parse(eventsJson);
       await archiveMatch(this.env.DB, {
         ...(rated === undefined ? {} : { rated }),
         id: match.id,
@@ -1388,6 +1403,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         endedAt: match.ended_at,
         settingsJson: settings,
         eventsJson,
+        moves: replayMoveCount(room.game, archivedEvents),
         players: room.matchPlayers,
         turnOrder: room.game.turnOrder?.(room.state) ?? null,
         knockouts: room.game.knockouts?.(room.state, archivedEvents) ?? null,
@@ -1764,7 +1780,10 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   ): Promise<RoomResult<null>> {
     if (playerId === null) {
       const hostOnly =
-        input.type === "removePlayer" || input.type === "addCpu" || input.type === "removeCpu";
+        input.type === "removePlayer" ||
+        input.type === "addCpu" ||
+        input.type === "removeCpu" ||
+        input.type === "updateSettings";
       return { ok: false, error: { code: hostOnly ? "not_host" : "not_seated" } };
     }
 
@@ -1789,6 +1808,9 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     switch (input.type) {
       case "join":
         result = await this.#join({ ...input, playerId }, session);
+        break;
+      case "updateSettings":
+        result = await this.updateSettings({ ...input, playerId });
         break;
       case "addCpu":
         result = await this.addCpu({ ...input, playerId });
@@ -1859,6 +1881,15 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
           case "replaceTournamentSeats":
             if (this.#room !== null)
               writeTournamentReplacements(storage.sql, this.#room, room, now);
+            break;
+          case "settings":
+            storage.sql.exec(
+              "UPDATE room SET name = ?, settings = ? WHERE id = 1",
+              room.values.name,
+              write.settingsJson,
+            );
+            if (room.readySeats !== previous?.readySeats)
+              storage.sql.exec("UPDATE seats SET ready_at = NULL WHERE ready_at IS NOT NULL");
             break;
           case "rename":
             storage.sql.exec("UPDATE room SET name = ? WHERE id = 1", room.values.name);

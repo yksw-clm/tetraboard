@@ -3,6 +3,7 @@
 
   const chatSheet = lazy(() => import("#lib/chat/ChatSheet.svelte"));
   const reportSheet = lazy(() => import("#lib/report/ReportSheet.svelte"));
+  const settingsSheet = lazy(() => import("./RoomSettingsSheet.svelte"));
   const leaveDialog = lazy(() => import("./LeaveDialog.svelte"));
   const resignDialog = lazy(() => import("./ResignDialog.svelte"));
   const appearanceDialog = lazy(() => import("#lib/appearance/AppearanceDialog.svelte"));
@@ -35,13 +36,15 @@
   import WaitingPanel from "./WaitingPanel.svelte";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
+  import RatingAfterMatch from "#lib/feedback/RatingAfterMatch.svelte";
   import ResultSheet from "./ResultSheet.svelte";
   import type { BadgeProgress } from "#lib/badges/catalog.ts";
   import { badgeNoticeEligible } from "#lib/badges/notice.ts";
   import { resultText } from "#lib/games/shared/result-text.ts";
   import RatedEliminationSheet from "./RatedEliminationSheet.svelte";
   import type { GameView } from "./game-view";
-  import type { RoomCommand, StopReason } from "./connection";
+  import type { SettingsChange } from "#lib/games/shared/room-settings.ts";
+  import type { RoomCommand, StopReason, UpdateSettingsCommand } from "./connection";
   import {
     readSeats,
     ratedIntroCountdown,
@@ -77,6 +80,8 @@
     home,
     join,
     send,
+    settingsNotice,
+    updateSettings,
     messages = [],
     recentChat = [],
     chatError = "",
@@ -86,9 +91,12 @@
     stamp,
     practice,
     record,
+    loginReturn,
   }: {
     /** PC の右の列の「棋譜」タブの中身。ないときは準備中と出す。 */
     record?: Snippet;
+    /** ゲストのとき、ログインしたあとに戻るルームのパス。席について終局したら結果のシートに案内を出す。 */
+    loginReturn?: string;
     practice?: {
       player: PracticePlayer;
       rematch: () => void;
@@ -120,6 +128,8 @@
     home: () => void;
     join: (seat: number) => void;
     send: (command: RoomCommand) => void;
+    settingsNotice?: SettingsChange & { readyCleared: boolean };
+    updateSettings?: (command: UpdateSettingsCommand) => Promise<boolean>;
     messages?: readonly ChatMessage[];
     recentChat?: readonly ChatMessage[];
     chatError?: string;
@@ -184,6 +194,13 @@
   const inviteLabel = $derived(fixedSeats ? "観戦に呼ぶ" : "友達を呼ぶ");
   const statusReady = $derived(waiting && !closed && ownSeat !== null && !fixedSeats);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
+  const canEditSettings = $derived(waiting && host && !fixedSeats && !closed);
+  const reviewSettings = $derived(statusReady && !host && !ownReady && !!settingsNotice);
+  let editSettings = $state(false);
+  let settingsKeyboard = $state(false);
+  $effect(() => {
+    if (!canEditSettings) editSettings = false;
+  });
   const finished = $derived(snapshot?.status === "finished");
   let BadgeNotice = $state<typeof import("#lib/badges/BadgeNotice.svelte").default>();
   let earnedBadges = $state.raw<BadgeProgress[]>([]);
@@ -225,6 +242,7 @@
     snapshot?.status === "playing" && play.actions?.length ? play.actions : undefined,
   );
   let resign = $state(false);
+  let rating: RatingAfterMatch;
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
   const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
@@ -465,6 +483,14 @@
     roomName={snapshot?.name ?? ""}
     {chairs}
     note={view.waiting.note}
+    settings={view.waiting.settings}
+    {settingsNotice}
+    editSettings={canEditSettings && updateSettings
+      ? (event) => {
+          settingsKeyboard = openedByKeyboard(event);
+          editSettings = true;
+        }
+      : undefined}
     options={cpuOptions}
     {host}
     seated={ownSeat !== null}
@@ -490,6 +516,7 @@
       spectator: !practice && ownSeat === null,
       allSeated,
       waitingReady: view.waiting.ready,
+      reviewSettings,
       ownReady,
       readyCount: snapshot?.readySeats.length ?? 0,
       seatCount,
@@ -507,6 +534,7 @@
     {waiting}
     {ready}
     {ownReady}
+    {reviewSettings}
     {myTurn}
     actions={statusActions}
     toggleReady={statusReady ? () => send({ type: "ready", ready: !ownReady }) : undefined}
@@ -590,6 +618,7 @@
     />
   {/if}
   {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
+  <RatingAfterMatch bind:this={rating} {snapshot} practice={!!practice} />
   {#if resultOpen && result && snapshot?.outcome}
     {@const badgeGame = lobbyGame(snapshot.gameId)}
     {#snippet notice()}
@@ -620,8 +649,12 @@
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
       rated={snapshot.rated ? { gameId: snapshot.gameId, info: snapshot.rated } : undefined}
+      loginHref={!practice && loginReturn && ownSeat !== null
+        ? `/login?${new URLSearchParams({ returnTo: loginReturn })}`
+        : undefined}
       close={() => {
         hideResult = true;
+        rating.resultClosed();
         resultClosed?.();
       }}
     />
@@ -673,6 +706,18 @@
         targets={reportTargets(snapshot, players)}
         initial={reportInitial}
         close={closeReport}
+      />
+    {/snippet}
+  </LazyMount>
+{/if}
+{#if editSettings && canEditSettings && snapshot && updateSettings}
+  <LazyMount load={settingsSheet.load} failed={() => (editSettings = false)}>
+    {#snippet children({ default: RoomSettingsSheet })}
+      <RoomSettingsSheet
+        snapshot={snapshot!}
+        keyboard={settingsKeyboard}
+        close={() => (editSettings = false)}
+        update={updateSettings!}
       />
     {/snippet}
   </LazyMount>

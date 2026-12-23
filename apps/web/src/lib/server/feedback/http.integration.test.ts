@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, test, vi } from "vitest";
-import { feedbackResponse } from "./http";
+import { commentResponse, feedbackResponse } from "./http";
 import { FEEDBACK_RETENTION_MS } from "./retention";
 
 beforeEach(async () => {
@@ -175,4 +175,80 @@ test("利用停止についてのフィードバックは止めている間だ�
   );
   expect(accepted.status).toBe(201);
   expect(await env.DB.prepare("SELECT kind FROM feedback").first("kind")).toBe("suspension");
+});
+
+const rating = { kind: "rating", rating: 4, gameId: "shogi", matchKind: "practice", withCpu: true };
+
+test("星の数、ゲーム、対局の種類と CPU の有無を確かめる", async () => {
+  for (const invalid of [
+    { rating: 0 },
+    { rating: 6 },
+    { rating: 2.5 },
+    { rating: "4" },
+    { gameId: "unknown" },
+    { matchKind: "other" },
+    { withCpu: 1 },
+  ]) {
+    const response = await feedbackResponse(post({ ...rating, ...invalid }), session, deps());
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
+  }
+  expect((await feedbackResponse(post(rating), null, deps())).status).toBe(401);
+});
+
+function patch(body: string) {
+  return new Request("https://example.com/api/feedback/selected", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.1" },
+    body: JSON.stringify({ body }),
+  });
+}
+
+test("星を保存して、本人だけが 10 分以内に 1 回だけひとことを足せる", async () => {
+  const options = deps();
+  const response = await feedbackResponse(post(rating), session, options);
+  expect(response.status).toBe(201);
+  const { id, status } = await response.json<{ id: string; status: string }>();
+  expect(status).toBe("accepted");
+  expect(await env.DB.prepare("SELECT * FROM feedback").first()).toMatchObject({
+    id,
+    kind: "rating",
+    rating: 4,
+    game_id: "shogi",
+    match_kind: "practice",
+    with_cpu: 1,
+    body: "",
+  });
+  const send = (accountId: string, elapsed: number) =>
+    commentResponse(patch(" ひとこと\r\nです "), { ...session, accountId }, id, {
+      ...options,
+      now: () => now + elapsed,
+    });
+  const other = await send("other", 0);
+  expect(other.status).toBe(404);
+  expect(await other.json()).toEqual({ error: { code: "not_found" } });
+  expect((await send(session.accountId, 600001)).status).toBe(404);
+  const replies = await Promise.all([
+    send(session.accountId, 600000),
+    send(session.accountId, 600000),
+  ]);
+  expect(replies.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 404]);
+  expect(await env.DB.prepare("SELECT body FROM feedback").first("body")).toBe("ひとこと\nです");
+});
+
+test("ひとことは本文とセッションと接続元の上限を確かめ、星以外には足さない", async () => {
+  const options = deps();
+  await env.DB.prepare(
+    "INSERT INTO feedback (id,account_id,kind,body,created_at) VALUES ('selected',?,'bug','',?)",
+  )
+    .bind(session.accountId, now)
+    .run();
+  for (const body of [" ", "あ".repeat(1001), "あ\t"]) {
+    expect((await commentResponse(patch(body), session, "selected", options)).status).toBe(400);
+  }
+  expect((await commentResponse(patch("文"), null, "selected", options)).status).toBe(401);
+  expect((await commentResponse(patch("文"), session, "selected", options)).status).toBe(404);
+  expect(options.limiter.limit).toHaveBeenCalledExactlyOnceWith({ key: "feedback:192.0.2.1" });
+  options.limiter.limit.mockResolvedValue({ success: false });
+  expect((await commentResponse(patch("文"), session, "selected", options)).status).toBe(429);
 });

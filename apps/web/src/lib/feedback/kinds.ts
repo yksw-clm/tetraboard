@@ -12,13 +12,23 @@ export const suspensionFeedback = {
   placeholder: "まちがいだと思う理由や、退会の希望などを書いてください",
 } as const;
 
+export const ratingFeedback = { value: "rating", label: "星評価" } as const;
+export const matchKindLabels = {
+  room: "ふつうのルーム",
+  rated: "レート戦",
+  tournament: "大会",
+  practice: "練習",
+};
+export type MatchKind = keyof typeof matchKindLabels;
+
 export type FeedbackKind =
+  | typeof ratingFeedback.value
   | (typeof feedbackKinds)[number]["value"]
   | typeof suspensionFeedback.value;
 export const FEEDBACK_BODY_MAX = 1000;
 
 export function parseFeedbackKind(value: unknown): FeedbackKind | undefined {
-  if (value === suspensionFeedback.value) return value;
+  if (value === ratingFeedback.value || value === suspensionFeedback.value) return value;
   return feedbackKinds.find((kind) => kind.value === value)?.value;
 }
 
