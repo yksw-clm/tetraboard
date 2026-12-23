@@ -34,7 +34,8 @@ export type GameView = {
     title: string;
     subtitle: string;
     chips: readonly string[];
-    subtitleSuffix?: string;
+    /** スマホの副題の先頭に足す語。省かれないよう先頭に置く。 */
+    subtitlePrefix?: string;
     icon?: readonly [string, string, string];
   };
   waiting: {

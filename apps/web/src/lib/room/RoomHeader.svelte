@@ -172,11 +172,10 @@
       />
     </h1>
     {#if roomName}<span class="desktop game-title">{title}</span>{/if}
+    <!-- 副題は幅が足りないと末尾が省かれるので、局のルールの例外は先頭に置く（ADR 0196 の決定 6）。 -->
     {#if !wrapped}<span class="mobile">
-        {mobileSubtitle ??
-          (waiting
-            ? `ルーム ${roomId}・${waitingSubtitle}`
-            : subtitle)}{#if !waiting && header.subtitleSuffix}・{header.subtitleSuffix}{/if}
+        {#if !waiting && header.subtitlePrefix}{header.subtitlePrefix}・{/if}{mobileSubtitle ??
+          (waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle)}
       </span>{/if}
   </div>
   {#each chips as chip (chip)}

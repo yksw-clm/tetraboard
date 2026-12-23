@@ -191,7 +191,7 @@ test.each([375, 1200])("四人将棋の棋譜の帯に三人攻撃ありを表�
     .element(
       screen
         .getByRole("banner")
-        .getByText(width < 1024 ? "対局の再生・三人攻撃あり" : "三人攻撃あり", { exact: true }),
+        .getByText(width < 1024 ? "三人攻撃あり・対局の再生" : "三人攻撃あり", { exact: true }),
     )
     .toBeVisible();
 });

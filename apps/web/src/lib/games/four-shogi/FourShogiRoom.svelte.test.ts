@@ -770,7 +770,7 @@ test.each([375, 1200])("三人攻撃ありを対局ヘッダーに表示する�
   transport.snapshot?.({ ...playing, settings }, 0);
   const label = screen
     .getByRole("banner")
-    .getByText(width < 1024 ? /シングルス.*・三人攻撃あり/ : "三人攻撃あり", { exact: true });
+    .getByText(width < 1024 ? /^三人攻撃あり・シングルス/ : "三人攻撃あり", { exact: true });
   await expect.element(label).toBeVisible();
   transport.snapshot?.(
     {

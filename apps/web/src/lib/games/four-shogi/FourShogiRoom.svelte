@@ -288,7 +288,7 @@
     title: shape.title,
     icon: shape.icon,
     subtitle: labels.subtitle,
-    subtitleSuffix: threePlayerAttackAllowed ? "三人攻撃あり" : undefined,
+    subtitlePrefix: threePlayerAttackAllowed ? "三人攻撃あり" : undefined,
     chips: threePlayerAttackAllowed ? [...labels.chips, "三人攻撃あり"] : labels.chips,
   },
   waiting: {
