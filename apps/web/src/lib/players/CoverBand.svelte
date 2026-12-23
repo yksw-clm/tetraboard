@@ -15,7 +15,6 @@
   } = $props();
 
   let loaded = $state(false);
-  let ready = $derived(Boolean(cover && loaded));
 
   function showImage() {
     loaded = true;
@@ -38,21 +37,17 @@
   }
 </script>
 
-{#snippet profile(withCover: boolean)}
+{#snippet profile()}
   <div class="profile">
     {@render avatar()}
-    <div class="details">
-      {@render details()}
-      {#if !withCover && actions}
-        <div class="actions green">{@render actions()}</div>
-      {/if}
-    </div>
+    <div class="details">{@render details()}</div>
   </div>
 {/snippet}
 
 {#if cover}
-  <div class="cover-wrap" hidden={!ready}>
-    <div class="cover">
+  <!-- 読む前と読めなかったときも同じ高さと並びで緑の地にし、画像だけを後から出す。中身をずらさない。 -->
+  <div class="cover-wrap">
+    <div class="cover" data-loaded={loaded || undefined}>
       {#key cover}
         {@const src = `/api/images/covers/${encodeURIComponent(cover)}`}
         <img
@@ -75,18 +70,22 @@
         />
       {/key}
       <div class="scrim" aria-hidden="true"></div>
-      {#if ready}
-        <div class="top">
-          {#if actions}<div class="actions">{@render actions()}</div>{/if}
-        </div>
-        <div class="body">{@render profile(true)}</div>
-      {/if}
+      <div class="top">
+        {#if actions}<div class="actions">{@render actions()}</div>{/if}
+      </div>
+      <div class="body">{@render profile()}</div>
     </div>
   </div>
-{/if}
-
-{#if !ready}
-  <GreenBand compact>{@render profile(false)}</GreenBand>
+{:else}
+  <GreenBand compact>
+    <div class="profile">
+      {@render avatar()}
+      <div class="details">
+        {@render details()}
+        {#if actions}<div class="actions green">{@render actions()}</div>{/if}
+      </div>
+    </div>
+  </GreenBand>
 {/if}
 
 <style>
@@ -160,6 +159,10 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
+    opacity: 0;
+  }
+  .cover[data-loaded] :is(img, .scrim) {
+    opacity: 1;
   }
   img {
     width: 100%;
@@ -182,6 +185,11 @@
       0 1px 2px rgb(0 0 0 / 80%),
       0 0 10px rgb(0 0 0 / 55%);
     --c-mypage-profile-note: #fff;
+    color: #fff;
+  }
+  /* カバーの上では、名前、@ID、日付をどれも白にそろえる。 */
+  .body .details :global(:is(h1, p)) {
+    color: #fff;
   }
   .body .details :global(h1) {
     position: relative;

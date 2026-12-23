@@ -22,9 +22,8 @@ test("390px と 1280px のカバー帯で全角10文字の名前とボタンが�
     canonicalUrl: "https://example.com/users/@mikan",
     cover: "cover-test",
   });
+  // 画像を読む前の緑の地でも、カバーと同じ高さと並びで確かめる。
   const image = screen.container.querySelector<HTMLImageElement>("img[fetchpriority=high]")!;
-  image.src = document.createElement("canvas").toDataURL();
-  await expect.poll(() => image.getBoundingClientRect().height).toBe(196);
 
   for (const [width, height, bandHeight] of [
     [390, 664, 196],

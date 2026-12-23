@@ -45,27 +45,38 @@ test("ほかの人のゲストページにはゲストの札だけを出す", as
   await expect.element(screen.getByRole("link", { name: "マイページへ" })).not.toBeInTheDocument();
 });
 
-test("カバーの読み込みでボタンが右上へ移り、画像エラーで緑の帯に戻る", async () => {
+test("カバーのある人は、読む前、読めたあと、読めなかったときで帯の高さと並びを変えない", async () => {
   const screen = await render(PublicPlayerBand, { ...props, cover: "cover-test" });
   const heading = screen.getByRole("heading", { name });
   const share = screen.getByRole("button", { name: "共有" });
+  const handle = screen.getByText("@clover_4");
   const image = screen.container.querySelector<HTMLImageElement>("img[fetchpriority=high]")!;
   expect(image.getAttribute("src")).toBe("/api/images/covers/cover-test");
   expect(image.getAttribute("width")).toBe("1500");
   expect(image.getAttribute("height")).toBe("500");
-  expect(heading.element().closest(".band")).not.toBeNull();
+  const layout = () =>
+    [share.element(), heading.element(), image].map((node) => {
+      const { top, left, height } = node.getBoundingClientRect();
+      return [top, left, height];
+    });
 
-  const canvas = document.createElement("canvas");
-  image.src = canvas.toDataURL();
-  await expect.poll(() => image.getBoundingClientRect().height).toBeGreaterThan(0);
+  // 読む前から、ボタンは右上、名前は下。
+  const before = layout();
   const button = share.element().getBoundingClientRect();
   const title = heading.element().getBoundingClientRect();
   expect(button.bottom).toBeLessThan(title.top);
   expect(button.left).toBeGreaterThan(title.left);
+  expect(getComputedStyle(image).opacity).toBe("0");
+  // カバーの上では、名前、@ID、日付をどれも白にする。
+  for (const node of [heading.element(), handle.element()]) {
+    expect(getComputedStyle(node).color).toBe("rgb(255, 255, 255)");
+  }
+
+  image.src = document.createElement("canvas").toDataURL();
+  await expect.poll(() => getComputedStyle(image).opacity).toBe("1");
+  expect(layout()).toEqual(before);
 
   image.src = "data:image/png,broken";
-  await expect.poll(() => heading.element().closest(".band")).not.toBeNull();
-  expect(share.element().getBoundingClientRect().top).toBeGreaterThan(
-    heading.element().getBoundingClientRect().bottom,
-  );
+  await expect.poll(() => getComputedStyle(image).opacity).toBe("0");
+  expect(layout()).toEqual(before);
 });
