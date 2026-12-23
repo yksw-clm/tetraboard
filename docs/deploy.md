@@ -79,14 +79,14 @@ Price は **商品カタログ → 商品を作成** で、1 つの商品に月�
 
 ダッシュボードの「制限付きキー」を作ります。**API キー → シークレットキーを作成** で「自社のシステムの構築」→「カスタム権限」を選びます。権限は「なし」「読み取る」「作成」の 3 つから選び、「作成」が書き込みに当たります。項目は上の検索欄で探します。
 
-| 項目                | 権限     | 備考                                                                         |
-| ------------------- | -------- | ---------------------------------------------------------------------------- |
-| Customers           | 作成     |                                                                              |
-| Checkout Sessions   | 作成     | 同じ名前の見出しと項目が並ぶ。下の項目の行で選ぶ                             |
-| Subscriptions       | 作成     | `/v1/subscription_schedules` を含む。Subscription schedules という項目はない |
-| Charges and Refunds | 作成     | 返金は請求と 1 つの項目になっている                                          |
-| Customer Portal     | 作成     |                                                                              |
-| Invoices            | 読み取る |                                                                              |
+| 項目                | 権限     | 備考                                                                                                 |
+| ------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| Customers           | 作成     | 退会の前に顧客を消すのにも使う（[ADR 0136](adr/0136-deletion-stops-premium.md)）                     |
+| Checkout Sessions   | 作成     | 同じ名前の見出しと項目が並ぶ。下の項目の行で選ぶ。退会の前に開いたままの Checkout を閉じるのにも使う |
+| Subscriptions       | 作成     | `/v1/subscription_schedules` を含む。Subscription schedules という項目はない                         |
+| Charges and Refunds | 作成     | 返金は請求と 1 つの項目になっている                                                                  |
+| Customer Portal     | 作成     |                                                                                                      |
+| Invoices            | 読み取る |                                                                                                      |
 
 ほかはすべて「なし」にします。「続ける」で確認の画面に 6 個の権限が出ることを確かめ、名前を付けて「キーを作成」を押します。押すと鍵の値が出ます。
 
@@ -103,7 +103,7 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 
 オーナーの決定に従い、Stripe の Billing の支払いの再試行（Smart Retries）で、やり直しがすべて失敗したあとの扱いを「サブスクリプションをキャンセルする」にします。**売上回収 → 再試行** の「サブスクリプションのステータス」で、「支払いのリトライがすべて失敗した場合、」を「サブスクリプションをキャンセル」にします。同じ画面の「カード決済」の「管理」で、Smart Retries を「2 週間で最大 8 回」にします。解約された人は、もう一度申し込めます（[ADR 0128](adr/0128-premium-billing.md) の決定 9）。
 
-申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。ステージングは、Stripe の試験モードで申し込みから解約までを通して確かめるため、`open` にしています。本番は `closed` のままです。
+申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。
 
 受付を開く前に、次をそろえます。
 

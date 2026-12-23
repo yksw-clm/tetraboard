@@ -2,14 +2,34 @@
 
 [Shogi Images](https://sunfish-shogi.github.io/shogi-images/) の CC0 1.0 素材を使用しています。
 
-- `pieces.webp` は駒の画像を並べたスプライトで、元画像の `source/pieces.png` から生成しました。ファイルサイズを約 7 割減らすため、色は非可逆圧縮（品質 90）とし、透明度（α）は可逆圧縮で保持しています。
+- `pieces.webp` は駒の画像を並べたスプライトです。木目の一文字駒（`hitomoji_wood/piece_small.png`）の成駒の字だけを赤くした `source/pieces-promoted-red.png` から生成しました（下の「成駒の字を赤くする」）。ファイルサイズを約 7 割減らすため、色は非可逆圧縮（品質 90）とし、透明度（α）は可逆圧縮で保持しています。
 - `board-wood.webp` は盤と駒台の木目の画像です。
 
 - 配布元: Shogi Images（https://sunfish-shogi.github.io/shogi-images/）
 - ライセンス: CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）
 
-駒のスプライトは cwebp 1.6.0（libsharpyuv 0.4.2）で生成しました。作り直すときは、このディレクトリで次を実行します。
+## 元にしたファイル（`source/`）
+
+| ファイル                  | 中身                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `pieces.png`              | 配布元の `hitomoji_wood/piece_small.png` を無加工で収録したもの。成駒の字も黒い                                       |
+| `hitomoji-small.png`      | 配布元の `hitomoji/piece_small.png` を無加工で収録したもの（2026-12-23 に取得）。木目のない一文字駒で、成駒の字が赤い |
+| `promoted-red.py`         | 上の 2 つから、成駒の字だけを赤くした絵を作るスクリプト                                                               |
+| `pieces-promoted-red.png` | `promoted-red.py` が書き出した絵。`pieces.webp` の元                                                                  |
+
+## 成駒の字を赤くする
+
+配布元には、木目の駒で成駒の字が赤い組がありません。そのため、木目の一文字駒の成駒（龍・馬・全・圭・杏・と。上下 2 向き）の字だけを赤くしています。字の形と木目、駒の形と影は変えていません。玉と、成っていない駒は元のままです。
+
+- 木目の一文字駒と木目のない一文字駒は、字の形と並びが同じです（同じ配布元の同じ字）。木目のない一文字駒の緑の値から、点ごとの字の濃さ（0〜1）を「1 − 緑 ÷ 230」で求めます（地の色が `#ffe680`、字の赤が `#d40000` で、どちらも緑の値で区別できるため）。
+- 木目の駒の字はほぼ黒（0）なので、「新しい色 = 元の色 + 赤 × 字の濃さ」で、字の所にだけ赤を足します。字の外の点は 1 つも変わりません。
+- 赤は、配布元のほかの組（一文字、ゴシック、二文字）の成駒と同じ `#d40000` です。木目の地の色（平均）との明るさの比は約 3.2 です。
+
+作り直すときは、この `assets` のディレクトリで次を実行します（Python 3、Pillow、NumPy が要ります）。
 
 ```sh
-cwebp -q 90 -alpha_q 100 -m 6 source/pieces.png -o pieces.webp
+python3 source/promoted-red.py
+cwebp -q 90 -alpha_q 100 -m 6 source/pieces-promoted-red.png -o pieces.webp
 ```
+
+駒のスプライトは cwebp 1.6.0（libsharpyuv 0.4.2）で生成しました。

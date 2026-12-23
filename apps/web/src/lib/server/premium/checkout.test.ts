@@ -16,6 +16,7 @@ const cancelUrl = "https://example.test/premium";
 
 function setup() {
   const fake = fakeStripe();
+  fake.customers.set(customer, { id: customer });
   const stripe = createStripe({ secretKey: "sk_test_fake", fetch: fake.fetch });
   const context = {
     stripe,
@@ -127,7 +128,7 @@ test.each(["active", "paused", "unpaid"])(
         .bind(subscriptionId)
         .first("status"),
     ).toBe(status);
-    expect(fake.requests.map(({ method }) => method)).toEqual(["GET", "GET"]);
+    expect(fake.requests.map(({ method }) => method)).toEqual(["GET", "GET", "GET"]);
   },
 );
 
@@ -151,7 +152,7 @@ test("同時に申し込んでも顧客を一つだけ作り、保存した顧�
   const redirect = { kind: "redirect", url: "https://checkout.stripe.com/c/pay/fake" };
   expect(second).toEqual(redirect);
   expect(await first).toEqual(redirect);
-  expect(fake.customers.size).toBe(1);
+  expect([...fake.customers.keys()].filter((id) => id !== customer)).toHaveLength(1);
   const created = fake.requests.filter(({ path }) => path === "/v1/customers");
   expect(created.map(({ headers }) => headers.get("Idempotency-Key"))).toEqual([
     `tb-customer-local-${accountId}`,
@@ -223,7 +224,11 @@ test("管理画面は顧客がいるときだけ開き、Stripe の URL を確�
     kind: "redirect",
     url: "https://billing.stripe.com/p/session/fake",
   });
-  expect(Object.fromEntries(new URLSearchParams(fake.requests[0]?.body))).toEqual({
+  expect(fake.requests.map(({ path }) => path)).toEqual([
+    `/v1/customers/${customer}`,
+    "/v1/billing_portal/sessions",
+  ]);
+  expect(Object.fromEntries(new URLSearchParams(fake.requests[1]?.body))).toEqual({
     customer,
     return_url: cancelUrl,
   });
@@ -234,4 +239,68 @@ test("管理画面は顧客がいるときだけ開き、Stripe の URL を確�
     "/v1/checkout/sessions",
   );
   await expect(start()).rejects.toMatchObject({ status: 502 });
+});
+
+async function savedCustomer() {
+  return env.DB.prepare("SELECT stripe_customer_id FROM premium_customers WHERE account_id = ?")
+    .bind(accountId)
+    .first<string>("stripe_customer_id");
+}
+
+test("退会の途中で Stripe の顧客だけが消えた人は、別の冪等キーで作り直して申し込める", async () => {
+  const { fake, start } = setup();
+  await member(true);
+  fake.customers.set(customer, { id: customer, deleted: true });
+  expect(await start()).toMatchObject({ kind: "redirect" });
+  const replaced = await savedCustomer();
+  expect(replaced).not.toBe(customer);
+  const created = fake.requests.filter(({ path }) => path === "/v1/customers");
+  expect(created.map(({ headers }) => headers.get("Idempotency-Key"))).toEqual([
+    `tb-customer-local-${accountId}-${customer}`,
+  ]);
+  const session = fake.requests.find(({ path }) => path === "/v1/checkout/sessions");
+  expect(new URLSearchParams(session?.body).get("customer")).toBe(replaced);
+});
+
+test("消えた顧客の作り直しが同時に 2 回来ても、顧客は 1 つだけ", async () => {
+  const { fake, start } = setup();
+  await member(true);
+  fake.customers.set(customer, { id: customer, deleted: true });
+  const results = await Promise.all([start(), start()]);
+  expect(results.map(({ kind }) => kind)).toEqual(["redirect", "redirect"]);
+  const replaced = await savedCustomer();
+  expect([...fake.customers.keys()]).toEqual([customer, replaced]);
+  const sessions = fake.requests.filter(({ path }) => path === "/v1/checkout/sessions");
+  expect(sessions.map(({ body }) => new URLSearchParams(body).get("customer"))).toEqual([
+    replaced,
+    replaced,
+  ]);
+});
+
+test.each([
+  ["404", 404],
+  ["500", 500],
+])("顧客の確かめが %s で失敗したら、作り直さず行も置き換えない", async (_, status) => {
+  const { fake, start, portal } = setup();
+  await member(true);
+  for (const open of [start, portal]) {
+    fake.respondNext(
+      Response.json({ error: { type: "api_error" } }, { status }),
+      `/v1/customers/${customer}`,
+    );
+    await expect(open()).rejects.toMatchObject({ status });
+  }
+  expect(fake.requests.some(({ method }) => method === "POST")).toBe(false);
+  expect(await savedCustomer()).toBe(customer);
+});
+
+test("顧客が消えていたら、作り直してから管理画面を開く", async () => {
+  const { fake, portal } = setup();
+  await member(true);
+  fake.customers.set(customer, { id: customer, deleted: true });
+  expect(await portal()).toMatchObject({ kind: "redirect" });
+  const replaced = await savedCustomer();
+  expect(replaced).not.toBe(customer);
+  const opened = fake.requests.find(({ path }) => path === "/v1/billing_portal/sessions");
+  expect(new URLSearchParams(opened?.body).get("customer")).toBe(replaced);
 });
