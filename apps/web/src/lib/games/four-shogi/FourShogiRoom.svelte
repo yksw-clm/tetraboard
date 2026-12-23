@@ -292,16 +292,10 @@
     chips: threePlayerAttackAllowed ? [...labels.chips, "三人攻撃あり"] : labels.chips,
   },
   waiting: {
-    settings:
-      settings.mode === "singles"
-        ? [
-            ...labels.waitingSettings,
-            {
-              key: "threePlayerAttack",
-              label: threePlayerAttackAllowed ? "三人攻撃禁止なし" : "三人攻撃禁止あり",
-            },
-          ]
-        : labels.waitingSettings,
+    // 三人攻撃禁止は、ヘッダーと同じく外したときだけ出す（ADR 0196 の決定 6）。
+    settings: threePlayerAttackAllowed
+      ? [...labels.waitingSettings, { key: "threePlayerAttack", label: "三人攻撃あり" }]
+      : labels.waitingSettings,
     subtitle: labels.waitingSubtitle,
     note: waitingNote(settings.mode, "方角（南・西・北・東）"),
     ready: "全員が準備完了になると、方角を決めて対局が始まります",

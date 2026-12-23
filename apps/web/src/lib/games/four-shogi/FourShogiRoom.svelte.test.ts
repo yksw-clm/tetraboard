@@ -132,7 +132,7 @@ test("待機中のホストは現在の設定を編集でき、ダブルスで�
   const restriction = dialog.getByRole("radio", { name: "入れない" });
   await expect.element(restriction).toBeChecked();
   await expect.element(restriction).toBeDisabled();
-  await expect.element(screen.getByText("三人攻撃禁止なし")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("三人攻撃あり")).not.toBeInTheDocument();
   await dialog.getByRole("radio", { name: "シングルス" }).click();
   await expect.element(restriction).toBeChecked();
   await expect.element(restriction).toBeEnabled();

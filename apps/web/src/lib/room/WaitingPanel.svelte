@@ -335,6 +335,13 @@
       padding: var(--s2) var(--s3);
       --wait-row-min: var(--control-sm);
     }
+    /* 375×500 でも、外した局のチップ 3 つと「設定を変える」を 1 行に収める。 */
+    .chip {
+      padding-inline: var(--s1);
+    }
+    .edit :global(.button) {
+      padding-inline: var(--s2);
+    }
     .row + .row {
       margin-top: 2px;
     }
