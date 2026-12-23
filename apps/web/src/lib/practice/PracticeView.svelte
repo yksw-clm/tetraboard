@@ -3,7 +3,8 @@
   import { goto } from "$app/navigation";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
   import { onMount } from "svelte";
-  import { gameEntry } from "#lib/games/index.ts";
+  import { useShogiLook } from "@tetraboard/shogi-ui/look";
+  import { gameEntry, gamePreload } from "#lib/games/index.ts";
   import type { GameDefinition, GameTypes } from "@tetraboard/game-core";
   import { gameRules } from "#lib/games/rules.ts";
   import { eventSteps } from "#lib/replay/frames.ts";
@@ -17,6 +18,7 @@
   import { clearPractice } from "./storage";
 
   let { game, player }: { game: LobbyGame; player: PracticePlayer } = $props();
+  const look = useShogiLook();
   const entry = $derived(gameEntry(game.id));
   const Game = $derived(entry?.component);
   let snapshot = $state.raw<RoomSnapshot>();
@@ -122,7 +124,7 @@
 {/snippet}
 
 <svelte:head>
-  {#each entry?.preload ?? [] as href (href)}
+  {#each gamePreload(game.id, look) as href (href)}
     <link rel="preload" as="image" {href} />
   {/each}
 </svelte:head>

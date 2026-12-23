@@ -19,6 +19,7 @@
       "svelte": "./src/PromotionDialog.svelte",
       "default": "./src/PromotionDialog.svelte"
     },
+    "./look": "./src/look.ts",
     "./assets": "./src/assets.ts",
     "./notation": "./src/notation.ts"
   },

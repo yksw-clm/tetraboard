@@ -1,8 +1,9 @@
 <script lang="ts">
   // oxlint-disable-next-line import/no-unassigned-import -- 将棋の表示で使う CSS。
   import "./shogi.css";
-  import { wood } from "./assets";
+  import { shogiLookStyle, useShogiLook } from "./look";
   import Piece from "./Piece.svelte";
+  const look = useShogiLook();
   let {
     slots,
     angle = 0,
@@ -16,10 +17,10 @@
   } = $props();
 </script>
 
-<div class="box shogi-stand">
+<div class="box shogi-stand" style={shogiLookStyle(look())}>
   <div
     class="stand"
-    style:--image={`url("${wood}")`}
+    style:--image={look().board ? `url("${look().board}")` : "none"}
     style:--slots={Math.max(slots?.length ?? 1, 1)}
   >
     {#each (slots ?? []).filter(({ count }) => count > 0) as { kind, name, count } (kind)}
@@ -70,9 +71,7 @@
     padding: var(--s1) 6px;
     width: 100%;
     height: 100%;
-    background:
-      var(--image) center / cover,
-      var(--c-wood);
+    background: var(--image) center / cover var(--c-wood);
     border-radius: var(--r-stand);
     border: var(--bw) solid var(--c-wood-border);
     box-shadow: var(--shadow-stand);
@@ -114,8 +113,8 @@
     place-items: center;
     border-radius: 50%;
     border: var(--bw-strong) solid var(--c-wood);
-    background: var(--c-text);
-    color: var(--c-surface);
+    background: var(--shogi-count-bg, var(--c-text));
+    color: var(--shogi-count-text, var(--c-surface));
     font-size: var(--piece-count-font, var(--default-piece-count-font));
     font-weight: var(--fw-strong);
   }

@@ -2,7 +2,7 @@
   // oxlint-disable-next-line import/no-unassigned-import -- 将棋の表示で使う CSS。
   import "./shogi.css";
   import BoardSquares from "@tetraboard/ui/BoardSquares";
-  import { wood } from "./assets";
+  import { shogiLookStyle, useShogiLook } from "./look";
   import Piece from "./Piece.svelte";
   type Square = { x: number; y: number };
   type Cell = Square & {
@@ -12,6 +12,7 @@
     eliminated?: boolean;
     variant?: "jewel";
   };
+  const look = useShogiLook();
   let {
     pieces = [],
     marks = [],
@@ -37,11 +38,19 @@
 
 <div
   class="board shogi-board"
+  style={shogiLookStyle(look())}
   data-room-board
   style:--grid-inset={`${(padding / boardSize) * 100}%`}
 >
   <svg viewBox={`0 0 ${boardSize} ${boardSize}`} aria-hidden="true">
-    <image href={wood} width={boardSize} height={boardSize} preserveAspectRatio="xMidYMid slice" />
+    {#if look().board}
+      <image
+        href={look().board}
+        width={boardSize}
+        height={boardSize}
+        preserveAspectRatio="xMidYMid slice"
+      />
+    {/if}
     <g transform={`translate(${padding} ${padding})`}>
       {#if lastMove}<rect
           x={lastMove.x}
@@ -95,10 +104,10 @@
   .grid {
     fill: none;
     stroke: var(--c-wood-line);
-    stroke-width: 0.022;
+    stroke-width: var(--shogi-grid-width, 0.022);
   }
   .rim {
-    stroke-width: 0.035;
+    stroke-width: var(--shogi-rim-width, 0.035);
   }
   .selected {
     fill: none;

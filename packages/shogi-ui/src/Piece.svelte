@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { pieces } from "./assets";
+  import { useShogiLook } from "./look";
+  const look = useShogiLook();
   let {
     kind,
     variant,
@@ -44,6 +45,6 @@
     viewBox={`${(columns[kind] ?? 0) * 70} ${row} 70 74`}
     aria-hidden="true"
   >
-    <image href={pieces} width="560" height="296" />
+    <image href={look().pieces} width="560" height="296" />
   </svg>
 </g>

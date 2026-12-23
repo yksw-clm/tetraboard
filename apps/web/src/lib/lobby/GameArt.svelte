@@ -1,10 +1,13 @@
 <script lang="ts">
   import Board from "@tetraboard/shogi-ui/Board";
+  import { provideShogiLook, standardLook } from "@tetraboard/shogi-ui/look";
   import CellBoard from "@tetraboard/stone-ui/CellBoard";
   import GridBoard from "@tetraboard/stone-ui/GridBoard";
   import type { LobbyGame } from "./catalog";
   import { gameArtFocus, gameArtPositions as positions } from "./game-art-positions";
   let { game, crop = "lobby" }: { game: LobbyGame["id"]; crop?: "lobby" | "board" } = $props();
+  // 着せ替えは自分の対局の画面だけで変える。図と絵は、ページが渡した組にかかわらず標準で描く（ADR 0139 の決定 5）。
+  provideShogiLook(() => standardLook);
 
   /**
    * 札の切り抜きは、駒や石の重心（gameArtFocus）を中心にする。中心は盤の内側に収まる範囲で

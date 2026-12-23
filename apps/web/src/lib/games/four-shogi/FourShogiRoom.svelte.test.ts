@@ -280,7 +280,12 @@ test("共通の読み込み画面から登録されたゲームの見出しと�
 
 test("ルームのメタデータはサーバーで読んだゲームを使い、ルーム名を含めない", async () => {
   const screen = await render(RoomPage, {
-    data: { suspension: null, shape: shogiShape, players: new Map() },
+    data: {
+      suspension: null,
+      shape: shogiShape,
+      players: new Map(),
+      appearance: { shogi: "standard" },
+    },
     params: { roomId: "abc" },
     form: undefined,
   });
@@ -300,7 +305,12 @@ test("ルームのメタデータはサーバーで読んだゲームを使い�
 
 test("利用停止中のルームでも帯を出さず、ヘッダーの高さを変えない", async () => {
   await page.viewport(390, 664);
-  const data = { suspension: null, shape: shogiShape, players: new Map() };
+  const data = {
+    suspension: null,
+    shape: shogiShape,
+    players: new Map(),
+    appearance: { shogi: "standard" },
+  };
   const screen = await render(RoomPage, { data, params: { roomId: "abc" }, form: undefined });
   const header = screen.getByRole("banner");
   await expect.element(header).toBeVisible();
@@ -313,7 +323,12 @@ test("利用停止中のルームでも帯を出さず、ヘッダーの高さ�
 });
 
 test("接続の利用停止の通知で、読み直した停止をシートに出す", async () => {
-  const data = { suspension: null, shape: shogiShape, players: new Map() };
+  const data = {
+    suspension: null,
+    shape: shogiShape,
+    players: new Map(),
+    appearance: { shogi: "standard" },
+  };
   const screen = await render(RoomPage, {
     data,
     params: { roomId: "abc" },

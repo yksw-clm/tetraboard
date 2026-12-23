@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { provideShogiLook, shogiLook } from "@tetraboard/shogi-ui/look";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import { matchMeta } from "#lib/shell/page-meta.ts";
   import { page } from "$app/state";
-  import { gameEntry } from "#lib/games/index.ts";
+  import { gameEntry, gamePreload } from "#lib/games/index.ts";
   import { initialStep, replaySteps } from "#lib/replay/frames.ts";
   import ReplayView from "#lib/replay/ReplayView.svelte";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
+  const look = () => shogiLook(data.record.appearance.shogi);
+  provideShogiLook(look);
   const { record, definition, rules } = $derived(data);
   const entry = $derived(gameEntry(record.gameId));
   const steps = $derived(
@@ -21,7 +24,7 @@
 <PageMeta {...matchMeta(record.gameId)} />
 
 <svelte:head>
-  {#each entry?.preload ?? [] as href (href)}
+  {#each gamePreload(record.gameId, look) as href (href)}
     <link rel="preload" as="image" {href} />
   {/each}
 </svelte:head>

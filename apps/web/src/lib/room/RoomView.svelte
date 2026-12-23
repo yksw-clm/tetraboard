@@ -9,7 +9,8 @@
     type RoomSnapshot,
   } from "@tetraboard/realtime-api";
   import { onMount } from "svelte";
-  import { gameEntry } from "#lib/games/index.ts";
+  import { useShogiLook } from "@tetraboard/shogi-ui/look";
+  import { gameEntry, gamePreload } from "#lib/games/index.ts";
   import { takeArrivalShare } from "./arrival-share";
   import ErrorPage from "#lib/shell/ErrorPage.svelte";
   import { takeArrivalNotice } from "#lib/room/arrival-notice.ts";
@@ -54,6 +55,7 @@
   let leaving = false;
   let connection: ReturnType<typeof connectRoom> | undefined;
   const gameId = $derived(snapshot?.gameId ?? shape?.gameId);
+  const look = useShogiLook();
   const entry = $derived(gameId === undefined ? undefined : gameEntry(gameId));
   const Game = $derived(entry?.component);
   const serverTime = $derived(now + offset);
@@ -188,7 +190,7 @@
 {#snippet emptyPanel()}{/snippet}
 
 <svelte:head>
-  {#each entry?.preload ?? [] as href (href)}
+  {#each gamePreload(gameId, look) as href (href)}
     <link rel="preload" as="image" {href} />
   {/each}
 </svelte:head>

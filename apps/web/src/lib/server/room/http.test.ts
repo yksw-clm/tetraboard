@@ -1,5 +1,6 @@
 import { load } from "../../../routes/rooms/[roomId]/+page.server";
 
+import { env, withEnv } from "cloudflare:workers";
 import type { GameRoomRpc, RoomError, RoomSnapshot } from "@tetraboard/realtime-api";
 import { expect, test, vi } from "vitest";
 import {
@@ -427,3 +428,29 @@ test.each(["invalid", "9999999999"])(
     });
   },
 );
+
+test("ルームは席のプロフィールと見ている本人の組を返す", async () => {
+  const viewer = "room-appearance-viewer";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(viewer),
+    env.DB.prepare("INSERT INTO appearance_choices VALUES (?, 'shogi', 'clear', 0)").bind(viewer),
+  ]);
+  const deps = fakeDeps();
+  const pageRequest = new Request(`https://tetraboard.test/rooms/${roomId}`);
+  await withEnv(
+    { ...env, GAME_ROOM: deps.rooms, ROOM_SHAPE_RATE_LIMITER: deps.shapeLimiter },
+    async () => {
+      const result = await load({
+        params: { roomId },
+        request: pageRequest,
+        locals: { session: { ...session, accountId: viewer } },
+        setHeaders: () => {},
+      } as unknown as Parameters<typeof load>[0]);
+      expect(result).toMatchObject({
+        shape: { gameId: snapshot.gameId, seatCount: snapshot.seatCount },
+        players: new Map([[session.accountId, expect.any(Object)]]),
+        appearance: { shogi: "clear" },
+      });
+    },
+  );
+});
