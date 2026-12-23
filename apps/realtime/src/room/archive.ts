@@ -3,6 +3,8 @@ import type { SeatOccupant } from "@tetraboard/realtime-api";
 
 import { newShortId } from "@tetraboard/short-id";
 
+import type { TournamentPoint } from "../tournament/points.ts";
+
 export interface RatedArchive {
   exclusion: string | null;
   statements: readonly D1PreparedStatement[];
@@ -14,6 +16,7 @@ interface MatchArchive {
   roomId: string | null;
   /** 大会の対局なら大会の内部 ID（ADR 0179 決定 6）。 */
   tournamentId?: string | null;
+  tournamentPoints?: readonly TournamentPoint[];
   gameId: string;
   rulesVersion: number;
   seatCount: number;
@@ -82,6 +85,21 @@ export function archiveMatch(
     db
       .prepare("INSERT INTO match_events (match_id, events) VALUES (?, ?) ON CONFLICT DO NOTHING")
       .bind(match.id, match.eventsJson),
+    ...(match.tournamentPoints ?? []).map(({ seat, accountId, rank, units }) =>
+      db
+        .prepare(`INSERT INTO tournament_points (match_id, account_id, tournament_id, rank, units, knockouts)
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6
+          WHERE EXISTS (SELECT 1 FROM tournaments WHERE id = ?3 AND finalized_at IS NULL)
+          ON CONFLICT DO NOTHING`)
+        .bind(
+          match.id,
+          accountId,
+          match.tournamentId ?? null,
+          rank,
+          units,
+          match.knockouts?.[seat] ?? null,
+        ),
+    ),
     ...(match.rated?.statements ?? []),
   ]);
 }

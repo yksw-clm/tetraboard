@@ -48,6 +48,10 @@ export default defineConfig(({ mode }) => {
           namespace: config.rateLimit.login,
           simple: { limit: 10, period: 60 },
         }),
+        LOGIN_METHOD_RATE_LIMITER: bindings.rateLimit({
+          namespace: config.rateLimit.loginMethod,
+          simple: { limit: 5, period: 60 },
+        }),
         // period を変えたら、ルーム API の Retry-After も合わせる。
         ROOM_CREATE_RATE_LIMITER: bindings.rateLimit({
           namespace: config.rateLimit.roomCreate,

@@ -41,6 +41,7 @@ declare global {
       USAGE_DATASET?: string;
       PREMIUM_RATE_LIMITER: RateLimit;
       LOGIN_RATE_LIMITER: RateLimit;
+      LOGIN_METHOD_RATE_LIMITER: RateLimit;
       FAVORITE_RATE_LIMITER: RateLimit;
       // 別 Worker の binding に RPC の契約から型を付ける（ADR 0005）。
       MATCH_QUEUE: DurableObjectNamespace<MatchQueueRpc & Rpc.DurableObjectBranded>;

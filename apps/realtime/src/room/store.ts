@@ -236,13 +236,15 @@ export function readTournamentRoom(sql: SqlStorage): TournamentRoom | null {
       cpu_level: string;
       replaced: string;
       original_seats: string;
+      points: string | null;
     }>(
-      "SELECT tournament_id, ends_at, cpu_level, replaced, original_seats FROM tournament WHERE id = 1",
+      "SELECT tournament_id, ends_at, cpu_level, replaced, original_seats, points FROM tournament WHERE id = 1",
     )
     .toArray();
   if (row === undefined) return null;
   return {
     tournamentId: row.tournament_id,
+    points: row.points === null ? null : (JSON.parse(row.points) as TournamentRoom["points"]),
     endsAt: row.ends_at,
     cpuLevel: JSON.parse(row.cpu_level),
     replaced: JSON.parse(row.replaced) as PlayerId[],
