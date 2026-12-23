@@ -72,7 +72,7 @@ test("セッションが変わって閉じたら 1 秒待って新しい券で�
   expect(fetch).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(1);
   expect(fetch).toHaveBeenCalledTimes(2);
-  expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("ticket-2");
+  expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.ticket-2"]);
 });
 
 test.each(["tab", "local", "server"] as const)(

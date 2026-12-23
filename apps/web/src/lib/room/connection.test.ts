@@ -288,7 +288,7 @@ test.each(["open", "retry"] as const)(
       await vi.advanceTimersByTimeAsync(0);
       expect(request).toHaveBeenCalledTimes(2);
       expect(first.readyState).toBe(3);
-      expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");
+      expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.watch"]);
     } finally {
       room.close();
       tab.close();
@@ -311,7 +311,7 @@ test.each([[4009, "session_ended"]] as const)(
       Socket.instances[0]!.close(reason, code);
       expect(request).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(0);
-      expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("watch");
+      expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.watch"]);
     } finally {
       room.close();
     }
@@ -333,7 +333,7 @@ test("4010 session_changed で閉じたら 1 秒待ってから新しい券を�
     expect(request).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(1);
     expect(request).toHaveBeenCalledTimes(2);
-    expect(Socket.instances[1]?.url.searchParams.get("ticket")).toBe("new");
+    expect(Socket.instances[1]?.protocols).toEqual(["tetraboard.v1", "tetraboard.ticket.new"]);
   } finally {
     room.close();
   }
