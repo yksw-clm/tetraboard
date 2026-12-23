@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAccountChanged, useShownAccount } from "#lib/shown-account.ts";
   import { avatarKind, coverKind } from "#lib/images/kinds.ts";
   import { isSuspensionResponse, useSuspensionNotice } from "#lib/suspension/context.ts";
   import { onMount, tick } from "svelte";
@@ -18,6 +19,7 @@
   } from "./reasons";
   import type { ReportTarget, RoomReportTarget } from "./targets";
 
+  const shownAccount = useShownAccount();
   const suspensionNotice = useSuspensionNotice();
   let {
     roomId,
@@ -83,6 +85,7 @@
     event.preventDefault();
     if (!subject || !reason || sending || length > REPORT_NOTE_MAX || parsedNote === undefined)
       return;
+    const headers = shownAccount.headers();
     sending = true;
     error = "";
     const target =
@@ -100,9 +103,13 @@
       }
       const response = await fetch("/api/reports", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ target, reason, note: parsedNote ?? undefined }),
       });
+      if (await isAccountChanged(response)) {
+        error = await shownAccount.changed();
+        return;
+      }
       if (suspensionNotice && (await isSuspensionResponse(response))) {
         close();
         suspensionNotice.rejected("いまは通報できません");

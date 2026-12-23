@@ -1,3 +1,4 @@
+import { invalidateAll } from "$app/navigation";
 import { avatarKind } from "#lib/images/kinds.ts";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -9,7 +10,12 @@ import type { Account } from "#lib/auth.ts";
 import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { checkImage } from "#lib/images/check.ts";
 import { selectTestImage } from "./avatar-test-image";
+import ShownAccountTestProvider from "#lib/ShownAccountTestProvider.svelte";
 import ProfileEditor from "./ProfileEditor.svelte";
+
+vi.mock("$app/navigation", () => ({
+  invalidateAll: vi.fn<() => Promise<void>>(async () => {}),
+}));
 
 const now = Date.parse("2026-12-22T00:00:00+09:00");
 const nextAt = Date.parse("2027-01-05T00:00:00+09:00");
@@ -518,6 +524,65 @@ test.each([
     }
   },
 );
+
+test("本人が替わったときは入力を残し、編集を閉じると表示を読み直す", async () => {
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ error: { code: "account_changed" } }, { status: 409 }));
+  const invalidation = Promise.withResolvers<void>();
+  vi.mocked(invalidateAll).mockClear().mockReturnValueOnce(invalidation.promise);
+  const close = vi.fn<() => void>();
+  try {
+    await render(
+      ProfileEditor,
+      { account, close, details: { message: "よろしく", favoriteGames: ["reversi"] } },
+      {
+        wrapper: ShownAccountTestProvider,
+        wrapperProps: {
+          account: { read: () => account.id, changed: vi.fn<() => Promise<string>>() },
+        },
+      },
+    );
+    const name = page.getByRole("textbox", { name: "名前" });
+    const message = page.getByRole("textbox", { name: "ひとこと" });
+    const shogi = page
+      .getByRole("region", { name: "好きなゲーム" })
+      .getByRole("button", { name: "将棋", exact: true });
+    const save = page.getByRole("button", { name: "保存", exact: true });
+    await name.fill("ねこ棋士");
+    await message.fill("対局募集中");
+    await shogi.click();
+    await save.click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("ほかの画面でアカウントが替わりました。閉じると表示を新しくします。");
+    const [url, init] = request.mock.calls.at(-1)!;
+    expect(url).toBe("/api/account/profile");
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      message: "対局募集中",
+      favoriteGames: expect.arrayContaining(["shogi", "reversi"]),
+    });
+    expect(init?.headers).toMatchObject({ "X-TetraBoard-Account": account.id });
+    await expect.element(name).toHaveValue("ねこ棋士");
+    await expect.element(message).toHaveValue("対局募集中");
+    await expect.element(shogi).toHaveAttribute("aria-pressed", "true");
+    await expect.element(save).toBeDisabled();
+    expect(invalidateAll).not.toHaveBeenCalled();
+
+    await page.getByRole("button", { name: "閉じる" }).click();
+    await page
+      .getByRole("dialog", { name: "変更を保存せずに閉じますか？" })
+      .getByRole("button", { name: "閉じる" })
+      .click();
+    expect(invalidateAll).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    invalidation.resolve();
+    await expect.poll(() => close.mock.calls.length).toBe(1);
+  } finally {
+    invalidation.resolve();
+    request.mockRestore();
+  }
+});
 
 test("ひとことの書記素を数え、好きなゲームを一覧の順で送る", async () => {
   await page.viewport(390, 664);

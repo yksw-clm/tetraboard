@@ -82,6 +82,19 @@ export type GameView = {
   };
 };
 
+export type GuideSquare = { x: number; y: number };
+
+export function sameGuideSquare(a: GuideSquare | undefined, b: GuideSquare | undefined) {
+  return !!a && !!b && a.x === b.x && a.y === b.y;
+}
+
+export type BoardGuide = {
+  hints: readonly GuideSquare[];
+  from?: GuideSquare;
+  selectedHints?: readonly GuideSquare[];
+  onSelect: (selected: boolean) => void;
+};
+
 export type GameViewProps = {
   snapshot: RoomSnapshot;
   ready: boolean;
@@ -90,6 +103,7 @@ export type GameViewProps = {
   /** ルームに再接続するたびに変わる。練習・棋譜では渡さない。 */
   connectionEpoch?: number;
   act: (action: unknown) => void;
+  guide?: BoardGuide;
   children: Snippet<[GameView]>;
 };
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAccountChanged, useShownAccount } from "#lib/shown-account.ts";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { invalidateAll } from "$app/navigation";
   import { onMount, tick } from "svelte";
@@ -25,6 +26,7 @@
   import ProfileTextField from "./ProfileTextField.svelte";
   import { handleLimitMessage } from "./handle-limit-message";
 
+  const shownAccount = useShownAccount();
   type DraftImage = Exclude<CropResult, string> & { id?: string };
   type OwnImage = { id: string } | DraftImage;
 
@@ -82,6 +84,7 @@
   let desktop = $state<boolean>();
   let picker = $state(false);
   let saving = $state(false);
+  let accountChanged = $state(false);
   let reading = $state(false);
   let confirming = $state(false);
   let initial: {
@@ -160,6 +163,10 @@
     fallback: string,
     upload?: "avatars" | "covers",
   ): Promise<string> {
+    if (await isAccountChanged(response)) {
+      accountChanged = true;
+      return "ほかの画面でアカウントが替わりました。閉じると表示を新しくします。";
+    }
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string; limit?: string; nextAt?: number };
     } | null;
@@ -322,7 +329,16 @@
       (selected === "image" && own && "blob" in own)
     )
       void confirmDismiss();
-    else close();
+    else void closeEditor();
+  }
+
+  async function closeEditor() {
+    if (saving) return;
+    if (accountChanged) {
+      saving = true;
+      await invalidateAll().catch(() => {});
+    }
+    close();
   }
 
   async function confirmDismiss() {
@@ -339,7 +355,8 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (saving || reading || messageOver > 0) return;
+    if (saving || reading || accountChanged || messageOver > 0) return;
+    const headers = shownAccount.headers();
     saving = true;
     error = "";
     let failure = "プロフィールを保存できませんでした。";
@@ -357,7 +374,7 @@
         failure = uploadError;
         const uploaded = await fetch(`/api/account/images/${kind}`, {
           method: "POST",
-          headers: { "Content-Type": draft.blob.type },
+          headers: { "Content-Type": draft.blob.type, ...headers },
           body: draft.blob,
         });
         if (!uploaded.ok) {
@@ -375,7 +392,7 @@
       }
       const response = await fetch("/api/account/profile", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({
           name,
           avatar: preset,
@@ -435,7 +452,7 @@
         >
           編集に戻る
         </Button>
-        <Button onclick={close}>閉じる</Button>
+        <Button onclick={closeEditor} disabled={saving}>閉じる</Button>
       </div>
     {:else}
       <form onsubmit={save}>
@@ -445,7 +462,7 @@
               type="submit"
               size="small"
               variant="primary"
-              disabled={saving || reading || messageOver > 0}
+              disabled={saving || reading || accountChanged || messageOver > 0}
               onpointerdown={holdInputFocus}
             >
               {freshHandle ? "ID を変えて保存" : "保存"}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isAccountChanged, useShownAccount } from "#lib/shown-account.ts";
   import { goto, invalidateAll } from "$app/navigation";
   import { page } from "$app/state";
   import { isProviderId, providerLabels, type ProviderId } from "#lib/auth.ts";
@@ -16,6 +17,7 @@
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import type { PageProps } from "./$types";
 
+  const shownAccount = useShownAccount();
   let { data, form }: PageProps = $props();
   const account = $derived(data.account);
   const notice = useSuspensionNotice();
@@ -76,8 +78,16 @@
     const label = providerLabels[provider];
     const failure = `${label} を外せませんでした。もう一度お試しください。`;
     try {
-      const response = await fetch(`/api/account/login-methods/${provider}`, { method: "DELETE" });
+      const headers = shownAccount.headers();
+      const response = await fetch(`/api/account/login-methods/${provider}`, {
+        method: "DELETE",
+        ...(Object.keys(headers).length ? { headers } : {}),
+      });
       confirming = null;
+      if (await isAccountChanged(response)) {
+        messages[provider] = { text: await shownAccount.changed(), tone: "error" };
+        return;
+      }
       if (response.status === 204) {
         messages[provider] = loginMethodSuccess(`${label} を外しました。`);
         await invalidateAll();

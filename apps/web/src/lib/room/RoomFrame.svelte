@@ -76,7 +76,7 @@
     roomId,
     gameId,
     initialPlayers,
-    view,
+    view: gameView,
     snapshot,
     matchSaved = false,
     ready,
@@ -103,11 +103,13 @@
     chat,
     stamp,
     practice,
+    tutorialBand,
     record,
     loginReturn,
   }: {
     /** PC の右の列の「棋譜」タブの中身。ないときは準備中と出す。 */
     record?: Snippet;
+    tutorialBand?: Snippet;
     /** ゲストのとき、ログインしたあとに戻るルームのパス。席について終局したら結果のシートに案内を出す。 */
     loginReturn?: string;
     practice?: {
@@ -115,6 +117,7 @@
       rematch: () => void;
       /** もう一局で枠を作り直したか。最初の状態が対局中なら、開始の音を鳴らす。 */
       rematched?: boolean;
+      tutorial?: () => void;
       ownOut?: (out: boolean) => void;
     };
     roomId: string;
@@ -152,6 +155,16 @@
     stamp?: (id: ChatStampId) => boolean | Promise<boolean>;
   } = $props();
   const PLAYERS_RETRY_MS = 5000;
+  const view = $derived(
+    tutorialBand
+      ? {
+          ...gameView,
+          seats: { ...gameView.seats, clock: undefined },
+          cpuOptions: [],
+          play: { allowResign: false },
+        }
+      : gameView,
+  );
   const { seatCount, cpuOptions, result, seats, board, play } = $derived(view);
   const fetched = new SvelteMap<string, PlayerProfile>();
   const requested = new Set<string>();
@@ -370,7 +383,10 @@
   });
 
   const confirmLeave = $derived(
-    snapshot?.status === "playing" && ownSeat !== null && (!!practice || ownNote?.kind !== "out"),
+    !tutorialBand &&
+      snapshot?.status === "playing" &&
+      ownSeat !== null &&
+      (!!practice || ownNote?.kind !== "out"),
   );
   let leave = $state(false);
   const rulesGame = $derived(lobbyGame(gameId ?? snapshot?.gameId ?? ""));
@@ -644,52 +660,62 @@
   />
 {/snippet}
 
+{#snippet tutorialRecord()}
+  <p class="tutorial-record">練習の対局を始めると、ここに手の一覧が出ます</p>
+{/snippet}
+
 {#snippet status()}
-  <RoomStatus
-    notice={!practice && ready && snapshot?.status === "playing" ? view.notice : undefined}
-    status={statusText({
-      leaving,
-      closed,
-      stopped: stopped?.reason,
-      error,
-      ready,
-      snapshotStatus: snapshot?.status,
-      spectator: !practice && ownSeat === null,
-      allSeated,
-      waitingReady: view.waiting.ready,
-      reviewSettings,
-      ownReady,
-      readyCount: snapshot?.readySeats.length ?? 0,
-      seatCount,
-      startsAt: snapshot?.startsAt ?? null,
-      serverTime,
-      cpuAvailable: cpuOptions.length > 0,
-      ownOut: ownNote?.kind === "out" ? ownNote : undefined,
-      myTurn,
-      detail: play.detail,
-      currentName: currentChair && matchName(currentChair, cpuOptions),
-      fixedSeats,
-      tournamentAborted: snapshot?.tournament?.aborted,
-      replacedByCpu: snapshot?.tournament?.youReplaced,
-    })}
-    {waiting}
-    {ready}
-    {ownReady}
-    {reviewSettings}
-    {myTurn}
-    tournamentNext={snapshot?.tournament &&
-    (snapshot.tournament.aborted || snapshot.tournament.youReplaced)
-      ? `/tournaments/next/${encodeURIComponent(snapshot.tournament.tournamentId)}`
-      : undefined}
-    actions={statusActions}
-    toggleReady={statusReady ? () => send({ type: "ready", ready: !ownReady }) : undefined}
-    rematch={finished && hideResult ? practice?.rematch : undefined}
-    showResult={finished && hideResult && result ? showResult : undefined}
-    resign={snapshot?.status === "playing" && play.allowResign ? () => (resign = true) : undefined}
-    reopen={stopped && !closed
-      ? { label: STOPPED_TEXT[stopped.reason].action, onclick: stopped.reopen }
-      : returnAction}
-  />
+  {#if tutorialBand}
+    {@render tutorialBand()}
+  {:else}
+    <RoomStatus
+      notice={!practice && ready && snapshot?.status === "playing" ? view.notice : undefined}
+      status={statusText({
+        leaving,
+        closed,
+        stopped: stopped?.reason,
+        error,
+        ready,
+        snapshotStatus: snapshot?.status,
+        spectator: !practice && ownSeat === null,
+        allSeated,
+        waitingReady: view.waiting.ready,
+        reviewSettings,
+        ownReady,
+        readyCount: snapshot?.readySeats.length ?? 0,
+        seatCount,
+        startsAt: snapshot?.startsAt ?? null,
+        serverTime,
+        cpuAvailable: cpuOptions.length > 0,
+        ownOut: ownNote?.kind === "out" ? ownNote : undefined,
+        myTurn,
+        detail: play.detail,
+        currentName: currentChair && matchName(currentChair, cpuOptions),
+        fixedSeats,
+        tournamentAborted: snapshot?.tournament?.aborted,
+        replacedByCpu: snapshot?.tournament?.youReplaced,
+      })}
+      {waiting}
+      {ready}
+      {ownReady}
+      {reviewSettings}
+      {myTurn}
+      tournamentNext={snapshot?.tournament &&
+      (snapshot.tournament.aborted || snapshot.tournament.youReplaced)
+        ? `/tournaments/next/${encodeURIComponent(snapshot.tournament.tournamentId)}`
+        : undefined}
+      actions={statusActions}
+      toggleReady={statusReady ? () => send({ type: "ready", ready: !ownReady }) : undefined}
+      rematch={finished && hideResult ? practice?.rematch : undefined}
+      showResult={finished && hideResult && result ? showResult : undefined}
+      resign={snapshot?.status === "playing" && play.allowResign
+        ? () => (resign = true)
+        : undefined}
+      reopen={stopped && !closed
+        ? { label: STOPPED_TEXT[stopped.reason].action, onclick: stopped.reopen }
+        : returnAction}
+    />
+  {/if}
 {/snippet}
 
 {#snippet chatPanel()}
@@ -714,7 +740,7 @@
   />
 {/snippet}
 
-<div class="room" style={view.look} class:result-open={resultOpen}>
+<div class="room" style={view.look} class:result-open={resultOpen} class:tutorial={!!tutorialBand}>
   <RoomHeader
     appearance={family && appearance?.canSave
       ? { label: appearanceFamilyInfo[family].title, open: () => (appearanceOpen = true) }
@@ -730,6 +756,7 @@
     home={leaveFromHeader}
     homeDisabled={leaving}
     soundMenu
+    tutorial={practice?.tutorial}
     rules={rulesGame ? () => (rulesOpen = true) : undefined}
     report={snapshot && !practice
       ? async () => {
@@ -755,7 +782,7 @@
     hideChat={!!practice}
     hideRoom={!!practice}
     {chatPanel}
-    {record}
+    record={tutorialBand ? tutorialRecord : record}
     bind:selected={selectedTab}
   />
   {#if introSeconds !== null && snapshot?.rated}
@@ -866,7 +893,7 @@
 {/if}
 
 {#if rulesOpen && rulesGame}
-  <RulesSheet game={rulesGame} close={() => (rulesOpen = false)} />
+  <RulesSheet game={rulesGame} close={() => (rulesOpen = false)} tutorial={practice?.tutorial} />
 {/if}
 
 {#if reporting && snapshot}
@@ -934,6 +961,16 @@
 {/if}
 
 <style>
+  .tutorial {
+    --room-status-mobile: 92px;
+    --room-status-desktop: 88px;
+  }
+  .tutorial-record {
+    margin: 0;
+    padding: var(--s3);
+    color: var(--c-muted);
+    font-size: var(--fs-small);
+  }
   .notice-toast {
     position: fixed;
     inset-block-start: var(--s2);

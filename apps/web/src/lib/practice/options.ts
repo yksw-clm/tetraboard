@@ -43,6 +43,10 @@ export function readOptions(game: LobbyGame): PracticeOptions {
   } catch {
     // 読めないときは初期値で開く。
   }
+  return defaultOptions(game);
+}
+
+export function defaultOptions(game: LobbyGame): PracticeOptions {
   return { level: game.practice.levels[0], side: "random", mode: "singles" };
 }
 

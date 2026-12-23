@@ -54,3 +54,12 @@ test("本文の読み込みに失敗しても、もう一度読むと表示す�
   await expect.element(sheet.getByRole("heading", { name: "打てる場所" })).toBeVisible();
   expect(load).toHaveBeenCalledTimes(2);
 });
+
+test("教わる入口を渡したシートにだけカードを出す", async () => {
+  const fourShogi = lobbyGame("four-shogi")!;
+  const screen = await render(RulesSheet, { game: fourShogi, close: () => {} });
+  await expect.element(screen.getByText("動かして覚える")).not.toBeInTheDocument();
+  await screen.rerender({ tutorial: () => {} });
+  await expect.element(screen.getByText("動かして覚える")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "始める" })).toBeVisible();
+});

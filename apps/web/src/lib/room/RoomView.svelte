@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideShownAccount, roomAccountChangedMessage } from "#lib/shown-account.ts";
   import { playingRoomHref } from "#lib/room/playing-elsewhere.ts";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import type { PlayerProfile } from "#lib/profile/players.ts";
@@ -21,6 +22,7 @@
   import type { GameView } from "./game-view";
   import { settingsChange, type SettingsChange } from "#lib/games/shared/room-settings.ts";
   import type { UpdateSettingsCommand } from "./connection";
+  import { shownSeatAccount } from "./presentation";
   import RoomFrame from "./RoomFrame.svelte";
 
   const suspensionNotice = useSuspensionNotice();
@@ -43,6 +45,10 @@
     notFound?: boolean;
   } = $props();
   let snapshot = $state.raw<RoomSnapshot>();
+  provideShownAccount({
+    read: () => shownSeatAccount(snapshot),
+    changed: async () => roomAccountChangedMessage,
+  });
   let settingsNotice = $state<SettingsChange & { readyCleared: boolean }>();
   let finishedSnapshot = $state.raw<RoomSnapshot>();
   let resultDismissed = false;
