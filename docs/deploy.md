@@ -264,6 +264,8 @@ CI の Durable Object のコードの入れ替えは `deferred` で最大 3600 �
 
 - スクリプトは、同じ環境のサイトの `/_app/releases.json` と、そこにある 7 日以内の版の素材を取り、ビルドの出力に足します。足す素材は 5000 個までです。
 - 取れないとき（初めての反映、サイトが止まっている、一覧がない）は `::warning::` を出して、今回の素材だけで上げます。反映は止まりません。
+- 版を上げたあと、CI は同じスクリプトを `verify` で流し、サイトの Worker を通して、一覧の先頭が上げた版になることと、前の版の素材が版ごとに 1 つずつ 200 で返ることを確かめます。反映が全部の拠点に届くまで、10 秒おきに 2 分まで取り直します。返らなければ `::warning::` を出します（反映はもう済んでいるので、止めるものはありません）。
+- 反映の直後は、まだ前の版の拠点から一覧が 404 で返ることがあります。前の版には一覧がないためです。2026-12-24 の最初の反映では、直後に 404、約 2 分後には 200 でした。
 
 ### 本番の画面のビルドと前の版の素材
 
@@ -274,6 +276,7 @@ cd apps/web
 bun run build --mode production
 bun ../../scripts/ci/previous-assets.ts --mode production .cloudflare/output/v1/workers/default/assets
 bun run cf deploy --prebuilt --mode production --message "commit:$(git rev-parse HEAD)"
+bun ../../scripts/ci/previous-assets.ts verify --mode production .cloudflare/output/v1/workers/default/assets
 ```
 
 切り替えの前は `tetraboard.net` が旧版なので、一覧を取れずに警告が出ます。そのまま上げてよいです。
