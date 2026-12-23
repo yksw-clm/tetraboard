@@ -75,7 +75,7 @@
     white-space: nowrap;
     overflow-wrap: anywhere;
     font-size: var(--fit-base, var(--fs-body));
-    font-weight: var(--fw-strong);
+    font-weight: var(--fit-weight, var(--fw-strong));
   }
   .label.limited {
     display: -webkit-box;
