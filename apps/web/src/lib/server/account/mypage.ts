@@ -28,7 +28,7 @@ import {
 
 import { premiumUntilSql } from "#lib/server/premium/entitlement.ts";
 
-import { countedMatch, ownSeats } from "./own-matches.ts";
+import { countedMatch, countedMatchAggregate, ownSeats } from "./own-matches.ts";
 
 const cpuOptions = new Map<string, readonly CpuOption[]>([
   ["four-gomoku", fourGomoku],
@@ -66,7 +66,7 @@ function statsQuery(db: D1Database, accountId: string) {
           WHEN viewer.rank = 1 THEN 'win'
           ELSE 'loss'
         END AS result,
-        MAX(${countedMatch("m")}) AS eligible
+        ${countedMatchAggregate("m", "p")} AS eligible
       FROM own
       JOIN matches m ON m.id = own.match_id
       JOIN match_players viewer ON viewer.match_id = m.id AND viewer.seat = own.own_seat

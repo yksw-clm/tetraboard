@@ -1,6 +1,6 @@
 -- 四人将棋のシングルスは、棋譜の着手から席ごとの撃破数を埋める。
 -- 古いコードの INSERT も通るように NULL を許す。空の局は撃破率の分母から外す。
-ALTER TABLE match_players ADD COLUMN knockouts INTEGER CHECK (knockouts BETWEEN 0 AND 3);
+ALTER TABLE match_players ADD COLUMN knockouts INTEGER CHECK (knockouts >= 0);
 
 WITH singles_events AS (
   SELECT m.id, CASE WHEN json_valid(e.events) THEN e.events END AS events

@@ -1,3 +1,5 @@
+import { countKnockouts } from "@tetraboard/four-shogi";
+import { knockoutKifu } from "../../../../../../packages/four-shogi/test/knockout-kifu.ts";
 import { env } from "cloudflare:workers";
 import { expect, inject, test } from "vitest";
 
@@ -16,7 +18,24 @@ test("四人将棋のシングルスの棋譜から全席の撃破を埋め、�
     },
     { type: "forfeited", seat: 3, eliminated: [{ seat: 1, reason: "checkmate" }] },
   ]);
+  const played = knockoutKifu();
+  const counted = countKnockouts(played.events);
+  expect(counted).toEqual([1, 0, 0, 0]);
   const cases = [
+    { id: "played", game: played.gameId, events: JSON.stringify(played.events), expected: counted },
+    {
+      id: "repeated-checkmate",
+      game: "four-shogi",
+      events: JSON.stringify([
+        { type: "started" },
+        ...Array.from({ length: 4 }, () => ({
+          type: "played",
+          seat: 2,
+          eliminated: [{ seat: 1, reason: "checkmate" }],
+        })),
+      ]),
+      expected: [0, 0, 4, 0],
+    },
     { id: "singles", game: "four-shogi", events: valid, expected: [0, 2, 0, 0] },
     { id: "doubles", game: "four-shogi", events: valid },
     { id: "other-game", game: "four-reversi", events: valid },

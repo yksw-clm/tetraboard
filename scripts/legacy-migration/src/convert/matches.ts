@@ -77,7 +77,7 @@ type Rebuilt = {
   events: readonly unknown[];
   outcome: Outcome<unknown>;
   turnOrder: readonly number[] | null;
-  knockouts?: readonly number[] | null;
+  knockouts: readonly number[] | null;
   exception?: Exception | undefined;
 };
 export type ReadGame = (
