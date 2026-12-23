@@ -6,6 +6,7 @@
     base,
     minimum = 9,
     wrap = false,
+    maxLines,
     wrapped = $bindable(false),
   }: {
     text: string;
@@ -13,6 +14,7 @@
     minimum?: number;
     /** 下限でも入らないときだけ折り返す。 */
     wrap?: boolean;
+    maxLines?: number;
     wrapped?: boolean;
   } = $props();
   let box: HTMLSpanElement;
@@ -55,6 +57,8 @@
   <span
     bind:this={label}
     class="label"
+    class:limited={wrapped && maxLines !== undefined}
+    style:--fit-max-lines={maxLines}
     style:font-size={base === undefined ? undefined : base + "px"}
   >
     {text}
@@ -72,5 +76,12 @@
     overflow-wrap: anywhere;
     font-size: var(--fit-base, var(--fs-body));
     font-weight: var(--fw-strong);
+  }
+  .label.limited {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--fit-max-lines);
+    line-clamp: var(--fit-max-lines);
+    overflow: hidden;
   }
 </style>

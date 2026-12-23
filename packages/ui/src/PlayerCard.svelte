@@ -36,6 +36,7 @@
     ready?: boolean;
     connection?: "online" | "offline";
   } = $props();
+  let wrapped = $state(false);
 </script>
 
 <div
@@ -50,8 +51,8 @@
       {#if badge}<SeatBadge>{@render badge()}</SeatBadge>{/if}
     </Avatar>
     <div class="info">
-      <div class="name">
-        <FitText text={name} />
+      <div class="name" class:wrapped>
+        <FitText text={name} wrap maxLines={2} bind:wrapped />
         {#if typeof cpu === "string" && cpu}<span class="chip level">{cpu}</span>{/if}
       </div>
       {#if clock || turn || elimination || note}
@@ -158,6 +159,9 @@
   }
   .name :global(.box) {
     flex: 0 1 auto;
+  }
+  .name.wrapped {
+    line-height: 1;
   }
   .level,
   .reason {

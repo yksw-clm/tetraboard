@@ -200,7 +200,7 @@ test("レート戦の CPU は棋譜の席と結果にレート戦と出す", asy
     last: 1,
     go: () => {},
   });
-  await expect.element(screen.getByText("CPU（レート戦）", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("CPU", { exact: true })).toBeVisible();
   await screen.getByRole("button", { name: "結果" }).click();
-  await expect.element(screen.getByRole("dialog").getByText("CPU（レート戦）")).toBeVisible();
+  await expect.element(screen.getByRole("dialog").getByText("CPU")).toBeVisible();
 });

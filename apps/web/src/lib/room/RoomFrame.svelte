@@ -18,15 +18,18 @@
   import RoomAside from "./RoomAside.svelte";
   import RoomHeader from "./RoomHeader.svelte";
   import RoomStage from "./RoomStage.svelte";
+  import RatedIntro from "#lib/rated/RatedIntro.svelte";
   import RoomStatus from "./RoomStatus.svelte";
   import WaitingPanel from "./WaitingPanel.svelte";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
   import ResultSheet from "./ResultSheet.svelte";
+  import RatedEliminationSheet from "./RatedEliminationSheet.svelte";
   import type { GameView } from "./game-view";
   import type { RoomCommand, StopReason } from "./connection";
   import {
     readSeats,
+    ratedIntroCountdown,
     matchName,
     statusText,
     STOPPED_TEXT,
@@ -147,6 +150,10 @@
     seatCount > 0 && chairs.length === seatCount && chairs.every((chair) => chair.kind !== "empty"),
   );
   const waiting = $derived(snapshot?.status === "waiting");
+  // 切れた・止まった・閉じたときは紹介を出さず、つなぎ直しや退出の操作を隠さない。
+  const introSeconds = $derived(
+    closed || stopped || !ready ? null : ratedIntroCountdown(snapshot, serverTime),
+  );
   const statusReady = $derived(waiting && !closed && ownSeat !== null);
   const ownReady = $derived(ownSeat !== null && (snapshot?.readySeats.includes(ownSeat) ?? false));
   const finished = $derived(snapshot?.status === "finished");
@@ -162,6 +169,43 @@
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
   const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
+  const eliminationKey = $derived(
+    snapshot?.rated && ownSeat !== null ? `rated-elimination:${roomId}:${ownSeat}` : null,
+  );
+  let eliminationDismissed = $state<string | null>(null);
+  $effect(() => {
+    if (eliminationKey === null) return;
+    try {
+      if (sessionStorage.getItem(eliminationKey) === "1") eliminationDismissed = eliminationKey;
+    } catch {
+      // 保存できない環境でもこの画面では閉じられる。
+    }
+  });
+  function dismissElimination() {
+    if (eliminationKey === null) return;
+    eliminationDismissed = eliminationKey;
+    try {
+      sessionStorage.setItem(eliminationKey, "1");
+    } catch {
+      // 画面内の状態は更新済み。
+    }
+  }
+  const eliminationOpen = $derived(
+    eliminationDismissed !== eliminationKey &&
+      !practice &&
+      !closed &&
+      seatCount === 4 &&
+      !!snapshot?.rated &&
+      snapshot.status === "playing" &&
+      ownNote?.kind === "out",
+  );
+  const eliminationRank = $derived(
+    snapshot?.outcome?.placements.find(({ seat }) => seat === ownSeat)?.rank ??
+      (ownNote?.kind === "out" ? ownNote.rank : undefined),
+  );
+  const remainingPlayers = $derived(
+    seats.activeCount ?? seatCount - seats.notes.filter((note) => note?.kind === "out").length,
+  );
   $effect(() => {
     if (!finished) hideResult = false;
   });
@@ -425,24 +469,34 @@
   />
   <RoomStage
     playerLinks={practice ? undefined : "new-tab"}
+    {roomId}
     {view}
     {chairs}
     {snapshot}
     {serverTime}
-    lobby={waiting && !closed ? lobby : undefined}
-    inert={resultOpen}
+    lobby={waiting && !closed && introSeconds === null ? lobby : undefined}
+    inert={resultOpen || introSeconds !== null}
     {status}
     {statusReady}
     statusActions={statusActions !== undefined || (!!practice && finished && hideResult)}
   />
   <RoomAside
-    inert={resultOpen}
+    inert={resultOpen || introSeconds !== null}
     hideChat={!!practice}
     hideRoom={!!practice}
     {chatPanel}
     {record}
     bind:selected={selectedTab}
   />
+  {#if introSeconds !== null && snapshot?.rated}
+    <RatedIntro
+      gameName={rulesGame?.name ?? view.header.title}
+      {chairs}
+      order={seats.order}
+      ratings={snapshot.rated.seats}
+      seconds={introSeconds}
+    />
+  {/if}
   {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
   {#if resultOpen && result && snapshot?.outcome}
     <ResultSheet
@@ -462,6 +516,7 @@
       {chairs}
       badge={seats.resultBadge ?? seats.badge}
       {ownSeat}
+      rated={snapshot.rated ? { gameId: snapshot.gameId, info: snapshot.rated } : undefined}
       close={() => {
         hideResult = true;
         resultClosed?.();
@@ -469,6 +524,15 @@
     />
   {/if}
 </div>
+
+{#if eliminationOpen}
+  <RatedEliminationSheet
+    gameName={rulesGame?.name ?? view.header.title}
+    rank={eliminationRank}
+    remaining={remainingPlayers}
+    close={dismissElimination}
+  />
+{/if}
 
 {#if shareOpen && canInvite && snapshot}
   <ShareSheet

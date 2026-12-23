@@ -14,6 +14,32 @@ export function assertSelect(sql: string): void {
 
 export type Environment = Record<string, string | undefined>;
 
+// D1 の誤りの文面は、引用符の中を伏せ、長さを切ってから持つ。行の値を残さないため。
+export function redactedDetail(messages: readonly string[]): string {
+  return messages
+    .map((message) =>
+      message
+        .replace(/'(?:[^']|'')*'?|"(?:[^"]|"")*"?|`[^`]*`?/gu, "?")
+        .replace(/\s+/gu, " ")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join(" / ")
+    .slice(0, 200);
+}
+
+// 旧版の D1 が失敗を返したときの誤り。message は端末に出すので番号だけにし、文面は detail に分ける。
+export class LegacyQueryError extends MigrationError {
+  constructor(
+    readonly codes: readonly number[],
+    readonly detail: string,
+  ) {
+    super(
+      `Cloudflare: ${codes.join(", ")}${codes.includes(10000) ? "（トークンの権限が足りない）" : ""}`,
+    );
+  }
+}
+
 export function legacyQuery(env: Environment, fetcher: typeof fetch, command: string) {
   const {
     LEGACY_CF_ACCOUNT_ID: account,
@@ -45,9 +71,10 @@ export function legacyQuery(env: Environment, fetcher: typeof fetch, command: st
         .map((error: unknown) => (object(error) ? error.code : undefined))
         .filter((code): code is number => typeof code === "number" && Number.isSafeInteger(code));
       if (!codes.length) violation(command, 1, "Cloudflare の応答が失敗");
-      throw new MigrationError(
-        `Cloudflare: ${codes.join(", ")}${codes.includes(10000) ? "（トークンの権限が足りない）" : ""}`,
-      );
+      const messages = errors
+        .map((error: unknown) => (object(error) ? error.message : undefined))
+        .filter((message): message is string => typeof message === "string");
+      throw new LegacyQueryError(codes, redactedDetail(messages));
     }
     const result: unknown =
       object(payload) && Array.isArray(payload.result) ? payload.result[0] : undefined;

@@ -8,7 +8,7 @@
   import GreenBand from "@tetraboard/ui/GreenBand";
   import Button from "@tetraboard/ui/Button";
   import PracticeSheet from "#lib/practice/PracticeSheet.svelte";
-  import { replaceState } from "$app/navigation";
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import RatedSheet from "#lib/rated/RatedSheet.svelte";
   import RatingBadge from "#lib/rated/RatingBadge.svelte";
@@ -37,7 +37,7 @@
   let filter = $state<(typeof filters)[number]["id"]>("all");
   let practice = $state<{ keyboard: boolean }>();
   let creation = $state<{ keyboard: boolean }>();
-  let rated = $state<{ gameId: string; keyboard: boolean }>();
+  let rated = $state<{ gameId: string; keyboard: boolean; again: boolean }>();
   const ratedBlocked = "いまはレート戦を探せません";
   let busy = $state(false);
   const rooms = $derived(
@@ -54,10 +54,10 @@
     creation = { keyboard };
   }
 
-  async function openRated(keyboard: boolean) {
+  async function openRated(keyboard: boolean, again = false) {
     const gameId = game.id;
     if (await suspensionNotice?.block(ratedBlocked)) return;
-    if (game.id === gameId && data.rankingOpen) rated = { gameId, keyboard };
+    if (game.id === gameId && data.rankingOpen) rated = { gameId, keyboard, again };
   }
 
   $effect(() => {
@@ -65,11 +65,14 @@
   });
 
   $effect(() => {
-    if (!data.rankingOpen || page.url?.searchParams.get("rated") !== "1") return;
-    const url = new URL(page.url.href);
+    const current = page.shallow?.url ?? page.url;
+    const again = current?.searchParams.get("again") === "1";
+    if (!current || (!again && current.searchParams.get("rated") !== "1")) return;
+    const url = new URL(current.href);
     url.searchParams.delete("rated");
-    void replaceState(url, page.state);
-    void openRated(false);
+    url.searchParams.delete("again");
+    void goto(url, { state: page.state, shallow: true, replace: true });
+    if (data.rankingOpen) void openRated(false, again);
   });
 
   async function create(settings: ReturnType<typeof lobbySettings>, name: string) {
@@ -188,6 +191,7 @@
     account={data.account}
     rating={data.ownRating}
     keyboard={rated.keyboard}
+    again={rated.again}
     close={() => (rated = undefined)}
     suspended={() => suspensionNotice?.rejected(ratedBlocked)}
   />

@@ -114,6 +114,7 @@ test("リバーシを終局で計算し、再起動と保存の再実行でも�
     ],
     [first.rank, second.rank],
   );
+  expect(finished.rated?.saved).toBe(false);
   expect(finished.rated?.result).toEqual({
     excluded: false,
     changes: expected.map((change) =>
@@ -129,7 +130,16 @@ test("リバーシを終局で計算し、再起動と保存の再実行でも�
   expect(await storedResult(room)).toEqual(recorded);
   expect((await snapshot(room)).rated?.result).toEqual(finished.rated?.result);
 
+  const socket = await connect(room, null);
+  const saved = new Promise<void>((resolve) => {
+    socket.addEventListener("message", ({ data }) => {
+      if (JSON.parse(data as string).snapshot?.rated?.saved === true) resolve();
+    });
+  });
   await runAlarmLikeProduction(room);
+  await saved;
+  await evictDurableObject(room);
+  expect((await snapshot(room)).rated?.saved).toBe(true);
   const match = await archived(roomId);
   expect(match).toMatchObject({ rated: 1, rating_exclusion: null });
   assert(match !== null);
@@ -254,7 +264,7 @@ test("控えがずれたときは対局だけを保存し、人数だけ記録�
   });
   expect((await history(match.id)).results).toEqual([]);
   expect(await entries(roomId)).toBe(0);
-  expect((await snapshot(room)).rated?.result).toEqual({ excluded: true });
+  expect((await snapshot(room)).rated).toMatchObject({ saved: true, result: { excluded: true } });
 
   // D1 の応答が失われ、再試行前に控えのずれも解消された場合を再現する。
   await runInDurableObject(room, async (_, { storage }) => {

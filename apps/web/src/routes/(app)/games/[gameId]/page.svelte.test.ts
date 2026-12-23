@@ -11,8 +11,11 @@ import { lobbyGames } from "#lib/lobby/catalog.ts";
 import type { OpenRoom } from "#lib/lobby/open-rooms.ts";
 import Page from "./+page.svelte";
 
+const appPage = vi.hoisted(() => ({ url: new URL("/", location.origin), state: {} }));
+vi.mock("$app/state", () => ({ page: appPage }));
+
 vi.mock("$app/navigation", () => ({
-  goto: vi.fn<() => Promise<void>>(),
+  goto: vi.fn<typeof goto>().mockResolvedValue(undefined),
   invalidate: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }));
 
@@ -43,6 +46,7 @@ function gamePage(
 }
 
 afterEach(() => {
+  appPage.url = new URL("/", location.origin);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -257,11 +261,14 @@ test("レート戦のシートで人数と停止を知らせ、閉じると探�
   await page.viewport(375, 548);
   const cancel = vi.fn<() => void>();
   vi.mocked(connectRatedQueue).mockReturnValueOnce({ cancel });
-  const screen = await gamePage({ ...guest, state: "member", providers: ["google"] }, [], {
-    rankingOpen: true,
-    leader: null,
-  });
-  await screen.getByRole("button", { name: /レート戦.*認定中 0\/5局/ }).click();
+  const member = { ...guest, state: "member", providers: ["google"] } satisfies Account;
+  const ranking = { rankingOpen: true, leader: null };
+  const path = `/games/${lobbyGames[0].id}`;
+  appPage.url = new URL(`${path}?rated=1`, location.origin);
+  const screen = await gamePage(member, [], ranking);
+  await expect
+    .element(screen.getByRole("button", { name: /レート戦.*認定中 0\/5局/, includeHidden: true }))
+    .toBeVisible();
   const dialog = screen.getByRole("dialog", { name: "レート戦" });
   await expect.element(dialog.getByText("一手 30秒")).toBeVisible();
   await dialog.getByRole("button", { name: "対戦相手を探す" }).click();
@@ -275,4 +282,18 @@ test("レート戦のシートで人数と停止を知らせ、閉じると探�
   await dialog.getByRole("button", { name: "やめる" }).click();
   await expect.element(dialog).not.toBeInTheDocument();
   expect(cancel).toHaveBeenCalledOnce();
+  const clean = new URL(path, location.origin);
+  const options = { state: appPage.state, shallow: true, replace: true };
+  expect(goto).toHaveBeenCalledWith(clean, options);
+  await screen.unmount();
+
+  appPage.url = new URL(`${path}?rated=1&again=1`, location.origin);
+  vi.mocked(connectRatedQueue).mockReturnValueOnce({ cancel });
+  const retry = await gamePage(member, [], ranking);
+  const retryDialog = retry.getByRole("dialog", { name: "レート戦" });
+  await expect
+    .element(retryDialog.getByText("相手がそろわなかったので、探し直しています。"))
+    .toBeVisible();
+  expect(connectRatedQueue).toHaveBeenCalledTimes(2);
+  expect(goto).toHaveBeenNthCalledWith(2, clean, options);
 });

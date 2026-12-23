@@ -73,7 +73,22 @@ Stripe ダッシュボードから API の鍵（`STRIPE_SECRET_KEY`）、署名�
 
 各環境の Price は、月払い 480 円・年払い 4,800 円、通貨 JPY、請求間隔は月・年です。`apps/web/src/lib/premium/plans.ts` の金額、通貨、間隔と照らし合わせます。
 
-ダッシュボードの「制限付きキー」を作ります。キーの作成画面の項目名で、Customers、Checkout Sessions、Subscriptions、Refunds、Customer portal は Write、Invoices と Subscription schedules は Read、ほかはすべて None にします。
+Price は **商品カタログ → 商品を作成** で、1 つの商品に月と年の 2 つを付けて作ります。料金は「継続」、金額と「JPY」、請求期間は「毎月」「毎年」を選びます。2 つ目は、1 つ目を「次へ」で確定したあとに「別の価格を追加」で足します。「その他の料金体系オプション」の「価格の説明」は、顧客に見えない管理用の名前です。最後に「商品を追加」を押します。商品の画面の料金の行から、Price の ID（`price_` で始まる）を取ります。
+
+「価格に税金を含める」で選べるのは「はい (内税)」か「いいえ (外税)」だけで、「選択…」は選んでも「はい (内税)」に戻ります。Stripe Tax を使わない間は、どちらでも請求額は 480 円・4,800 円のままです。本番でどちらにするかは、本番の Price を作る前にオーナーが決めます。
+
+ダッシュボードの「制限付きキー」を作ります。**API キー → シークレットキーを作成** で「自社のシステムの構築」→「カスタム権限」を選びます。権限は「なし」「読み取る」「作成」の 3 つから選び、「作成」が書き込みに当たります。項目は上の検索欄で探します。
+
+| 項目                | 権限     | 備考                                                                         |
+| ------------------- | -------- | ---------------------------------------------------------------------------- |
+| Customers           | 作成     |                                                                              |
+| Checkout Sessions   | 作成     | 同じ名前の見出しと項目が並ぶ。下の項目の行で選ぶ                             |
+| Subscriptions       | 作成     | `/v1/subscription_schedules` を含む。Subscription schedules という項目はない |
+| Charges and Refunds | 作成     | 返金は請求と 1 つの項目になっている                                          |
+| Customer Portal     | 作成     |                                                                              |
+| Invoices            | 読み取る |                                                                              |
+
+ほかはすべて「なし」にします。「続ける」で確認の画面に 6 個の権限が出ることを確かめ、名前を付けて「キーを作成」を押します。押すと鍵の値が出ます。
 
 値を一つずつコピーして、対応するコマンドを実行します。本番では Worker 名を `tetraboard-prod-web` に変えます。
 
@@ -86,7 +101,7 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 
 この 4 つは Worker の設定で宣言していません。値が足りないときは決済だけが閉じます。4 つのうち一部だけを置いたとき、API の鍵のモードを取り違えたときも決済が閉じ、ログに `premium_config_invalid` が出ます。
 
-オーナーの決定に従い、Stripe の Billing の支払いの再試行（Smart Retries）で、やり直しがすべて失敗したあとの扱いを「サブスクリプションをキャンセルする」にします。解約された人は、もう一度申し込めます（[ADR 0128](adr/0128-premium-billing.md) の決定 9）。
+オーナーの決定に従い、Stripe の Billing の支払いの再試行（Smart Retries）で、やり直しがすべて失敗したあとの扱いを「サブスクリプションをキャンセルする」にします。**売上回収 → 再試行** の「サブスクリプションのステータス」で、「支払いのリトライがすべて失敗した場合、」を「サブスクリプションをキャンセル」にします。同じ画面の「カード決済」の「管理」で、Smart Retries を「2 週間で最大 8 回」にします。解約された人は、もう一度申し込めます（[ADR 0128](adr/0128-premium-billing.md) の決定 9）。
 
 申し込みの受付を変えるときは、PR で `deploy-env` の `PREMIUM_CHECKOUT` に渡す値を変えます。[ADR 0128](adr/0128-premium-billing.md) に決定を書いています。ステージングは、Stripe の試験モードで申し込みから解約までを通して確かめるため、`open` にしています。本番は `closed` のままです。
 
@@ -99,9 +114,20 @@ pbpaste | apps/web/node_modules/.bin/cf workers secrets update STRIPE_PRICE_YEAR
 - 金額に「税込」と書くかを決め、画面の表記を合わせます。
 - `apps/web/src/lib/premium/perks.ts` に `ready: true` の特典があることを確かめます。なければ受付を `open` にしても申し込みのページは出ません。
 
-Stripe ダッシュボードで Webhook の送り先に各環境の `/api/stripe/webhook` を登録し、API の版を `2026-12-16.endive` にします。出来事は `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid`、`invoice.payment_failed`、`subscription_schedule.created`、`subscription_schedule.updated`、`subscription_schedule.released`、`subscription_schedule.canceled`、`subscription_schedule.completed`、`subscription_schedule.aborted` を選びます。
+Stripe ダッシュボードの **ワークベンチ → Webhook → 送信先を追加** で、各環境の `/api/stripe/webhook` を登録します。「イベント宛先スコープ」は「お客様のアカウント」、「ペイロードのスタイル」は「スナップショット」にし、「API バージョン」で `2026-12-16.endive` を選びます（初めは既定の版が選ばれています）。出来事は `checkout.session.completed`、`customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`、`customer.subscription.paused`、`customer.subscription.resumed`、`invoice.paid`、`invoice.payment_failed`、`subscription_schedule.created`、`subscription_schedule.updated`、`subscription_schedule.released`、`subscription_schedule.canceled`、`subscription_schedule.completed`、`subscription_schedule.aborted` を選びます（14 個）。出来事は検索欄に名前を入れて 1 つずつ選び、「選択されているイベント」が 14 になったことを確かめます。そのあと「Webhook エンドポイント」を選び、送信先名とエンドポイント URL を入れて「送信先を作成する」を押します。署名の秘密は、送り先の画面の「署名シークレット」の目のボタンで表示します。隣の丸い矢印のボタンは秘密を作り直すので押しません。ダッシュボードの「テストイベントを送信する」は、Stripe CLI の使い方を出すだけです。
 
-カスタマーポータルでは「期間の終わりに解約」を選び、月と年の Price の切り替えと請求書の履歴を有効にします。年に切り替えるときは日割りで計算してすぐに請求します（`always_invoice`）。月に切り替えるときは「ダウングレードを管理」で「期間の終わり」を選び、間隔が短くなるときに適用します。
+カスタマーポータルでは「期間の終わりに解約」を選び、月と年の Price の切り替えと請求書の履歴を有効にします。年に切り替えるときは日割りで計算してすぐに請求します（`always_invoice`）。月に切り替えるときは期間の終わりに適用します。
+
+設定は **設定 → Billing → カスタマーポータル**（URL の道は `settings/billing/portal`）の「デフォルト」のポータル設定で行います。コードはポータルの設定を指定せず、戻り先はセッションごとに渡すので、画面で戻り先を設定する必要はありません。
+
+- 「決済手段」の「顧客による決済手段の更新を許可」、「請求書」の「顧客による請求書と領収書の表示およびダウンロードを許可」を有効にします。
+- 「キャンセル」の「顧客によるサブスクのキャンセルを許可」を有効にし、「キャンセルの適用タイミング」を「請求期間の終了時」にします。
+- 「アップグレードとダウングレード」の「顧客によるプランの切り替えを許可」を有効にし、「商品」の検索欄で月と年の Price を 1 つずつ足します。数量の変更とプロモーションコードは許可しません。
+- 「変更の適用タイミング」は、「費用が発生または増加する変更」を「すぐに適用」、「費用のみが減少する変更」と「請求期間のみを短縮する変更」を「請求期間の終了時に適用」にします。年から月への切り替えは「請求期間のみを短縮する変更」に当たります。
+- 「直ちに適用される変更の請求方法」は「料金とクレジットを日割り計算する」を選び、その下を「請求額とクレジットを直ちに請求書に反映」にします。
+- 「変更を保存」を押し、読み込み直して値が残っていることを確かめます。
+
+Stripe から顧客に送るメール（領収書、支払いの失敗など）は、**設定 → メール**（`settings/emails`）、**売上回収 → メール**、**設定 → Billing → サブスクリプション**（`settings/billing/subscriptions`）にあります。このリポジトリの手順では変えません。
 
 ## 新しい Worker に秘密を渡す
 

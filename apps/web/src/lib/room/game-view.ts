@@ -3,7 +3,7 @@ import type { Component, Snippet } from "svelte";
 import type { CpuOption, DisplayClock } from "./presentation";
 
 export type SeatNote =
-  | { kind: "out"; label: string; message: string }
+  | { kind: "out"; label: string; message: string; rank?: number }
   | { kind: "info"; label: string };
 
 export type GameView = {
@@ -26,6 +26,8 @@ export type GameView = {
     badge?: Snippet<[seat: number]>;
     resultBadge?: Snippet<[seat: number]>;
     notes: readonly (SeatNote | undefined)[];
+    /** 脱落以外でも手が止まるゲームでは、まだ指している席の数。 */
+    activeCount?: number;
     clock?: DisplayClock;
   };
   board: {

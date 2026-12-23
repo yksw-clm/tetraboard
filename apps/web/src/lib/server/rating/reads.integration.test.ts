@@ -1,7 +1,14 @@
-import { env } from "cloudflare:workers";
+import { env, withEnv } from "cloudflare:workers";
 import { isRatedOpen, minRawForPublic } from "@tetraboard/rating/public";
 import { afterEach, expect, test, vi } from "vitest";
-import { rankingAboveStatement, rankingTopStatement, readRanking } from "./ranking.ts";
+import {
+  rankingAboveStatement,
+  rankingTopStatement,
+  readRanking,
+  readRatedStanding,
+} from "./ranking.ts";
+import { GET as getPlayers } from "../../../routes/api/players/+server";
+import { GET as getPlayerRating } from "../../../routes/api/players/[id]/rating/+server";
 import {
   ownRatingsStatement,
   ratingTrendStatement,
@@ -54,6 +61,91 @@ async function seedRatings(
       .bind(gameId, data),
   ]);
 }
+
+function playerRating(id: string, game: string) {
+  const url = new URL(`https://example.test/api/players/${id}/rating?game=${game}`);
+  return getPlayerRating({ url, request: new Request(url), params: { id } } as Parameters<
+    typeof getPlayerRating
+  >[0]);
+}
+
+test("席のレート API は公開できる登録者のレートだけを換算し、認定中の局数も返す", async () => {
+  await seedRatings("four-shogi", [
+    ["card-placing", 25.6, 2, true],
+    ["card-guest", 25.6, 6, false],
+    ["card-stopped", 25.6, 6, true],
+    ["card-expired", 25.6, 6, true],
+    ["card-deleted", 25.6, 6, true],
+    ["card-legacy", 25.6, 6, true],
+  ]);
+  await seedRatings("four-reversi", [["card-placing", 25.6, 2, true]]);
+  await db.batch([
+    db.prepare(`INSERT INTO account_suspensions VALUES
+      ('card-stopped', 'spam', 0, NULL, 'admin'),
+      ('card-expired', 'spam', 0, 1, 'admin')`),
+    db.prepare("DELETE FROM accounts WHERE id = 'card-deleted'"),
+    db.prepare("INSERT INTO deleted_accounts VALUES ('card-deleted', 0)"),
+    db.prepare("INSERT INTO legacy_record_accounts VALUES ('card-legacy', '旧版のプレイヤー')"),
+    db.prepare("INSERT INTO account_merges VALUES ('card-merged', 'card-placing', 0)"),
+  ]);
+  const PLAYERS_RATE_LIMITER = { limit: async () => ({ success: true }) };
+  try {
+    await withEnv({ ...env, PLAYERS_RATE_LIMITER }, async () => {
+      const visible = await playerRating("card-placing", "four-shogi");
+      expect(visible.status).toBe(200);
+      expect(visible.headers.get("Cache-Control")).toBe("no-store");
+      expect(await visible.json()).toEqual({ rating: 1530, games: 2 });
+      expect(await (await playerRating("card-merged", "four-shogi")).json()).toEqual({
+        rating: 1530,
+        games: 2,
+      });
+      expect(await (await playerRating("card-expired", "four-shogi")).json()).toEqual({
+        rating: 1530,
+        games: 6,
+      });
+      for (const id of [
+        "card-guest",
+        "card-stopped",
+        "card-deleted",
+        "card-legacy",
+        "card-unknown",
+      ]) {
+        expect(await (await playerRating(id, "four-shogi")).json()).toBeNull();
+      }
+      expect(await (await playerRating("card-placing", "four-reversi")).json()).toBeNull();
+      expect(await (await playerRating("card-placing", "shogi")).json()).toBeNull();
+    });
+  } finally {
+    await db.batch([
+      db.prepare("DELETE FROM deleted_accounts WHERE account_id = 'card-deleted'"),
+      db.prepare("DELETE FROM account_merges WHERE source_account_id = 'card-merged'"),
+    ]);
+  }
+});
+
+test("席のレート API とプロフィールの一覧は接続元の制限を共有する", async () => {
+  const PLAYERS_RATE_LIMITER = {
+    limit: vi
+      .fn<(options: { key: string }) => Promise<{ success: boolean }>>()
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValue({ success: false }),
+  };
+  await withEnv({ ...env, PLAYERS_RATE_LIMITER }, async () => {
+    const url = new URL("https://example.test/api/players");
+    const profiles = await getPlayers({ url, request: new Request(url) } as Parameters<
+      typeof getPlayers
+    >[0]);
+    expect(profiles.status).toBe(200);
+    const limited = await playerRating("card-placing", "four-shogi");
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Cache-Control")).toBe("no-store");
+    expect(limited.headers.get("Retry-After")).toBe("60");
+    expect(PLAYERS_RATE_LIMITER.limit.mock.calls).toEqual([
+      [{ key: "players:unknown" }],
+      [{ key: "players:unknown" }],
+    ]);
+  });
+});
 
 test("認定済みの登録者を上位 100 人まで読み、表の外でも本人の順位を返す", async () => {
   await seedRatings("shogi", [
@@ -121,6 +213,70 @@ test.each([
     [2, value],
   ]);
   expect(viewer).toMatchObject({ rank: 2, rating: value });
+});
+
+test.each([
+  ["shogi", "elo"],
+  ["four-shogi", "skill"],
+] as const)("保存された局の順位を %s の公開レートで数える", async (gameId, system) => {
+  const raw = (value: number) => minRawForPublic(system, value);
+  await seedRatings(gameId, [
+    ["viewer", raw(1520), 7, true],
+    ["opponent", raw(1490), 6, true],
+    ["current-tie", raw(1510), 5, true],
+    ["previous-tie", raw(1500), 5, true],
+    ["between", raw(1515), 5, true],
+    ["placing", raw(1600), 4, true],
+    ["guest", raw(1600), 5, false],
+    ["suspended", raw(1600), 5, true],
+  ]);
+  await db
+    .prepare("INSERT INTO account_suspensions VALUES ('suspended', 'spam', 100, 200, 'admin')")
+    .run();
+
+  expect(await readRatedStanding(db, gameId, "viewer", 6, 199)).toEqual({ saved: false });
+  await db.batch(
+    (
+      [
+        ["viewer", 6, 1500, 1510],
+        ["opponent", 6, 1505, 1490],
+        ["current-tie", 5, 1600, 1510],
+        ["placing", 4, 1600, 1600],
+        ["guest", 5, 1600, 1600],
+        ["suspended", 5, 1600, 1600],
+      ] as const
+    ).map(([accountId, games, before, after]) =>
+      db
+        .prepare("INSERT INTO rating_changes VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 0)")
+        .bind(`standing-${gameId}`, accountId, gameId, games, raw(before), raw(after)),
+    ),
+  );
+  expect(await readRatedStanding(db, gameId, "viewer", 6, 199)).toEqual({
+    saved: true,
+    rank: 2,
+    beforeRank: 3,
+  });
+  expect(await readRatedStanding(db, gameId, "current-tie", 5, 199)).toEqual({
+    saved: true,
+    rank: 3,
+    beforeRank: null,
+  });
+  for (const [accountId, games] of [
+    ["placing", 4],
+    ["guest", 5],
+    ["suspended", 5],
+  ] as const) {
+    expect(await readRatedStanding(db, gameId, accountId, games, 199)).toEqual({
+      saved: true,
+      rank: null,
+      beforeRank: null,
+    });
+  }
+  expect(await readRatedStanding(db, gameId, "between", 5, 199)).toEqual({ saved: false });
+  await db
+    .prepare("DELETE FROM rating_changes WHERE match_id = ?")
+    .bind(`standing-${gameId}`)
+    .run();
 });
 
 test("レートと履歴は開いたゲームだけを読み、履歴はゲームごとに最近の 30 局を古い順で返す", async () => {

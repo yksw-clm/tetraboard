@@ -188,14 +188,27 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
   }
 
   #message(ws: WebSocket, message: string | ArrayBuffer) {
-    const { accountId } = ws.deserializeAttachment() as Attachment;
-    if (message !== "cancel" || this.#sockets.get(accountId) !== ws) return;
+    if (message !== "cancel") return;
+    const { accountId, acceptedAt } = ws.deserializeAttachment() as Attachment;
+    const now = Date.now();
+    const [matched] = this.#sql
+      .exec<{ account_id: string }>(
+        `UPDATE players SET leave_at = ?, cancelled = 1
+         WHERE account_id = ? AND state = 'matched' AND leave_at IS NULL AND matched_at >= ?
+         RETURNING account_id`,
+        now,
+        accountId,
+        acceptedAt,
+      )
+      .toArray();
+    if (matched) return this.#wake();
+    if (this.#sockets.get(accountId) !== ws) return;
     this.#sql.exec("DELETE FROM players WHERE account_id = ? AND state = 'waiting'", accountId);
     this.#sql.exec(
       "UPDATE players SET cancelled = 1 WHERE account_id = ? AND state = 'matching'",
       accountId,
     );
-    this.#disconnect(accountId, Date.now());
+    this.#disconnect(accountId, now);
     close(ws, "cancelled");
     return this.#wake();
   }

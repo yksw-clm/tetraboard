@@ -1,0 +1,20 @@
+{
+  "name": "@tetraboard/load-check",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest --run"
+  },
+  "dependencies": {
+    "@tetraboard/four-gomoku": "workspace:*",
+    "@tetraboard/gomoku": "workspace:*",
+    "@tetraboard/realtime-api": "workspace:*",
+    "@tetraboard/short-id": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

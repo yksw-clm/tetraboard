@@ -5,7 +5,8 @@
     "apps/*",
     "packages/*",
     "scripts/legacy-migration",
-    "scripts/d1-restore"
+    "scripts/d1-restore",
+    "scripts/load-check"
   ],
   "type": "module",
   "scripts": {
