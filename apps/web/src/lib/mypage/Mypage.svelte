@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TacticId } from "@tetraboard/four-shogi/tactics-table";
   import type { Account } from "#lib/auth.ts";
   import type { HandleChange } from "#lib/profile/handle-quota.ts";
   import ProfileBand from "./ProfileBand.svelte";
@@ -14,6 +15,7 @@
     hasSelectedCover = false,
     mypage,
     statsEntry,
+    usedTactics,
     now,
     handleChange,
     avatarUploads,
@@ -25,6 +27,7 @@
     coverEntry?: boolean;
     hasSelectedCover?: boolean;
     mypage: MypageData;
+    usedTactics?: readonly TacticId[] | undefined;
     statsEntry?: boolean | undefined;
     now: number;
     handleChange?: HandleChange;
@@ -50,6 +53,7 @@
     badges="progress"
     {mypage}
     {statsEntry}
+    {usedTactics}
     {now}
     showStandings={account.state !== "none"}
     matchesUrl="/api/account/matches"

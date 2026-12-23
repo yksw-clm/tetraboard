@@ -4,7 +4,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./rules": "./src/rules.ts",
     "./settings": "./src/settings.ts",
+    "./tactics-table": "./src/tactics-table.ts",
     "./tactics": "./src/tactics.ts",
     "./rated-cpu-names": "./src/rated-cpu/names.ts"
   },

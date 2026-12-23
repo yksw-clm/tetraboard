@@ -12,6 +12,13 @@
   --c-accent-soft: #e2f1df;
   --c-accent-text: #1f7a3a;
   /* ゲームごとの盤の印の色（ADR 0082） */
+  --c-shogi-wood: #e2a62c;
+  --c-shogi-wood-line: #3a2a10;
+  --c-shogi-piece: #f3cf7a;
+  --tactic-entry-board: 64px;
+  --tactic-detail-board: 360px;
+  --tactic-notice-board: 52px;
+  --duration-tactic-notice: 160ms;
   --c-shogi-mark: #c2410c;
   --c-shogi-mark-soft: rgb(194 65 12 / 45%);
   --c-reversi-last: #8be04e;

@@ -1,3 +1,4 @@
+import { backfillTactics } from "./backfill-tactics.ts";
 import process from "node:process";
 import { connectBucket } from "./avatars/bucket.ts";
 import { copyAvatars } from "./avatars/copy.ts";
@@ -24,6 +25,7 @@ const options = {
   synth: ["--seed", "--accounts"],
   convert: ["--bots"],
   "convert-matches": ["--bots", "--tournament-choices"],
+  "backfill-tactics": [...targets, "--apply", "--yes"],
   load: [...targets, "--stage", "--apply", "--yes"],
   cleanup: [...targets, "--stage", "--apply", "--yes"],
   verify: [...targets, "--stage"],
@@ -105,6 +107,18 @@ function destination(flags: Map<string, string>, apply: boolean): Destination {
 
 async function run(): Promise<number> {
   const { command, flags, stage } = parse(process.argv.slice(2));
+  if (command === "backfill-tactics") {
+    const apply = flags.has("--apply");
+    const explicit = targets.some((flag) => flags.has(flag));
+    if (apply && !explicit) violation(command, 1, "--apply には接続先が必要");
+    if (!apply && flags.has("--yes")) violation(command, 1, "--yes には --apply が必要");
+    const target = explicit ? destination(flags, apply) : { local: true as const };
+    const { matches, seats, skipped } = backfillTactics(connectCf(target), apply);
+    console.log(
+      `${apply ? "書き込み" : "試算"}: 対象 ${matches} 局、${seats} 席、読み込めない棋譜 ${skipped} 局`,
+    );
+    return 0;
+  }
   const work = workPath(required(flags, "--work"));
   const force = flags.has("--force");
   const context = {

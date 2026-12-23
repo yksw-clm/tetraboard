@@ -1,11 +1,13 @@
 <script lang="ts">
+  import FitText from "@tetraboard/ui/FitText";
   import Button from "@tetraboard/ui/Button";
   import { observeResize } from "@tetraboard/ui/observe-resize";
-  import { onMount } from "svelte";
-  import type { GameView } from "./game-view";
+  import { onMount, untrack } from "svelte";
+  import type { GameNotice, GameView } from "./game-view";
 
   let {
     status,
+    notice,
     waiting,
     ready,
     ownReady,
@@ -18,6 +20,7 @@
     reopen,
   }: {
     status: string;
+    notice?: GameNotice | undefined;
     waiting: boolean;
     ready: boolean;
     ownReady: boolean;
@@ -30,6 +33,19 @@
     /** 接続の数の上限で止まったときのつなぎ直すボタン。ほかのボタンより先に出す。 */
     reopen?: { readonly label: string; readonly onclick: () => void };
   } = $props();
+  let active = $state<GameNotice>();
+  const noticeKey = $derived(notice?.key);
+  $effect(() => {
+    if (noticeKey === undefined) {
+      active = undefined;
+      return;
+    }
+    const current = untrack(() => notice!);
+    active = current;
+    const timer = setTimeout(() => (active = undefined), current.durationMs);
+    return () => clearTimeout(timer);
+  });
+
   const MIN_FONT = 9;
   let box: HTMLDivElement;
   let label: HTMLSpanElement;
@@ -47,6 +63,7 @@
   }
   $effect(() => {
     void status;
+    void active;
     void actions;
     void rematch;
     void showResult;
@@ -65,8 +82,18 @@
   class:with-ready={!reopen && !!toggleReady}
   class:with-actions={!reopen && (!!actions?.length || !!rematch)}
 >
-  <span role="status" bind:this={label}>
-    {#if waiting || reopen}
+  <span class="status-text" role="status" bind:this={label}>
+    {#if active}
+      {#key active.key}
+        <span class="notice" class:emphasis={active.emphasis}>
+          {@render active.visual?.()}
+          <span class="notice-copy">
+            <span class="notice-label"><FitText text={active.label} /></span>
+            <FitText text={active.text} wrap />
+          </span>
+        </span>
+      {/key}
+    {:else if waiting || reopen}
       {#each status.split(/(?<=、)/) as phrase}<span class="phrase">{phrase}</span>{/each}
     {:else}
       {status}
@@ -116,25 +143,64 @@
     box-shadow: var(--shadow-panel);
   }
   /* 字の大きさは文の箱にだけ当て、句の塊は受け継ぐ。fit() で小さくすると句の塊も一緒に小さくなる（ADR 0163）。 */
-  .status > [role="status"] {
+  .status-text {
+    position: relative;
     flex: 1;
     min-width: 0;
+    align-self: stretch;
+    align-content: center;
+    max-height: 100%;
+    overflow: hidden;
     color: var(--c-accent-text);
     font-weight: var(--fw-strong);
   }
+  .notice {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: var(--s2);
+    align-items: center;
+    pointer-events: none;
+    overflow: hidden;
+    animation: notice-in var(--duration-tactic-notice) ease-out;
+  }
+  .emphasis {
+    border-top: var(--bw-strong) solid var(--c-crown);
+  }
+  .notice-copy {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    color: var(--c-text);
+    font-size: var(--fs-compact);
+    line-height: 1.25;
+    --fit-base: var(--fs-label);
+  }
+  .notice-label {
+    min-width: 0;
+    color: var(--c-muted);
+    --fit-base: var(--fs-compact);
+  }
+  @keyframes notice-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--s1));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .notice {
+      animation: none;
+    }
+  }
   .phrase {
     display: inline-block;
-  }
-  [role="status"] {
-    max-height: 100%;
-    overflow: hidden;
   }
   .actions {
     display: flex;
     flex: none;
     gap: var(--s1);
   }
-  .status.waiting > [role="status"] {
+  .status.waiting .status-text {
     color: var(--c-muted);
     font-size: var(--fs-label);
     font-weight: var(--fw-text);
@@ -145,7 +211,7 @@
       gap: var(--s1);
       padding-left: var(--s3);
     }
-    .status.with-actions > [role="status"] {
+    .status.with-actions .status-text {
       font-size: var(--fs-note);
       line-height: 1.2;
     }
@@ -155,7 +221,7 @@
       border-radius: 0;
       padding: 0 10px 0 var(--s3);
     }
-    .status > [role="status"] {
+    .status-text {
       font-size: var(--fs-note);
       line-height: 1.4;
     }

@@ -12,7 +12,7 @@ import {
   stopCountingWork,
   workLimitReached,
 } from "../engine/work.ts";
-import type { FourShogiView } from "../game.ts";
+import type { FourShogiView } from "../rules.ts";
 import { evaluate, pieceValue } from "./evaluate.ts";
 
 export type CpuLevels = readonly [1, 2, 3];

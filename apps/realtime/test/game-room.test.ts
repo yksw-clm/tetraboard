@@ -373,12 +373,12 @@ test("四人将棋を4人で始めて着手し、投了後の棋譜から同じ�
 
   expect(await runAlarmLikeProduction(room)).toBe(true);
   const { results } = await env.DB.prepare(
-    `SELECT p.knockouts FROM matches m JOIN match_players p ON p.match_id = m.id
+    `SELECT p.knockouts, p.tactics FROM matches m JOIN match_players p ON p.match_id = m.id
      WHERE m.room_id = ? ORDER BY p.seat`,
   )
     .bind(roomId)
     .all();
-  expect(results).toEqual(Array.from({ length: 4 }, () => ({ knockouts: 0 })));
+  expect(results).toEqual(Array.from({ length: 4 }, () => ({ knockouts: 0, tactics: 0 })));
 });
 
 async function connect(room: RoomStub, playerId: string | null) {
