@@ -82,18 +82,12 @@ async function handleStartSwitch(
 async function forwardSocket(
   destination: ReturnType<RequestDeps["rooms"]["getByName"]>,
   request: Request,
-  ticket: ReturnType<typeof readTicket>,
-  route: "rooms" | "rated",
+  ticket: string | null,
 ): Promise<Response> {
-  if (ticket?.via !== "protocol") {
-    // クエリの券を受けるのをやめる時期を決めるために、道の種類だけを数える（ADR 0147 決定 5）。
-    if (ticket?.via === "query") console.log({ event: "ws_ticket_query", route });
-    return destination.fetch(request);
-  }
-
-  // Durable Object はサブプロトコルから券を読むので、要求はそのまま渡す（ADR 0147 決定 4 の 2）。
+  // デプロイ後の最大 1 時間は、旧版の Durable Object がクエリだけの要求に 101 を返しうる（ADR 0140、0147）。
+  // サブプロトコルを送っていないブラウザーは、応答にサブプロトコルがあると接続を拒む。
   const response = await destination.fetch(request);
-  if (response.status !== 101) return response;
+  if (!ticket || response.status !== 101) return response;
 
   const headers = new Headers(response.headers);
   headers.set("Sec-WebSocket-Protocol", TICKET_PROTOCOL);
@@ -116,8 +110,8 @@ export async function handleRequest(
     // 開いているゲームで、券の形が正しいときだけ待ち行列へ渡す（ADR 0125 決定 3）。
     if (request.method !== "GET" || !queues || !isQueueOpen(rated)) return notFound();
     const ticket = readTicket(request);
-    if (!ticket || !isQueueTicket(ticket.token)) return new Response(null, { status: 401 });
-    return forwardSocket(queues.getByName("rated"), request, ticket, "rated");
+    if (!ticket || !isQueueTicket(ticket)) return new Response(null, { status: 401 });
+    return forwardSocket(queues.getByName("rated"), request, ticket);
   }
   const segment = /^\/ws\/rooms\/([^/]+)$/.exec(path)?.[1];
   if (request.method !== "GET" || segment === undefined) {
@@ -130,5 +124,5 @@ export async function handleRequest(
   } catch {
     return notFound();
   }
-  return forwardSocket(rooms.getByName(roomId), request, readTicket(request), "rooms");
+  return forwardSocket(rooms.getByName(roomId), request, readTicket(request));
 }
