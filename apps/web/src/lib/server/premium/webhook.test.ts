@@ -27,6 +27,7 @@ function subscription(
     envName?: string;
     interval?: string;
     cancel_at?: number | null;
+    ended_at?: number;
   } = {},
 ) {
   return {
@@ -384,6 +385,32 @@ test("顧客の行がなければ、退会した本人の契約だけを止め�
     count: 1,
   });
   expect(await row()).toBeNull();
+});
+
+test("退会で止めた契約の出来事が遅れて届いても、行を作らず返金もしない", async () => {
+  const { fake, send } = setup("staging");
+  await owner();
+  // 退会では、Stripe の顧客を消して契約を止めてから、D1 の行を消す。
+  fake.subscriptions.set(
+    subscriptionId,
+    subscription({ envName: "staging", status: "canceled", ended_at: nowSeconds }),
+  );
+  await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account).run();
+  for (const body of [
+    event("customer.subscription.deleted"),
+    event("invoice.paid", { parent: { subscription_details: { subscription: subscriptionId } } }),
+    event("checkout.session.completed", { subscription: subscriptionId }),
+  ]) {
+    expect((await send(body)).status).toBe(200);
+  }
+  expect(fake.requests.map(({ method }) => method)).toEqual(["GET", "GET", "GET"]);
+  expect(fake.refunds.size).toBe(0);
+  expect(await row()).toBeNull();
+  expect(
+    await env.DB.prepare("SELECT 1 FROM premium_customers WHERE stripe_customer_id = ?")
+      .bind(customer)
+      .first(),
+  ).toBeNull();
 });
 
 test("契約のスケジュールの出来事では本文の予約内容を使わず、参照先の契約を取り直す", async () => {
