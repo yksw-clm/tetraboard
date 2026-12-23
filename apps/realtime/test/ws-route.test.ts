@@ -238,3 +238,55 @@ test.each([
   expect(response.status).toBe(status);
   expect(queues.rooms.getByName).not.toHaveBeenCalled();
 });
+
+/** クエリだけから券を読み、応答にサブプロトコルを付けない、前の版の Durable Object。 */
+function previousVersionObject() {
+  const received: (string | null)[] = [];
+  const object = {
+    async fetch(request: Request) {
+      received.push(new URL(request.url).searchParams.get("ticket"));
+      const { 0: client, 1: server } = new WebSocketPair();
+      server.accept();
+      return new Response(null, { status: 101, webSocket: client });
+    },
+  };
+  return { received, getByName: vi.fn<(name: string) => typeof object>(() => object) };
+}
+
+test.each(["/ws/rooms/x", "/ws/rated/reversi"])(
+  "サブプロトコルの券は、前の版の Durable Object にも届き、応答に tetraboard.v1 が付く（%s）",
+  async (path) => {
+    const previous = previousVersionObject();
+    const { limiter } = fakeDeps(true);
+    const request = new Request(`https://example.com${path}`, {
+      headers: {
+        Upgrade: "websocket",
+        "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${validTicket}`,
+      },
+    });
+    const response = await handleRequest(request, { limiter, rooms: previous, queues: previous });
+    expect(response.status).toBe(101);
+    expect(response.webSocket).not.toBeNull();
+    expect(response.headers.get("Sec-WebSocket-Protocol")).toBe("tetraboard.v1");
+    expect(previous.received).toEqual([validTicket]);
+  },
+);
+
+test("クエリの券を受けたときだけ、券を出さずに道の種類を記録する", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+  const deps = fakeDeps(true);
+  const options = { ...deps, queues: deps.rooms };
+  await handleRequest(requestFor(`/ws/rooms/x?ticket=${validTicket}`), options);
+  await handleRequest(requestFor(`/ws/rated/reversi?ticket=${validTicket}`), options);
+  await handleRequest(
+    new Request("https://example.com/ws/rooms/x", {
+      headers: { "Sec-WebSocket-Protocol": `tetraboard.v1, tetraboard.ticket.${validTicket}` },
+    }),
+    options,
+  );
+  expect(log.mock.calls).toEqual([
+    [{ event: "ws_ticket_query", route: "rooms" }],
+    [{ event: "ws_ticket_query", route: "rated" }],
+  ]);
+});

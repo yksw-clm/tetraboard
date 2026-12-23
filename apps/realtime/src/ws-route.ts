@@ -83,8 +83,13 @@ async function forwardSocket(
   destination: ReturnType<RequestDeps["rooms"]["getByName"]>,
   request: Request,
   ticket: ReturnType<typeof readTicket>,
+  route: "rooms" | "rated",
 ): Promise<Response> {
-  if (ticket?.via !== "protocol") return destination.fetch(request);
+  if (ticket?.via !== "protocol") {
+    // クエリの券を受けるのをやめる時期を決めるために、道の種類だけを数える（ADR 0147 決定 5）。
+    if (ticket?.via === "query") console.log({ event: "ws_ticket_query", route });
+    return destination.fetch(request);
+  }
 
   // クエリから券を読む版の Durable Object にも渡す（ADR 0147）。
   const url = new URL(request.url);
@@ -114,7 +119,7 @@ export async function handleRequest(
     if (request.method !== "GET" || !queues || !isQueueOpen(rated)) return notFound();
     const ticket = readTicket(request);
     if (!ticket || !isQueueTicket(ticket.token)) return new Response(null, { status: 401 });
-    return forwardSocket(queues.getByName("rated"), request, ticket);
+    return forwardSocket(queues.getByName("rated"), request, ticket, "rated");
   }
   const segment = /^\/ws\/rooms\/([^/]+)$/.exec(path)?.[1];
   if (request.method !== "GET" || segment === undefined) {
@@ -127,5 +132,5 @@ export async function handleRequest(
   } catch {
     return notFound();
   }
-  return forwardSocket(rooms.getByName(roomId), request, readTicket(request));
+  return forwardSocket(rooms.getByName(roomId), request, readTicket(request), "rooms");
 }
