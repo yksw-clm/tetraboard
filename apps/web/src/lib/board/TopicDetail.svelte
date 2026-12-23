@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ACCOUNT_CHANGED, isAccountChanged, useShownAccount } from "#lib/shown-account.ts";
   import Button from "@tetraboard/ui/Button";
   import Dialog from "@tetraboard/ui/Dialog";
   import { graphemeLength } from "@tetraboard/realtime-api";
@@ -20,6 +21,7 @@
   import type { ReportTarget } from "#lib/report/targets.ts";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
 
+  const shownAccount = useShownAccount();
   let {
     data,
     origin,
@@ -153,15 +155,20 @@
       length > BOARD_BODY_MAX
     )
       return;
+    const headers = shownAccount.headers();
     sending = true;
     sendError = "";
     try {
       if ((await suspensionNotice?.block(suspensionTitle)) || !active) return;
       request = boardRequest(request, [value]);
-      const response = await writeBoard(`${endpoint}/posts`, {
-        requestId: request.requestId,
-        body: value,
-      });
+      const response = await writeBoard(
+        `${endpoint}/posts`,
+        {
+          requestId: request.requestId,
+          body: value,
+        },
+        headers,
+      );
       if (!active) return;
       if (response.ok) {
         const { post } = response.result;
@@ -176,7 +183,9 @@
         return;
       }
       const { code, retryAfter, status } = response;
-      if (needsBoardLogin(code)) {
+      if (status === 409 && code === ACCOUNT_CHANGED) {
+        sendError = await shownAccount.changed();
+      } else if (needsBoardLogin(code)) {
         login = code;
         await focusReply();
       } else {
@@ -217,7 +226,12 @@
     try {
       const response = await fetch(`/api/board/posts/${encodeURIComponent(post.id)}`, {
         method: "DELETE",
+        headers: shownAccount.headers(),
       });
+      if (await isAccountChanged(response)) {
+        deleteError = await shownAccount.changed();
+        return;
+      }
       if (response.status !== 204) throw new Error("board delete");
       if (!active) return;
       confirm = undefined;
@@ -327,6 +341,9 @@
 
   {#if !emptyTournament || blocked}
     <div id="reply" bind:this={replyTarget} tabindex="-1">
+      {#if sendError && (deleted || closedTournament || posting !== "open")}
+        <p class="board-field-error" role="alert">{sendError}</p>
+      {/if}
       {#if deleted}
         <p class="board-muted">この話題には返信できません。</p>
       {:else if closedTournament}
