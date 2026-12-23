@@ -236,10 +236,13 @@ test("点の表を足す前の書き出しでも、片付けられるゲスト�
 });
 
 test.each([
-  ["期限切れのセッション", "INSERT INTO sessions VALUES ('tok', 'guest', 11, 12, 1)"],
+  [
+    "期限切れのセッション",
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) VALUES ('tok', 'guest', 11, 12, 1, lower(hex(randomblob(16))), NULL)",
+  ],
   [
     "書き出しの時刻ちょうどに切れたセッション",
-    "INSERT INTO sessions VALUES ('tok', 'guest', 11, 86400011, 1)",
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) VALUES ('tok', 'guest', 11, 86400011, 1, lower(hex(randomblob(16))), NULL)",
   ],
   ["ルームの席", "INSERT INTO open_room_seats VALUES ('room', 'guest')"],
   ["レート戦の印", "INSERT INTO rated_entries VALUES ('guest', 'reversi', 'room', 11)"],
@@ -267,7 +270,7 @@ test.each([
 test.each([
   [
     "書き出しの時刻に有効なセッション",
-    "INSERT INTO sessions VALUES ('tok', 'guest', 11, 86400012, 1)",
+    "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) VALUES ('tok', 'guest', 11, 86400012, 1, lower(hex(randomblob(16))), NULL)",
   ],
   [
     "対局の記録",

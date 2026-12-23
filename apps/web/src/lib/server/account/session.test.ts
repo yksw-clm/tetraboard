@@ -140,7 +140,7 @@ test.each(["a522d55c-f30e-44de-99ab-b329fbded075", "0123456789abcdefghijABCDEFGH
       db.prepare("INSERT INTO accounts (id, created_at) VALUES (?, ?)").bind(accountId, now),
       db
         .prepare(
-          "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+          "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, id, device) VALUES (?, ?, ?, ?, lower(hex(randomblob(16))), NULL)",
         )
         .bind(await hashSessionToken(legacyToken), accountId, now, now + SESSION_LIFETIME_MS),
     ]);

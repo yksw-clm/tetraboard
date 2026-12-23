@@ -386,11 +386,13 @@ export const sessionClose = {
   account_suspended: ACCOUNT_SUSPENDED_CLOSE,
 } as const;
 
-export interface EndSessionInput {
+export type EndSessionInput = {
   readonly playerId: PlayerId;
-  readonly session?: string;
   readonly reason?: keyof typeof sessionClose;
-}
+} & (
+  | { readonly session?: string; readonly exceptSession?: never }
+  | { readonly session?: never; readonly exceptSession: string }
+);
 
 // ADR 0125 決定 4。心拍の途絶と置き換えはルームと同じ番号にする。
 export const ratedQueueClose = {

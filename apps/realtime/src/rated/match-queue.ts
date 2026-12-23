@@ -77,12 +77,18 @@ export class MatchQueue extends DurableObject implements MatchQueueRpc {
     );
   }
 
-  endSession({ playerId, session, reason = "session_ended" }: EndSessionInput): Promise<void> {
+  endSession({
+    playerId,
+    session,
+    exceptSession,
+    reason = "session_ended",
+  }: EndSessionInput): Promise<void> {
     return guard("MatchQueue.endSession", async () => {
-      deleteTickets(this.#sql, playerId, session);
+      deleteTickets(this.#sql, playerId, session, exceptSession);
       const ws = this.#sockets.get(playerId);
       if (ws?.readyState !== WebSocket.OPEN) return;
       const attachment = ws.deserializeAttachment() as Attachment;
+      if (exceptSession !== undefined && attachment.session === exceptSession) return;
       if (
         session !== undefined &&
         attachment.session !== undefined &&

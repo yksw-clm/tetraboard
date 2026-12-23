@@ -242,6 +242,27 @@ test("終了したセッションの待ち行列の券を消す", async () => {
   expect((await fetchTicket(remaining)).status).toBe(401);
 });
 
+test.each(["current", "other", undefined])(
+  "今のセッションを除いて待ち行列の接続と未使用の券を閉じる（接続: %s）",
+  async (session) => {
+    const player = await join("a", "reversi", await ticket("a", "reversi", 1600, session));
+    const keep = await ticket("a", "reversi", 1600, "current");
+    const remove = await ticket("a", "reversi", 1600, "other");
+    const removeLegacy = await ticket("a");
+    await queue.endSession({ playerId: prefix + "a", exceptSession: "current" });
+    const kept = session === "current";
+    const close = kept ? null : await player.closed;
+    expect(close && { code: close.code, reason: close.reason }).toEqual(
+      kept ? null : { code: 4009, reason: "session_ended" },
+    );
+    expect(player.ws.readyState).toBe(kept ? WebSocket.OPEN : WebSocket.CLOSED);
+    expect((await rows())[0]?.disconnected_at).toBe(kept ? null : Date.now());
+    expect((await fetchTicket(remove)).status).toBe(401);
+    expect((await fetchTicket(removeLegacy)).status).toBe(401);
+    await join("a", "reversi", keep);
+  },
+);
+
 test("ルームの開始で行が消え、組む前の券は断る", async () => {
   queue = exports.MatchQueue.getByName("rated");
   const old = await ticket("a");

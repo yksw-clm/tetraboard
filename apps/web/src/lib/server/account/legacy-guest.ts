@@ -1,6 +1,13 @@
 // TODO(TB-172): 切り替えから 180 日で消す。
 import { cookieName, readRawCookie, setCookie } from "./cookie";
-import { hashSessionToken, isSessionToken, randomToken, type Random } from "./session";
+import { deviceFromUserAgent } from "./device";
+import {
+  hashSessionToken,
+  isSessionToken,
+  randomSessionId,
+  randomToken,
+  type Random,
+} from "./session";
 
 export const LEGACY_GUEST_COOKIE = "tetraboard-2026.guest";
 
@@ -37,10 +44,18 @@ export async function adoptLegacyGuest(
   const token = randomToken(random);
   const newHash = await hashSessionToken(token);
   const maxAge = await db
-    .prepare(`INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms)
-      SELECT ?, account_id, ?, ? + max_age_ms, max_age_ms FROM sessions
+    .prepare(`INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device)
+      SELECT ?, account_id, ?, ? + max_age_ms, max_age_ms, ?, ? FROM sessions
       WHERE token_hash = ? AND expires_at > ? RETURNING max_age_ms`)
-    .bind(newHash, now, now, oldHash, now)
+    .bind(
+      newHash,
+      now,
+      now,
+      randomSessionId(random),
+      deviceFromUserAgent(request.headers.get("User-Agent")),
+      oldHash,
+      now,
+    )
     .first<number>("max_age_ms");
   if (maxAge === null) return null;
 

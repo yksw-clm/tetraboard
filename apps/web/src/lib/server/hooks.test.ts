@@ -63,7 +63,7 @@ async function sessionCookie(accountId: string, member: boolean, tokenDigit: str
   await env.DB.batch([
     env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, ?)").bind(accountId, now),
     env.DB.prepare(
-      "INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+      "INSERT INTO sessions (token_hash, account_id, created_at, expires_at, id, device) VALUES (?, ?, ?, ?, lower(hex(randomblob(16))), NULL)",
     ).bind(await hashSessionToken(token), accountId, now, now + SESSION_LIFETIME_MS),
     ...(member
       ? [

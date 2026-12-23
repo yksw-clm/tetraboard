@@ -156,7 +156,7 @@ route を外しても開いている WebSocket は切れない。realtime をデ
 
 1. 【作業者】復元操作をした時刻より後の `matches.ended_at` と `rating_changes.created_at` の行をそれぞれ数え、作業記録に残す。
 2. 【作業者】戻す直前の書き出しと今の D1 を主キーで比べる。書き出しにだけある行から、作業記録に控えた壊れた表・行・時刻に当たるものを除く。書き出しの `deleted_accounts` にある人については、退会で消す `accounts`、そこから連鎖して消える `sessions`・`account_identities`・`profiles`・`ratings`、および `account_merges` と `feedback` の行を除く。その人が書いた `reports.note` は NULL にする。`match_players`、`rating_changes`、`reports`（`note` は NULL のまま）、`moderation_actions`、`handle_history`、`legacy_profile_ids` の行は足す。`handle_history` は @ID の予約を残すために取っておく（[ADR 0081](adr/0081-public-player-page.md)）。
-3. 【作業者】外部キーの順に入れる。`accounts` を先に、子の表をあとに入れる。`handle_history` は `profiles` より先に入れる。先に `profiles` を入れると、`profiles_record_handle_insert` が `updated_at` から `claimed_at` を作る。`INSERT OR REPLACE` と `INSERT OR IGNORE` は使わない。
+3. 【作業者】外部キーの順に入れる。`accounts` を先に、子の表をあとに入れる。`handle_history` は `profiles` より先に入れる。`sessions` の列は `token_hash`、`account_id`、`created_at`、`expires_at`、`max_age_ms`、`id`、`device`。書き出しに `id` がある行はその値を使い、ない行には `lower(hex(randomblob(16)))` で値を作る。書き出しに `device` がなければ NULL を入れる。先に `profiles` を入れると、`profiles_record_handle_insert` が `updated_at` から `claimed_at` を作る。`INSERT OR REPLACE` と `INSERT OR IGNORE` は使わない。
 4. 【作業者】行がぶつかるときは、次のように扱う。
    - 戻したあとにその人のレート戦が保存されると、`rating_changes` の `UNIQUE (account_id, game_id, games)` がぶつかることがある。今の D1 と書き出しの両方でレート戦が進んだ人がいる書き出しの対局は、決定 6 と同じように `matches.rated` を `0` にして記録だけを足す。その対局の `rating_changes` は足さず、その人の `ratings` は今の値のままにする。作業記録に残す。
    - 同じ対局の再保存で `matches` の主キーがぶつかり、書き出しと今の行が同じ対局なら、もうあるので足さない。

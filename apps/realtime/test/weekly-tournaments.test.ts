@@ -140,7 +140,7 @@ const failSessions =
   "CREATE TRIGGER fail_sessions BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'セッション失敗'); END";
 const failTournaments =
   "CREATE TRIGGER fail_tournaments BEFORE INSERT ON tournaments BEGIN SELECT RAISE(ABORT, '大会失敗'); END";
-const expiredSession = `INSERT INTO sessions VALUES ('expired', 'with-session', 0, ${now - GUEST_SESSION_GRACE_MS - 1}, 0)`;
+const expiredSession = `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, max_age_ms, id, device) VALUES ('expired', 'with-session', 0, ${now - GUEST_SESSION_GRACE_MS - 1}, 0, lower(hex(randomblob(16))), NULL)`;
 const withSession = "INSERT INTO accounts VALUES ('with-session', 1)";
 
 test("本番のスイッチが閉じていれば作らない", async () => {
