@@ -11,7 +11,7 @@ const view: GameView = {
   seatCount: 4,
   moves: null,
   header: { title: "対局", subtitle: "", chips: [] },
-  waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+  waiting: { settings: [], subtitle: "", note: "", ready: "", startingTime: 0 },
   seats: { order: [], notes: [] },
   board: {},
   play: { allowResign: false },

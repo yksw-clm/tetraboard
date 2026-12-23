@@ -1,3 +1,4 @@
+import type { WaitingSetting } from "#lib/games/shared/presentation.ts";
 import type { ResultSummary } from "#lib/games/shared/result-text.ts";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import type { Component, Snippet } from "svelte";
@@ -33,9 +34,12 @@ export type GameView = {
     title: string;
     subtitle: string;
     chips: readonly string[];
+    /** スマホの副題の先頭に足す語。省かれないよう先頭に置く。 */
+    subtitlePrefix?: string;
     icon?: readonly [string, string, string];
   };
   waiting: {
+    settings: readonly WaitingSetting[];
     subtitle: string;
     note: string;
     ready: string;

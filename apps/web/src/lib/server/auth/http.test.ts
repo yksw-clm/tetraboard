@@ -655,6 +655,7 @@ test("引き継がないと、ゲストの資格の行は期限を今にして�
     {
       rooms: { getByName: () => ({ endSession }) },
       queues: { getByName: () => ({ endSession }) },
+      tournaments: env.TOURNAMENT_QUEUE,
       waitUntil: (work) => background.push(work),
     },
   );
@@ -917,6 +918,7 @@ test.each([
     const sockets = {
       rooms,
       queues,
+      tournaments: env.TOURNAMENT_QUEUE,
       waitUntil: (work: Promise<void>) => {
         background.push(work);
       },
@@ -982,6 +984,7 @@ test.each(["playing", "waiting", "no-seats", "rpc-error", "timeout", "no-check"]
       const response = endLogin(db, incoming, session, {
         rooms: { getByName: () => ({ isPlaying, endSession }) },
         queues: { getByName: () => ({ endSession }) },
+        tournaments: env.TOURNAMENT_QUEUE,
         waitUntil: (work) => {
           background.push(work);
         },
@@ -1018,6 +1021,7 @@ test("既存のログインアカウントで入り直すと接続の終了を�
   const response = await login(subject, cookie, undefined, {
     rooms: env.GAME_ROOM,
     queues: env.MATCH_QUEUE,
+    tournaments: env.TOURNAMENT_QUEUE,
     waitUntil,
   });
   expect(response.headers.get("Location")).toBe("/?after=login");

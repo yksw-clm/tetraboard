@@ -49,6 +49,7 @@ test.each([
   expect(worker.env).not.toHaveProperty("VAPID_PRIVATE_KEY");
   expect(worker.env).not.toHaveProperty("VAPID_PUBLIC_KEY");
   expect(worker.env.START_SWITCH_KEY).toEqual(expect.objectContaining({ type: "secret" }));
+  expect(worker.exports.TournamentQueue).toEqual(expect.objectContaining({ storage: "sqlite" }));
   expect(worker.exports.MatchQueue).toEqual(expect.objectContaining({ storage: "sqlite" }));
   expect(worker.exports.StartSwitch).toEqual(expect.objectContaining({ storage: "sqlite" }));
 });

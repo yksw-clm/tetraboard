@@ -8,6 +8,8 @@
 
   let {
     modes,
+    showThreePlayerAttack,
+    threePlayerAttackProhibited = $bindable(),
     defaultName,
     invalidName,
     name = $bindable(),
@@ -16,6 +18,8 @@
     byoyomi = $bindable(),
   }: {
     modes: readonly LobbyMode[];
+    showThreePlayerAttack: boolean;
+    threePlayerAttackProhibited: boolean;
     defaultName?: string;
     invalidName: boolean;
     name: string;
@@ -56,6 +60,27 @@
     />
     <p class="hint">
       {modeHints[mode]}
+    </p>
+  </fieldset>
+{/if}
+{#if showThreePlayerAttack}
+  <fieldset>
+    <legend>三人攻撃禁止</legend>
+    <Segmented
+      name="threePlayerAttackProhibited"
+      options={[
+        { value: "on", label: "入れる", disabled: mode === "doubles" },
+        { value: "off", label: "入れない", disabled: mode === "doubles" },
+      ]}
+      bind:value={
+        () => (threePlayerAttackProhibited ? "on" : "off"),
+        (value) => (threePlayerAttackProhibited = value === "on")
+      }
+    />
+    <p class="hint">
+      {mode === "doubles"
+        ? "ダブルスでは働きません。"
+        : "2 人が同じ相手を攻めている間、残る 1 人はその相手を新しく攻められません。"}
     </p>
   </fieldset>
 {/if}

@@ -12,7 +12,7 @@ export type PracticeGame = GameDefinition<GameTypes>;
 
 export const practiceName = "CPU と練習";
 export function practiceSettings(game: LobbyGame, options: PracticeOptions) {
-  return lobbySettings(game, options.mode, { mainMs: 600_000, byoyomiMs: 30_000 });
+  return lobbySettings(game, options.mode, { mainMs: 600_000, byoyomiMs: 30_000 }, true);
 }
 
 export type PracticeRecord = {

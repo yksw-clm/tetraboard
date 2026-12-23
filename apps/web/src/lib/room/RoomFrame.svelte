@@ -36,6 +36,7 @@
   import WaitingPanel from "./WaitingPanel.svelte";
   import ShareSheet from "@tetraboard/ui/ShareSheet";
   import { shareNote, shareText } from "./share";
+  import RatingAfterMatch from "#lib/feedback/RatingAfterMatch.svelte";
   import ResultSheet from "./ResultSheet.svelte";
   import type { BadgeProgress } from "#lib/badges/catalog.ts";
   import { badgeNoticeEligible } from "#lib/badges/notice.ts";
@@ -241,6 +242,7 @@
     snapshot?.status === "playing" && play.actions?.length ? play.actions : undefined,
   );
   let resign = $state(false);
+  let rating: RatingAfterMatch;
   let hideResult = $state(false);
   let resultKeyboard = $state(false);
   const resultOpen = $derived(finished && !hideResult && !!result && !!snapshot?.outcome);
@@ -481,8 +483,7 @@
     roomName={snapshot?.name ?? ""}
     {chairs}
     note={view.waiting.note}
-    modeLabel={view.header.chips.length > 1 ? view.header.chips[0] : undefined}
-    timeLabel={view.waiting.subtitle}
+    settings={view.waiting.settings}
     {settingsNotice}
     editSettings={canEditSettings && updateSettings
       ? (event) => {
@@ -617,6 +618,7 @@
     />
   {/if}
   {#if toast && !resultOpen}<ChatToast {players} message={toast} open={openChat} />{/if}
+  <RatingAfterMatch bind:this={rating} {snapshot} practice={!!practice} />
   {#if resultOpen && result && snapshot?.outcome}
     {@const badgeGame = lobbyGame(snapshot.gameId)}
     {#snippet notice()}
@@ -652,6 +654,7 @@
         : undefined}
       close={() => {
         hideResult = true;
+        rating.resultClosed();
         resultClosed?.();
       }}
     />

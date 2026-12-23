@@ -20,6 +20,7 @@ test("公開ルームは本人、空席あり、満席、対局中の順に読�
       full?: boolean;
       playing?: boolean;
       hidden?: boolean;
+      threePlayerAttackProhibited?: false;
     } = {},
   ) {
     const game = options.otherGame ? fourReversi : fourShogi;
@@ -28,7 +29,12 @@ test("公開ルームは本人、空席あり、満席、対局中の順に読�
       id,
       game.id,
       id,
-      JSON.stringify(game.defaultSettings),
+      JSON.stringify({
+        ...game.defaultSettings,
+        ...(!options.otherGame && options.threePlayerAttackProhibited === false
+          ? { threePlayerAttackProhibited: false }
+          : {}),
+      }),
       options.playing ? "playing" : "waiting",
       JSON.stringify([{ kind: "human", playerId }, options.full ? { kind: "cpu" } : null]),
       playerId,
@@ -39,7 +45,7 @@ test("公開ルームは本人、空席あり、満席、対局中の順に読�
   }
   await env.DB.batch([
     row("waiting-old", 1),
-    row("waiting-new", 5),
+    row("waiting-new", 5, { threePlayerAttackProhibited: false }),
     row("waiting-middle", 3),
     row("playing", 15, { playing: true, full: true }),
     row("own-playing", 2, { mine: true, playing: true, full: true }),
@@ -87,6 +93,12 @@ test("公開ルームは本人、空席あり、満席、対局中の順に読�
     "full",
     "playing",
   ]);
+  expect(games.find(({ roomId }) => roomId === "waiting-new")?.threePlayerAttackProhibited).toBe(
+    false,
+  );
+  expect(lobby.find(({ gameId }) => gameId === fourReversi.id)).not.toHaveProperty(
+    "threePlayerAttackProhibited",
+  );
   expect((await readOpenRooms(env.DB, null, fourReversi.id)).map(({ roomId }) => roomId)).toEqual([
     "other-game",
   ]);

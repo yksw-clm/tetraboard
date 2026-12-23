@@ -31,6 +31,9 @@
 
   let name = $state(untrack(() => snapshot.name));
   let mode = $state<LobbyMode>(untrack(() => settings?.mode ?? "singles"));
+  let threePlayerAttackProhibited = $state(
+    untrack(() => settings?.threePlayerAttackProhibited ?? true),
+  );
   let main = $state(untrack(() => (settings?.timeControl.mainMs ?? 0) / 60_000));
   let byoyomi = $state(untrack(() => (settings?.timeControl.byoyomiMs ?? 0) / 1_000));
   let invalidName = $derived(!validRoomName(name, { allowBlank: false }));
@@ -50,6 +53,7 @@
           settings: {
             ...settings,
             ...(settings.mode === undefined ? {} : { mode }),
+            ...(game?.id === "four-shogi" ? { threePlayerAttackProhibited } : {}),
             timeControl: {
               mainMs: Math.round(main * 60_000),
               byoyomiMs: Math.round(byoyomi * 1_000),
@@ -81,6 +85,8 @@
       </div>
       <RoomSettingsFields
         modes={game.modes}
+        showThreePlayerAttack={game.id === "four-shogi"}
+        bind:threePlayerAttackProhibited
         {invalidName}
         bind:name
         bind:mode

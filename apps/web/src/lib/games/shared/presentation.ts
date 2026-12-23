@@ -26,7 +26,11 @@ export function forfeitNotes(
   return new Map(eliminations.map(({ seat, reason }) => [seat, forfeitCopy[reason].label]));
 }
 
+export type WaitingSettingKey = "mode" | "time" | "threePlayerAttack";
+export type WaitingSetting = { readonly key: WaitingSettingKey; readonly label: string };
+
 type MatchSettings = {
+  readonly threePlayerAttackProhibited?: boolean;
   readonly mode: Mode;
   readonly timeControl: TimeControl;
 };
@@ -39,12 +43,17 @@ export function resolveMatchSettings(
   },
   view: {
     readonly mode: MatchSettings["mode"];
+    readonly threePlayerAttackProhibited?: boolean;
     readonly clock: { timeControl: TimeControl };
   } | null,
 ): MatchSettings {
   const parsed = rules.parseSettings(settings);
-  if (parsed) return parsed;
-  return view ? { mode: view.mode, timeControl: view.clock.timeControl } : rules.defaultSettings;
+  const resolved =
+    parsed ??
+    (view ? { mode: view.mode, timeControl: view.clock.timeControl } : rules.defaultSettings);
+  return view?.threePlayerAttackProhibited === undefined
+    ? resolved
+    : { ...resolved, threePlayerAttackProhibited: view.threePlayerAttackProhibited };
 }
 
 export function timeControlLabels(mode: Mode | null, timeControl: TimeControl) {
@@ -56,7 +65,11 @@ export function timeControlLabels(mode: Mode | null, timeControl: TimeControl) {
   const heading = `${mainLabel}＋${byoyomiLabel}`;
   const chip =
     timeControl.mainMs > 0 && timeControl.byoyomiMs > 0 ? `${main}＋秒読み${byoyomi}` : heading;
+  const waitingSettings: WaitingSetting[] = [];
+  if (modeLabel) waitingSettings.push({ key: "mode", label: modeLabel });
+  waitingSettings.push({ key: "time", label: heading });
   return {
+    waitingSettings,
     subtitle: modeLabel ? `${modeLabel}・${heading}` : heading,
     chips: modeLabel ? [modeLabel, chip] : [chip],
     waitingSubtitle: heading,

@@ -8,5 +8,6 @@ export const DELETE: RequestHandler = ({ request }) =>
   discardGuest(env.DB, request, Date.now(), {
     rooms: env.GAME_ROOM,
     queues: env.MATCH_QUEUE,
+    tournaments: env.TOURNAMENT_QUEUE,
     waitUntil,
   });

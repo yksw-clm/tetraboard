@@ -1,6 +1,12 @@
 import { isHttpError, isRedirect } from "@sveltejs/kit";
 import { playerProfile } from "#lib/profile/players.ts";
 import { env } from "cloudflare:workers";
+import { fourShogi } from "@tetraboard/four-shogi";
+import {
+  thirdAttackKifu,
+  thirdAttackMoves,
+} from "../../../../../../packages/four-shogi/test/third-attack-moves.ts";
+import { isAutomaticEvent as isFourShogiAutomaticEvent } from "../../games/four-shogi/presentation";
 import { reversi } from "@tetraboard/reversi";
 import { assert, expect, test, vi } from "vitest";
 import { countD1Trips } from "../../../../test/d1-trips.ts";
@@ -244,4 +250,49 @@ test("レート戦の CPU の段を含む棋譜を読み出す", async () => {
       { kind: "cpu", level: { rated: "r1" } },
     ],
   });
+});
+
+test("三人攻撃ありの公開棋譜は、その局でだけ指せる手を再生する", async () => {
+  const key = "replay-third-attack";
+  const thirdAttackPublicId = "012345678c";
+  const { settings, events, state } = thirdAttackKifu();
+  const outcome = fourShogi.outcome(state);
+  assert(outcome);
+  await env.DB.batch([
+    env.DB.prepare(`
+      INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail)
+      VALUES (?, ?, 'four-shogi', ?, ?, 4, 100, 100, ?)
+    `).bind(
+      key,
+      thirdAttackPublicId,
+      fourShogi.rulesVersion,
+      JSON.stringify(settings),
+      JSON.stringify(outcome.detail),
+    ),
+    ...outcome.placements.map(({ seat, rank }) =>
+      env.DB.prepare(`
+      INSERT INTO match_players (match_id, seat, kind, cpu_level, rank)
+      VALUES (?, ?, 'cpu', '1', ?)
+    `).bind(key, seat, rank),
+    ),
+    env.DB.prepare("INSERT INTO match_events VALUES (?, ?)").bind(key, JSON.stringify(events)),
+  ]);
+
+  const record = await loadPage(thirdAttackPublicId).data;
+  expect(record.settings).toEqual(settings);
+  const steps = replaySteps(fourShogi, isFourShogiAutomaticEvent, record);
+  assert(steps);
+  const index = thirdAttackMoves.length;
+  const position = replayPosition(fourShogi, record, steps[index]!, index);
+  expect(position.snapshot.game).toMatchObject({
+    threePlayerAttackProhibited: false,
+    moveNumber: index,
+    lastMove: { action: thirdAttackMoves.at(-1) },
+  });
+  expect(
+    replaySteps(fourShogi, isFourShogiAutomaticEvent, {
+      ...record,
+      settings: { ...settings, threePlayerAttackProhibited: true },
+    }),
+  ).toBeNull();
 });

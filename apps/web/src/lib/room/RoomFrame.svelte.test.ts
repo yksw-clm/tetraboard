@@ -27,6 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.removeItem(settingsKey);
+  localStorage.removeItem("tetraboard:rating-prompt");
   sessionStorage.removeItem("rated-elimination:abc:0");
   window.dispatchEvent(
     new StorageEvent("storage", { key: settingsKey, storageArea: localStorage }),
@@ -37,7 +38,7 @@ const view: GameView = {
   seatCount: 2,
   moves: null,
   header: { title: "対局", subtitle: "", chips: [] },
-  waiting: { subtitle: "", note: "", ready: "そろいました", startingTime: 0 },
+  waiting: { settings: [], subtitle: "", note: "", ready: "そろいました", startingTime: 0 },
   seats: {
     order: [1, 0],
     badge: createRawSnippet<[number]>((seat) => ({
@@ -1094,4 +1095,114 @@ test("バッジは保存後の対象局だけで読み、結果を開き直し�
     .element(dialog.getByRole("button", { name: /バッジを獲得 四人将棋 大会参加 星1/ }))
     .toBeVisible();
   expect(requests()).toHaveLength(1);
+});
+
+test("3 局目の練習で結果を閉じ、ゲストとして星とひとことを送る", async () => {
+  localStorage.setItem(
+    "tetraboard:rating-prompt",
+    JSON.stringify({ v: 1, count: 2, shown: false }),
+  );
+  const screen = await render(RoomFrame, {
+    ...props,
+    view: resultView,
+    snapshot,
+    practice: { player: { name: "自分" }, rematch: vi.fn<() => void>() },
+  });
+  await screen.rerender({
+    snapshot: {
+      ...finished,
+      gameId: "shogi",
+      seats: [snapshot.seats[0]!, { kind: "cpu", level: 1 }],
+    },
+  });
+  await screen.getByRole("dialog").getByRole("button", { name: "閉じる" }).click();
+  const region = screen.getByRole("region", { name: "遊び心地の評価" });
+  await expect.element(region).toBeVisible();
+  const requests = vi
+    .mocked(fetch)
+    .mockClear()
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(new Response(null, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ id: "saved" }, { status: 201 }));
+  await region.getByRole("radio", { name: "星 4" }).click();
+  await expect.element(region.getByText("星 4（よい）を送りました")).toBeVisible();
+  expect(requests.mock.calls.map(([url]) => url)).toEqual([
+    "/api/feedback",
+    "/api/session/guest",
+    "/api/feedback",
+  ]);
+  expect(JSON.parse(String(requests.mock.calls[2]?.[1]?.body))).toMatchObject({
+    kind: "rating",
+    rating: 4,
+    gameId: "shogi",
+    withCpu: true,
+    matchKind: "practice",
+    page: location.pathname,
+  });
+  await region.getByRole("textbox").fill(" 楽しい ");
+  await region.getByRole("button", { name: "ひとことを送る" }).click();
+  expect(requests).toHaveBeenLastCalledWith(
+    "/api/feedback/saved",
+    expect.objectContaining({ method: "PATCH", body: JSON.stringify({ body: "楽しい" }) }),
+  );
+  await expect.element(region.getByText("ありがとうございます！")).toBeVisible();
+});
+
+test("終局後の読み込みと観戦は数えず、次の対局の秒読みで評価を閉じる", async () => {
+  const key = "tetraboard:rating-prompt";
+  const progress = JSON.stringify({ v: 1, count: 2, shown: false });
+  localStorage.setItem(key, progress);
+  const screen = await render(RoomFrame, { ...props, view: resultView, snapshot: finished });
+  await screen.rerender({ snapshot: { ...snapshot, yourSeat: null } });
+  await screen.rerender({ snapshot: { ...finished, yourSeat: null } });
+  expect(localStorage.getItem(key)).toBe(progress);
+  await screen.rerender({ snapshot });
+  await screen.rerender({ snapshot: finished });
+  await screen.getByRole("dialog").getByRole("button", { name: "閉じる" }).click();
+  const region = screen.getByRole("region", { name: "遊び心地の評価" });
+  await expect.element(region).toBeVisible();
+  await screen.rerender({ snapshot: { ...snapshot, status: "waiting", startsAt: 1000 } });
+  await expect.element(region).not.toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, count: 3, shown: true });
+});
+
+test("大会も数え、次のルームの結果を閉じるまで評価を待つ", async () => {
+  const key = "tetraboard:rating-prompt";
+  localStorage.setItem(key, JSON.stringify({ v: 1, count: 2, shown: false }));
+  const tournament = {
+    tournamentId: "winter",
+    endsAt: 60000,
+    startDeadline: 30000,
+    aborted: false,
+    saved: true,
+    youReplaced: false,
+  };
+  const screen = await render(RoomFrame, {
+    ...props,
+    view: resultView,
+    snapshot: { ...snapshot, tournament },
+  });
+  await screen.rerender({ snapshot: { ...finished, tournament } });
+  const closeResult = screen.getByRole("dialog").getByRole("button", { name: "閉じる" });
+  await closeResult.click();
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ v: 1, count: 3, shown: false });
+  await screen.rerender({ snapshot });
+  await screen.rerender({ snapshot: finished });
+  await closeResult.click();
+  const region = screen.getByRole("region", { name: "遊び心地の評価" });
+  await expect.element(region).toBeVisible();
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockRejectedValueOnce(new Error());
+  const star = region.getByRole("radio", { name: "星 5" });
+  await star.click();
+  await expect
+    .element(region.getByRole("alert"))
+    .toHaveTextContent("送る回数が上限に達しました。時間をおいてください。");
+  await star.click();
+  await expect
+    .element(region.getByRole("alert"))
+    .toHaveTextContent("送れませんでした。もう一度押してください。");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(region).not.toBeInTheDocument();
 });

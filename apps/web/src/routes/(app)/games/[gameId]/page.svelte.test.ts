@@ -129,6 +129,17 @@ test("キーボードでシートを開き、既定値から両方なしは選�
   await expect.element(mode).toBeChecked();
   await expect.element(dialog.getByRole("radio", { name: "5分" })).toBeChecked();
   await expect.element(dialog.getByRole("radio", { name: "30秒" })).toBeChecked();
+  const restriction = dialog.getByRole("group", { name: "三人攻撃禁止" });
+  const enabled = restriction.getByRole("radio", { name: "入れる" });
+  const disabled = restriction.getByRole("radio", { name: "入れない" });
+  await expect.element(enabled).toBeChecked();
+  await disabled.click();
+  await dialog.getByRole("radio", { name: "ダブルス" }).click();
+  await expect.element(enabled).toBeDisabled();
+  await expect.element(disabled).toBeDisabled();
+  await expect.element(restriction.getByText("ダブルスでは働きません。")).toBeVisible();
+  await mode.click();
+  await expect.element(disabled).toBeChecked();
   const noMain = dialog
     .getByRole("group", { name: "持ち時間" })
     .getByRole("radio", { name: "なし" });
@@ -164,6 +175,7 @@ test("ダブルスでゲストを作成してからルームに入る", async ()
     .toHaveTextContent("ルーム名は20文字までです。改行、制御文字、URLは使えません。");
   await expect.element(dialog.getByRole("button", { name: "ルームを作る" })).toBeDisabled();
   await name.fill("友達と対局");
+  await dialog.getByRole("radio", { name: "入れない" }).click();
   await dialog.getByRole("radio", { name: "ダブルス" }).click();
   await expect.element(dialog.getByText("2 人ずつのチームで戦います。")).toBeVisible();
   await dialog.getByRole("button", { name: "ルームを作る" }).click();
@@ -175,7 +187,7 @@ test("ダブルスでゲストを作成してからルームに入る", async ()
     settings: {
       mode: "doubles",
       timeControl: { mainMs: 300_000, byoyomiMs: 30_000 },
-      threePlayerAttackProhibited: true,
+      threePlayerAttackProhibited: false,
     },
   });
 });

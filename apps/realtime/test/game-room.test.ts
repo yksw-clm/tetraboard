@@ -8,6 +8,7 @@ import {
   type FourShogiSettings,
   type FourShogiView,
 } from "@tetraboard/four-shogi";
+import { thirdAttackMoves } from "../../../packages/four-shogi/test/third-attack-moves.ts";
 import { replay, type Seat } from "@tetraboard/game-core";
 import type { GameRoomRpc, RoomError, RoomResult, RoomSnapshot } from "@tetraboard/realtime-api";
 import {
@@ -1147,4 +1148,36 @@ test("60 秒を過ぎて所在のない印は着席時に片付ける", async ()
     .run();
   expect(unwrap(await room.join({ playerId })).yourSeat).toBe(0);
   expect(await playingSeat(playerId)).toBeNull();
+});
+
+test("三人攻撃ありの四人将棋は、その設定で再起動前の着手を復元し続けられる", async () => {
+  const roomId = "four-shogi-allow-third-attack";
+  let room = roomByName(roomId);
+  const settings = { ...fourShogi.defaultSettings, threePlayerAttackProhibited: false };
+  unwrap(await room.create({ roomId, name: "ルーム", gameId: fourShogi.id, hostId, settings }));
+  for (const playerId of [hostId, guestId, "third", "fourth"]) {
+    unwrap(await room.join({ playerId }));
+  }
+  let snapshot = await startReadyMatch(room, hostId);
+  for (const action of thirdAttackMoves) {
+    snapshot = unwrap(await room.act({ playerId: turn(snapshot).playerId, action }));
+  }
+  const before = unwrap(await room.snapshot({ playerId: null }));
+  expect(before.game).toMatchObject({
+    threePlayerAttackProhibited: false,
+    moveNumber: thirdAttackMoves.length,
+    lastMove: { action: thirdAttackMoves.at(-1) },
+  });
+  await evictDurableObject(room);
+  room = roomByName(roomId);
+  expect(unwrap(await room.snapshot({ playerId: null }))).toEqual(before);
+  const { playerId } = turn(before);
+  const own = unwrap(await room.snapshot({ playerId }));
+  const [action] = (own.game as FourShogiView).legalActions;
+  assert(action);
+  const continued = unwrap(await room.act({ playerId, action }));
+  expect(continued.game).toMatchObject({
+    threePlayerAttackProhibited: false,
+    moveNumber: thirdAttackMoves.length + 1,
+  });
 });

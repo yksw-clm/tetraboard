@@ -9,7 +9,7 @@ export function replayLayout(seatCount: number) {
     seatCount,
     moves: null,
     header: { title: "対局", subtitle: "", chips: [] },
-    waiting: { subtitle: "", note: "", ready: "", startingTime: 0 },
+    waiting: { settings: [], subtitle: "", note: "", ready: "", startingTime: 0 },
     seats: { order: [], notes: [] },
     board:
       seatCount === 4

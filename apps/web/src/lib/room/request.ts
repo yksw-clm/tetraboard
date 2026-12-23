@@ -1,3 +1,4 @@
+import { createGuestSession } from "#lib/guest-session.ts";
 /** ロビーとルームの両方が使う要求。ルームの接続の部品（`connection.ts`）をロビーに読ませないよう分ける。 */
 export async function post(url: string, body?: unknown, signal?: AbortSignal) {
   return fetch(url, {
@@ -39,7 +40,7 @@ export async function requestJoin(
   const body = seat === undefined ? {} : { seat };
   let guestCreated = false;
   async function createGuest() {
-    const guest = await post("/api/session/guest");
+    const guest = await createGuestSession();
     if (!guest.ok) throw new Error("guest");
     guestCreated = true;
   }
