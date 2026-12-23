@@ -62,6 +62,11 @@ export interface MypageData {
   knockouts: { gameId: string; games: number; knockouts: number; perfect: number }[];
 }
 
+/** 全員が同じ順位の局は引き分け（ADR 0212）。SQL では drawnMatch・drawnMatchAggregate。 */
+export function allSameRank(ranks: readonly number[]): boolean {
+  return ranks.every((rank) => rank === ranks[0]);
+}
+
 export function resultLabel(result: MatchResult) {
   return typeof result === "number" ? `${result}位` : outcomeLabels[result];
 }
@@ -83,8 +88,20 @@ function usesPlacements(seats: number, mode: LobbyMode) {
   return seats === 4 && mode === "singles";
 }
 
-export function resultsFor(seats: number, mode: LobbyMode): MatchResult[] {
-  return usesPlacements(seats, mode) ? [1, 2, 3, 4] : ["win", "draw", "loss"];
+/**
+ * 結果の区分ごとの局数。4 人の個人戦の引き分け（全員が同じ順位）は、
+ * 1 局でもあるときだけ 4 位のあとに足す（0 局の人の見た目を変えない）。
+ */
+export function resultBuckets(
+  seats: number,
+  mode: LobbyMode,
+  count: (result: MatchResult) => number,
+): { result: MatchResult; count: number }[] {
+  const placements = usesPlacements(seats, mode);
+  const results: MatchResult[] = placements ? [1, 2, 3, 4, "draw"] : ["win", "draw", "loss"];
+  return results
+    .map((result) => ({ result, count: count(result) }))
+    .filter((bucket) => !placements || bucket.result !== "draw" || bucket.count > 0);
 }
 
 export function headlineRate(

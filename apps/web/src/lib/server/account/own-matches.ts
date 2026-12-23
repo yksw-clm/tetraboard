@@ -21,6 +21,16 @@ export function countedMatch(alias: string): string {
   return `(${alias}.kind <> 'cpu')`;
 }
 
+// 全員が同じ順位の局は引き分けで、勝ちにも 1 位にも数えない（ADR 0212）。
+// 席ごとに集めた行で使う形と、ある席の行から確かめる形。TS では allSameRank。
+export function drawnMatchAggregate(players: string): string {
+  return `MIN(${players}.rank) = MAX(${players}.rank)`;
+}
+
+export function drawnMatch(player: string): string {
+  return `NOT EXISTS (SELECT 1 FROM match_players rival WHERE rival.match_id = ${player}.match_id AND rival.rank <> ${player}.rank)`;
+}
+
 export function countedKind(kind: MatchKind): boolean {
   return kind !== "cpu";
 }
