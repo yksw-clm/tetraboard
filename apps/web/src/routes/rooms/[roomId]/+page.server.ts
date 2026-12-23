@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { env } from "cloudflare:workers";
-import { loadPlayers } from "#lib/server/profile/players.ts";
+import { loadPlayersWithCovers } from "#lib/server/profile/cover.ts";
 import { roomShape } from "#lib/server/room/http.ts";
 import { readAppearance } from "#lib/server/appearance/read.ts";
 import type { PageServerLoad } from "./$types";
@@ -17,7 +17,7 @@ export const load: PageServerLoad = async ({ params, request, locals, setHeaders
   if (!room) return { suspension, shape: null, players: new Map(), ...(await ownAppearance) };
   const { seats, ...shape } = room;
   const [players, appearance] = await Promise.all([
-    loadPlayers(
+    loadPlayersWithCovers(
       env.DB,
       seats.flatMap((seat) => (seat?.kind === "human" ? [seat.playerId] : [])),
     ),

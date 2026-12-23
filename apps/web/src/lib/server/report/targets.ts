@@ -1,3 +1,5 @@
+import { coverKind } from "#lib/images/kinds.ts";
+import type { ReportReason } from "#lib/report/reasons.ts";
 import type { ChatMessage, RoomSnapshot } from "@tetraboard/realtime-api";
 
 export type Target =
@@ -11,6 +13,7 @@ type ResolvedTarget = {
   dedupKey: string;
   snapshot: object;
   avatarImage?: string | null;
+  coverImage?: string | null;
 };
 
 type TargetResolvers = {
@@ -20,7 +23,12 @@ type TargetResolvers = {
     ...details: Kind extends "chat_message"
       ? [message: ChatMessage, playerName: string]
       : Kind extends "account"
-        ? [playerName: string, avatarImage: string | null]
+        ? [
+            playerName: string,
+            avatarImage: string | null,
+            coverImage: string | null,
+            reason: ReportReason,
+          ]
         : []
   ) => ResolvedTarget | null;
 };
@@ -57,15 +65,27 @@ export const resolveTarget: TargetResolvers = {
       snapshot: { name, gameId, status, hostId },
     };
   },
-  account({ roomId, accountId }, { seats, name, gameId, status }, playerName, avatarImage) {
+  account(
+    { roomId, accountId },
+    { seats, name, gameId, status },
+    playerName,
+    avatarImage,
+    coverImage,
+    reason,
+  ) {
     const seat = seats.findIndex(
       (occupant) => occupant?.kind === "human" && occupant.playerId === accountId,
     );
-    if (seat === -1) return null;
+    if (seat === -1 || (reason === coverKind.reportReason && !coverImage)) return null;
+    const accountKey = `account:${roomId}:${accountId}:${playerName}:${avatarImage ?? ""}`;
+    // カバー画像の理由は旧版にないため、その理由にだけ別の鍵を使う（ADR 0140）。
+    const dedupKey =
+      reason === coverKind.reportReason ? `${reason}:${coverImage}:${accountKey}` : accountKey;
     return {
       targetId: accountId,
       targetAccountId: accountId,
-      dedupKey: `account:${roomId}:${accountId}:${playerName}:${avatarImage ?? ""}`,
+      dedupKey,
+      coverImage,
       avatarImage,
       snapshot: { name: playerName, avatarImage, seat, roomName: name, gameId, status },
     };

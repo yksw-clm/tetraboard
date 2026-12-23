@@ -38,6 +38,7 @@ async function status(run: () => unknown): Promise<number | "ok"> {
 test("管理者でなければ、/admin 以下のすべての load、form actions、+server.ts は 404 を返す", async () => {
   const event = {
     locals: { session: null },
+    params: { id: "00000000-0000-4000-8000-000000000001" },
     url: new URL("https://example.com/admin/reports"),
     request: new Request("https://example.com/admin/reports", { method: "POST" }),
   } as never;
@@ -53,6 +54,8 @@ test("管理者でなければ、/admin 以下のすべての load、form action
       "/admin/images/+page.server.ts load",
       "/admin/images/+page.server.ts ?/default",
       "/admin/images/avatars/[id]/+server.ts GET",
+      "/admin/images/covers/[id]/+server.ts GET",
+      "/admin/reports/+page.server.ts ?/resetCover",
       "/admin/users/+page.server.ts load",
       "/admin/users/[id]/+page.server.ts load",
       "/admin/reports/+page.server.ts ?/suspend",

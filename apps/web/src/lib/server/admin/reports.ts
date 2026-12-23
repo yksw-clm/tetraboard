@@ -1,4 +1,5 @@
 import type { ChatStampId, GameRoomRpc } from "@tetraboard/realtime-api";
+import { imageKinds, type ImageKind } from "#lib/images/kinds.ts";
 import { resetName, type ReportStatus } from "#lib/admin/presentation.ts";
 import type { ReportReason, ReportTargetKind } from "#lib/report/reasons.ts";
 import { loadPlayers } from "#lib/server/profile/players.ts";
@@ -21,6 +22,7 @@ export function parseReportTarget(value: string | null): ReportTarget | null {
 
 interface ReportRow {
   avatar_image: string | null;
+  cover_image: string | null;
   target_kind: ReportTargetKind;
   target_id: string;
   room_id: string;
@@ -117,7 +119,7 @@ export type Action =
   | "dismiss"
   | "reset_room_name"
   | "reset_display_name"
-  | "reset_avatar_image";
+  | ImageKind["resetAction"];
 
 interface ActionRow {
   id: string;
@@ -199,11 +201,15 @@ export async function reportDetails(
       note: row.note,
       name: present(row).name,
       avatarImage: row.avatar_image,
+      coverImage: row.cover_image,
       createdAt: row.created_at,
     })),
     actions,
   };
 }
+
+const mergedAccount = (param: string) => `COALESCE((SELECT target_account_id FROM account_merges
+    WHERE source_account_id = ${param}), ${param})`;
 
 export async function moderateReports(
   db: D1Database,
@@ -238,16 +244,17 @@ export async function moderateReports(
   }
 
   const resetPlayerName = action === "reset_display_name";
-  const resetAvatar = action === "reset_avatar_image";
-  if ((resetPlayerName || resetAvatar) && target.kind !== "account") return "already_handled";
-  // 名前とアイコンを戻すときは、その理由の通報だけを片付ける。
-  const handled = resetPlayerName
-    ? `${open} AND reason = 'inappropriate_name'`
-    : resetAvatar
-      ? `${open} AND reason = 'inappropriate_avatar'`
-      : open;
-  const mergedAccount = `COALESCE((SELECT target_account_id FROM account_merges
-    WHERE source_account_id = ?1), ?1)`;
+  const imageKind = imageKinds.find((kind) => kind.resetAction === action);
+  if ((resetPlayerName || imageKind) && target.kind !== "account") return "already_handled";
+  // 名前や画像を外すときは、その理由の通報だけを片付ける。
+  const reason = resetPlayerName ? "inappropriate_name" : imageKind?.reportReason;
+  const handled = reason ? `${open} AND reason = '${reason}'` : open;
+  const profileAccount = mergedAccount("?5");
+  const detailSql = resetPlayerName
+    ? `(SELECT json_object('from', display_name) FROM profiles WHERE account_id = ${profileAccount})`
+    : imageKind
+      ? `json_object('image', (SELECT ${imageKind.column} FROM profiles WHERE account_id = ${profileAccount}))`
+      : null;
   const id = crypto.randomUUID();
   // 残っている未対応の行だけを、記録の追加と同じ batch で変更する。
   const written = await db.batch([
@@ -257,36 +264,26 @@ export async function moderateReports(
       INSERT INTO moderation_actions (id, admin_id, action, target_kind, target_id, room_id, report_count, memo, detail, created_at)
       SELECT ?1, ?2, ?3, ?4, ?5, CASE WHEN ?4 = 'room_name' THEN ?5 ELSE NULL END,
         COUNT(*), ?6,
-        CASE WHEN ?3 = 'reset_display_name' THEN (
-          SELECT json_object('from', display_name) FROM profiles
-          WHERE account_id = COALESCE(
-            (SELECT target_account_id FROM account_merges WHERE source_account_id = ?5), ?5
-          )
-        ) WHEN ?3 = 'reset_avatar_image' THEN json_object('image', (
-          SELECT avatar_image FROM profiles
-          WHERE account_id = COALESCE(
-            (SELECT target_account_id FROM account_merges WHERE source_account_id = ?5), ?5
-          )
-        )) ELSE ?7 END, ?8
+        ${detailSql ?? "?7"}, ?8
       FROM reports WHERE ${handled} HAVING COUNT(*) > 0
     `)
       .bind(id, adminId, action, target.kind, target.id, memo, detail, now, ...scope),
-    ...(resetPlayerName || resetAvatar
+    ...(resetPlayerName || imageKind
       ? [
           db
             .prepare(`
-      UPDATE profiles SET ${resetAvatar ? "avatar_image" : "display_name"} = NULL, updated_at = ?2
-      WHERE account_id = ${mergedAccount} AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?3)
+      UPDATE profiles SET ${imageKind?.column ?? "display_name"} = NULL, updated_at = ?2
+      WHERE account_id = ${mergedAccount("?1")} AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?3)
     `)
             .bind(target.id, now, id),
         ]
       : []),
-    ...(resetAvatar
+    ...(imageKind
       ? [
           db
             .prepare(`
-        UPDATE avatar_images SET state = 'retired', retired_at = ?2
-        WHERE account_id = ${mergedAccount} AND state <> 'retired'
+        UPDATE ${imageKind.table} SET state = 'retired', retired_at = ?2
+        WHERE account_id = ${mergedAccount("?1")} AND state <> 'retired'
           AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?3)
       `)
             .bind(target.id, now, id),

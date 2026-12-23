@@ -73,6 +73,7 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
             note: null,
             name: accountItem.name,
             avatarImage: "reported",
+            coverImage: null,
             createdAt: 1,
           },
           {
@@ -80,10 +81,11 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
             accountId: "other-viewer",
             member: true,
             deleted: false,
-            reason: "other",
+            reason: "inappropriate_cover",
             note: null,
             name: accountItem.name,
             avatarImage: "previous",
+            coverImage: "cover",
             createdAt: 0,
           },
         ],
@@ -107,6 +109,15 @@ test("対象へのリンクを出し、未対応のルーム名にだけ戻す�
   await expect
     .element(screen.getByRole("dialog").getByRole("button", { name: "アイコンを戻す" }))
     .toBeVisible();
+
+  await expect
+    .element(detail.getByAltText("通報の時点のカバー画像"))
+    .toHaveAttribute("src", "/admin/images/covers/cover");
+  await screen.getByRole("dialog").getByRole("button", { name: "戻る" }).click();
+  await screen.getByRole("button", { name: "カバー画像を外す" }).click();
+  await expect
+    .element(screen.getByRole("dialog").getByRole("button", { name: "カバー画像を外す" }))
+    .toHaveAttribute("formaction", "?/resetCover&status=open&target=account%3A0000000001");
 
   await screen.rerender({ data: { ...data, status: "resolved", selected } });
   await expect

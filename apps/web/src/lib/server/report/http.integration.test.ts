@@ -327,3 +327,59 @@ test("統合先の画像を通報の写しと重複の鍵に残し、隠した�
     })),
   );
 });
+
+test("表示中のカバー画像を通報に写し、画像ごとに重複を除く", async () => {
+  const player = "reported-cover";
+  const sender = "cover-report-sender";
+  const id = "0000000068";
+  const options = deps("cover");
+  const room = env.GAME_ROOM.getByName(id);
+  expect((await room.create({ roomId: id, name, gameId, hostId: player })).ok).toBe(true);
+  expect((await room.join({ playerId: player, seat: 0 })).ok).toBe(true);
+  const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO image_switch VALUES (1, 'open', 'admin', 0) ON CONFLICT(id) DO UPDATE SET state = excluded.state",
+    ),
+    env.DB.prepare("INSERT INTO accounts VALUES (?, 0), (?, 0)").bind(sender, player),
+    env.DB.prepare(`
+      INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan,
+        current_period_start, current_period_end, cancel_at_period_end, updated_at)
+      VALUES (?1, ?1, 'active', 'month', 0, ?2, 0, 0)
+    `).bind(player, options.now() + 1),
+    env.DB.prepare(
+      "INSERT INTO cover_images VALUES (?1, ?3, 'webp', 'active', 0, NULL), (?2, ?3, 'jpeg', 'active', 0, NULL)",
+    ).bind(first, second, player),
+    env.DB.prepare("INSERT INTO profiles (account_id, updated_at) VALUES (?, 0)").bind(player),
+  ]);
+  const send = (reason = "inappropriate_cover") =>
+    reportResponse(
+      post({ target: account(player, id), reason }),
+      { accountId: sender, suspension: null },
+      options,
+    );
+  const choose = (image: string) =>
+    env.DB.prepare("UPDATE profiles SET cover_image = ? WHERE account_id = ?")
+      .bind(image, player)
+      .run();
+  await expectResponse(await send(), 404, "target_not_found");
+  await choose(first);
+  await expectResponse(await send("other"), 201);
+  await expectResponse(await send(), 201);
+  await expectResponse(await send(), 200);
+  await choose(second);
+  await expectResponse(await send(), 201);
+  await expectResponse(await send("other"), 200);
+  await env.DB.prepare("UPDATE image_switch SET state = 'hidden' WHERE id = 1").run();
+  await expectResponse(await send(), 404, "target_not_found");
+  const { results } = await env.DB.prepare(
+    "SELECT reason, cover_image FROM reports WHERE target_id = ? ORDER BY id",
+  )
+    .bind(player)
+    .all();
+  expect(results).toEqual([
+    { reason: "other", cover_image: first },
+    { reason: "inappropriate_cover", cover_image: first },
+    { reason: "inappropriate_cover", cover_image: second },
+  ]);
+});

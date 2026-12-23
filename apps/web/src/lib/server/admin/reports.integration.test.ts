@@ -1,3 +1,4 @@
+import { avatarKind, coverKind } from "#lib/images/kinds.ts";
 import { env } from "cloudflare:workers";
 import { expect, test } from "vitest";
 import { actions } from "../../../routes/admin/reports/+page.server";
@@ -258,84 +259,87 @@ test("名前を戻すと統合先の表示名だけを消し、不適切な名�
   ]);
 });
 
-test("アイコンを戻すと統合先の画像をすべて退役させ、画像の通報だけに対応する", async () => {
-  const player = "reset-avatar-member";
-  const merged = "reset-avatar-source";
-  const accountTarget = { kind: "account", id: merged } as const;
-  const [active, pending] = [crypto.randomUUID(), crypto.randomUUID()];
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(player),
-    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(merged, player),
-    env.DB.prepare(
-      "INSERT INTO profiles (account_id, display_name, avatar_preset, avatar_image, updated_at) VALUES (?, 'すずめ', '絵柄', ?, 0)",
-    ).bind(player, active),
-    env.DB.prepare(
-      "INSERT INTO avatar_images (id, account_id, format, state, created_at, retired_at) VALUES (?1, ?3, 'png', 'active', 0, NULL), (?2, ?3, 'png', 'pending', 0, NULL)",
-    ).bind(active, pending, player),
-    fixture(
-      "avatar-reset-other",
-      "avatar-reporter-1",
+test.each([avatarKind, coverKind])(
+  "$name を外すと統合先の画像をすべて退役させ、画像の通報だけに対応する",
+  async (kind) => {
+    const player = `reset-${kind.name}-member`;
+    const merged = `reset-${kind.name}-source`;
+    const accountTarget = { kind: "account", id: merged } as const;
+    const [active, pending] = [crypto.randomUUID(), crypto.randomUUID()];
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO accounts VALUES (?, 0)").bind(player),
+      env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(merged, player),
+      env.DB.prepare(
+        `INSERT INTO profiles (account_id, display_name, avatar_preset, ${kind.column}, updated_at) VALUES (?, 'すずめ', '絵柄', ?, 0)`,
+      ).bind(player, active),
+      env.DB.prepare(
+        `INSERT INTO ${kind.table} (id, account_id, format, state, created_at, retired_at) VALUES (?1, ?3, 'webp', 'active', 0, NULL), (?2, ?3, 'webp', 'pending', 0, NULL)`,
+      ).bind(active, pending, player),
+      fixture(
+        `${kind.name}-reset-other`,
+        "avatar-reporter-1",
+        now,
+        "account",
+        merged,
+        "inappropriate_name",
+      ),
+    ]);
+    const reset = () =>
+      moderateReports(env.DB, env.GAME_ROOM, {
+        target: accountTarget,
+        adminId,
+        action: kind.resetAction,
+        memo: null,
+        now,
+      });
+    expect(await reset()).toBe("already_handled");
+    await fixture(
+      `${kind.name}-reset-report`,
+      "avatar-reporter-2",
       now,
       "account",
       merged,
-      "inappropriate_name",
-    ),
-  ]);
-  const reset = () =>
-    moderateReports(env.DB, env.GAME_ROOM, {
-      target: accountTarget,
-      adminId,
-      action: "reset_avatar_image",
-      memo: null,
-      now,
-    });
-  expect(await reset()).toBe("already_handled");
-  await fixture(
-    "avatar-reset-report",
-    "avatar-reporter-2",
-    now,
-    "account",
-    merged,
-    "inappropriate_avatar",
-  ).run();
-  expect(await reset()).toBe("handled");
-  expect(await reset()).toBe("already_handled");
-  expect(
-    await env.DB.prepare(
-      "SELECT display_name, avatar_preset, avatar_image FROM profiles WHERE account_id = ?",
-    )
-      .bind(player)
-      .first(),
-  ).toEqual({ display_name: "すずめ", avatar_preset: "絵柄", avatar_image: null });
-  expect(
-    (
-      await env.DB.prepare("SELECT state, retired_at FROM avatar_images WHERE account_id = ?")
-        .bind(player)
-        .all()
-    ).results,
-  ).toEqual([
-    { state: "retired", retired_at: now },
-    { state: "retired", retired_at: now },
-  ]);
-  expect(
-    (
-      await env.DB.prepare("SELECT reason, status FROM reports WHERE target_id = ? ORDER BY id")
-        .bind(merged)
-        .all()
-    ).results,
-  ).toEqual([
-    { reason: "inappropriate_name", status: "open" },
-    { reason: "inappropriate_avatar", status: "resolved" },
-  ]);
-  expect(
-    (
+      kind.reportReason,
+    ).run();
+    expect(await reset()).toBe("handled");
+    expect(await reset()).toBe("already_handled");
+    expect(
       await env.DB.prepare(
-        "SELECT action, report_count, detail FROM moderation_actions WHERE target_id = ?",
+        `SELECT display_name, avatar_preset, ${kind.column} AS image FROM profiles WHERE account_id = ?`,
       )
-        .bind(merged)
-        .all()
-    ).results,
-  ).toEqual([
-    { action: "reset_avatar_image", report_count: 1, detail: JSON.stringify({ image: active }) },
-  ]);
-});
+        .bind(player)
+        .first(),
+    ).toEqual({ display_name: "すずめ", avatar_preset: "絵柄", image: null });
+    expect(
+      (
+        await env.DB.prepare(`SELECT state, retired_at FROM ${kind.table} WHERE account_id = ?`)
+          .bind(player)
+          .all()
+      ).results,
+    ).toEqual([
+      { state: "retired", retired_at: now },
+      { state: "retired", retired_at: now },
+    ]);
+    expect(
+      (
+        await env.DB.prepare("SELECT reason, status FROM reports WHERE target_id = ? ORDER BY id")
+          .bind(merged)
+          .all()
+      ).results,
+    ).toEqual([
+      { reason: "inappropriate_name", status: "open" },
+      { reason: kind.reportReason, status: "resolved" },
+    ]);
+    expect(
+      (
+        await env.DB.prepare(
+          "SELECT action, report_count, detail FROM moderation_actions WHERE target_id = ?",
+        )
+          .bind(merged)
+          .all()
+      ).results,
+    ).toEqual([
+      { action: kind.resetAction, report_count: 1, detail: JSON.stringify({ image: active }) },
+    ]);
+  },
+);
