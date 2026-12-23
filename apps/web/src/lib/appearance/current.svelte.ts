@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import { appearanceFamilies, type AppearanceAccess, type AppearanceFamily } from "./catalog";
+import { appearanceFamilies, type AppearanceAccess, type AppearanceFamily } from "./families";
 
 /** 選んでから保存を送るまで待つ時間。矢印のキーで続けて動かしたときは、最後の組だけを送る。 */
 export const appearanceSaveDelay = 400;

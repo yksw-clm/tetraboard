@@ -66,7 +66,8 @@
     aspect-ratio: 1;
     border-radius: 6px;
     background: var(--c-felt);
-    box-shadow: 0 3px 12px rgb(0 40 20 / 18%);
+    background-image: var(--stone-board-texture, none);
+    box-shadow: var(--stone-board-shadow, 0 3px 12px rgb(0 40 20 / 18%));
     overflow: hidden;
   }
   svg {
@@ -77,16 +78,16 @@
   .line {
     fill: none;
     stroke: var(--c-felt-line);
-    stroke-width: 0.025;
+    stroke-width: var(--stone-line-width, 0.025);
   }
   .rim {
-    stroke-width: 0.04;
+    stroke-width: var(--stone-rim-width, 0.04);
   }
   .star {
     fill: var(--c-felt-line);
   }
   .dot {
-    fill: rgb(255 255 255 / 70%);
+    fill: var(--stone-dot, rgb(255 255 255 / 70%));
   }
   .last {
     /* 直前の手の印の色は、盤を置くゲームの側が --last-move-mark で渡す（ADR 0082） */

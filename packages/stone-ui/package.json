@@ -23,7 +23,13 @@
       "svelte": "./src/StoneBadge.svelte",
       "default": "./src/StoneBadge.svelte"
     },
-    "./colors": "./src/types.ts"
+    "./colors": "./src/types.ts",
+    "./look": "./src/look.ts",
+    "./StoneDefs": {
+      "svelte": "./src/StoneDefs.svelte",
+      "default": "./src/StoneDefs.svelte"
+    },
+    "./shade": "./src/shade.ts"
   },
   "scripts": {
     "test": "vitest --run",

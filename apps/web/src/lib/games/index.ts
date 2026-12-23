@@ -1,5 +1,5 @@
 import type { ShogiLook } from "@tetraboard/shogi-ui/look";
-import { appearanceFamily } from "#lib/appearance/catalog.ts";
+import { appearanceFamily } from "#lib/appearance/families.ts";
 import type { GameEntry } from "#lib/room/game-view.ts";
 import FourGomokuRoom from "./four-gomoku/FourGomokuRoom.svelte";
 import { shape as fourGomokuShape } from "./four-gomoku/presentation";

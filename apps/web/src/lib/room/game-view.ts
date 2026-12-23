@@ -8,6 +8,11 @@ export type SeatNote =
   | { kind: "info"; label: string };
 
 export type GameView = {
+  /**
+   * 盤と札に効く CSS 変数（着せ替えと最後の手の印の色。ADR 0082・0150）。
+   * 枠（ルーム・練習・棋譜）が外側の要素に付け、継承で盤と札に届ける。
+   */
+  look?: string;
   seatCount: number;
   /**
    * 進んだ手数。効果音（ADR 0069）が、着手と練習の新しい対局を見分けるのに使う。

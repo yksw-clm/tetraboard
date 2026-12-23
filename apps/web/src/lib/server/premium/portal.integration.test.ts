@@ -91,7 +91,7 @@ test("受付を閉じていても設定に契約が出て Stripe のポータル
       scheduledPlan: null,
       trialing: false,
     },
-    appearance: { shogi: "standard" },
+    appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
     premium: true,
     canSave: true,
     portalAvailable: true,

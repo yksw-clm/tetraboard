@@ -11,7 +11,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const access = (shogi: string) => ({ appearance: { shogi }, premium: true, canSave: true });
+const access = (shogi: string) => ({
+  appearance: { shogi, reversi: "standard", gomoku: "standard" },
+  premium: true,
+  canSave: true,
+});
 
 test.each(["network", "premium_required"])("保存失敗（%s）で元の組に戻す", async (failure) => {
   const request = Promise.withResolvers<Response>();
