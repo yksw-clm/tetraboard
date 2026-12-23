@@ -80,7 +80,6 @@ export interface RatedCpuTier {
 }
 
 export interface GameDefinition<T extends GameTypes, Id extends string = string> {
-  readonly automaticEvents?: readonly string[];
   // --- 説明 ---
 
   /** ゲーム ID。棋譜、URL、ランキングに入るので、一度決めたら変えない。 */
@@ -90,6 +89,8 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
   /** 席の数として認める範囲。 */
   readonly seats: { readonly min: number; readonly max: number };
   readonly rating: RatingMethod;
+  /** 棋譜の再生で前の手にまとめる出来事の型（パスなど）。手数と再生の区切りに使う（ADR 0195）。 */
+  readonly automaticEvents?: readonly string[];
   readonly ratedRejects?: (action: T["action"]) => boolean;
   readonly defaultSettings: T["settings"];
 
