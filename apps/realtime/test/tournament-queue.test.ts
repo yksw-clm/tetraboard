@@ -13,7 +13,7 @@ import { consume, issue } from "../src/queue/tickets.ts";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
 import { saveProgress } from "../src/tournament/queue-storage.ts";
 import { handleRequest } from "../src/ws-route.ts";
-import { runAlarmLikeProduction } from "./alarm.ts";
+import { readAlarm, runAlarmLikeProduction } from "./alarm.ts";
 import { ticketProtocolHeaders } from "./socket-headers.ts";
 import { waitWithFrozenDate } from "./wait.ts";
 
@@ -42,13 +42,13 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function ticket(name: string, mu = 25, session = "session") {
+async function ticket(name: string, mu = 25, session = "session", address: string | null = null) {
   const result = await queue.issueTicket({
     tournament: info,
     accountId: player(name),
     session,
     mu,
-    addressKey: null,
+    address,
   });
   assert(result.ok, JSON.stringify(result));
   return result.value.ticket;
@@ -327,4 +327,227 @@ test("開始を止めている間の出発は持ち越し、解けたら組む",
   await tick(firstDeparture() + 30_000);
   expect((await a.closed).code).toBe(1000);
   expect(create.mock.calls[0]?.[0].seats.filter(({ kind }) => kind === "cpu")).toHaveLength(3);
+});
+
+function cpuCounts(create: { mock: { calls: [{ seats: readonly { kind: string }[] }][] } }) {
+  return create.mock.calls.map(
+    ([input]) => input.seats.filter(({ kind }) => kind === "cpu").length,
+  );
+}
+
+test.each([
+  ["指している人", "playing_elsewhere"],
+  ["退会した人", "account_deleted"],
+] as const)("出発の組の%sを外し、残りの人で同じ出発をやり直す", async (_label, reason) => {
+  const create = vi.spyOn(GameRoom.prototype, "createTournament");
+  vi.setSystemTime(firstDeparture() - 1000);
+  const [a, b, c] = [await join("a"), await join("b"), await join("c")];
+  await env.DB.prepare(
+    reason === "playing_elsewhere"
+      ? "INSERT INTO playing_seats VALUES (?1, 'other-room', 'match', ?2)"
+      : "INSERT INTO deleted_accounts VALUES (?1, ?2)",
+  )
+    .bind(player("a"), Date.now())
+    .run();
+  await tick(firstDeparture());
+  expect(await a!.closed).toMatchObject({ reason });
+  await tick();
+  await Promise.all([b!.closed, c!.closed]);
+  expect(b!.messages.at(-1)).toMatchObject({ type: "matched" });
+  expect(cpuCounts(create)).toEqual([2]);
+  expect((await players()).map(({ account_id }) => account_id)).not.toContain(player("a"));
+});
+
+test("ルームが開始を止めていたら、少し待って同じ出発をやり直す", async () => {
+  const create = vi
+    .spyOn(GameRoom.prototype, "createTournament")
+    .mockResolvedValueOnce({ ok: false, error: { code: "match_start_paused" } });
+  vi.setSystemTime(firstDeparture() - 1000);
+  const a = await join("a");
+  await tick(firstDeparture());
+  expect(await players()).toMatchObject([{ state: "waiting" }]);
+  await tick(firstDeparture() + 2000);
+  expect((await a.closed).code).toBe(1000);
+  expect(cpuCounts(create)).toEqual([3, 3]);
+});
+
+test("最後の出発でも、やり直しが済んでから受け付けを閉じる", async () => {
+  const closing = info.startsAt + 600_000;
+  vi.setSystemTime(closing - 1000);
+  const a = await join("a");
+  const b = await join("b");
+  await env.DB.prepare("INSERT INTO playing_seats VALUES (?, 'other-room', 'match', ?)")
+    .bind(player("a"), Date.now())
+    .run();
+  await tick(closing);
+  expect(await a.closed).toMatchObject({ reason: "playing_elsewhere" });
+  expect(await players()).toMatchObject([{ account_id: player("b"), state: "waiting" }]);
+  await tick();
+  expect((await b.closed).code).toBe(1000);
+});
+
+test("出発の時刻に 4 人の組と CPU の組を同じ Alarm で作る", async () => {
+  const create = vi.spyOn(GameRoom.prototype, "createTournament");
+  vi.setSystemTime(firstDeparture() - 1000);
+  for (const name of ["a", "b", "c", "d", "e"]) await join(name);
+  await tick(firstDeparture());
+  expect(cpuCounts(create).toSorted()).toEqual([0, 3]);
+});
+
+test("結果の分からない組は、印の猶予のあとに組み直す", async () => {
+  const create = vi
+    .spyOn(GameRoom.prototype, "createTournament")
+    .mockRejectedValue(new Error("届かない"));
+  vi.setSystemTime(firstDeparture() - 1000);
+  const a = await join("a");
+  await tick(firstDeparture());
+  expect(create).toHaveBeenCalledTimes(3);
+  const retryAt = Date.now() + 60_000;
+  expect(
+    await runInDurableObject(queue, (_, { storage }) =>
+      storage.sql.exec("SELECT state, retry_at, departure_due FROM players").toArray(),
+    ),
+  ).toEqual([{ state: "waiting", retry_at: retryAt, departure_due: 1 }]);
+  create.mockRestore();
+  await env.DB.prepare("DELETE FROM playing_seats").run();
+  await runInDurableObject(queue, (_, { storage }) =>
+    storage.sql.exec("UPDATE players SET retry_at = ?", Date.now() + 1),
+  );
+  await tick(Date.now() + 1);
+  expect((await a.closed).code).toBe(1000);
+});
+
+test("ルームを作る段から起き直して続ける", async () => {
+  const a = await join("a");
+  const roomId = "recover-create";
+  const create = vi.spyOn(GameRoom.prototype, "createTournament");
+  await env.DB.prepare("INSERT INTO playing_seats VALUES (?, ?, '', ?)")
+    .bind(player("a"), roomId, Date.now())
+    .run();
+  await runInDurableObject(queue, (_, { storage }) => {
+    storage.sql.exec("UPDATE players SET state = 'matching', room_id = ?", roomId);
+    saveProgress(storage.sql, {
+      step: "create",
+      attempts: 1,
+      accountIds: [player("a")],
+      createdAt: Date.now(),
+      input: {
+        tournamentId: info.id,
+        roomId,
+        gameId: "four-reversi",
+        settings: info.settings,
+        endsAt: info.endsAt,
+        cpuLevel: 2,
+        seats: [
+          { kind: "human", playerId: player("a") },
+          { kind: "cpu" },
+          { kind: "cpu" },
+          { kind: "cpu" },
+        ],
+      },
+    });
+  });
+  await evictDurableObject(queue);
+  await tick();
+  await a.closed;
+  expect(a.messages.at(-1)).toEqual({ type: "matched", roomId });
+  expect(create).toHaveBeenCalledOnce();
+});
+
+test("知らせが組み終わる前に届いても、2 回届いても、順が入れ替わっても記録は壊れない", async () => {
+  await runInDurableObject(queue, (_, { storage }) =>
+    saveProgress(storage.sql, {
+      step: "create",
+      attempts: 0,
+      accountIds: [],
+      createdAt: 1,
+      input: {
+        tournamentId: info.id,
+        roomId: "early",
+        gameId: "four-reversi",
+        settings: info.settings,
+        endsAt: info.endsAt,
+        cpuLevel: 2,
+        seats: [],
+      },
+    }),
+  );
+  await queue.tournamentRoomStarted({ roomId: "early", replaced: [] });
+  expect(await rooms()).toEqual([{ room_id: "early", state: "started", match_id: null }]);
+  await queue.tournamentRoomSaved({ roomId: "early", matchId: "m" });
+  await queue.tournamentRoomSaved({ roomId: "early", matchId: "m" });
+  await queue.tournamentRoomStarted({ roomId: "early", replaced: [] });
+  expect(await rooms()).toEqual([{ room_id: "early", state: "saved", match_id: "m" }]);
+});
+
+test("2 つ目のタブが前のタブを置き換え、前のタブの cancel は効かない", async () => {
+  const first = await join("a");
+  const second = await join("a");
+  expect(await first.closed).toMatchObject({ reason: "replaced" });
+  try {
+    first.ws.send("cancel");
+  } catch {
+    // 閉じたあとは送れない。
+  }
+  expect(await second.first).toMatchObject({ type: "waiting", people: 1 });
+  expect(await players()).toMatchObject([{ account_id: player("a"), state: "waiting" }]);
+});
+
+test("組まれたあとに抜けた人は、90 秒より前でも並び直せ、始めた知らせで消えない", async () => {
+  const sockets = await joinFour();
+  await tick();
+  await Promise.all(sockets.map(({ closed }) => closed));
+  const roomId = (await players())[0]?.room_id;
+  assert(roomId);
+  vi.setSystemTime(Date.now() + 1000);
+  const again = await join("a");
+  expect(await again.first).toMatchObject({ type: "waiting", people: 1 });
+  await queue.tournamentRoomStarted({ roomId, replaced: [] });
+  expect(await players()).toMatchObject([{ account_id: player("a"), state: "waiting" }]);
+});
+
+test("続きが例外を投げる組はほかの組を止めず、終わりの時刻を過ぎたらあきらめて Alarm を止める", async () => {
+  info.endsAt = info.startsAt + 30_000;
+  const sockets = await joinFour();
+  const batch = vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("壊れた"));
+  await tick();
+  batch.mockRestore();
+  const others = [];
+  for (const name of ["e", "f", "g", "h"]) others.push(await join(name));
+  await tick();
+  await Promise.all(others.map(({ closed }) => closed));
+  for (const { messages } of others) expect(messages.at(-1)).toMatchObject({ type: "matched" });
+  vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("壊れた"));
+  await tick(info.endsAt);
+  for (const { closed } of sockets) expect(await closed).toMatchObject({ reason: "create_failed" });
+  expect(
+    await runInDurableObject(queue, (_, { storage }) =>
+      storage.sql.exec("SELECT room_id FROM groups_pending").toArray(),
+    ),
+  ).toEqual([]);
+  // 組めた人の行と券の見切りが済めば、Alarm は鳴りやむ。
+  for (let i = 0; i < 5; i++) {
+    const at = await readAlarm(queue);
+    if (at === null) break;
+    await tick(Math.max(at, Date.now() + 1));
+  }
+  expect(await readAlarm(queue)).toBeNull();
+});
+
+test("接続元は大会ごとの鍵で HMAC にし、元の値を持たない", async () => {
+  await join("a", 25, await ticket("a", 25, "session", "192.0.2.1"));
+  await join("b", 25, await ticket("b", 25, "session", "192.0.2.1"));
+  await join("c", 25, await ticket("c", 25, "session", null));
+  const rows = await runInDurableObject(queue, (_, { storage }) =>
+    storage.sql
+      .exec<{ address_key: string | null }>("SELECT address_key FROM players ORDER BY seq")
+      .toArray(),
+  );
+  expect(rows[0]?.address_key).toMatch(/^[0-9a-f]{32}$/);
+  expect(rows[1]?.address_key).toBe(rows[0]?.address_key);
+  expect(rows[2]?.address_key).toBeNull();
+  const stored = await runInDurableObject(queue, (_, { storage }) =>
+    JSON.stringify(storage.sql.exec("SELECT * FROM players").toArray()),
+  );
+  expect(stored).not.toContain("192.0.2.1");
 });

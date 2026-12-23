@@ -2,7 +2,11 @@ import type { RatedTicketInput, TournamentTicketInput } from "@tetraboard/realti
 
 type Ticket =
   | (RatedTicketInput & { kind: "rated" })
-  | (Omit<TournamentTicketInput, "tournament"> & { kind: "tournament"; tournamentId: string });
+  | (Omit<TournamentTicketInput, "tournament" | "address"> & {
+      kind: "tournament";
+      tournamentId: string;
+      addressKey: string | null;
+    });
 
 export const ticketSchema =
   "CREATE TABLE tickets (token TEXT PRIMARY KEY, issued_at INTEGER NOT NULL, data TEXT NOT NULL);";

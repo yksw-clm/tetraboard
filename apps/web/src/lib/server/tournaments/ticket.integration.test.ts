@@ -115,7 +115,7 @@ test("ゲストにも初期値で券を出し、待機中の席を知らせる",
       accountId,
       session: "test-session",
       mu: skillPolicy.mu,
-      addressKey: "37fcff24bf62035b",
+      address: "192.0.2.1",
     }),
   );
 });

@@ -11,10 +11,12 @@ export function migrateQueue(storage: DurableObjectStorage) {
         account_id TEXT PRIMARY KEY, seq INTEGER NOT NULL UNIQUE, mu REAL NOT NULL,
         address_key TEXT, joined_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting',
         room_id TEXT, disconnected_at INTEGER, cancelled INTEGER NOT NULL DEFAULT 0,
-        matched_at INTEGER, leave_at INTEGER, retry_at INTEGER
+        matched_at INTEGER, leave_at INTEGER, retry_at INTEGER, departure_due INTEGER
       );
       CREATE INDEX players_room ON players(room_id);
-      CREATE TABLE groups_pending (room_id TEXT PRIMARY KEY, progress TEXT NOT NULL);
+      CREATE TABLE groups_pending (
+        room_id TEXT PRIMARY KEY, progress TEXT NOT NULL, retry_at INTEGER, errors INTEGER NOT NULL DEFAULT 0
+      );
       CREATE TABLE recent (account_id TEXT PRIMARY KEY, matched_at INTEGER NOT NULL);
       CREATE TABLE last_groups (account_id TEXT PRIMARY KEY, group_key TEXT NOT NULL, had_cpu INTEGER NOT NULL);
       CREATE TABLE [returning] (account_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, until INTEGER NOT NULL);
@@ -60,7 +62,8 @@ export type Progress = {
 
 export function saveProgress(sql: SqlStorage, progress: Progress) {
   sql.exec(
-    "INSERT OR REPLACE INTO groups_pending VALUES (?, ?)",
+    `INSERT INTO groups_pending (room_id, progress) VALUES (?, ?)
+     ON CONFLICT(room_id) DO UPDATE SET progress = excluded.progress`,
     progress.input.roomId,
     JSON.stringify(progress),
   );

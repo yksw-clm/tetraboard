@@ -33,14 +33,6 @@ function error(code: string, status: number) {
   return Response.json({ error: { code } }, { status, headers });
 }
 
-async function hashAddress(address: string | null) {
-  if (address === null) return null;
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address));
-  return Array.from(new Uint8Array(digest, 0, 8), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
-
 export async function tournamentTicketResponse(
   request: Request,
   number: string,
@@ -104,7 +96,8 @@ export async function tournamentTicketResponse(
     accountId,
     session: session.tokenHash,
     mu: (ratings?.results[0]?.rating as number | undefined) ?? skillPolicy.mu,
-    addressKey: await hashAddress(address),
+    // IPv6 は clientAddress が /64 にそろえる。鍵つきのハッシュは待ち合わせが作る（ADR 0199 決定 2）。
+    address,
   });
   if (!issued.ok) return error(issued.error.code, 404);
   return Response.json(

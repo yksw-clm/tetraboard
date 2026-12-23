@@ -132,7 +132,8 @@ export interface TournamentTicketInput {
   accountId: PlayerId;
   session: string;
   mu: number;
-  addressKey: string | null;
+  /** 接続元（IPv6 は /64 にそろえた値）。待ち合わせが鍵つきのハッシュにしてから持つ（ADR 0199 決定 2）。 */
+  address: string | null;
 }
 
 /** 見る人ごとのルームの状態。 */

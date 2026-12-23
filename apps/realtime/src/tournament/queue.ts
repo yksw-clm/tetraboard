@@ -35,6 +35,7 @@ const graceMs = 45_000;
 const matchedMs = 90_000;
 const recentMs = 120_000;
 const retryMs = 2000;
+const groupAttempts = 5;
 
 type Attachment = { accountId: string; session: string; acceptedAt: number };
 
@@ -75,9 +76,10 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
 
   issueTicket({
     tournament,
+    address,
     ...player
   }: TournamentTicketInput): ReturnType<TournamentQueueRpc["issueTicket"]> {
-    return guard("TournamentQueue.issueTicket", () => {
+    return guard("TournamentQueue.issueTicket", async () => {
       const current = this.#tournament;
       if (
         current &&
@@ -107,13 +109,39 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
         });
         this.#tournament = info;
       }
+      const addressKey = address === null ? null : await this.#addressKey(address);
       return {
         ok: true,
         value: {
-          ticket: issue(this.#sql, { ...player, kind: "tournament", tournamentId: info.id }),
+          ticket: issue(this.#sql, {
+            ...player,
+            addressKey,
+            kind: "tournament",
+            tournamentId: info.id,
+          }),
         },
       };
     });
+  }
+
+  /** 大会ごとの乱数の鍵で接続元を HMAC にする。元の値は持たない（ADR 0199 決定 2）。 */
+  async #addressKey(address: string) {
+    let secret = this.ctx.storage.kv.get<ArrayBuffer>("address-secret");
+    if (!secret) {
+      secret = crypto.getRandomValues(new Uint8Array(32)).buffer;
+      this.ctx.storage.kv.put("address-secret", secret);
+    }
+    const key = await crypto.subtle.importKey(
+      "raw",
+      secret,
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(address));
+    return Array.from(new Uint8Array(signature, 0, 16), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
   }
 
   endSession({ playerId, session, exceptSession, reason = "session_ended" }: EndSessionInput) {
@@ -180,10 +208,9 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     this.ctx.storage.transactionSync(() => {
       if (row?.state === "waiting") {
         this.#sql.exec(
-          "UPDATE players SET disconnected_at = NULL, mu = ?, address_key = ?, joined_at = ? WHERE account_id = ?",
+          "UPDATE players SET disconnected_at = NULL, mu = ?, address_key = ? WHERE account_id = ?",
           mu,
           addressKey,
-          now,
           accountId,
         );
       } else {
@@ -386,24 +413,42 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     });
   }
 
-  #pending() {
-    return this.#sql.exec<{ progress: string }>("SELECT progress FROM groups_pending").toArray();
-  }
-
-  #candidates(now: number, joinedBy: number = now) {
+  #pending(now = Number.MAX_SAFE_INTEGER) {
     return this.#sql
-      .exec<Player & { group_key: string | null; had_cpu: number | null }>(
-        `SELECT p.*, g.group_key, g.had_cpu FROM players p LEFT JOIN last_groups g USING (account_id)
-       WHERE p.state = 'waiting' AND p.disconnected_at IS NULL AND p.joined_at <= ?
-         AND (p.retry_at IS NULL OR p.retry_at <= ?) ORDER BY p.seq`,
-        joinedBy,
+      .exec<{ progress: string }>(
+        "SELECT progress FROM groups_pending WHERE retry_at IS NULL OR retry_at <= ?",
         now,
       )
       .toArray();
   }
 
-  #reserve(info: TournamentQueueInfo, now: number, departure: boolean, joinedBy?: number) {
-    const candidates = this.#candidates(now, joinedBy).map((row) => ({
+  #pendingCount() {
+    return this.#sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM groups_pending").one().n;
+  }
+
+  /** `redo` は、出発の組から戻され、同じ出発をやり直す人だけ（ADR 0199 決定 7）。 */
+  #candidates(now: number, joinedBy: number = now, redo = false) {
+    return this.#sql
+      .exec<Player & { group_key: string | null; had_cpu: number | null }>(
+        `SELECT p.*, g.group_key, g.had_cpu FROM players p LEFT JOIN last_groups g USING (account_id)
+       WHERE p.state = 'waiting' AND p.disconnected_at IS NULL AND p.joined_at <= ?
+         AND (p.retry_at IS NULL OR p.retry_at <= ?) AND (? = 0 OR p.departure_due IS NOT NULL)
+       ORDER BY p.seq`,
+        joinedBy,
+        now,
+        Number(redo),
+      )
+      .toArray();
+  }
+
+  #reserve(
+    info: TournamentQueueInfo,
+    now: number,
+    departure: boolean,
+    joinedBy?: number,
+    redo = false,
+  ) {
+    const candidates = this.#candidates(now, joinedBy, redo).map((row) => ({
       accountId: row.account_id,
       seq: row.seq,
       mu: row.mu,
@@ -436,8 +481,11 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
       };
       for (const id of accountIds) {
         this.#sql.exec(
-          "UPDATE players SET state = 'matching', room_id = ?, retry_at = NULL WHERE account_id = ?",
+          `UPDATE players SET state = 'matching', room_id = ?, retry_at = NULL,
+             departure_due = CASE WHEN ? THEN 1 ELSE departure_due END
+           WHERE account_id = ?`,
           roomId,
+          Number(departure),
           id,
         );
       }
@@ -454,6 +502,7 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
       .exec<Player>("SELECT * FROM players WHERE room_id = ?", roomId)
       .toArray();
     const notices: (() => void)[] = [];
+    let aborted = false;
     this.ctx.storage.transactionSync(() => {
       if (outcome.kind === "matched" || outcome.uncertain)
         this.#sql.exec(
@@ -464,6 +513,7 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
       const [room] = this.#sql
         .exec<{ state: string }>("SELECT state FROM rooms WHERE room_id = ?", roomId)
         .toArray();
+      aborted = room?.state === "aborted";
       for (const row of rows) {
         const id = row.account_id;
         const ws = this.#sockets.get(id);
@@ -510,7 +560,7 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
       this.#sql.exec("DELETE FROM groups_pending WHERE room_id = ?", roomId);
     });
     for (const notify of notices) notify();
-    if (outcome.kind === "matched")
+    if (outcome.kind === "matched" && !aborted)
       this.ctx.waitUntil(leaveOtherWaitingRooms(this.env.DB, roomId, progress.accountIds));
   }
 
@@ -555,6 +605,61 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     return guard("TournamentQueue.alarm", () => this.#alarm());
   }
 
+  /** 1 つの組の続きの例外を受け止め、ほかの組と出発を止めない。続かない組はあきらめる（ADR 0199 決定 7）。 */
+  async #finishSafely(info: TournamentQueueInfo, progress: Progress, recover: boolean) {
+    const { roomId } = progress.input;
+    try {
+      await this.#finish(progress, recover);
+    } catch (error) {
+      logError("background_failed", { entry: "TournamentQueue.finish", roomId }, error);
+      const now = Date.now();
+      const [row] = this.#sql
+        .exec<{ errors: number }>(
+          "UPDATE groups_pending SET errors = errors + 1 WHERE room_id = ? RETURNING errors",
+          roomId,
+        )
+        .toArray();
+      const errors = row?.errors ?? groupAttempts;
+      if (errors >= groupAttempts || now >= info.endsAt) this.#abandon(roomId);
+      else
+        this.#sql.exec(
+          "UPDATE groups_pending SET retry_at = ? WHERE room_id = ?",
+          now + Math.min(retryMs * 2 ** (errors - 1), 30_000),
+          roomId,
+        );
+    }
+  }
+
+  #abandon(roomId: string) {
+    const [pending] = this.#sql
+      .exec<{ progress: string }>("SELECT progress FROM groups_pending WHERE room_id = ?", roomId)
+      .toArray();
+    if (!pending) return;
+    const progress = JSON.parse(pending.progress) as Progress;
+    const notices: (() => void)[] = [];
+    this.ctx.storage.transactionSync(() => {
+      // ルームを作ったかもしれない組は、一覧に残して結果の確定で突き合わせる（ADR 0199 決定 9）。
+      if (progress.step !== "claim")
+        this.#sql.exec(
+          "INSERT OR IGNORE INTO rooms VALUES (?, ?, 'created', NULL)",
+          roomId,
+          progress.createdAt,
+        );
+      for (const { account_id } of this.#sql
+        .exec<Player>(
+          "DELETE FROM players WHERE room_id = ? AND state = 'matching' RETURNING account_id",
+          roomId,
+        )
+        .toArray()) {
+        const ws = this.#sockets.get(account_id);
+        this.#sockets.delete(account_id);
+        if (ws) notices.push(() => close(ws, "create_failed"));
+      }
+      this.#sql.exec("DELETE FROM groups_pending WHERE room_id = ?", roomId);
+    });
+    for (const notify of notices) notify();
+  }
+
   async #alarm() {
     const info = this.#tournament;
     if (!info) return;
@@ -565,15 +670,18 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
     const now = Date.now();
     this.#expire(now);
     this.#heartbeats(now);
+    for (const { progress } of this.#pending(now))
+      await this.#finishSafely(info, JSON.parse(progress) as Progress, true);
     try {
-      if (retryAt <= now) {
-        for (const { progress } of this.#pending())
-          await this.#finish(JSON.parse(progress) as Progress, true);
-      }
       const beforeSwitch = Date.now();
       const due = departureAt !== null && departureAt <= beforeSwitch;
+      const redo =
+        beforeSwitch < info.endsAt && this.#candidates(beforeSwitch, beforeSwitch, true).length > 0;
       const pairs = beforeSwitch < closes && this.#candidates(beforeSwitch).length >= 4;
-      if (due || (retryAt <= beforeSwitch && (pairs || (this.#paused && beforeSwitch < closes)))) {
+      if (
+        due ||
+        (retryAt <= beforeSwitch && (redo || pairs || (this.#paused && beforeSwitch < closes)))
+      ) {
         this.#paused = await matchStartPaused("TournamentQueue.alarm");
         storage.kv.put("paused", this.#paused);
         retryAt = this.#paused ? Date.now() + 30_000 : 0;
@@ -582,17 +690,23 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
       this.#heartbeats(at);
       const departure = departureAt !== null && departureAt <= at;
       const groups = storage.transactionSync(() => {
-        const reserved =
-          !this.#paused && retryAt <= at && (at < closes || (departure && at < info.endsAt))
-            ? this.#reserve(
+        const reserved: Progress[] = [];
+        if (!this.#paused && retryAt <= at && at < info.endsAt) {
+          if (departure)
+            reserved.push(
+              ...this.#reserve(
                 info,
                 at,
-                departure,
-                departure
-                  ? lastDepartureAt(info.startsAt, Math.min(info.endsAt, at + 1))!
-                  : undefined,
-              )
-            : [];
+                true,
+                lastDepartureAt(info.startsAt, Math.min(info.endsAt, at + 1))!,
+              ),
+            );
+          else {
+            // 出発の組が組めなかった残りの人で、同じ出発をやり直す（ADR 0199 決定 7）。
+            reserved.push(...this.#reserve(info, at, true, at, true));
+            if (at < closes) reserved.push(...this.#reserve(info, at, false));
+          }
+        }
         // 開始を止めている間は出発を持ち越し、解けたら組む（ADR 0125 決定 9）。
         if (departure && (!this.#paused || at >= info.endsAt)) {
           departureAt = nextDepartureAt(info.startsAt, info.endsAt, at);
@@ -601,27 +715,41 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
         return reserved;
       });
       this.#notifyWaiting();
-      for (const progress of groups) await this.#finish(progress, false);
+      for (const progress of groups) await this.#finishSafely(info, progress, false);
     } catch (error) {
       logError("background_failed", { entry: "TournamentQueue.alarm" }, error);
       retryAt = Date.now() + retryMs;
     }
     await this.#leaveCancelled();
     const end = Date.now();
-    if (end >= closes && (departureAt === null || departureAt > closes)) this.#closeWaiting();
+    const redoing =
+      end < info.endsAt &&
+      this.#sql
+        .exec(
+          "SELECT 1 FROM players WHERE state = 'waiting' AND disconnected_at IS NULL AND departure_due IS NOT NULL",
+        )
+        .toArray().length > 0;
+    // 受け付けを閉じるのは、最後の出発とそのやり直しが済んでから（ADR 0199 決定 3）。
+    if (
+      end >= closes &&
+      (end >= info.endsAt ||
+        ((departureAt === null || departureAt > closes) && !redoing && !this.#pendingCount()))
+    )
+      this.#closeWaiting();
     if (retryAt > end) storage.kv.put("retry", retryAt);
     else storage.kv.delete("retry");
     const heartbeat = this.#heartbeats(end);
     this.#notifyWaiting();
-    const { at, returningAt } = this.#sql
-      .exec<{ at: number | null; returningAt: number | null }>(
+    const { at, returningAt, pendingAt } = this.#sql
+      .exec<{ at: number | null; returningAt: number | null; pendingAt: number | null }>(
         `SELECT MIN(at) AS at FROM (
         SELECT MIN(disconnected_at) + ? AS at FROM players WHERE state = 'waiting'
         UNION ALL SELECT MIN(matched_at) + ? FROM players WHERE state = 'matched'
         UNION ALL SELECT MIN(retry_at) FROM players WHERE retry_at > ?
         UNION ALL SELECT MIN(leave_at) FROM players
         UNION ALL SELECT MIN(matched_at) + ? FROM recent)
-        CROSS JOIN (SELECT MIN(until) AS returningAt FROM [returning])`,
+        CROSS JOIN (SELECT MIN(until) AS returningAt FROM [returning])
+        CROSS JOIN (SELECT MIN(COALESCE(retry_at, 0)) AS pendingAt FROM groups_pending)`,
         graceMs,
         matchedMs,
         end,
@@ -629,12 +757,14 @@ export class TournamentQueue extends DurableObject implements TournamentQueueRpc
       )
       .one();
     const work =
-      this.#pending().length ||
-      (end < closes && (this.#paused || this.#candidates(end).length >= 4));
+      end < info.endsAt &&
+      (this.#candidates(end, end, true).length > 0 ||
+        (end < closes && (this.#paused || this.#candidates(end).length >= 4)));
     const alarm = Math.min(
       heartbeat,
       at ?? Infinity,
       returningAt ?? Infinity,
+      pendingAt ?? Infinity,
       departureAt === null ? Infinity : Math.max(departureAt, retryAt),
       end < closes ? closes : Infinity,
       work ? Math.max(retryAt, end) : Infinity,
