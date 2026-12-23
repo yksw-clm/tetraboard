@@ -19,9 +19,10 @@ function setup(status: "playing" | "finished" | "none" = "none") {
   const getByName = vi.fn<(name: string) => Pick<MatchQueueRpc, "issueTicket">>(() => ({
     issueTicket,
   }));
+  const isPlaying = vi.fn<() => Promise<boolean>>().mockResolvedValue(false);
   const deps = {
     db: env.DB,
-    rooms: { getByName: () => ({ ratedEntryStatus: async () => status }) },
+    rooms: { getByName: () => ({ ratedEntryStatus: async () => status, isPlaying }) },
     queues: { getByName },
     limiter: { limit },
   };
@@ -47,7 +48,7 @@ function setup(status: "playing" | "finished" | "none" = "none") {
       ),
     ]);
   vi.mocked(isRatedOpen).mockReturnValue(true);
-  return { accountId, limit, issueTicket, getByName, post, login };
+  return { accountId, limit, issueTicket, getByName, post, login, isPlaying };
 }
 
 test("開いていないゲームと方式のないゲームはセッションを問わず 404", async () => {
@@ -118,7 +119,7 @@ test("方式ごとの初期値か保存したレートで券を出す", async ()
     const response = await post(gameId);
     expect(response.status).toBe(201);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(await response.json()).toEqual({ ticket: "abc" });
+    expect(await response.json()).toEqual({ ticket: "abc", waitingRoom: false });
     expect(getByName).toHaveBeenLastCalledWith("rated");
     expect(issueTicket).toHaveBeenLastCalledWith({
       accountId,
@@ -143,4 +144,50 @@ test("利用を止めている人は、回数を数えずに account_suspended �
   expect(await response.json()).toEqual({ error: { code: "account_suspended" } });
   expect(limit).not.toHaveBeenCalled();
   expect(issueTicket).not.toHaveBeenCalled();
+});
+
+test("新しい対局中の印と所在確認に失敗した印はレート戦の券を断る", async () => {
+  const { accountId, post, login, isPlaying } = setup();
+  await login();
+  await env.DB.prepare("INSERT INTO playing_seats VALUES (?, 'playing-room', 'match', ?)")
+    .bind(accountId, Date.now())
+    .run();
+  let response = await post();
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({
+    error: { code: "rated_in_progress" },
+    roomId: "playing-room",
+    status: "playing",
+  });
+  expect(isPlaying).not.toHaveBeenCalled();
+  await env.DB.prepare("UPDATE playing_seats SET created_at = 0 WHERE account_id = ?")
+    .bind(accountId)
+    .run();
+  isPlaying.mockRejectedValueOnce(new Error("RPC"));
+  response = await post();
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({ roomId: "playing-room", status: "playing" });
+  response = await post();
+  expect(response.status).toBe(201);
+  expect(
+    await env.DB.prepare("SELECT 1 FROM playing_seats WHERE account_id = ?")
+      .bind(accountId)
+      .first(),
+  ).toBeNull();
+});
+
+test("待機中の席がある人にも券を出し、waitingRoom を返す", async () => {
+  const { accountId, post, login } = setup();
+  await login();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO open_rooms
+      (room_id, game_id, name, settings, status, seats, host_id, open_seats, listed, updated_at)
+      VALUES ('ticket-waiting', 'shogi', '待機中', '{}', 'waiting', '[]', ?, 1, 1, 0)`).bind(
+      accountId,
+    ),
+    env.DB.prepare("INSERT INTO open_room_seats VALUES ('ticket-waiting', ?)").bind(accountId),
+  ]);
+  const response = await post();
+  expect(response.status).toBe(201);
+  expect(await response.json()).toEqual({ ticket: "abc", waitingRoom: true });
 });

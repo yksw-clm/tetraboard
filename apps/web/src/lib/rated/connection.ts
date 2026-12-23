@@ -28,6 +28,7 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
   let silence: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let delay = initialDelay;
+  let waitingRoom = false;
 
   function disconnect(sendCancel = false) {
     clearTimeout(retryTimer);
@@ -60,7 +61,13 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
       disconnect();
       retryTimer = setTimeout(open, action.after ?? delay);
       if (action.after === undefined) delay = Math.min(delay * 2, 10_000);
-      events.state(action.saving ? { type: "saving" } : waiting);
+      events.state(
+        action.saving
+          ? { type: "saving" }
+          : waitingRoom
+            ? { ...waiting, waitingRoom: true }
+            : waiting,
+      );
       return;
     }
     if (action.state.type === "waiting") delay = initialDelay;
@@ -68,7 +75,11 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
       unsubscribeSessionEnded();
       disconnect();
     }
-    events.state(action.state);
+    events.state(
+      action.state.type === "waiting" && waitingRoom
+        ? { ...action.state, waitingRoom: true }
+        : action.state,
+    );
   }
 
   function received() {
@@ -118,8 +129,11 @@ export function connectRatedQueue(gameId: string, events: { state: (state: Queue
       const body = (await response.json().catch(() => null)) as Parameters<typeof ticketAction>[1];
       if (attempt.signal.aborted) return;
       const action = ticketAction(response.status, body, suspended);
-      if (action.type === "connect") connect(action.ticket);
-      else apply(action);
+      if (action.type === "connect") {
+        waitingRoom = action.waitingRoom;
+        if (waitingRoom) apply({ type: "state", state: waiting });
+        connect(action.ticket);
+      } else apply(action);
     } catch {
       if (!attempt.signal.aborted) apply(failure("failed"));
     }

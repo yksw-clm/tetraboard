@@ -917,3 +917,17 @@ test("練習の結果を閉じると帯から次の対局を始められる", as
   await screen.getByRole("button", { name: "対局を始める" }).click();
   expect(rematch).toHaveBeenCalledOnce();
 });
+
+test("着席を断られたときは帯に対局へ戻るリンクを表示する", async () => {
+  const screen = await render(RoomFrame, {
+    ...props,
+    view,
+    snapshot: { ...snapshot, status: "waiting", yourSeat: null },
+    error: "ほかの対局を指しています",
+    playingRoomId: "in-play",
+  });
+  await expect.element(screen.getByText("ほかの対局を指しています")).toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "対局へ戻る" }))
+    .toHaveAttribute("href", "/rooms/in-play");
+});

@@ -96,3 +96,14 @@ test("利用停止中はロビーに留まり、画面に結果を渡す", async
   expect(await joinRoom(account, "room")).toBe("account_suspended");
   expect(goto).not.toHaveBeenCalled();
 });
+
+test("対局中の 409 なら戻り先を返してロビーに残る", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ error: { code: "playing_elsewhere" }, roomId: "in-play" }, { status: 409 }),
+    ),
+  );
+  expect(await joinRoom(account, "room")).toEqual({ code: "playing_elsewhere", roomId: "in-play" });
+  expect(goto).not.toHaveBeenCalled();
+});

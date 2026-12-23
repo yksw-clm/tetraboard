@@ -1,4 +1,10 @@
 import type { IndexedSeat } from "@tetraboard/realtime-api";
+import type { DecideContext } from "@tetraboard/game-core";
+import {
+  releaseInactivePlayingSeatsStatement,
+  releasePlayingSeatsStatement,
+} from "@tetraboard/playing-seats";
+import { activePlayingAccount } from "./playing-seats.ts";
 import type { LoadedRoom } from "./room.ts";
 
 export async function writeOpenRoom(
@@ -7,6 +13,8 @@ export async function writeOpenRoom(
   listed: number,
   remove: boolean,
   now: number,
+  matchId: string | null | undefined,
+  ctx: DecideContext,
 ): Promise<void> {
   const { roomId, gameId, name, settings, hostId } = room.values;
   if (roomId === null) return;
@@ -15,6 +23,7 @@ export async function writeOpenRoom(
     await db.batch([
       clearSeats,
       db.prepare("DELETE FROM open_rooms WHERE room_id = ?").bind(roomId),
+      ...(matchId === null ? [releasePlayingSeatsStatement(db, { roomId })] : []),
     ]);
     return;
   }
@@ -55,5 +64,15 @@ export async function writeOpenRoom(
       ? [insertSeat.bind(roomId, seat.playerId)]
       : [],
   );
-  await db.batch([upsertRoom, clearSeats, ...humanSeats]);
+  const statements = [upsertRoom, clearSeats, ...humanSeats];
+  if (matchId != null && room.matchPlayers.length) {
+    const activeAccountIds = room.matchPlayers.flatMap((_, index) => {
+      const id = activePlayingAccount(room, index, ctx);
+      return id === null ? [] : [id];
+    });
+    statements.push(
+      releaseInactivePlayingSeatsStatement(db, { roomId, matchId, activeAccountIds }),
+    );
+  }
+  await db.batch(statements);
 }

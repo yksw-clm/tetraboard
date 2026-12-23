@@ -111,6 +111,9 @@ test("対局中の席だけが isPlaying になる", async () => {
   unwrap(await room.resign({ playerId: turn(playing).playerId }));
   expect(await check(hostId)).toBe(false);
   expect(await check(guestId)).toBe(false);
+  await runAlarmLikeProduction(room);
+  expect(await playingSeat(hostId)).toBeNull();
+  expect(await playingSeat(guestId)).toBeNull();
 });
 
 test("四人の対局が続いても、投了・退室・切断で脱落した席は対局中と数えない", async () => {
@@ -135,8 +138,23 @@ test("四人の対局が続いても、投了・退室・切断で脱落した�
   await runAlarmLikeProduction(room);
   expect(await room.isPlaying({ playerId: disconnected })).toBe(false);
   expect(await room.isPlaying({ playerId: remaining })).toBe(true);
+  expect(await playingSeat(resigned)).toBeNull();
+  expect(await playingSeat(disconnected)).toBeNull();
+  expect(await playingSeat(remaining)).toMatchObject({ room_id: name });
   unwrap(await room.leave({ playerId: leaver }));
   expect(await room.isPlaying({ playerId: leaver })).toBe(false);
+  await runAlarmLikeProduction(room);
+  for (const id of [resigned, disconnected, leaver]) expect(await playingSeat(id)).toBeNull();
+  const next = roomByName(name + "-next");
+  unwrap(
+    await next.create({
+      roomId: name + "-next",
+      name: "次のルーム",
+      hostId: leaver,
+      gameId: reversi.id,
+    }),
+  );
+  expect(unwrap(await next.join({ playerId: leaver })).yourSeat).toBe(0);
 });
 
 function turn(snapshot: RoomSnapshot): { seat: Seat; playerId: string } {
@@ -752,7 +770,7 @@ test.each(["failed", "stalled"] as const)(
     unwrap(await room.join({ playerId: guestId }));
     const prepare = env.DB.prepare.bind(env.DB);
     const check = vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
-      if (!sql.includes("account_suspensions")) return prepare(sql);
+      if (!sql.includes("SELECT account_id FROM account_suspensions")) return prepare(sql);
       if (mode === "failed") throw new Error("読み取りに失敗");
       const stalled = { all: () => new Promise(() => {}) };
       return { bind: () => stalled } as unknown as D1PreparedStatement;
@@ -770,3 +788,72 @@ test.each(["failed", "stalled"] as const)(
     }
   },
 );
+
+function playingSeat(id: string) {
+  return env.DB.prepare("SELECT room_id, match_id FROM playing_seats WHERE account_id = ?")
+    .bind(id)
+    .first<{ room_id: string; match_id: string }>();
+}
+
+test("同じ人のいる 2 ルームが同時に開始しても片方だけが始まる", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const ids = ["claim-race-a", "claim-race-b"];
+  const rooms = await Promise.all(
+    ids.map(async (roomId) => {
+      const room = roomByName(roomId);
+      unwrap(await room.create({ roomId, name: "ルーム", gameId: reversi.id, hostId }));
+      for (const playerId of [hostId, roomId]) {
+        unwrap(await room.join({ playerId }));
+        unwrap(await room.ready({ playerId, ready: true }));
+      }
+      await connect(room, roomId);
+      return room;
+    }),
+  );
+  vi.setSystemTime(Date.now() + 3_000);
+  await Promise.all(rooms.map(runAlarmLikeProduction));
+  const snapshots = await Promise.all(
+    rooms.map(async (room) => unwrap(await room.snapshot({ playerId: hostId }))),
+  );
+  expect(snapshots.map((item) => item.status).toSorted()).toEqual(["playing", "waiting"]);
+  const winner = snapshots.findIndex((item) => item.status === "playing");
+  const loser = 1 - winner;
+  expect(await playingSeat(hostId)).toMatchObject({
+    room_id: ids[winner],
+    match_id: expect.any(String),
+  });
+  expect(snapshots[loser]).toMatchObject({
+    yourSeat: null,
+    hostId: ids[loser],
+    startsAt: null,
+    readySeats: [1],
+  });
+  expect(await rooms[loser]!.join({ playerId: hostId })).toEqual({
+    ok: false,
+    error: { code: "playing_elsewhere", roomId: ids[winner] },
+  });
+  expect((await rooms[loser]!.issueTicket({ playerId: null })).ok).toBe(true);
+  await rooms[winner]!.leaveWaiting({ playerId: hostId });
+  expect(await rooms[winner]!.isPlaying({ playerId: hostId })).toBe(true);
+});
+
+test("60 秒を過ぎて所在のない印は着席時に片付ける", async () => {
+  const roomId = "stale-playing-seat";
+  const room = roomByName(roomId);
+  unwrap(await room.create({ roomId, name: "ルーム", gameId: reversi.id, hostId }));
+  const playerId = "stale-player";
+  const mark = env.DB.prepare("INSERT INTO playing_seats VALUES (?, 'missing-room', 'match', ?)");
+  await mark.bind(playerId, Date.now()).run();
+  expect(await room.join({ playerId })).toEqual({
+    ok: false,
+    error: { code: "playing_elsewhere", roomId: "missing-room" },
+  });
+  await env.DB.prepare("UPDATE playing_seats SET created_at = 0 WHERE account_id = ?")
+    .bind(playerId)
+    .run();
+  expect(unwrap(await room.join({ playerId })).yourSeat).toBe(0);
+  expect(await playingSeat(playerId)).toBeNull();
+});

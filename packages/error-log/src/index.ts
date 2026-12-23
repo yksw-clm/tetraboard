@@ -3,6 +3,8 @@ export type ErrorEvent =
   | "test_error"
   | "match_archive_failed"
   | "rated_release_failed"
+  | "playing_seats_claim_failed"
+  | "waiting_seat_release_failed"
   | "rated_queue_notice_failed"
   | "rating_error"
   | "rating_conflict"

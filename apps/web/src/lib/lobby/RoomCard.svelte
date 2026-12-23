@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playingElsewhereMessage, playingRoomHref } from "#lib/room/playing-elsewhere.ts";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import { avatarImage } from "#lib/profile/avatars.ts";
   import Avatar from "@tetraboard/ui/Avatar";
@@ -19,6 +20,7 @@
     showGame = false,
   }: { room: OpenRoom; account: Account; showGame?: boolean } = $props();
   let joining = $state(false);
+  let playingRoomId = $state<string>();
   const game = $derived(lobbyGame(room.gameId));
   const playing = $derived(room.status === "playing");
   const open = $derived(room.status === "waiting" && room.openSeats > 0);
@@ -44,10 +46,12 @@
     event.preventDefault();
     if (joining) return;
     joining = true;
+    playingRoomId = undefined;
     try {
       if (await suspensionNotice?.block()) return;
-      if ((await joinRoom(account, room.roomId)) === "account_suspended")
-        suspensionNotice?.rejected();
+      const result = await joinRoom(account, room.roomId);
+      if (result === "account_suspended") suspensionNotice?.rejected();
+      else playingRoomId = result?.roomId;
     } finally {
       joining = false;
     }
@@ -81,6 +85,12 @@
       {/if}
     </div>
   </div>
+  {#if playingRoomId}
+    <div class="playing-elsewhere">
+      <span role="alert">{playingElsewhereMessage}</span>
+      <Button size="compact" href={playingRoomHref(playingRoomId)}>対局へ戻る</Button>
+    </div>
+  {/if}
 </article>
 
 <style>
@@ -95,6 +105,14 @@
     border-radius: var(--r-panel);
     background: var(--c-surface);
     box-shadow: var(--shadow-panel);
+  }
+  .playing-elsewhere {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+    font-size: var(--fs-label);
   }
   .mine {
     background: var(--c-own);

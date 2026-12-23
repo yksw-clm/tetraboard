@@ -11,6 +11,7 @@ export const accountIds = `
 export const hasSeat = `
   EXISTS (SELECT 1 FROM open_room_seats WHERE account_id IN (${accountIds}))
   OR EXISTS (SELECT 1 FROM rated_entries WHERE account_id IN (${accountIds}))
+  OR EXISTS (SELECT 1 FROM playing_seats WHERE account_id IN (${accountIds}))
 `;
 
 export const hasSession = `

@@ -9,6 +9,7 @@ import {
   type GameRoomRpc,
 } from "@tetraboard/realtime-api";
 import { afterEach, assert, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { resolvePlayingSeats } from "@tetraboard/playing-seats";
 import { ratedEntryGraceMs, resolveRatedEntries } from "@tetraboard/rating-store";
 import { findGame } from "../src/games.ts";
 import { saveProgress, type Player } from "../src/rated/storage.ts";
@@ -45,6 +46,15 @@ beforeEach(() => {
   prefix = crypto.randomUUID();
   queue = exports.MatchQueue.getByName(prefix);
 });
+
+function playingEntries() {
+  return env.DB.prepare(
+    "SELECT account_id FROM playing_seats WHERE account_id LIKE ? ORDER BY account_id",
+  )
+    .bind(prefix + "%")
+    .all<{ account_id: string }>()
+    .then((r) => r.results);
+}
 
 function entries() {
   return env.DB.prepare(
@@ -324,6 +334,7 @@ test("退会した人だけを外し、書いた印を消す", async () => {
   expect(await b.closed).toMatchObject({ reason: "account_deleted" });
   expect(await rows()).toMatchObject([{ seq: 1, state: "waiting" }]);
   expect(await entries()).toEqual([]);
+  expect(await playingEntries()).toEqual([]);
 });
 
 test.each([
@@ -350,6 +361,7 @@ test.each([
   expect(await b.closed).toMatchObject({ reason: "account_deleted" });
   expect(await rows()).toMatchObject([{ seq: 1, state: "waiting" }]);
   expect(await entries()).toEqual([]);
+  expect(await playingEntries()).toEqual([]);
 });
 
 test("止めた期間が過ぎた人は組む", async () => {
@@ -458,6 +470,7 @@ test("組んでいる間の別ゲームへの接続を断り、cancel した人�
   expect((await snapshot(room(id))).rated?.aborted).toBe(true);
   await runAlarmLikeProduction(room(id));
   expect(await entries()).toEqual([]);
+  expect(await playingEntries()).toEqual([]);
 });
 
 test("成立のあとに届いた cancel で退室し、相手を元の順に戻す", async () => {
@@ -497,6 +510,7 @@ test("組んだあとに停止されたら、cancel の行だけを消して印�
   await tick();
   expect(await rows()).toMatchObject([{ state: "waiting", seq: 2 }]);
   expect(await entries()).toEqual([]);
+  expect(await playingEntries()).toEqual([]);
 });
 
 async function failCreate(failures: number) {
@@ -534,6 +548,12 @@ test("createRated の結果が 3 回とも分からなければ、印を残し�
     });
   }
   expect(await entries()).toEqual([]);
+  expect(await playingEntries()).toHaveLength(2);
+  await resolvePlayingSeats(env.DB, [prefix + "a", prefix + "b"], {
+    now: Date.now() + 1,
+    askRoom: (roomId, playerId) => room(roomId).isPlaying({ playerId }),
+  });
+  expect(await playingEntries()).toEqual([]);
 });
 
 test("ルームを作れたあと matched にする前に起き直しても、同じルームで知らせる", async () => {
@@ -793,6 +813,7 @@ test("補充の組を作っている間の cancel は、開始前の退室で取
   await runAlarmLikeProduction(game);
   expect((await rows()).filter((row) => row.account_id === prefix + "a")).toEqual([]);
   expect(await entries()).toEqual([]);
+  expect(await playingEntries()).toEqual([]);
 });
 
 test("補充の組を作っている間に切れたら、ルームの期限で取りやめる", async () => {
@@ -817,6 +838,7 @@ test("補充の組を作っている間に切れたら、ルームの期限で�
   expect(await game.ratedEntryStatus({ accountId: prefix + "a" })).toBe("room_not_found");
   expect((await rows()).filter((row) => row.account_id === prefix + "a")).toEqual([]);
   expect(await entries()).toEqual([]);
+  expect(await playingEntries()).toEqual([]);
 });
 
 test.each(["退会", "利用停止"])("補充の組で %s の人を外し、その組の印を消す", async (reason) => {
@@ -938,4 +960,75 @@ test("2 人用の段を待ち行列とルームの両方が同じゲームの定
   } finally {
     Reflect.deleteProperty(game, "ratedCpu");
   }
+});
+
+async function waitingRoom(ids: string[]) {
+  const roomId = prefix + "-waiting";
+  const game = room(roomId);
+  assert(
+    (await game.create({ roomId, name: "ルーム", gameId: "reversi", hostId: prefix + ids[0] })).ok,
+  );
+  for (const id of ids) assert((await game.join({ playerId: prefix + id })).ok);
+  await runAlarmLikeProduction(game);
+  return { roomId, game };
+}
+
+test("レート戦に組まれた 2 人が待機席から外れ、空のルームは片付く", async () => {
+  const { roomId, game } = await waitingRoom(["a", "b"]);
+  const id = await match();
+  expect(await room(id).isPlaying({ playerId: prefix + "a" })).toBe(true);
+  await expect
+    .poll(async () => {
+      const current = await game.snapshot({ playerId: null });
+      return current.ok ? current.value.seats.every((seat) => seat === null) : true;
+    })
+    .toBe(true);
+  await runAlarmLikeProduction(game);
+  expect(await game.snapshot({ playerId: null })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+  expect(
+    await env.DB.prepare("SELECT 1 FROM open_rooms WHERE room_id = ?").bind(roomId).first(),
+  ).toBeNull();
+});
+
+test("レート戦に組まれたホストが待機席から外れ、残る人がホストになる", async () => {
+  const { game } = await waitingRoom(["a", "c"]);
+  await connect(game, prefix + "c");
+  await match();
+  await expect
+    .poll(async () => (await snapshot(game)).seats)
+    .toEqual([null, { kind: "human", playerId: prefix + "c" }]);
+  expect((await snapshot(game)).hostId).toBe(prefix + "c");
+});
+
+async function countdownRace() {
+  const { roomId, game } = await waitingRoom(["a", "c"]);
+  await connect(game, prefix + "c");
+  for (const id of ["a", "c"])
+    assert((await game.ready({ playerId: prefix + id, ready: true })).ok);
+  await join("b");
+  const a = await join("a");
+  vi.setSystemTime(Date.now() + 3_000);
+  return { roomId, game, a };
+}
+
+test("秒読み中にレート戦が印を先に書くと、ふつうのルームは始まらない", async () => {
+  const { game } = await countdownRace();
+  await tick();
+  await runAlarmLikeProduction(game);
+  expect((await snapshot(game)).status).toBe("waiting");
+  await expect.poll(async () => (await snapshot(game)).seats[0]).toBeNull();
+  expect((await rows()).map((row) => row.state)).toEqual(["matched", "matched"]);
+});
+
+test("秒読み中のルームが印を先に書くと、レート戦では本人だけが外れる", async () => {
+  const { roomId, game, a } = await countdownRace();
+  await runAlarmLikeProduction(game);
+  await tick();
+  expect((await snapshot(game)).status).toBe("playing");
+  expect(await a.closed).toMatchObject({ reason: "rated_in_progress" });
+  expect(a.messages.at(-1)).toEqual({ type: "rated_in_progress", status: "playing", roomId });
+  expect(await rows()).toMatchObject([{ account_id: prefix + "b", state: "waiting" }]);
 });

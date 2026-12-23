@@ -37,6 +37,7 @@
         "@tetraboard/four-shogi": "workspace:*",
         "@tetraboard/game-core": "workspace:*",
         "@tetraboard/gomoku": "workspace:*",
+        "@tetraboard/playing-seats": "workspace:*",
         "@tetraboard/rating": "workspace:*",
         "@tetraboard/rating-store": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
@@ -66,6 +67,7 @@
         "@tetraboard/four-shogi": "workspace:*",
         "@tetraboard/game-core": "workspace:*",
         "@tetraboard/gomoku": "workspace:*",
+        "@tetraboard/playing-seats": "workspace:*",
         "@tetraboard/rating": "workspace:*",
         "@tetraboard/rating-store": "workspace:*",
         "@tetraboard/realtime-api": "workspace:*",
@@ -161,6 +163,12 @@
       "devDependencies": {
         "typescript": "^6.0.3",
         "vitest": "^5.1.2",
+      },
+    },
+    "packages/playing-seats": {
+      "name": "@tetraboard/playing-seats",
+      "devDependencies": {
+        "typescript": "^6.0.3",
       },
     },
     "packages/rating": {
@@ -927,6 +935,8 @@
     "@tetraboard/legacy-migration": ["@tetraboard/legacy-migration@workspace:scripts/legacy-migration"],
 
     "@tetraboard/load-check": ["@tetraboard/load-check@workspace:scripts/load-check"],
+
+    "@tetraboard/playing-seats": ["@tetraboard/playing-seats@workspace:packages/playing-seats"],
 
     "@tetraboard/rating": ["@tetraboard/rating@workspace:packages/rating"],
 

@@ -260,6 +260,8 @@ test("Origin、セッション、確認の文字を確かめ、別人の指定�
 test.each([
   ["open_room_seats", false],
   ["open_room_seats", true],
+  ["playing_seats", false],
+  ["playing_seats", true],
   ["rated_entries", false],
   ["rated_entries", true],
 ] as const)("%s に席があると退会を断る（統合元: %s）", async (table, merged) => {
@@ -267,7 +269,9 @@ test.each([
   const sql =
     table === "open_room_seats"
       ? "INSERT INTO open_room_seats VALUES ('room', ?)"
-      : "INSERT INTO rated_entries VALUES (?, 'reversi', 'room', ?)";
+      : table === "playing_seats"
+        ? "INSERT INTO playing_seats VALUES (?, 'room', 'match', ?)"
+        : "INSERT INTO rated_entries VALUES (?, 'reversi', 'room', ?)";
   // レート戦の印は、付けてから猶予の間はルームに聞かずに対局中とみなす（ADR 0043 決定 9）。
   const statement = env.DB.prepare(sql);
   await (
@@ -539,6 +543,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "open_room_seats.account_id",
     "open_rooms.host_id",
     "open_rooms.seats",
+    "playing_seats.account_id", // 古い印を片付け、生きている席があれば退会を断る。
     "premium_customers.account_id", // アカウントの削除で連鎖して消す。
     "premium_subscriptions.account_id", // アカウントの削除で連鎖して消す。
     "profiles.account_id",
@@ -634,4 +639,15 @@ test("退会の batch で本人と統合元の画像を退役させ、R2 と D1 
   for (const { key } of images) {
     expect(await bucket.head(key)).toBeNull();
   }
+});
+
+test("所在が分からない古い対局中の印は片付けてから退会する", async () => {
+  const { source, cookie } = await fixture("deletion-stale-playing");
+  await env.DB.prepare("INSERT INTO playing_seats VALUES (?, 'missing-playing-room', 'match', 0)")
+    .bind(source)
+    .run();
+  expect((await remove(cookie)).status).toBe(204);
+  expect(
+    await env.DB.prepare("SELECT 1 FROM playing_seats WHERE account_id = ?").bind(source).first(),
+  ).toBeNull();
 });

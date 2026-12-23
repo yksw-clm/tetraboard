@@ -57,6 +57,7 @@
     ready,
     serverTime,
     error,
+    playingRoomId,
     closed = false,
     leaving = false,
     stopped,
@@ -94,6 +95,7 @@
     ready: boolean;
     serverTime: number;
     error: string;
+    playingRoomId?: string | undefined;
     closed?: boolean;
     /** 退室やトップへ移る途中か。帯を「退室しています…」にし、退室のボタンを押せなくする（ADR 0162）。 */
     leaving?: boolean;
@@ -445,6 +447,7 @@
       rated: !!snapshot?.rated,
     })}
     {waiting}
+    {playingRoomId}
     {ready}
     {ownReady}
     {myTurn}

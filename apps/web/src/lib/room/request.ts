@@ -1,3 +1,6 @@
+import type { ApiError } from "#lib/room-api.ts";
+import { playingElsewhere } from "./playing-elsewhere.ts";
+
 /** ロビーとルームの両方が使う要求。ルームの接続の部品（`connection.ts`）をロビーに読ませないよう分ける。 */
 export async function post(url: string, body?: unknown, signal?: AbortSignal) {
   return fetch(url, {
@@ -14,7 +17,12 @@ export async function post(url: string, body?: unknown, signal?: AbortSignal) {
 
 export type JoinResult =
   | { readonly ok: true; readonly guestCreated: boolean }
-  | { readonly ok: false; readonly code: string | undefined; readonly guestCreated: boolean };
+  | {
+      readonly ok: false;
+      readonly code: string | undefined;
+      readonly guestCreated: boolean;
+      readonly roomId?: string;
+    };
 
 /**
  * 参加の API（`POST /api/rooms/:roomId/join`）を呼ぶ、ただ 1 つの場所。
@@ -46,10 +54,11 @@ export async function requestJoin(
       if (!cancelled()) response = await post(url, body);
     }
     if (response.ok) return { ok: true, guestCreated };
-    const failure = (await response.json().catch(() => null)) as {
-      error?: { code?: string };
-    } | null;
-    return { ok: false, code: failure?.error?.code, guestCreated };
+    const failure = (await response.json().catch(() => null)) as ApiError | null;
+    const blocked = playingElsewhere(failure);
+    return blocked
+      ? { ok: false, ...blocked, guestCreated }
+      : { ok: false, code: failure?.error?.code, guestCreated };
   } catch {
     return { ok: false, code: undefined, guestCreated };
   }

@@ -7,6 +7,7 @@ import type { RequestHandler } from "./$types";
 export const POST: RequestHandler = ({ locals, request }) =>
   createRoomResponse(request, locals.session, {
     rooms: env.GAME_ROOM,
+    db: env.DB,
     createLimiter: env.ROOM_CREATE_RATE_LIMITER,
     newRoomId,
     accountName: async (session) => (await loadOwnProfile(env.DB, session.accountId)).name,

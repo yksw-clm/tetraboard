@@ -1,3 +1,4 @@
+import { releasePlayingSeatsStatement } from "@tetraboard/playing-seats";
 import type { Outcome } from "@tetraboard/game-core";
 import type { SeatOccupant } from "@tetraboard/realtime-api";
 
@@ -80,5 +81,8 @@ export function archiveMatch(
       .prepare("INSERT INTO match_events (match_id, events) VALUES (?, ?) ON CONFLICT DO NOTHING")
       .bind(match.id, match.eventsJson),
     ...(match.rated?.statements ?? []),
+    ...(match.roomId === null
+      ? []
+      : [releasePlayingSeatsStatement(db, { roomId: match.roomId, matchId: match.id })]),
   ]);
 }

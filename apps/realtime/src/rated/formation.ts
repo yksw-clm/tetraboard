@@ -1,10 +1,15 @@
+import {
+  claimPlayingSeatStatements,
+  isUniqueConflict,
+  resolvePlayingSeats,
+} from "@tetraboard/playing-seats";
+import { askPlayingRoom, releaseRatedRoom } from "../room/playing-seats.ts";
 import { exports } from "cloudflare:workers";
 import { logError } from "@tetraboard/error-log";
 import { eloPolicy, skillPolicy } from "@tetraboard/rating";
 import {
   blockingRatedEntry,
   ratedEntryStatements,
-  releaseRoomEntriesStatement,
   resolveRatedEntries,
   type LiveRatedEntry,
 } from "@tetraboard/rating-store";
@@ -110,22 +115,37 @@ export async function formRoom(
         .bind(roomId, gameId)
         .all<{ account_id: string }>();
       written = accountIds.every((id) => results.some((row) => row.account_id === id));
-      if (!written && results.length) await releaseRoomEntriesStatement(db, roomId).run();
+      if (!written && results.length) await releaseRatedRoom(db, roomId);
     }
     if (!written) {
       try {
-        const results = await db.batch(
-          ratedEntryStatements(db, { roomId, gameId, accountIds, now: Date.now() }),
-        );
+        const now = Date.now();
+        const results = await db.batch([
+          ...ratedEntryStatements(db, { roomId, gameId, accountIds, now }),
+          ...claimPlayingSeatStatements(db, {
+            roomId,
+            matchId: "",
+            accountIds,
+            now,
+            replaceRoom: false,
+          }),
+        ]);
         // 書けなかったのは、退会した人か利用を止めている人。どちらも同じに外す。
         const deleted = accountIds.filter((_, i) => results[i]?.meta.changes === 0);
         if (deleted.length) progress = { step: "release", discard: false, deleted };
       } catch (error) {
-        if (!(error instanceof Error && error.message.includes("UNIQUE constraint failed")))
-          throw error;
+        if (!isUniqueConflict(error)) throw error;
+        const playing = await resolvePlayingSeats(db, accountIds, {
+          now: Date.now(),
+          askRoom: askPlayingRoom,
+        });
         const blocked = new Map<string, LiveRatedEntry>();
         for (const id of accountIds) {
-          const entry = await blockingEntry(db, gameId, id);
+          const seat = playing.get(id);
+          const entry =
+            seat && seat.roomId !== roomId
+              ? { ...seat, gameId, status: "playing" as const }
+              : await blockingEntry(db, gameId, id);
           if (entry) blocked.set(id, entry);
         }
         return { kind: "blocked", blocked };
@@ -169,6 +189,6 @@ export async function formRoom(
     saveProgress(sql, roomId, progress);
   }
   const keepEntries = progress.keepEntries === true;
-  if (!keepEntries) await releaseRoomEntriesStatement(db, roomId).run();
+  if (!keepEntries) await releaseRatedRoom(db, roomId);
   return { kind: "release", discard: progress.discard, deleted: progress.deleted, keepEntries };
 }

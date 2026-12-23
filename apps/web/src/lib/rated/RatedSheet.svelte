@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playingElsewhereMessage, playingRoomHref } from "#lib/room/playing-elsewhere.ts";
   import { goto } from "$app/navigation";
   import { onDestroy, onMount } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -149,6 +150,8 @@
           <p>レート戦は、ログインした人だけが遊べます。</p>
         {:else if view.type === "error"}
           <p>{queueMessages[view.reason]}</p>
+        {:else if view.type === "playing"}
+          <p>{playingElsewhereMessage}</p>
         {:else if view.type === "room"}
           <p>ルームへ移ります…</p>
         {:else if searching}
@@ -175,6 +178,9 @@
           <span class="visually-hidden">経った時間</span>
           {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
         </p>
+        {#if view.waitingRoom}<p class="hint">
+            相手が決まると、待っているルームの席は外れます
+          </p>{/if}
         {#if view.cpuFill && !view.paused}<p class="hint">
             {queue.fillAfterMs / 1000}秒たつと CPU と対局します
           </p>{/if}
@@ -184,6 +190,10 @@
     <SheetActions>
       {#if login}
         <Button variant="primary" size="large" href="/login" data-initial>ログインする</Button>
+      {:else if view.type === "playing"}
+        <Button variant="primary" size="large" href={playingRoomHref(view.roomId)}>
+          対局へ戻る
+        </Button>
       {:else if view.type === "start" || retryLabel}
         <Button variant="primary" size="large" onclick={search} data-initial>
           {retryLabel ?? "対戦相手を探す"}
