@@ -65,12 +65,18 @@ export async function mergeGuest(
   `;
   const args = [sourceId, targetId, now, guestHash, memberHash] as const;
   // 同じ batch 内で同じ条件を使う。削除の changes() は直前の統合記録の追加だけを数える。
-  const [, , insert] = await db.batch([
+  const [, , , insert] = await db.batch([
     db
       .prepare(`INSERT INTO account_favorite_games (account_id, game_id, created_at)
         SELECT ?2, game_id, created_at FROM account_favorite_games
         WHERE account_id = ?1 AND ${eligible}
         ON CONFLICT (account_id, game_id) DO NOTHING`)
+      .bind(...args),
+    db
+      .prepare(`INSERT INTO appearance_choices (account_id, family, choice, updated_at)
+        SELECT ?2, family, choice, updated_at FROM appearance_choices
+        WHERE account_id = ?1 AND ${eligible}
+        ON CONFLICT (account_id, family) DO NOTHING`)
       .bind(...args),
     db
       .prepare(`INSERT INTO account_suspensions (account_id, reason, starts_at, ends_at, admin_id)

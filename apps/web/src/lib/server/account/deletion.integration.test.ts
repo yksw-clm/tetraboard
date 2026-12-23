@@ -104,6 +104,9 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     .bind("00000000-0000-4000-8000-0000000000aa", source)
     .run();
   await env.DB.prepare("INSERT INTO account_favorite_games VALUES (?, 'shogi', 0)").bind(id).run();
+  await env.DB.prepare("INSERT INTO appearance_choices VALUES (?, 'shogi', 'clear', 0)")
+    .bind(id)
+    .run();
   await env.DB.batch([
     env.DB.prepare("INSERT INTO premium_customers VALUES (?, 'cus_deletion', 0)").bind(id),
     env.DB.prepare(
@@ -140,6 +143,7 @@ test("本人と統合元を退会させ、対局と通報の記録を残す", as
     "ratings",
     "feedback",
     "account_favorite_games",
+    "appearance_choices",
     "premium_customers",
     "premium_subscriptions",
     "account_suspensions",
@@ -420,6 +424,7 @@ test("内部 ID を持つ列は退会時の扱いを決めた一覧に載って�
     "account_suspensions.account_id", // アカウントの削除で連鎖して消す。
     "account_suspensions.admin_id", // 操作した管理者の ID は期限まで残す。
     "accounts.id",
+    "appearance_choices.account_id", // アカウントの削除で連鎖して消す。
     "avatar_images.account_id",
     "deleted_accounts.account_id",
     "feedback.account_id",

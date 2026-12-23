@@ -1,7 +1,13 @@
 import { expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
+import { pieces, wood } from "./assets";
+import LookFixture from "./LookFixture.test.svelte";
 import Board from "./Board.svelte";
 import HandStand from "./HandStand.svelte";
+
+function imageUrls(element: Element) {
+  return [...element.querySelectorAll("image")].map((image) => image.getAttribute("href"));
+}
 
 test("木目と駒を SVG で描き、マスの操作を座標で届ける", async () => {
   const square = vi.fn<(value: { x: number; y: number }) => void>();
@@ -10,7 +16,9 @@ test("木目と駒を SVG で描き、マスの操作を座標で届ける", asy
     onSquare: square,
   });
   const { container } = screen;
-  expect(container.querySelectorAll("image")).toHaveLength(2);
+  expect(
+    [...container.querySelectorAll("image")].map((image) => image.getAttribute("href")),
+  ).toEqual([wood, pieces]);
   expect(container.querySelector("svg svg")?.getAttribute("viewBox")).toBe("70 74 70 74");
   expect(container.querySelector("img")).toBeNull();
   await screen.getByRole("button", { name: "2, 3", exact: true }).click();
@@ -85,3 +93,36 @@ test.each([
     }
   },
 );
+
+test("盤と駒台は context の組に追従し、無地の組には木目を描かない", async () => {
+  const look = {
+    id: "sample",
+    pieces: `${pieces}?sample`,
+    board: `${wood}?sample`,
+    vars: {
+      "--c-wood": "red",
+      "--shogi-grid-width": "0.04",
+      "--shogi-rim-width": "0.05",
+      "--shogi-count-bg": "blue",
+      "--shogi-count-text": "white",
+    },
+  };
+  const screen = await render(LookFixture, { look });
+  const board = screen.container.querySelector<HTMLElement>(".shogi-board")!;
+  const stand = screen.container.querySelector(".stand")!;
+  expect(imageUrls(board)).toEqual([look.board, look.pieces]);
+  expect(imageUrls(stand)).toEqual([look.pieces]);
+  expect(getComputedStyle(stand).backgroundImage).toContain(look.board);
+  expect(getComputedStyle(board.querySelector(".grid:not(.rim)")!).strokeWidth).toBe("0.04px");
+  expect(getComputedStyle(board.querySelector(".rim")!).strokeWidth).toBe("0.05px");
+  expect(getComputedStyle(stand.querySelector("span")!).backgroundColor).toBe("rgb(0, 0, 255)");
+  expect(getComputedStyle(stand.querySelector("span")!).color).toBe("rgb(255, 255, 255)");
+
+  await screen.rerender({ look: { ...look, board: null, pieces } });
+  expect(imageUrls(board)).toEqual([pieces]);
+  expect(imageUrls(stand)).toEqual([pieces]);
+  for (const element of [board, stand]) {
+    expect(getComputedStyle(element).backgroundImage).toBe("none");
+    expect(getComputedStyle(element).backgroundColor).toBe("rgb(255, 0, 0)");
+  }
+});

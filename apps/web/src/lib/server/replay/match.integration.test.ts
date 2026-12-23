@@ -51,6 +51,9 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(merged),
     env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES ('spectator-premium', 0)"),
     env.DB.prepare(
+      "INSERT INTO appearance_choices VALUES ('spectator-premium', 'shogi', 'dark', 0)",
+    ),
+    env.DB.prepare(
       "INSERT INTO premium_subscriptions (subscription_id, account_id, status, plan, current_period_start, current_period_end, cancel_at_period_end, updated_at) VALUES ('sub_replay', 'spectator-premium', 'active', 'month', 0, ?, 1, 0)",
     ).bind(Date.now() + 60_000),
     env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(source, merged),
@@ -108,6 +111,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     events,
     viewerSeat: 0,
     viewerPremium: false,
+    appearance: { shogi: "standard" },
     advantageAccess: "hidden",
     placements: outcome.placements,
   });
@@ -116,6 +120,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
   expect(await loadPage(publicId, "spectator-premium").data).toMatchObject({
     viewerSeat: null,
     viewerPremium: true,
+    appearance: { shogi: "dark" },
     advantageAccess: "graph",
   });
   expect(await loadPage(publicId).data).toMatchObject({ viewerSeat: null, viewerPremium: false });

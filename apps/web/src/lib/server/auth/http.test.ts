@@ -646,3 +646,33 @@ test.each([
       .first(),
   ).toBeNull();
 });
+
+test.each([false, true])(
+  "統合先に組があるか（%s）に従いゲストの組を引き継ぐ",
+  async (hasChoice) => {
+    const { member, source, sessionCookie, mergeCookie } = await existingLogin(
+      `merge-appearance-${hasChoice}`,
+    );
+    const insert = db.prepare("INSERT INTO appearance_choices VALUES (?, 'shogi', ?, ?)");
+    await insert.bind(source.accountId, "clear", 1).run();
+    if (hasChoice) await insert.bind(member.accountId, "standard", 2).run();
+
+    const response = await runRoute(
+      request(mergePath, `${sessionCookie}; ${mergeCookie}`, "POST"),
+      merge,
+    );
+    expect(response.status).toBe(204);
+    const { results } = await db
+      .prepare("SELECT * FROM appearance_choices WHERE account_id IN (?, ?)")
+      .bind(source.accountId, member.accountId)
+      .all();
+    expect(results).toEqual([
+      {
+        account_id: member.accountId,
+        family: "shogi",
+        choice: hasChoice ? "standard" : "clear",
+        updated_at: hasChoice ? 2 : 1,
+      },
+    ]);
+  },
+);
