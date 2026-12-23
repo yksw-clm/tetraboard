@@ -2,11 +2,10 @@
   import PremiumNameSuffix from "@tetraboard/ui/PremiumNameSuffix";
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
   import FitText from "@tetraboard/ui/FitText";
-  import { providerLabels, type Account } from "#lib/auth.ts";
+  import type { Account } from "#lib/auth.ts";
   import ProfileEditor from "./ProfileEditor.svelte";
   import AccountAvatar from "#lib/shell/AccountAvatar.svelte";
   import CoverBand from "#lib/players/CoverBand.svelte";
-  import ProviderLogo from "#lib/shell/ProviderLogo.svelte";
   import { joinedMonth } from "./records";
   import type { HandleChange } from "#lib/profile/handle-quota.ts";
 
@@ -55,10 +54,6 @@
       </p>{/if}
     {#if account.state === "guest"}
       <p>ゲストで遊んでいます</p>
-    {:else}
-      {#each account.providers as provider (provider)}
-        <p><ProviderLogo {provider} /> {providerLabels[provider]} でログイン中</p>
-      {/each}
     {/if}
     <p>{createdAt === null ? `${total}局` : `${joinedMonth(createdAt)} ・ ${total}局`}</p>
   {/if}
@@ -111,13 +106,9 @@
     font-size: var(--fs-lobby-greeting);
   }
   p {
-    display: flex;
-    align-items: center;
-    gap: var(--s1);
     margin: 0;
     font-size: var(--fs-label);
     color: var(--c-mypage-profile-note);
-    --provider-logo-size: var(--fs-label);
   }
   a.login {
     margin-top: var(--s2);
