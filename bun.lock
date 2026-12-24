@@ -318,6 +318,7 @@
       "name": "@tetraboard/d1-restore",
       "dependencies": {
         "@tetraboard/account-deletion": "workspace:*",
+        "@tetraboard/match-tallies": "workspace:*",
       },
       "devDependencies": {
         "typescript": "^6.0.3",
