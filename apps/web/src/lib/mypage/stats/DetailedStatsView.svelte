@@ -158,7 +158,7 @@
           </li>
         {/each}
         {#if countOf(stats.results, "draw") > 0}
-          <li><span class="legend-dot" style:background="var(--c-chip)"></span>引き分け</li>
+          <li><span class="legend-dot" style:background="var(--c-mypage-draw)"></span>引き分け</li>
         {/if}
       </ul>
     {/if}
