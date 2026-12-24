@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { entryClosesAt } from "@tetraboard/tournament";
 import { beforeEach, expect, test } from "vitest";
 import { load as detailLoad } from "../../../routes/(app)/tournaments/[id]/+page.server.ts";
 import { load as listLoad } from "../../../routes/(app)/tournaments/+page.server.ts";
@@ -62,6 +63,11 @@ function legacy(
     );
 }
 
+function refreshTimes(offset: number) {
+  const startsAt = now + offset;
+  return [startsAt, entryClosesAt(startsAt, startsAt + 100), startsAt + 100];
+}
+
 function result(tournament: string, account: string, rank: number, units = 60) {
   return db
     .prepare("INSERT INTO legacy_tournament_results VALUES (?, ?, ?, ?, 3)")
@@ -111,6 +117,12 @@ test("開催中・結果待ち・次の 2 件・終了の一覧を振り分け�
     [103, "cancelled"],
     [104, "upcoming"],
   ]);
+  // 開いたままの一覧を読み直す時刻。中止と確定の回は入れない。
+  expect(data.refreshAt).toEqual([
+    ...refreshTimes(-1000),
+    ...refreshTimes(0),
+    ...refreshTimes(200),
+  ]);
   expect(data.history.map(({ number }) => number)).toEqual([107, 99, 106, 108]);
   expect(data.history[0]).toMatchObject({ cancelled: true, winner: null, people: null });
   expect(data.history[1]).toMatchObject({
@@ -157,6 +169,7 @@ test("詳細は番号で新版を優先し、次の中止でない回を読む",
       clock: "5分・切れ負け",
     },
     next: { number: 203 },
+    refreshAt: refreshTimes(100),
   });
 });
 
@@ -201,6 +214,7 @@ test("ページの応答を検索から外し、形式の違う番号と存在�
   const listEvent = {
     url: new URL("https://example.com/tournaments"),
     setHeaders,
+    depends: () => {},
   } as unknown as Parameters<typeof listLoad>[0];
   await listLoad(listEvent);
   expect(headers["X-Robots-Tag"]).toBe("noindex");

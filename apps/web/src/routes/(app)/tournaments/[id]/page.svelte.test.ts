@@ -35,6 +35,8 @@ const upcoming = {
   push: false,
   vapidPublicKey: null,
   boardTopic: 12,
+  now: Date.now(),
+  refreshAt: [],
   event: {
     number: 49,
     title: "第49回 四人将棋大会",
@@ -223,7 +225,7 @@ test("同じ大会の順位を読み直しても待ち合わせのカードを�
 });
 
 test.each(["upcoming", "finished", "cancelled"] as const)(
-  "%s ではページを自動で読み直さない",
+  "%s では 60 秒ごとにページを読み直さない",
   async (status) => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");

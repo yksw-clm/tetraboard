@@ -12,6 +12,8 @@ test("大会の詳細とさらに古い大会をリンクで開き、一覧を�
       suspension: null,
       bell: { unread: false },
       availableProviders: [],
+      now: Date.now(),
+      refreshAt: [],
       live: [],
       upcoming: [],
       game: "four-shogi",

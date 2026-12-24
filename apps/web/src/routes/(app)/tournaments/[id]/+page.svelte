@@ -13,6 +13,7 @@
   import TournamentCard from "#lib/tournaments/TournamentCard.svelte";
   import TournamentPush from "#lib/tournaments/TournamentPush.svelte";
   import TournamentShare from "#lib/tournaments/TournamentShare.svelte";
+  import { startBoundaryRefresh } from "#lib/tournaments/boundary-refresh.ts";
   import { pointsLabel } from "#lib/tournaments/display.ts";
   import type { PageData } from "./$types";
 
@@ -30,6 +31,15 @@
   function refresh() {
     if (document.visibilityState === "visible") void invalidate("tournament:detail");
   }
+
+  // 開いたままのページも、開始・受付の締め切り・終わりの時刻に読み直す（開始前に開いた人に「対局する」を出す）。
+  $effect(() =>
+    startBoundaryRefresh({
+      boundaries: data.version === "current" ? data.refreshAt : [],
+      serverNow: data.now,
+      refresh: () => invalidate("tournament:detail"),
+    }),
+  );
 
   $effect(() => {
     if (!provisional) return;
