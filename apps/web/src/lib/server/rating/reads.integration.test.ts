@@ -330,6 +330,52 @@ test("大会優勝は、レート戦を閉じているゲームでもゲーム�
   ]);
 });
 
+test("大会優勝は、新版の確定した大会の 1 位（同率も）を旧版の回数に足し、統合元の行も数える", async () => {
+  await db.batch([
+    db.prepare(
+      "INSERT INTO accounts VALUES ('wins-viewer', 0), ('wins-guest', 0), ('wins-other', 0)",
+    ),
+    db.prepare("INSERT INTO account_merges VALUES ('wins-guest', 'wins-viewer', 0)"),
+    db.prepare(`
+      INSERT INTO legacy_tournaments (id, name, game_id, starts_at, ends_at, finalized_at) VALUES
+        ('wins-old', '大会', 'four-shogi', NULL, NULL, 0)
+    `),
+    db.prepare(
+      "INSERT INTO legacy_tournament_results VALUES ('wins-old', 'wins-viewer', 1, 12, 1)",
+    ),
+    db.prepare(`
+      INSERT INTO tournaments
+        (id, number, game_id, kind, starts_at, ends_at, settings, finalized_at, created_at)
+      VALUES
+        ('tie', 901, 'four-shogi', 'special', 1, 2, '{}', 3, 0),
+        ('merged', 902, 'four-shogi', 'special', 2, 3, '{}', 4, 0),
+        ('second', 903, 'four-shogi', 'special', 3, 4, '{}', 5, 0),
+        ('guest-win', 904, 'four-reversi', 'special', 4, 5, '{}', 6, 0)
+    `),
+    db.prepare(`
+      INSERT INTO tournament_results
+        (tournament_id, account_id, rank, units, games, rank_sum, knockouts,
+         firsts, seconds, thirds, fourths)
+      VALUES
+        ('tie', 'wins-viewer', 1, 60, 1, 1, 0, 1, 0, 0, 0),
+        ('tie', 'wins-other', 1, 60, 1, 1, 0, 1, 0, 0, 0),
+        ('merged', 'wins-viewer', 1, 60, 1, 1, 0, 1, 0, 0, 0),
+        ('merged', 'wins-guest', 1, 60, 1, 1, 0, 1, 0, 0, 0),
+        ('second', 'wins-viewer', 2, 36, 1, 2, 0, 0, 1, 0, 0),
+        ('guest-win', 'wins-guest', 1, 60, 1, 1, NULL, 1, 0, 0, 0)
+    `),
+  ]);
+  expect(
+    readTournamentWins((await tournamentWinsStatement(db, "wins-viewer").all()).results),
+  ).toEqual([
+    { gameId: "four-reversi", wins: 1 },
+    { gameId: "four-shogi", wins: 3 },
+  ]);
+  expect(
+    readTournamentWins((await tournamentWinsStatement(db, "wins-other").all()).results),
+  ).toEqual([{ gameId: "four-shogi", wins: 1 }]);
+});
+
 test("レート戦を開いたゲームが一つもなくても、一覧と履歴の文を batch に入れられる", async () => {
   await seedRatings("shogi", [["closed-viewer", 1500, 5, true]]);
   vi.mocked(isRatedOpen).mockReturnValue(false);
@@ -349,6 +395,7 @@ test("レート戦を開いたゲームが一つもなくても、一覧と履�
 test.each([
   [rankingTopStatement, "shogi", "ratings_certified"],
   [tournamentWinsStatement, "viewer", "legacy_tournament_results_account"],
+  [tournamentWinsStatement, "viewer", "tournament_results_account"],
 ] as const)("%s は %s の読み取りに追加した索引を使う", async (statement, key, index) => {
   const explain = {
     prepare: (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`),
