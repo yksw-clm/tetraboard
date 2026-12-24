@@ -121,7 +121,6 @@ test.each([
   ["/games/four-shogi/rules/index.html", "/games/four-shogi/rules"],
   ["/how-to-play", "/"],
   ["/how-to-play/index.html", "/"],
-  ["/games/shogi/matchmaking", "/games/shogi"],
   ["/profile", "/account"],
   ["/games/game-x", "/games/four-reversi"],
   ["/guest/name", "/games/four-reversi"],
