@@ -1,11 +1,20 @@
+import { pieces } from "@tetraboard/shogi-ui/assets";
 import { createRawSnippet } from "svelte";
-import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { expect, test, vi } from "vitest";
+import { commands, page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { autoAvatar } from "#lib/profile/avatars.ts";
 import RoomStage from "./RoomStage.svelte";
 import type { GameView } from "./game-view";
 import type { Chair } from "./presentation";
+
+vi.mock(import("#lib/images/recovery.ts"), async (importOriginal) => {
+  const recovery = await importOriginal();
+  return {
+    ...recovery,
+    recoverImages: (options) => recovery.recoverImages({ ...options, delays: [10, 20, 40] }),
+  };
+});
 
 const view: GameView = {
   seatCount: 4,
@@ -141,4 +150,38 @@ test("盤のある画面が出ているあいだだけ、ページの金の枠�
   expect(document.documentElement.hasAttribute("data-ring-still")).toBe(true);
   await screen.unmount();
   expect(document.documentElement.hasAttribute("data-ring-still")).toBe(false);
+});
+
+test("駒が読めない間は盤を止め、ボタンで読み直せたら戻す", async () => {
+  await page.viewport(375, 548);
+  const url = new URL(pieces, location.href);
+  url.searchParams.set("t", "room-stage");
+  await commands.failRequests(url.href, 4);
+  try {
+    const status = createRawSnippet(() => ({ render: () => "<span></span>" }));
+    const board = createRawSnippet(() => ({
+      render: () =>
+        `<svg><image href="${url.href.replaceAll("&", "&amp;")}" width="20" height="20"></image></svg>`,
+    }));
+    const screen = await render(RoomStage, {
+      view: { ...view, board: { render: board } },
+      chairs,
+      serverTime: 0,
+      status,
+    });
+    const notice = screen.getByRole("status");
+    const boardBox = screen.container.querySelector(".board")!;
+    await expect.element(notice.getByText("駒の絵を読み込めませんでした")).toBeVisible();
+    expect(boardBox.hasAttribute("inert")).toBe(true);
+    const bounds = boardBox.getBoundingClientRect();
+    const overlay = notice.element().getBoundingClientRect();
+    expect(overlay.toJSON()).toEqual(bounds.toJSON());
+
+    await notice.getByRole("button", { name: "もう一度読み込む" }).click();
+    await expect.element(notice).not.toBeInTheDocument();
+    expect(boardBox.hasAttribute("inert")).toBe(false);
+    expect(await commands.requestCount(url.href)).toBe(5);
+  } finally {
+    await commands.stopFailing(url.href);
+  }
 });

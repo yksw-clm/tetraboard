@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recoverImages } from "#lib/images/recovery.ts";
   import Piece from "@tetraboard/shogi-ui/Piece";
   import type { Tactic } from "@tetraboard/four-shogi/tactics-table";
 
@@ -8,7 +9,7 @@
   const pad = 0.18;
 </script>
 
-<span class="mini" class:hidden={!tactic} aria-hidden="true">
+<span class="mini" {@attach recoverImages()} class:hidden={!tactic} aria-hidden="true">
   <svg viewBox={`0 0 ${9 + 2 * pad} ${rows + 2 * pad}`} aria-hidden="true">
     <rect width={9 + 2 * pad} height={rows + 2 * pad} rx=".25" class="wood" />
     <g transform={`translate(${pad} ${pad})`}>

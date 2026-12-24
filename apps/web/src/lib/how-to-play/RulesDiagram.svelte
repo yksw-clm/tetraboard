@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recoverImages } from "#lib/images/recovery.ts";
   import Board from "@tetraboard/shogi-ui/Board";
   import { provideShogiLook, standardLook } from "@tetraboard/shogi-ui/look";
   import CellBoard from "@tetraboard/stone-ui/CellBoard";
@@ -19,7 +20,7 @@
   const compass = $derived(diagram.type === "shogi" && diagram.compass);
 </script>
 
-<figure class:mini={crop}>
+<figure {@attach recoverImages()} class:mini={crop}>
   <div class="frame" class:compass data-rules-board>
     {#if compass && diagram.type === "shogi"}
       {#each sides as side, index (side)}

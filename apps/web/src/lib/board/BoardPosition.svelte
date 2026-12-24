@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recoverImages } from "#lib/images/recovery.ts";
   import Board from "@tetraboard/shogi-ui/Board";
   import { provideShogiLook, standardLook } from "@tetraboard/shogi-ui/look";
   import CellBoard from "@tetraboard/stone-ui/CellBoard";
@@ -9,7 +10,7 @@
   provideShogiLook(() => standardLook);
 </script>
 
-<div class="position" aria-hidden="true">
+<div class="position" {@attach recoverImages()} aria-hidden="true">
   {#if position.kind === "shogi"}
     <Board pieces={position.pieces} />
   {:else if position.kind === "reversi"}

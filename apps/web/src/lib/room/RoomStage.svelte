@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Button from "@tetraboard/ui/Button";
+  import { recoverImages, retryFailedImages, type ImageTrouble } from "#lib/images/recovery.ts";
   import { avatarImage } from "#lib/profile/avatars.ts";
   // oxlint-disable-next-line import/no-unassigned-import -- 帯の高さの値を読み込む。
   import "./layout.css";
@@ -132,6 +134,12 @@
     const chair = chairs[seatAt(seats.order, position[side])];
     return chair ? `${chairName(chair)}の駒台` : undefined;
   };
+  let imageTrouble = $state<ImageTrouble>("none");
+  // 盤の絵は盤の svg の直下にあり、駒の絵は駒ごとの svg の中にある。盤の絵が読めなくても、盤の色の上で指せる（ADR 0218）。
+  const recoverStageImages = recoverImages({
+    onChange: (trouble) => (imageTrouble = trouble),
+    optional: (image) => image.matches("[data-room-board] > svg > image"),
+  });
 </script>
 
 {#snippet card(position: number)}
@@ -203,7 +211,13 @@
   {/if}
 {/snippet}
 
-<main {inert} class={layoutClass} class:two-seats={twoSeats} class:no-panel={!panel}>
+<main
+  {@attach recoverStageImages}
+  {inert}
+  class={layoutClass}
+  class:two-seats={twoSeats}
+  class:no-panel={!panel}
+>
   <div class="stage" class:loading={!render}>
     {#each slots as slot (slot)}
       {#if slot === "board"}
@@ -212,11 +226,24 @@
           class:waiting
           class:placeholder={!render}
           data-room-board={!render ? "" : undefined}
+          inert={imageTrouble !== "none"}
           {@attach boardLayer}
         >
           {@render render?.()}
         </div>
         {#if lobby}<div class="lobby">{@render lobby()}</div>{/if}
+        {#if imageTrouble !== "none"}
+          <div class="image-trouble" role="status">
+            <div class="image-notice">
+              {#if imageTrouble === "loading"}
+                駒の絵を読み込んでいます
+              {:else}
+                <span>駒の絵を読み込めませんでした</span>
+                <Button size="small" onclick={retryFailedImages}>もう一度読み込む</Button>
+              {/if}
+            </div>
+          </div>
+        {/if}
       {:else if slot.endsWith("-card")}
         <div class={slot} data-room-card>{@render card(position[sideOf(slot)])}</div>
       {:else if panel}
@@ -265,6 +292,28 @@
   .board {
     width: var(--board-size);
     height: var(--board-size);
+  }
+  .image-trouble {
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: var(--board-size);
+    height: var(--board-size);
+    padding: var(--s2);
+    overflow: auto;
+    border-radius: var(--r-panel);
+    background: color-mix(in srgb, var(--c-surface) 48%, transparent);
+  }
+  .image-notice {
+    display: grid;
+    justify-items: center;
+    gap: var(--s2);
+    padding: var(--s3);
+    background: var(--c-surface);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-overlay);
+    font-size: var(--fs-small);
+    text-align: center;
   }
   .board.placeholder {
     border-radius: var(--r-panel);
@@ -390,7 +439,8 @@
       grid-area: 2 / 1;
       align-self: end;
     }
-    .board {
+    .board,
+    .image-trouble {
       grid-area: 2 / var(--board-column);
     }
     .lobby {
@@ -448,7 +498,7 @@
     .two-seats:not(.no-panel) .top-stand {
       grid-area: 2 / 1;
     }
-    .two-seats:not(.no-panel) :is(.board, .lobby) {
+    .two-seats:not(.no-panel) :is(.board, .lobby, .image-trouble) {
       grid-area: 3 / 1;
     }
     .two-seats:not(.no-panel) .bottom-stand {
@@ -561,7 +611,8 @@
       direction: ltr;
       grid-area: rs;
     }
-    .board {
+    .board,
+    .image-trouble {
       grid-area: bd;
     }
     .left-stand {
