@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { recoverImages } from "#lib/images/recovery.ts";
   import Piece from "@tetraboard/shogi-ui/Piece";
   import { provideShogiLook, shogiLook, shogiLookStyle } from "@tetraboard/shogi-ui/look";
 
@@ -8,6 +9,7 @@
 </script>
 
 <svg
+  {@attach recoverImages()}
   class="swatch"
   viewBox="0 0 3 2"
   aria-hidden="true"

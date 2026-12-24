@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import type { Page, Route } from "playwright";
 import { createServer } from "vite";
 import { defineBrowserCommand, playwright } from "@vitest/browser-playwright";
 import adapter from "@sveltejs/adapter-cloudflare";
@@ -12,6 +13,11 @@ import { clientErrorsScript } from "./src/vite/client-errors-script.ts";
 process.env.CLOUDFLARE_DEV_REGISTRY_PATH ??= fileURLToPath(
   new URL("../../.cloudflare/dev-registry", import.meta.url),
 );
+
+const requestFailures = new WeakMap<
+  Page,
+  Map<string, { count: number; handler: (route: Route) => Promise<void> }>
+>();
 
 export default defineConfig({
   plugins: [
@@ -47,8 +53,12 @@ export default defineConfig({
       },
     }),
   ],
-  // ブラウザと同じ origin から realtime の WebSocket につなぐ（ADR 0007）。
-  server: { proxy: { "/ws": { target: "http://localhost:5174", ws: true } } },
+  server: {
+    // SSR が出す共有画像を、ブラウザが画面の JS より先に読めるようにする（ADR 0218）。
+    fs: { allow: [fileURLToPath(new URL("../../packages", import.meta.url))] },
+    // ブラウザと同じ origin から realtime の WebSocket につなぐ（ADR 0007）。
+    proxy: { "/ws": { target: "http://localhost:5174", ws: true } },
+  },
   worker: { format: "es" },
   build: { sourcemap: process.env.TB_SOURCEMAP === "1" ? "hidden" : false },
   test: {
@@ -63,6 +73,28 @@ export default defineConfig({
             enabled: true,
             provider: playwright({ contextOptions: { ...browserContextOptions, hasTouch: true } }),
             commands: {
+              failRequests: defineBrowserCommand(async ({ page }, glob: string, times: number) => {
+                const failures = requestFailures.get(page) ?? new Map();
+                requestFailures.set(page, failures);
+                if (failures.has(glob)) throw new Error(`Already routing ${glob}`);
+                const entry = {
+                  count: 0,
+                  handler: (route: Route) =>
+                    ++entry.count <= times ? route.abort() : route.continue(),
+                };
+                failures.set(glob, entry);
+                await page.route(glob, entry.handler);
+              }),
+              requestCount: defineBrowserCommand(({ page }, glob: string) => {
+                return requestFailures.get(page)?.get(glob)?.count ?? 0;
+              }),
+              stopFailing: defineBrowserCommand(async ({ page }, glob: string) => {
+                const failures = requestFailures.get(page);
+                const entry = failures?.get(glob);
+                if (!entry) return;
+                await page.unroute(glob, entry.handler);
+                failures?.delete(glob);
+              }),
               checkPageCsp: defineBrowserCommand(async ({ context }) => {
                 // Vitest が import をテスト用に書き換えるので、画面は別の Vite で開く。
                 const server = await createServer({
