@@ -10,7 +10,7 @@ function mctsConfig(iterations: number): MctsSearchConfig {
   return {
     shape: "mcts",
     iterations,
-    work: iterations * 2_000,
+    work: iterations * 5_000,
     nodes: Math.max(4096, iterations * 16),
     exploration: 0.7,
     rankRewards: [1, 0.6, 0.3, 0],
@@ -71,7 +71,7 @@ export const ratedCandidates = {
     margin: 10,
     temperature: 3,
   },
-  M6: mctsConfig(60),
+  M6: mctsConfig(80),
   M7: mctsConfig(600),
 } as const satisfies Record<string, CpuSearchConfig | MctsSearchConfig>;
 

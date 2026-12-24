@@ -46,8 +46,8 @@ const expected = [
   {
     candidate: "M6",
     id: "four-reversi-rated-6-v1",
-    initial: [place(3, 5), 104_001, 60, 83],
-    middle: [place(5, 5), 33_960, 60, 100],
+    initial: [place(6, 3), 138_802, 80, 146],
+    middle: [place(1, 6), 45_386, 80, 191],
   },
   {
     candidate: "M7",
