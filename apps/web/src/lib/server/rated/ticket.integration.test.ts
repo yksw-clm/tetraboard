@@ -54,7 +54,7 @@ function setup(status: "playing" | "finished" | "none" = "none") {
 test("開いていないゲームと方式のないゲームはセッションを問わず 404", async () => {
   const { post } = setup();
   vi.mocked(isRatedOpen).mockReset();
-  expect((await post("shogi", null)).status).toBe(404);
+  expect((await post("reversi", null)).status).toBe(404);
   vi.mocked(isRatedOpen).mockReturnValue(true);
   expect((await post("gomoku", null)).status).toBe(404);
 });

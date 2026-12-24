@@ -172,6 +172,8 @@ function gameQuestions(
   }
 }
 
+const MAX_QUESTIONS = 5;
+
 export function gameIntro(gameId: LobbyGame["id"], options: { tournaments: boolean }): GameIntro {
   const game = lobbyGame(gameId)!;
   const rated = ratingSystem(game.id) !== null;
@@ -202,9 +204,11 @@ export function gameIntro(gameId: LobbyGame["id"], options: { tournaments: boole
         `「ルームを作る」でルームを作り、画面の上の「共有」から URL を送ります。友達は URL を開くだけで入れます。${emptySeats}`,
       ],
     },
-    ...gameQuestions(gameId, rated, tournament),
   ];
   const competition = competitionQuestion(game, rated, tournament);
+  // 1 ゲーム 5 問まで（ADR 0203 の決定 1）。レート戦や大会の問いが入るときは、ゲームの問いを後ろから減らす。
+  const room = MAX_QUESTIONS - questions.length - (competition ? 1 : 0);
+  questions.push(...gameQuestions(gameId, rated, tournament).slice(0, room));
   if (competition) questions.push(competition);
   return { name: game.name, lead: leads[gameId], questions };
 }

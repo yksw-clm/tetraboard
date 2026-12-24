@@ -92,3 +92,17 @@ test("四人リバーシはレート戦の質問を出し、大会を開いた�
   expect(closed.questions.at(-1)).toEqual({ question: "レート戦はありますか？", answer: [rated] });
   expect(JSON.stringify(closed)).not.toMatch(/大会|\/tournaments/);
 });
+
+test("将棋はレート戦の質問を出し、5 問に収めるためにゲームの問いを後ろから減らす", () => {
+  const { settings, fillAfterMs } = ratedQueueSettings.shogi;
+  const rated = `レート戦は、ログインした人どうしが${clockText(settings.timeControl)}で対局します。${fillAfterMs / 1000} 秒たっても相手が見つからないときは、CPU が入ります。`;
+  const { questions } = gameIntro("shogi", { tournaments: true });
+  expect(questions.map(({ question }) => question)).toEqual([
+    "登録しなくても遊べますか？",
+    "CPU の強さは選べますか？",
+    "友達と 2 人で遊ぶには？",
+    "持ち時間は選べますか？",
+    "レート戦はありますか？",
+  ]);
+  expect(questions.at(-1)?.answer).toEqual([rated]);
+});
