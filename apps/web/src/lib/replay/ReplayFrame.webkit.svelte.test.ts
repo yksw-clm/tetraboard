@@ -154,7 +154,7 @@ test("旧版の再生と結果では時計や CPU の強さを出さず、記録
     last: 1,
     go: () => {},
   });
-  const mark = screen.getByRole("banner").element().querySelector(".mobile-marks")!;
+  const mark = screen.getByRole("banner").element().querySelector<HTMLElement>(".mobile-marks")!;
   expect(mark.textContent).toContain("レート戦");
   await expect.element(mark).toBeVisible();
   expect(screen.getByText("CPU", { exact: true }).elements()).toHaveLength(2);
