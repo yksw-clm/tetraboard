@@ -1,22 +1,10 @@
 import type { Seat } from "@tetraboard/game-core";
 import { chooseCpuAction } from "../src/cpu/choose.ts";
 import type { FourReversiAction, FourReversiView } from "../src/game.ts";
-import {
-  chooseGuardedMcts,
-  chooseRatedCandidate,
-  ratedCandidates,
-} from "../src/rated-cpu/index.ts";
+import { chooseRatedCandidate, ratedCandidates } from "../src/rated-cpu/index.ts";
 import { resetWork, stopCountingWork } from "../src/work.ts";
-import { experiments } from "./experiments.ts";
 
-export const benchCandidates = {
-  ...ratedCandidates,
-  ...experiments,
-  L1: 1,
-  L2: 2,
-  L3: 3,
-  R: 0,
-} as const;
+export const benchCandidates = { ...ratedCandidates, L1: 1, L2: 2, L3: 3, R: 0 } as const;
 export type BenchCandidate = keyof typeof benchCandidates;
 
 export function isBenchCandidate(name: string): name is BenchCandidate {
@@ -42,8 +30,6 @@ export function chooseBenchCandidate(
       return { type: "place", ...move };
     }
     default:
-      if (Object.hasOwn(experiments, name))
-        return chooseGuardedMcts(view, seat, experiments[name]!, name, random).action;
-      return chooseRatedCandidate(view, seat, name as keyof typeof ratedCandidates, random);
+      return chooseRatedCandidate(view, seat, name, random);
   }
 }
