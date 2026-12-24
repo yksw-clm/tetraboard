@@ -7,8 +7,10 @@ import {
   ENGINE_MIN_BUDGET_MS,
   ENGINE_RETRY_DELAY_MS,
   ENGINE_RPC_MARGIN_MS,
+  ENGINE_WARM_WAIT_MS,
   EngineFailure,
   engineRatedCpu,
+  engineWarm,
   withEngineTiers,
 } from "../src/rated/engine.ts";
 import { fakeEngine } from "../src/rated/fake-engine.ts";
@@ -62,6 +64,59 @@ test("指定した段だけエンジンに回し、時間の引数を引き継�
   expect(engine).toHaveBeenCalledExactlyOnceWith("view", 0, request.tier, zero, context);
 });
 
+test("起こす要求を 1 回だけ送り、指定したサービスを使う", async () => {
+  const warm = vi.fn<EngineService["warm"]>(fakeEngine.warm);
+  const wake = engineWarm({ gameId: request.game, service: () => ({ ...fakeEngine, warm }) });
+  await expect(wake(request.tier)).resolves.toBeUndefined();
+  expect(warm).toHaveBeenCalledExactlyOnceWith({ v: 1, game: request.game, tier: request.tier });
+});
+
+test.each([
+  [
+    "同期の例外",
+    () => {
+      throw new Error("RPC");
+    },
+  ],
+  [
+    "非同期の例外",
+    async () => {
+      throw new Error("RPC");
+    },
+  ],
+  ["失敗の返り", async () => ({ ok: false, code: "unknown_tier" })],
+] satisfies [string, EngineService["warm"]][])("起こす要求の %s を飲み込む", async (_, run) => {
+  const warm = vi.fn<EngineService["warm"]>(run);
+  const wake = engineWarm({ gameId: request.game, service: () => ({ ...fakeEngine, warm }) });
+  await expect(wake(request.tier)).resolves.toBeUndefined();
+  expect(warm).toHaveBeenCalledTimes(1);
+});
+
+test("起こす要求が時間切れなら、やり直さずに終わる", async () => {
+  vi.useFakeTimers();
+  const warm = vi.fn<EngineService["warm"]>(() => new Promise(() => {}));
+  const wake = engineWarm({ gameId: request.game, service: () => ({ ...fakeEngine, warm }) });
+  const pending = wake(request.tier);
+  await Promise.all([
+    expect(pending).resolves.toBeUndefined(),
+    vi.advanceTimersByTimeAsync(ENGINE_WARM_WAIT_MS),
+  ]);
+  expect(warm).toHaveBeenCalledTimes(1);
+});
+
+test("エンジンの段が複数あっても最初の段で 1 回だけ起こす", async () => {
+  const warmEngine = vi.fn<(tierId: string) => void>();
+  const warm = vi.fn<(tierIds: readonly string[]) => void>();
+  const base = { tiers: [], choose: () => "local", warm };
+  const ratedCpu = withEngineTiers(base, ["high", "higher"], cpu(), warmEngine);
+  await ratedCpu.warm?.(["low", "higher", "high", "higher"]);
+  expect(warmEngine).toHaveBeenCalledExactlyOnceWith("higher");
+  expect(warm).not.toHaveBeenCalled();
+  await ratedCpu.warm?.(["low"]);
+  expect(warmEngine).toHaveBeenCalledTimes(1);
+  expect(warm).toHaveBeenCalledExactlyOnceWith(["low"]);
+});
+
 test("時間切れの 200 ms 後に同じ種でもう一度呼び、遅れて届いた手は使わない", async () => {
   vi.useFakeTimers();
   const late = Promise.withResolvers<Awaited<ReturnType<EngineService["choose"]>>>();
@@ -70,7 +125,7 @@ test("時間切れの 200 ms 後に同じ種でもう一度呼び、遅れて届
     .mockReturnValueOnce(late.promise)
     .mockResolvedValueOnce({ ok: true, move: "second" });
   const random = vi.fn<() => number>(zero);
-  const pending = cpu(() => ({ choose }))("view", 0, request.tier, random);
+  const pending = cpu(() => ({ ...fakeEngine, choose }))("view", 0, request.tier, random);
   await vi.advanceTimersByTimeAsync(ENGINE_FIRST_WAIT_MS + ENGINE_RETRY_DELAY_MS - 1);
   expect(choose).toHaveBeenCalledExactlyOnceWith(request);
   late.resolve({ ok: true, move: "third" });
@@ -88,7 +143,7 @@ test("時間切れの 200 ms 後に同じ種でもう一度呼び、遅れて届
 test("やり直しも時間切れなら試行回数を返す", async () => {
   vi.useFakeTimers();
   const choose = vi.fn<EngineService["choose"]>(() => new Promise(() => {}));
-  const pending = cpu(() => ({ choose }))("view", 0, request.tier, () => 0);
+  const pending = cpu(() => ({ ...fakeEngine, choose }))("view", 0, request.tier, () => 0);
   await Promise.all([
     expect(pending).rejects.toMatchObject(new EngineFailure("timeout", 2)),
     vi.advanceTimersByTimeAsync(ENGINE_BUDGET_MS),
@@ -99,7 +154,7 @@ test("やり直しも時間切れなら試行回数を返す", async () => {
 test("RPC の例外は 1 回だけやり直し、待ちは最大 3 秒", async () => {
   vi.useFakeTimers();
   const choose = vi.fn<EngineService["choose"]>().mockRejectedValue(new Error("RPC"));
-  const pending = cpu(() => ({ choose }))("view", 0, request.tier, () => 0);
+  const pending = cpu(() => ({ ...fakeEngine, choose }))("view", 0, request.tier, () => 0);
   await Promise.all([
     expect(pending).rejects.toMatchObject(new EngineFailure("unavailable", 2)),
     vi.advanceTimersByTimeAsync(ENGINE_RETRY_DELAY_MS),
@@ -116,16 +171,16 @@ test.each([
   const choose = vi
     .fn<() => Promise<unknown>>()
     .mockResolvedValue(response) as EngineService["choose"];
-  await expect(cpu(() => ({ choose }))("view", 0, request.tier, () => 0)).rejects.toMatchObject(
-    new EngineFailure(code, 1),
-  );
+  await expect(
+    cpu(() => ({ ...fakeEngine, choose }))("view", 0, request.tier, () => 0),
+  ).rejects.toMatchObject(new EngineFailure(code, 1));
   expect(choose).toHaveBeenCalledTimes(1);
 });
 
 test("時間が足りないときは呼ばず、下限ちょうどでは 100 ms を渡して再試行しない", async () => {
   vi.useFakeTimers();
   const choose = vi.fn<EngineService["choose"]>(() => new Promise(() => {}));
-  const select = cpu(() => ({ choose }));
+  const select = cpu(() => ({ ...fakeEngine, choose }));
   await expect(
     select("view", 0, request.tier, () => 0, { timeLimitMs: ENGINE_MIN_BUDGET_MS - 1 }),
   ).rejects.toMatchObject(new EngineFailure("no_time", 0));
@@ -139,17 +194,35 @@ test("時間が足りないときは呼ばず、下限ちょうどでは 100 ms 
   expect(choose).toHaveBeenCalledExactlyOnceWith({ ...request, timeLimitMs: 100 });
 });
 
-test("binding も偽のエンジンもなければ unavailable", async () => {
+test("サービスがなければ着手は unavailable になり、起こす要求は送らない", async () => {
   const bindings: { ENGINE_FAKE?: string } = env;
   const original = bindings.ENGINE_FAKE;
   delete bindings.ENGINE_FAKE;
+  const warm = vi.spyOn(fakeEngine, "warm");
   try {
     await expect(cpu()("view", 0, request.tier, () => 0)).rejects.toMatchObject(
       new EngineFailure("unavailable", 0),
     );
+    await expect(engineWarm({ gameId: request.game })(request.tier)).resolves.toBeUndefined();
+    expect(warm).not.toHaveBeenCalled();
   } finally {
+    warm.mockRestore();
     if (original !== undefined) bindings.ENGINE_FAKE = original;
   }
+});
+
+test("偽のエンジンは起こす要求の版と ID を確かめる", async () => {
+  const input = { v: 1, game: request.game, tier: request.tier } as const;
+  expect(await fakeEngine.warm(input)).toEqual({ ok: true });
+  expect(await fakeEngine.warm({ ...input, tier: "" })).toEqual({
+    ok: false,
+    code: "invalid_request",
+  });
+  const invalidVersion = { ...input, v: 2 } as unknown as typeof input;
+  expect(await fakeEngine.warm(invalidVersion)).toEqual({
+    ok: false,
+    code: "unsupported_version",
+  });
 });
 
 const maxMove = "x".repeat(32);

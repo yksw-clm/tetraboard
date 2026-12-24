@@ -24,6 +24,13 @@ function isMoveList(value: unknown, min: number): value is string[] {
 }
 
 export const fakeEngine: EngineService = {
+  async warm(input) {
+    const request: unknown = input;
+    if (!isRecord(request)) return { ok: false, code: "invalid_request" };
+    if (request.v !== 1) return { ok: false, code: "unsupported_version" };
+    if (!isId(request.game) || !isId(request.tier)) return { ok: false, code: "invalid_request" };
+    return { ok: true };
+  },
   async choose(input) {
     const request: unknown = input;
     if (!isRecord(request)) return { ok: false, code: "invalid_request" };

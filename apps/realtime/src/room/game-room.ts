@@ -312,6 +312,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   #alarmAt: number | null | undefined;
   #alarmStartedAt: number | null = null;
   #cpuThoughtInAlarm = false;
+  #ratedCpuWarmRequested = false;
   readonly #closedSockets = new WeakSet<WebSocket>();
   readonly #messageLimits = new WeakMap<WebSocket, MessageLimitState>();
   #lastMessageLimitLog: number | null = null;
@@ -892,6 +893,7 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       const next = updateCountdown(starting, startCtx.now);
       this.ctx.storage.sql.exec("UPDATE room SET starts_at = ? WHERE id = 1", next.startsAt);
       this.#room = next;
+      this.#warmOnCountdown(room, next);
     }
     this.#broadcast();
   }
@@ -1070,7 +1072,30 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
       }
       return next;
     });
+    this.#warmOnCountdown(room, this.#room);
     return true;
+  }
+
+  #warmOnCountdown(previous: LoadedRoom | null, room: LoadedRoom): void {
+    const { ratedCpu } = room.game;
+    if (
+      this.#ratedCpuWarmRequested ||
+      previous?.startsAt != null ||
+      room.startsAt === null ||
+      ratedCpu?.warm === undefined
+    )
+      return;
+    const tierIds = room.seats.flatMap((seat) => {
+      const tierId = seat?.kind === "cpu" ? ratedCpuTierId(seat.level) : null;
+      return tierId === null ? [] : [tierId];
+    });
+    if (tierIds.length === 0) return;
+    this.#ratedCpuWarmRequested = true;
+    this.ctx.waitUntil(
+      Promise.resolve()
+        .then(() => ratedCpu.warm?.(tierIds))
+        .catch(() => {}),
+    );
   }
 
   #liveConnections(room: LoadedRoom, now: number): LiveConnection<WebSocket>[] {
@@ -2102,6 +2127,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
         }
       });
       this.#room = savedRoom;
+      if (write.kind === "create") this.#ratedCpuWarmRequested = false;
+      this.#warmOnCountdown(previous, savedRoom);
       if (write.kind === "create" && room.fixed === null) this.#recordUsage(roomCreated(room));
       if (write.kind === "seat" && room.fixed === null)
         this.#recordUsage(roomSeated(previous, room, write.occupant));
