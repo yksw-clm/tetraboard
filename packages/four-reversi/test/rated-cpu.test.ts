@@ -1,3 +1,4 @@
+import { ratedCpu as cpu } from "@tetraboard/four-reversi/rated-cpu";
 import { ratedCpuProblems, seededRandom } from "@tetraboard/game-core";
 import { expect, test, vi } from "vitest";
 import { play } from "../bench/game.ts";
@@ -11,7 +12,6 @@ import { ratedCpuRatings } from "../src/rated-cpu/ratings.ts";
 import { readWork } from "../src/work.ts";
 import { applyAll, board, lastEmpty, moveEvents, place, spectator, withBoard } from "./helpers.ts";
 
-const cpu = fourReversi.ratedCpu!;
 const expected = [
   {
     candidate: "A",
@@ -73,7 +73,7 @@ if (paired.done) throw new Error("ダブルスの初期局面がありません"
 const doubles = paired.value;
 
 test("公開の 7 段の ID は順番どおりで、名前と基準の値がある", () => {
-  expect(ratedCpuProblems(fourReversi)).toEqual([]);
+  expect(ratedCpuProblems({ ...fourReversi, ratedCpu: cpu })).toEqual([]);
   expect(cpu.tiers).toEqual(expected.map(({ id }) => ({ id, rating: ratedCpuRatings[id] })));
   for (const { id } of cpu.tiers) {
     expect(ratedCpuNames[id]).toBeTruthy();

@@ -1,10 +1,10 @@
+import { chooseRatedCandidate, ratedCandidates, ratedCpu } from "@tetraboard/four-shogi/rated-cpu";
 import { seededRandom } from "@tetraboard/game-core";
 import { expect, test } from "vitest";
 import { chooseDeepWithWork } from "../src/cpu/deep.ts";
 import { createDeepScratch } from "../src/cpu/fast/evaluate.ts";
 import { sides } from "../src/engine/types.ts";
 import { fourShogi } from "../src/index.ts";
-import { chooseRatedCandidate, ratedCandidates } from "../src/rated-cpu/index.ts";
 import { ratedCpuNames } from "../src/rated-cpu/names.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
 import { fixture } from "./fixture.ts";
@@ -138,11 +138,11 @@ test.each([
   "公開の段 $number は $candidate の読みで指す",
   ({ number, candidate, rating, name }) => {
     const id = `four-shogi-rated-${number}-v1`;
-    expect(fourShogi.ratedCpu!.tiers).toContainEqual({ id, rating });
+    expect(ratedCpu.tiers).toContainEqual({ id, rating });
     expect(ratedCpuNames[id]).toBe(name);
     const state = winningPosition();
     const view = fourShogi.view(state, viewer);
-    const action = fourShogi.ratedCpu!.choose(view, 2, id, seededRandom(0));
+    const action = ratedCpu.choose(view, 2, id, seededRandom(0));
     expect(action).toEqual(chooseRatedCandidate(view, 2, candidate, seededRandom(0)));
     expect(action).toEqual(
       chooseDeepWithWork(view, 2, ratedCandidates[candidate], seededRandom(0)).action,

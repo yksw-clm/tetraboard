@@ -24,7 +24,6 @@ import {
   type Square,
 } from "./board.ts";
 import { chooseCpuAction, type CpuLevel, type CpuLevels } from "./cpu/choose.ts";
-import { ratedCpu } from "./rated-cpu/index.ts";
 import {
   activeSeats,
   colors,
@@ -251,7 +250,6 @@ export const fourReversi = defineGame<
   automaticEvents,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "skill",
-  ratedCpu,
   cpu: { levels: [1, 2, 3] satisfies CpuLevels, choose: chooseCpuAction },
   defaultSettings,
   parseSettings,

@@ -1,6 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { fourShogi } from "@tetraboard/four-shogi";
+import { ratedCpu } from "@tetraboard/four-shogi/rated-cpu";
 import type { CreateTournamentRoomInput, GameRoomRpc, RoomResult } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
 import { START_SWITCH_NAME } from "../src/start-switch.ts";
@@ -110,7 +111,7 @@ test("大会を作る入力を検査し、同じ入力で作り直しても期�
   expect(await room.createTournament(input)).toEqual(failure("match_start_paused"));
   await startSwitch().resume();
 
-  const tier = fourShogi.ratedCpu?.tiers[0];
+  const tier = ratedCpu.tiers[0];
   assert(tier !== undefined);
   const shogi = {
     ...input,

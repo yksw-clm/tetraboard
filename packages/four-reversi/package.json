@@ -8,6 +8,7 @@
     "./replay": "./src/replay.ts",
     "./game": "./src/game.ts",
     "./settings": "./src/settings.ts",
+    "./rated-cpu": "./src/rated-cpu/index.ts",
     "./rated-cpu-names": "./src/rated-cpu/names.ts",
     "./rated-cpu-ratings": "./src/rated-cpu/ratings.ts"
   },

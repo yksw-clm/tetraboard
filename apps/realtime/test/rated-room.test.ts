@@ -3,6 +3,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { fourReversi } from "@tetraboard/four-reversi";
 import { fourShogi } from "@tetraboard/four-shogi";
+import { ratedCpu } from "@tetraboard/four-shogi/rated-cpu";
 import { gomoku } from "@tetraboard/gomoku";
 import { publicSkillRating } from "@tetraboard/rating/public";
 import type { CreateRatedRoomInput, GameRoomRpc, RatedSeatInput } from "@tetraboard/realtime-api";
@@ -98,7 +99,7 @@ test("控えは公開値だけを出し、席の手動操作を断る", async ()
   vi.useFakeTimers({ toFake: ["Date"] });
   const { room, input } = fixture("rated-skill", fourShogi);
   const [human] = humans(1, 4);
-  const tier = fourShogi.ratedCpu?.tiers[0];
+  const tier = ratedCpu.tiers[0];
   assert(human?.kind === "human" && tier !== undefined);
   const cpu = { kind: "cpu", tierId: tier.id } as const;
   const seats: readonly RatedSeatInput[] = [human, cpu, cpu, cpu];
