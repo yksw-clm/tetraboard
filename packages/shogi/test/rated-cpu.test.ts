@@ -43,11 +43,11 @@ test.each(tiers)(
       const view = at(ply);
       const seat = seatFor(view);
       const action = ratedCpu.choose(view, seat, id, seededRandom(130));
-      const work = readWork();
       expect(view.legalActions).toContainEqual(action);
       expect(ratedCpu.choose(view, seat, id, seededRandom(130))).toEqual(action);
-      expect(readWork()).toBe(work);
-      expect(work).toBeLessThanOrEqual(ratedCandidates[candidate].work);
+      const replay = chooseRatedCandidate(view, seat, candidate, seededRandom(130));
+      expect(replay.action).toEqual(action);
+      expect(replay.work > ratedCandidates[candidate].work && replay.depth !== 1).toBe(false);
     }
   },
 );
@@ -89,17 +89,40 @@ test("他に合法な手があるときは千日手で負ける手を選ばな�
 
 test("仕事が尽きると直前の深さまでの結果を返す", () => {
   const view = at(40);
-  const budget = 2500;
+  const seat = seatFor(view);
+  const first = chooseRated(
+    view,
+    seat,
+    { ...ratedCandidates.E, depth: 1 },
+    evaluate,
+    seededRandom(130),
+  );
+  const budget = first.work + 2500;
   const choice = chooseRated(
     view,
-    seatFor(view),
+    seat,
     { ...ratedCandidates.E, work: budget },
     evaluate,
     seededRandom(130),
   );
-  expect(view.legalActions).toContainEqual(choice.action);
-  expect(choice.depth).toBeLessThan(ratedCandidates.E.depth);
+  expect(choice.action).toEqual(first.action);
+  expect(choice.depth).toBe(1);
   expect(choice.work).toBe(readWork());
   expect(choice.work).toBeGreaterThan(budget * 0.9);
   expect(choice.work).toBeLessThanOrEqual(budget);
+});
+
+test("仕事の上限が 1 でも初段を読み切り、千日手で負ける手を避ける", () => {
+  const view = at(0);
+  const seat = seatFor(view);
+  const loss = view.legalActions[0]!;
+  const repeated: ShogiView = { ...view, repetitionActions: [{ action: loss, outcome: "loss" }] };
+  const first = chooseRated(repeated, seat, { ...ratedCandidates.E, depth: 1 }, evaluate, () => 0);
+  const limited = chooseRated(repeated, seat, { ...ratedCandidates.E, work: 1 }, evaluate, () => 0);
+
+  expect(view.legalActions).toContainEqual(limited.action);
+  expect(limited.action).not.toEqual(loss);
+  expect(limited.depth).toBe(1);
+  expect(limited.action).toEqual(first.action);
+  expect(limited.work).toBeGreaterThan(1);
 });
