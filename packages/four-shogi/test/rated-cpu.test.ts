@@ -7,6 +7,7 @@ import { readWork } from "../src/engine/work.ts";
 import { fourShogi, type FourShogiView } from "../src/index.ts";
 import { ratedCandidates } from "../src/rated-cpu/index.ts";
 import { ratedCpuNames } from "../src/rated-cpu/names.ts";
+import { ratedCpuRatings } from "../src/rated-cpu/ratings.ts";
 import { initial } from "./cpu-helpers.ts";
 import { fixture } from "./helpers.ts";
 
@@ -21,8 +22,12 @@ test("レート戦の段の表が正しく、未知の ID は例外になる", (
   expect(() => choose(view, 2, "four-shogi-rated-1-v2", seededRandom(0))).toThrow(Error);
 });
 
-test("レート戦の段のすべての ID に名前がある", () => {
-  for (const { id } of tiers) expect(ratedCpuNames[id]).toBeTruthy();
+test("レート戦の段のすべての ID に名前と基準のレートがある", () => {
+  for (const { id, rating } of tiers) {
+    expect(ratedCpuNames[id]).toBeTruthy();
+    expect(ratedCpuRatings[id]).toBeTypeOf("number");
+    expect(ratedCpuRatings[id]).toBe(rating);
+  }
 });
 
 function select(view: FourShogiView, seat: number, candidate: (typeof candidates)[number]) {

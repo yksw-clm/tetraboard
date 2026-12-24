@@ -56,6 +56,7 @@
       {view}
       publicId={record.publicId}
       endedAt={record.endedAt}
+      rated={record.rated}
       showClock={record.origin === "room"}
       {position}
       {step}

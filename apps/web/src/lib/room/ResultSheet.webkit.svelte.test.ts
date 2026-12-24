@@ -250,3 +250,71 @@ test("375px の結果シートで 4 つのバッジの文を項目の途中で�
     fetch.mockRestore();
   }
 });
+
+function replayPlayer(name: string): Chair {
+  return {
+    kind: "other",
+    avatar: { kind: "preset", id: autoAvatar(name) },
+    connected: true,
+    name,
+    host: false,
+  };
+}
+
+test("レート戦の棋譜は結果シートにレートを出し、375×548 で四人分の行が収まる", async () => {
+  await page.viewport(375, 548);
+  const chairs: Chair[] = [
+    replayPlayer("WWWWWWWWWWWWWWWWW"),
+    replayPlayer("ながいなまえのぷれいやーながいなまえのぷれいやーながいなまえのぷれいやー"),
+    { kind: "cpu", level: { rated: "four-shogi-rated-5-v1" }, name: "カコイ" },
+    replayPlayer("ゲスト0004"),
+  ];
+  const screen = await render(ResultSheet, {
+    keyboard: false,
+    outcome: {
+      detail: null,
+      placements: chairs.map((_, seat) => ({ seat, rank: seat + 1 })),
+    },
+    reason: "最後まで残ったプレイヤーの勝ちです。",
+    draw: false,
+    notes: new Map([
+      [1, "投了"],
+      [2, "詰み"],
+      [3, "詰み"],
+    ]),
+    chairs,
+    ownSeat: 1,
+    close: vi.fn<() => void>(),
+    replayRated: {
+      excluded: false,
+      seats: [
+        { kind: "change", games: 3, before: 1500, after: 1521 },
+        { kind: "change", games: 6, before: 1612, after: 1598 },
+        { kind: "cpu", rating: 1512 },
+        { kind: "change", games: 8, before: 1400, after: 1415 },
+      ],
+    },
+  });
+  const dialog = screen.getByRole("dialog", { name: "対局終了" });
+  await expect.element(dialog.getByRole("heading", { name: /レート戦/ })).toBeVisible();
+  await expect.element(dialog.getByText("認定中 3/5局")).toBeVisible();
+  await expect.element(dialog.getByText("1612 →")).toBeVisible();
+  await expect.element(dialog.getByText("1598")).toBeVisible();
+  await expect.element(dialog.getByText("−14")).toBeVisible();
+  await expect.element(dialog.getByText("1512")).toBeVisible();
+  await expect.poll(() => dialog.element().getBoundingClientRect().bottom).toBe(548);
+  const rows = dialog.getByRole("listitem").elements();
+  expect(rows).toHaveLength(4);
+  for (const row of rows) {
+    const box = row.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(548);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(375);
+  }
+  await expect.element(dialog.getByText("+15")).toHaveClass("up");
+
+  await screen.rerender({ replayRated: { excluded: true, seats: [null, null, null, null] } });
+  await expect.element(dialog.getByText("この対局はレートに入りませんでした")).toBeVisible();
+  await expect.element(dialog.getByText("1598")).not.toBeInTheDocument();
+});

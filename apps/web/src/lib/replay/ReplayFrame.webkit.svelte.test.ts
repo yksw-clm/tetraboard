@@ -115,6 +115,7 @@ test("旧版の再生と結果では時計や CPU の強さを出さず、記録
     endedAt: 0,
     view,
     showClock: false,
+    rated: { seats: null, excluded: false },
     profiles: new Map([
       [
         "0",
@@ -153,6 +154,9 @@ test("旧版の再生と結果では時計や CPU の強さを出さず、記録
     last: 1,
     go: () => {},
   });
+  const mark = screen.getByRole("banner").element().querySelector<HTMLElement>(".mobile-marks")!;
+  expect(mark.textContent).toContain("レート戦");
+  await expect.element(mark).toBeVisible();
   expect(screen.getByText("CPU", { exact: true }).elements()).toHaveLength(2);
   await expect.element(screen.getByText("05:00")).not.toBeInTheDocument();
   await expect.element(screen.getByText("Lv3")).not.toBeInTheDocument();
@@ -160,6 +164,7 @@ test("旧版の再生と結果では時計や CPU の強さを出さず、記録
 
   await screen.getByRole("button", { name: "結果" }).click();
   const result = screen.getByRole("dialog");
+  await expect.element(result.getByRole("heading", { name: /レート戦/ })).toBeVisible();
   expect(result.getByText("CPU", { exact: true }).elements()).toHaveLength(2);
   await expect.element(result.getByText("Lv3")).not.toBeInTheDocument();
   await expect.element(result.getByRole("button", { name: "夕凪" })).not.toBeInTheDocument();

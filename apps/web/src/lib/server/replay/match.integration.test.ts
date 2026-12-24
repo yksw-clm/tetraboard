@@ -117,6 +117,7 @@ test("公開棋譜を読み、本人・統合元・観戦者の席を区別し�
     events,
     viewerSeat: 0,
     viewerPremium: false,
+    rated: null,
     premium: false,
     canSave: true,
     appearance: { shogi: "standard", reversi: "standard", gomoku: "standard" },
@@ -231,7 +232,7 @@ test("対局を出どころなしで書くと room になり、知らない値�
   ).rejects.toThrow("CHECK constraint failed");
 });
 
-test("レート戦の CPU の段を含む棋譜を読み出す", async () => {
+test("レート戦を開いていないゲームの棋譜には印だけ出す", async () => {
   const key = "replay-rated";
   await env.DB.batch([
     env.DB.prepare(`
@@ -245,10 +246,83 @@ test("レート戦の CPU の段を含む棋譜を読み出す", async () => {
     env.DB.prepare("INSERT INTO match_events VALUES (?, '[]')").bind(key),
   ]);
   await expect(loadPage("012345678b").data).resolves.toMatchObject({
+    rated: { seats: null, excluded: false },
     players: [
       { kind: "human", playerId: member },
       { kind: "cpu", level: { rated: "r1" } },
     ],
+  });
+});
+
+test("公開棋譜は統合前の席 ID でレートを引き、見る人によらず同じ値を返す", async () => {
+  const key = "replay-rated-four";
+  const ratedId = "012345678d";
+  const deleted = "replay-deleted";
+  const ratedTarget = "replay-rated-merged";
+  const ratedSource = "replay-rated-source";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO accounts (id, created_at) VALUES (?, 0)").bind(ratedTarget),
+    env.DB.prepare("INSERT INTO account_merges VALUES (?, ?, 0)").bind(ratedSource, ratedTarget),
+    env.DB.prepare("INSERT INTO deleted_accounts VALUES (?, 0)").bind(deleted),
+    env.DB.prepare(`
+      INSERT INTO matches (id, public_id, game_id, rules_version, settings, seat_count, started_at, ended_at, outcome_detail, rated)
+      VALUES (?, ?, 'four-shogi', ?, ?, 4, 0, 1, '{}', 1)
+    `).bind(key, ratedId, fourShogi.rulesVersion, JSON.stringify(fourShogi.defaultSettings)),
+    env.DB.prepare(`
+      INSERT INTO match_players (match_id, seat, kind, account_id, cpu_level, rank)
+      VALUES (?, 0, 'human', ?, NULL, 4), (?, 1, 'human', ?, NULL, 1),
+        (?, 2, 'cpu', NULL, '{"rated":"four-shogi-rated-5-v1"}', 2),
+        (?, 3, 'human', ?, NULL, 3)
+    `).bind(key, ratedSource, key, deleted, key, key, member),
+    env.DB.prepare(`
+      INSERT INTO rating_changes
+        (match_id, account_id, game_id, games, rating_before, rating_after, created_at)
+      VALUES (?, ?, 'four-shogi', 6, 27.241, 26.961, 1),
+        (?, ?, 'four-shogi', 3, 25, 25.41, 1)
+    `).bind(key, ratedSource, key, deleted),
+    env.DB.prepare("INSERT INTO match_events VALUES (?, '[]')").bind(key),
+  ]);
+
+  const trips = countD1Trips();
+  const rated = {
+    excluded: false,
+    seats: [
+      { kind: "change", before: 1612, after: 1598, games: 6 },
+      { kind: "change", before: 1500, after: 1521, games: 3 },
+      { kind: "cpu", rating: 1512 },
+      null,
+    ],
+  };
+  try {
+    await expect(loadPage(ratedId, ratedTarget).data).resolves.toMatchObject({
+      viewerSeat: 0,
+      rated,
+    });
+    expect(trips()).toBe(1);
+    await expect(loadPage(ratedId).data).resolves.toMatchObject({ viewerSeat: null, rated });
+    expect(trips()).toBe(2);
+  } finally {
+    vi.restoreAllMocks();
+  }
+  await expect(loadPage(ratedId, "spectator").data).resolves.toMatchObject({ rated });
+
+  for (const level of ['{"rated":"constructor"}', '{"legacy":"3"}', "1"]) {
+    await env.DB.prepare("UPDATE match_players SET cpu_level = ? WHERE match_id = ? AND seat = 2")
+      .bind(level, key)
+      .run();
+    await expect(loadPage(ratedId).data).resolves.toMatchObject({
+      rated: { excluded: false, seats: [...rated.seats.slice(0, 2), null, null] },
+    });
+  }
+  await env.DB.prepare("UPDATE matches SET rating_exclusion = 'cpu_fallback' WHERE id = ?")
+    .bind(key)
+    .run();
+  await expect(loadPage(ratedId).data).resolves.toMatchObject({
+    rated: { excluded: true, seats: [null, null, null, null] },
+  });
+  await env.DB.prepare("UPDATE matches SET origin = 'legacy' WHERE id = ?").bind(key).run();
+  await expect(loadPage(ratedId).data).resolves.toMatchObject({
+    rated: { excluded: false, seats: null },
   });
 });
 

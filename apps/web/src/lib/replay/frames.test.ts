@@ -63,6 +63,7 @@ function recordWithPass(): ReplayRecord {
     endedAt: 20,
     viewerSeat: 1,
     viewerPremium: false,
+    rated: null,
     origin: "room",
     placements: outcome.placements,
     events,

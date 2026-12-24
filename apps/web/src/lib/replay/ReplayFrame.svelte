@@ -21,6 +21,8 @@
   import AppearanceDialog from "#lib/appearance/AppearanceDialog.svelte";
   import { appearanceFamily } from "#lib/appearance/families.ts";
   import { useCurrentAppearance } from "#lib/appearance/current.svelte.ts";
+  import RatedMark from "@tetraboard/ui/RatedMark";
+  import type { ReplayRated } from "./record";
   import RoomHeader from "#lib/room/RoomHeader.svelte";
   import RoomStage from "#lib/room/RoomStage.svelte";
   import type { ReplayPosition, ReplayStep } from "./frames";
@@ -31,6 +33,7 @@
   let {
     publicId,
     endedAt,
+    rated = null,
     showClock = true,
     view,
     position,
@@ -43,6 +46,7 @@
   }: {
     publicId: string;
     endedAt: number;
+    rated?: ReplayRated | null;
     showClock?: boolean;
     view: GameView;
     profiles?: ReadonlyMap<string, PlayerProfile>;
@@ -233,6 +237,8 @@
   {#if asideTab === graphTab}{@render graphPanel(false)}{/if}
 {/snippet}
 
+{#snippet marks()}<RatedMark />{/snippet}
+
 <div class="room" class:play={!!playGame} style={view.look} class:graph-open={graphOpen}>
   <RoomHeader
     appearance={family && appearance?.canSave
@@ -253,6 +259,7 @@
     shareAriaLabel={copied ? "URL をコピーしました" : "共有"}
     rightLabel="対局の再生"
     mobileSubtitle="対局の再生"
+    marks={rated ? marks : undefined}
   />
   {#if playGame}
     <section class="play-bar" aria-label="このゲームを遊ぶ">
@@ -294,6 +301,7 @@
 
 {#if resultOpen && canShowResult && result && snapshot.outcome}
   <ResultSheet
+    replayRated={rated ?? undefined}
     playerLinks="same-tab"
     keyboard={resultKeyboard}
     outcome={snapshot.outcome}
