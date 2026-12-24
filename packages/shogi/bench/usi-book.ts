@@ -1,5 +1,7 @@
 import {
   appendJsonLine,
+  bookMargin,
+  BOOK_TEMPERATURE,
   engineSpec,
   numberArg,
   openUsi,
@@ -33,8 +35,9 @@ try {
     }
     if (moves.length >= maxPly || !candidates.length) continue;
     const best = candidates[0]!.score;
-    const kept = candidates.filter(({ score }) => score >= best - 60 && Math.abs(score) < 3000);
-    const weights = kept.map(({ score }) => Math.exp((score - best) / 25));
+    const margin = bookMargin(moves.length);
+    const kept = candidates.filter(({ score }) => score >= best - margin && Math.abs(score) < 3000);
+    const weights = kept.map(({ score }) => Math.exp((score - best) / BOOK_TEMPERATURE));
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     kept.forEach(({ move }, index) => {
       const next = (reach * weights[index]!) / total;

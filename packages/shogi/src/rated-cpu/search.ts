@@ -282,9 +282,10 @@ export function searchRoot(
   // 根: 最善から margin の内にある手は、点を正しく求める。
   let current: RootScore[] = rootMoves.map((move) => ({ move, score: 0 }));
   let completed = 0;
-  setWorkLimit(config.work);
   try {
     for (let depth = 1; depth <= config.depth; depth++) {
+      // 1 段目は仕事の上限の外で読み切る。読み切れないと、点のない手から選ぶことになる。
+      setWorkLimit(depth === 1 ? Infinity : config.work);
       const next: RootScore[] = [];
       let best = -INF;
       for (const { move } of current) {

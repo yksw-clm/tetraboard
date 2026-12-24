@@ -2,16 +2,10 @@ import { writeFileSync } from "node:fs";
 import { createInitialState } from "../src/engine/game.ts";
 import { SearchPosition } from "../src/cpu/position.ts";
 import { stopCountingWork } from "../src/work.ts";
-import { numberArg, readJsonLines, usiToMove, type BookSample } from "./usi.ts";
+import { bookMargin, BOOK_TEMPERATURE, readJsonLines, usiToMove, type BookSample } from "./usi.ts";
 
-const [
-  input,
-  out = new URL("../src/rated-cpu/book-data.ts", import.meta.url),
-  marginS = "60",
-  temperatureS = "25",
-] = process.argv.slice(2);
-const margin = numberArg(marginS, "margin", 0, false);
-const temperature = numberArg(temperatureS, "temperature", Number.MIN_VALUE, false);
+const [input, out = new URL("../src/rated-cpu/book-data.ts", import.meta.url)] =
+  process.argv.slice(2);
 stopCountingWork();
 const initialPosition = { ...createInitialState(), turn: "south" as const };
 const entries = new Map<string, { hash: number; check: number; moves: [number, number][] }>();
@@ -25,12 +19,12 @@ for (const { moves, candidates } of readJsonLines<BookSample>(input)) {
   const best = candidates[0]!.score;
   if (Math.abs(best) >= 3000) continue;
   const kept = candidates
-    .filter((c) => c.score >= best - margin)
+    .filter((c) => c.score >= best - bookMargin(moves.length))
     .map(
       (c) =>
         [
           usiToMove(c.move),
-          Math.max(1, Math.round(255 * Math.exp((c.score - best) / temperature))),
+          Math.max(1, Math.round(255 * Math.exp((c.score - best) / BOOK_TEMPERATURE))),
         ] as [number, number],
     );
   entries.set(key, { hash: position.hash, check: position.checkHash, moves: kept });

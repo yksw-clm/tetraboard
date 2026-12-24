@@ -88,7 +88,9 @@ function loss(from: number, to: number) {
   }
   return total / Math.max(1, to - from);
 }
-console.log("start validation", loss(0, validation).toFixed(5));
+let bestLoss = loss(0, validation);
+let best = Float64Array.from(weights);
+console.log("start validation", bestLoss.toFixed(5));
 const lr = Number(process.env.LR ?? 1);
 const batch = 2048;
 let step = 0;
@@ -127,13 +129,19 @@ for (let epoch = 0; epoch < epochs; epoch++) {
       touched[w] = 0;
     }
   }
-  console.log("epoch", epoch, "validation", loss(0, validation).toFixed(5));
+  const current = loss(0, validation);
+  console.log("epoch", epoch, "validation", current.toFixed(5));
+  // 検証の損失がいちばん小さかった巡の重みを残す。
+  if (current < bestLoss) {
+    bestLoss = current;
+    best = Float64Array.from(weights);
+  }
 }
-const bytes = Buffer.alloc(weights.length * 2);
-weights.forEach((weight, offset) => bytes.writeInt16LE(Math.round(weight), offset * 2));
+const bytes = Buffer.alloc(best.length * 2);
+best.forEach((weight, offset) => bytes.writeInt16LE(Math.round(weight), offset * 2));
 writeFileSync(
   out,
   `// 生成したファイル。手で直さない（packages/shogi/bench/tune-eval.ts）。\n` +
-    `// 重み ${weights.length} 個（Int16、リトルエンディアン）。\n` +
+    `// 重み ${best.length} 個（Int16、リトルエンディアン）。\n` +
     `export const weightData =\n  "${bytes.toString("base64")}";\n`,
 );

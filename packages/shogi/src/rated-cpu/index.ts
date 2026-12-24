@@ -18,7 +18,7 @@ export const evaluate = (position: SearchPosition) =>
 
 const strong = {
   depth: 64,
-  work: 3_000_000,
+  work: 1_500_000,
   quiescence: 8,
   nullMove: true,
   reductions: true,
@@ -31,12 +31,12 @@ const strong = {
   openingTemperature: 12,
 } as const satisfies TierConfig;
 
-// 段ごとの設定。弱い段は読みの深さか仕事を減らし、最善に近い手から広く選ぶ（ADR 0219）。
+// 段ごとの設定。弱い段は読みの深さと静止探索の手数を減らし、最善に近い手から広く選ぶ（ADR 0219）。
 export const ratedCandidates = {
-  A: { ...strong, depth: 1, margin: 150, temperature: 60, bookPlies: 4 },
-  B: { ...strong, depth: 2, margin: 60, temperature: 25, bookPlies: 8 },
-  C: { ...strong, depth: 3, margin: 30, temperature: 12, bookPlies: 12 },
-  D: { ...strong, work: 1_000_000, margin: 10, temperature: 4 },
+  A: { ...strong, depth: 1, quiescence: 2, margin: 150, temperature: 60, bookPlies: 4 },
+  B: { ...strong, depth: 1, quiescence: 4, margin: 150, temperature: 60, bookPlies: 4 },
+  C: { ...strong, depth: 2, margin: 60, temperature: 25, bookPlies: 8 },
+  D: { ...strong, depth: 3, margin: 150, temperature: 60, bookPlies: 12 },
   E: strong,
 } as const satisfies Record<string, TierConfig>;
 

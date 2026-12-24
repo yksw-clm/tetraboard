@@ -44,6 +44,10 @@ export function usiToMove(move: string): number {
 }
 
 export type Candidate = { move: string; score: number };
+/** 定跡に残す手の、最善からの幅（cp）。最初の 4 手は広く残して、初手から散らす。 */
+export const bookMargin = (ply: number) => (ply < 4 ? 150 : 60);
+/** 定跡の手の重みの温度（cp）。重みは exp((点 - 最善) / 温度)。 */
+export const BOOK_TEMPERATURE = 25;
 export type BookSample = { moves: string[]; reach: number; candidates: Candidate[] };
 export type GameSample = {
   seed: number;

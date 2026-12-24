@@ -22,4 +22,4 @@ node packages/shogi/bench/build-book.ts analysis.jsonl
 - `rated-timing.ts` はレート戦 CPU の対局から 50 局面を取り、各段・各局面で空回し 1 回と計測 5 回を行う。平均・p95・最大の時間と、平均・最大の仕事を出す。
 - `usi-games.ts` と `usi-book.ts` は、同じ設定と出力先で再実行すると続きから進む。設定を変えるときは出力先も変える。
 - `tune-eval.ts` は入力ファイルをカンマ区切りで複数指定できる。後続の引数は出力先、点数の比重（既定 0.5）、学習の巡数（8）、局面数の上限（1,500,000）、初期重みの JSON。出力先の既定は `src/rated-cpu/weight-data.ts`。
-- `build-book.ts` の後続の引数は出力先、最善手からの点数の幅（既定 60）、温度（25）。出力先の既定は `src/rated-cpu/book-data.ts`。
+- `build-book.ts` の後続の引数は出力先（既定は `src/rated-cpu/book-data.ts`）。残す手の幅と重みの温度は `usi-book.ts` と同じ（`usi.ts` の `bookMargin` と `BOOK_TEMPERATURE`）。
