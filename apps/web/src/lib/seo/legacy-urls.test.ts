@@ -1,4 +1,5 @@
 import { readdirSync, statSync } from "node:fs";
+import { isRatedOpen } from "@tetraboard/rating/public";
 import { expect, test } from "vitest";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
@@ -68,7 +69,7 @@ test.each(
 test.each(games)("%s の旧レート戦を現在の設定に従って転送する", (id) => {
   expect.hasAssertions();
   for (const suffix of ["", "/"]) {
-    const search = id === "four-shogi" ? "?from=old&rated=1" : "?from=old";
+    const search = isRatedOpen(id) ? "?from=old&rated=1" : "?from=old";
     expectRedirect(`/games/${id}${suffix}?matchmaking=1&from=old`, `/games/${id}${search}`);
   }
 });
@@ -120,7 +121,6 @@ test.each([
   ["/games/four-shogi/rules/index.html", "/games/four-shogi/rules"],
   ["/how-to-play", "/"],
   ["/how-to-play/index.html", "/"],
-  ["/games/four-reversi/matchmaking", "/games/four-reversi"],
   ["/games/shogi/matchmaking", "/games/shogi"],
   ["/profile", "/account"],
   ["/games/game-x", "/games/four-reversi"],

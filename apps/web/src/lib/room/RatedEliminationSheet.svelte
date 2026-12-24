@@ -31,7 +31,7 @@
     {#if rank !== undefined}<div class="rank">{rank}<small>位</small></div>{/if}
     <div class="notice">
       <strong>レートは、対局が終わると決まります</strong>
-      <p>残りの {remaining} 人が指しています。観戦を続けると、終わったときに結果を出します。</p>
+      <p>残りの {remaining} 人で対局中です。観戦を続けると、終わったときに結果を出します。</p>
     </div>
     <p>
       {gameName}のレート戦には、この対局が終わってから並べます。ほかのゲームのレート戦には、すぐ並べます。
