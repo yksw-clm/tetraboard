@@ -26,6 +26,7 @@ import {
   type MoveError,
   type MoveRecord,
   type Position,
+  type ShogiAction as EngineAction,
   type ShogiState as EngineState,
   type Side,
 } from "./engine/types.ts";
@@ -65,7 +66,27 @@ export type ShogiView = PublicState<ShogiState> & {
   readonly checks: Readonly<Record<Side, boolean>>;
   readonly impasseAvailable: boolean;
   readonly declaration: ReturnType<typeof declarationStatus> | null;
+  /** 指すと同じ局面が 4 回目になって対局が終わる手と、手番の側から見た結果。 */
+  readonly repetitionActions: readonly RepetitionAction[];
 };
+
+export type RepetitionAction = {
+  readonly action: PlayAction;
+  readonly outcome: "win" | "draw" | "loss";
+};
+
+// 3 回出た局面がなければ、どの手も 4 回目にならないので、手を試さない。
+function repetitionActions(state: EngineState, legal: readonly EngineAction[]): RepetitionAction[] {
+  const side = state.turn;
+  if (side === null || !Object.values(state.repetitions).some(({ count }) => count >= 3)) return [];
+  return legal.flatMap((action) => {
+    const result = applyAction(state, side, action);
+    const ended = result.ok ? result.state.result : null;
+    if (ended?.reason !== "repetition" && ended?.reason !== "perpetual_check") return [];
+    const outcome = ended.winner === null ? "draw" : ended.winner === side ? "win" : "loss";
+    return [{ action: fromEngine(action), outcome }];
+  });
+}
 
 export interface ShogiOutcomeDetail {
   readonly reason: GameResult["reason"];
@@ -284,10 +305,12 @@ export const shogiRules = defineGame<ShogiTypes, "shogi">({
   view: (state) => {
     const { repetitions: _repetitions, lastMove, ...rest } = state;
     const active = state.sides !== null && state.turn !== null;
+    const legal = active ? getLegalActions(state) : [];
     return {
       ...rest,
       lastMove: lastMove === null ? null : { ...lastMove, action: fromEngine(lastMove.action) },
-      legalActions: active ? getLegalActions(state).map(fromEngine) : [],
+      legalActions: legal.map(fromEngine),
+      repetitionActions: repetitionActions(state, legal),
       checks: getCheckState(state),
       impasseAvailable: canProposeImpasse(state),
       declaration: active ? declarationStatus(state, state.turn) : null,

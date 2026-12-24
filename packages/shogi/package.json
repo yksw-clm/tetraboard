@@ -8,7 +8,10 @@
     "./adjudication": "./src/engine/adjudication.ts",
     "./board": "./src/engine/board.ts",
     "./rules": "./src/rules.ts",
-    "./settings": "./src/settings.ts"
+    "./settings": "./src/settings.ts",
+    "./rated-cpu": "./src/rated-cpu/index.ts",
+    "./rated-cpu-names": "./src/rated-cpu/names.ts",
+    "./rated-cpu-ratings": "./src/rated-cpu/ratings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
