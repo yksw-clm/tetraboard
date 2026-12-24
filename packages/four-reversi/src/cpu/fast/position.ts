@@ -175,7 +175,7 @@ export class FastPosition {
     return this.#moves(seat);
   }
 
-  play(square: number) {
+  play(square: number, nextMoves?: Uint8Array): number {
     const seat = this.turn;
     if (seat === null || this.board[square] !== -1) throw new Error("速い盤の着手が不正です");
     // 戻す仕事も先に確保し、上限で止まったときも盤を戻せるようにする。
@@ -202,30 +202,32 @@ export class FastPosition {
     this.empty--;
     this.#scratch.mobility.fill(-1, this.#ply * 4, (this.#ply + 1) * 4);
     try {
-      this.#resolve(seat);
+      return this.#resolve(seat, nextMoves);
     } catch (error) {
       this.undo();
       throw error;
     }
   }
 
-  #resolve(seat: Seat) {
+  #resolve(seat: Seat, nextMoves?: Uint8Array): number {
     this.turn = null;
     if (this.empty === 0) {
       this.#end = boardFull;
-      return;
+      return 0;
     }
     const color = this.#scratch.colorIndex[seat]!;
     for (let step = 1; step <= seats.length; step++) {
       const next = this.order[(color + step) % seats.length]!;
       if (!this.active[next]) continue;
-      if (this.#moves(next) > 0) {
+      const count = this.#moves(next, nextMoves);
+      if (count > 0) {
         this.turn = next;
-        return;
+        return count;
       }
       this.#passed |= 1 << next;
     }
     this.#end = allPassed;
+    return 0;
   }
 
   undo() {
@@ -275,4 +277,14 @@ export class FastPosition {
     }
     return rank;
   }
+}
+
+export function isSoloWin(position: FastPosition, root: Seat): boolean {
+  return (
+    position.turn === null &&
+    seats.every(
+      (seat) =>
+        seat === root || !position.active[seat] || position.counts[seat]! < position.counts[root]!,
+    )
+  );
 }

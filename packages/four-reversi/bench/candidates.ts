@@ -3,7 +3,7 @@ import { chooseCpuAction } from "../src/cpu/choose.ts";
 import type { FourReversiAction, FourReversiView } from "../src/game.ts";
 import { chooseRatedCandidate, ratedCandidates } from "../src/rated-cpu/index.ts";
 import { resetWork, stopCountingWork } from "../src/work.ts";
-import { chooseGuardedDeep } from "../src/rated-cpu/index.ts";
+import { chooseGuardedDeep, chooseGuardedMcts } from "../src/rated-cpu/index.ts";
 import { experiments } from "./experiments.ts";
 
 export const benchCandidates = {
@@ -39,8 +39,12 @@ export function chooseBenchCandidate(
       return { type: "place", ...move };
     }
     default:
-      if (Object.hasOwn(experiments, name))
-        return chooseGuardedDeep(view, seat, experiments[name]!, name, random).action;
+      if (Object.hasOwn(experiments, name)) {
+        const config = experiments[name]!;
+        return config.shape === "mcts"
+          ? chooseGuardedMcts(view, seat, config, name, random).action
+          : chooseGuardedDeep(view, seat, config, name, random).action;
+      }
       return chooseRatedCandidate(view, seat, name as keyof typeof ratedCandidates, random);
   }
 }

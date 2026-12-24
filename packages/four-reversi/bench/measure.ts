@@ -11,9 +11,17 @@ export function measureCpu(view: FourReversiView, seat: number, level: CpuLevel)
   }));
 }
 
+type MeasuredSearch = ReturnType<typeof readSearchProgress> & {
+  iterations?: number;
+  nodes?: number;
+};
+
 export function measureAction(
   choose: (random: () => number) => unknown,
-  readProgress = () => ({ work: readWork(), search: readSearchProgress() }),
+  readProgress: () => { work: number; search: MeasuredSearch } = () => ({
+    work: readWork(),
+    search: readSearchProgress(),
+  }),
 ) {
   choose(seededRandom(0));
   return Array.from({ length: 5 }, (_, run) => {

@@ -91,8 +91,11 @@ test.each(cases)("$mode Lv$level 種 $seed の全合法手と連続着手が規�
     );
     for (const action of view.legalMoves) {
       const after = advance({ type: "place", ...action });
-      single.play(indexOf(action));
+      const nextCount = single.play(indexOf(action), moves);
       compare(single, after);
+      expect(Array.from(moves.subarray(0, nextCount))).toEqual(
+        fourReversi.view(after, spectator).legalMoves.map(indexOf),
+      );
       single.undo();
       if (after.end?.reason === "all_passed") allPassed++;
     }

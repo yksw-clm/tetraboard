@@ -8,9 +8,11 @@ import {
   defaultDeepWeights,
 } from "../src/cpu/fast/evaluate.ts";
 import { FastPosition } from "../src/cpu/fast/position.ts";
+import { createMctsScratch } from "../src/cpu/mcts.ts";
 import { fourReversi, type FourReversiView } from "../src/index.ts";
 import {
   chooseGuardedDeep,
+  chooseGuardedMcts,
   chooseRatedCandidate,
   ratedCandidates,
 } from "../src/rated-cpu/index.ts";
@@ -243,4 +245,83 @@ test("終局の評価は同率の順位点を平均し、2 位以下の順位も
   expect([0, 1, 2, 3].map((seat) => createDeepEvaluator(seat, defaultDeepWeights)(fast))).toEqual([
     65_000, 65_000, -30_040, -100_120,
   ]);
+});
+
+const smallMcts = { ...ratedCandidates.M1, iterations: 32 };
+
+test("候補 M1 は初期局面で手、試行数、仕事、ノードが種で決まる", () => {
+  const { view, seat } = positions[0]!;
+  const choice = chooseGuardedMcts(view, seat, smallMcts, "M1", seededRandom(9));
+  expect(choice).toMatchObject({
+    action: place(3, 5),
+    iterations: 32,
+    work: 55_628,
+    nodes: 51,
+    mismatch: false,
+  });
+  expect(chooseGuardedMcts(view, seat, smallMcts, "M1", seededRandom(9))).toEqual(choice);
+  expect(Object.values(createMctsScratch(64)).every((field) => ArrayBuffer.isView(field))).toBe(
+    true,
+  );
+});
+
+test.each([
+  { label: "中盤", ...positions[1]! },
+  { label: "終盤", ...positions[2]! },
+  { label: "脱落後", ...dropped },
+])("候補 M1 は $label で合法な手を選ぶ", ({ view, seat }) => {
+  const choice = chooseGuardedMcts(view, seat, smallMcts, "M1", seededRandom(9));
+  expect(view.legalMoves).toContainEqual({ x: choice.action?.x, y: choice.action?.y });
+  expect(choice.work).toBeLessThanOrEqual(smallMcts.work);
+});
+
+test("候補 M1 は終盤を読み切る探索に切り替え、ダブルスでは D と同じ手を返す", () => {
+  const end = positions[2]!;
+  const choice = chooseGuardedMcts(end.view, end.seat, smallMcts, "M1", seededRandom(9));
+  expect(choice).toMatchObject({ iterations: 0, nodes: 0, endgame: "complete" });
+  const { view, seat } = paired.value;
+  expect(chooseRatedCandidate(view, seat, "M1", seededRandom(9))).toEqual(
+    chooseRatedCandidate(view, seat, "D", seededRandom(9)),
+  );
+});
+
+test("候補 M1 は仕事・ノードを使い切った試行の途中でも合法手を返す", () => {
+  const { view, seat } = positions[0]!;
+  const workBound = chooseGuardedMcts(
+    view,
+    seat,
+    { ...smallMcts, work: 3_000 },
+    "M1",
+    seededRandom(9),
+  );
+  const nodeBound = chooseGuardedMcts(
+    view,
+    seat,
+    { ...smallMcts, nodes: 12 },
+    "M1",
+    seededRandom(9),
+  );
+  expect(workBound.work).toBeLessThanOrEqual(3_000);
+  expect(workBound.iterations).toBeLessThan(smallMcts.iterations);
+  expect(nodeBound.nodes).toBeLessThanOrEqual(12);
+  expect(nodeBound.iterations).toBeLessThan(smallMcts.iterations);
+  for (const { action } of [workBound, nodeBound])
+    expect(view.legalMoves).toContainEqual({ x: action?.x, y: action?.y });
+});
+
+test("候補 M1 は速い盤の合法手が規則とずれたときに D で指す", () => {
+  const { view, seat } = positions[0]!;
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const moves = vi.spyOn(FastPosition.prototype, "legalMoves").mockReturnValueOnce(0);
+  try {
+    const fallback = chooseRatedCandidate(view, seat, "D", seededRandom(9));
+    expect(chooseGuardedMcts(view, seat, smallMcts, "M1", seededRandom(9))).toMatchObject({
+      action: fallback,
+      mismatch: true,
+    });
+    expect(logged).toHaveBeenCalledOnce();
+  } finally {
+    moves.mockRestore();
+    logged.mockRestore();
+  }
 });

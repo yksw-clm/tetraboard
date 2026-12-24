@@ -4,7 +4,7 @@ import type { FourReversiAction, FourReversiView } from "../game.ts";
 import { seats } from "../turn.ts";
 import { squareWeights } from "./choose.ts";
 import { createDeepEvaluator, type DeepWeights } from "./fast/evaluate.ts";
-import { boardSize, FastPosition, FastWork, fastWorkLimit } from "./fast/position.ts";
+import { boardSize, FastPosition, FastWork, fastWorkLimit, isSoloWin } from "./fast/position.ts";
 
 export type DeepSearchConfig = {
   readonly shape: "deep";
@@ -226,15 +226,7 @@ export function chooseDeepWithWork(
       const square = rootMoves.squares[scored]!;
       rootMoves.scores[scored] = readMove(position, square, root, () => {
         const score = evaluate(position);
-        if (
-          position.turn === null &&
-          seats.every(
-            (seat) =>
-              seat === root ||
-              !position.active[seat] ||
-              position.counts[seat]! < position.counts[root]!,
-          )
-        ) {
+        if (isSoloWin(position, root)) {
           rootMoves.owners[scored] = 1;
           wins++;
         }
