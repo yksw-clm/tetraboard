@@ -70,6 +70,15 @@ function current(row: CurrentRow, now: number) {
 
 export type CurrentTournament = ReturnType<typeof current>;
 
+/**
+ * 開いたままのページを読み直す時刻（開始・受付の締め切り・終わり）。終わった回と中止の回は時刻で変わらない。
+ */
+function refreshTimes(rows: readonly CurrentRow[]): number[] {
+  return rows
+    .filter((row) => row.cancelled_at === null && row.finalized_at === null)
+    .flatMap((row) => [row.starts_at, entryClosesAt(row.starts_at, row.ends_at), row.ends_at]);
+}
+
 function legacy(row: LegacyRow, now: number) {
   return {
     number: row.number,
@@ -169,9 +178,13 @@ export async function readTournaments(db: D1Database, params: URLSearchParams, n
     (row) => row.number,
   );
   const historyRows = archive!.results as HistoryRow[];
+  const liveRows = live!.results as CurrentRow[];
+  const upcomingRows = upcoming!.results as CurrentRow[];
   return {
-    live: (live!.results as CurrentRow[]).map((row) => current(row, now)),
-    upcoming: (upcoming!.results as CurrentRow[]).map((row) => current(row, now)),
+    now,
+    refreshAt: refreshTimes([...liveRows, ...upcomingRows]),
+    live: liveRows.map((row) => current(row, now)),
+    upcoming: upcomingRows.map((row) => current(row, now)),
     games: (games!.results as { game_id: string }[]).map((row) => row.game_id),
     game,
     more: count < MAX_COUNT && historyRows.length > count ? count + PAGE_SIZE : null,
@@ -269,6 +282,7 @@ export async function readTournament(
     version: "current" as const,
     event,
     ...summary,
+    refreshAt: refreshTimes([currentRow]),
     entryClosesAt:
       event.status === "running" ? entryClosesAt(currentRow.starts_at, currentRow.ends_at) : null,
   };

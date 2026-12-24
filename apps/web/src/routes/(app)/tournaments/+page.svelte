@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invalidate } from "$app/navigation";
   import Button from "@tetraboard/ui/Button";
   import ChoiceChip from "@tetraboard/ui/ChoiceChip";
   import GreenBand from "@tetraboard/ui/GreenBand";
@@ -9,9 +10,18 @@
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import PlayerName from "#lib/tournaments/PlayerName.svelte";
   import TournamentCard from "#lib/tournaments/TournamentCard.svelte";
+  import { startBoundaryRefresh } from "#lib/tournaments/boundary-refresh.ts";
   import type { PageData } from "./$types";
 
   let { data }: { data: PageData } = $props();
+  // 開いたままの一覧も、開始・受付の締め切り・終わりの時刻に読み直し、「次の大会」から「開催中」へ移す。
+  $effect(() =>
+    startBoundaryRefresh({
+      boundaries: data.refreshAt,
+      serverNow: data.now,
+      refresh: () => invalidate("tournament:list"),
+    }),
+  );
   const filters = $derived(data.games.flatMap((id) => lobbyGame(id) ?? []));
 
   function href(game: string | null, count?: number) {
