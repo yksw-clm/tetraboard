@@ -281,6 +281,7 @@
   {@const hand = game?.discardedHands?.[playerSide] ?? game?.hands[playerSide]}
   <HandStand
     {angle}
+    eliminated={game?.eliminations.some(({ side }) => side === playerSide)}
     slots={handOrder.map((kind) => ({
       kind,
       name: pieceNames[kind]!,

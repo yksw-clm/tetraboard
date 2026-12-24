@@ -350,6 +350,27 @@ test.each([
   },
 );
 
+test("脱落した人の駒台の持ち駒は、盤上の駒と同じく薄くする", async () => {
+  const screen = await render(RoomView, { roomId: "abc" });
+  transport.snapshot?.(
+    {
+      ...playing,
+      game: {
+        ...playing.game,
+        // 持ち主ごとに歩の枚数を変えて、どの駒台かを見分ける
+        hands: { west: { pawn: 1 }, south: { pawn: 2 }, north: { pawn: 3 }, east: { pawn: 4 } },
+        eliminations: [{ side: "north", reason: "resigned", rank: 4 }],
+      },
+    },
+    0,
+  );
+  await expect.element(screen.getByRole("button", { name: "歩 3枚" })).toBeVisible();
+  const opacity = (name: string) =>
+    getComputedStyle(screen.getByRole("button", { name }).element()).opacity;
+  expect(opacity("歩 3枚")).toBe("0.6");
+  for (const name of ["歩 1枚", "歩 2枚", "歩 4枚"]) expect(opacity(name)).toBe("1");
+});
+
 test("全員の合意で終局すると引き分けとして表示する", async () => {
   const screen = await render(RoomView, { roomId: "abc" });
   transport.snapshot?.(

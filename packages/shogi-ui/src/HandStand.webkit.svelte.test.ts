@@ -89,3 +89,67 @@ test.each([
     expect(gap[edge as keyof typeof gap]).toBeCloseTo(7, 0);
   },
 );
+
+// 枚数の印の大きさと位置は、コンテナクエリの単位と calc で決まるので、描いた位置で確かめる。
+async function drawCount(width: number, height: number, angle: number, handSize?: string) {
+  const screen = await render(HandStand, {
+    angle,
+    slots: [
+      { kind: "pawn", name: "歩", count: 12 },
+      { kind: "silver", name: "銀", count: 1 },
+      { kind: "gold", name: "金", count: 1 },
+      { kind: "rook", name: "飛車", count: 1 },
+    ],
+  });
+  Object.assign(screen.container.style, { width: `${width}px`, height: `${height}px` });
+  if (handSize) screen.container.style.setProperty("--hand-size", handSize);
+  const box = screen.container.querySelector(".box")!.getBoundingClientRect();
+  const button = screen.getByRole("button", { name: "歩 12枚" }).element();
+  const piece = button.getBoundingClientRect();
+  const mark = button.querySelector("span")!;
+  const rect = mark.getBoundingClientRect();
+  const text = document.createRange();
+  text.selectNodeContents(mark);
+  return {
+    piece: Math.round(piece.width * 10) / 10,
+    size: Math.round(rect.height * 10) / 10,
+    right: Math.round((rect.right - piece.right) * 10) / 10,
+    left: Math.round((rect.left - piece.left) * 10) / 10,
+    inside: [...screen.container.querySelectorAll("button span")].every((item) => {
+      const r = item.getBoundingClientRect();
+      return r.left >= box.left && r.right <= box.right;
+    }),
+    // 2 けたの数も印の丸の中に収まる（字の幅 ≦ 印の幅 − 枠 2px × 2）
+    fits: text.getBoundingClientRect().width <= rect.width - 4 + 0.5,
+  };
+}
+
+test("スマホの低い画面の駒台（駒 26px）では、印を駒の右の外へ 4px ずらして字にかけない", async () => {
+  // 375x548 の四人将棋の駒台の大きさ
+  expect(await drawCount(137, 32, 0, "26px")).toMatchObject({
+    piece: 26,
+    size: 14,
+    right: 4,
+    inside: true,
+    fits: true,
+  });
+});
+
+test("左を向いた駒（angle 270）の横の駒台では、印を左の外へずらす", async () => {
+  expect(await drawCount(137, 32, 270, "26px")).toMatchObject({ left: -4, inside: true });
+});
+
+test.each([
+  // 1280x800 の四人将棋の PC の駒台（駒 47px）と、390x664 の駒台（駒 35px）
+  [280, 62, "47px", 19.8],
+  [160, 41, "35px", 14],
+])(
+  "大きい駒（%i×%i、駒 %s）では、印を今までどおり駒の右下の内側に置く",
+  async (width, height, handSize, size) => {
+    expect(await drawCount(width, height, 0, handSize)).toMatchObject({
+      size,
+      right: 0,
+      fits: true,
+    });
+  },
+);
