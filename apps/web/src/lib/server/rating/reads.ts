@@ -58,14 +58,26 @@ export function readRatingTrend(rows: readonly unknown[]) {
 }
 
 export function tournamentWinsStatement(db: D1Database, accountId: string): D1PreparedStatement {
+  // 新版の確定した大会と旧版の大会の 1 位を足す。統合元の行も本人として数え、
+  // 同じ大会に統合元と統合先の両方の 1 位があれば 1 回にする（ADR 0122、0172 の決定 10・11）。
+  const owners = `
+    SELECT ?1 UNION ALL SELECT source_account_id FROM account_merges WHERE target_account_id = ?1
+  `;
   return db
     .prepare(`
-      SELECT t.game_id, COUNT(*) AS wins
-      FROM legacy_tournament_results r
-      JOIN legacy_tournaments t ON t.id = r.tournament_id
-      WHERE r.account_id = ? AND r.rank = 1
-      GROUP BY t.game_id
-      ORDER BY t.game_id
+      SELECT game_id, COUNT(*) AS wins FROM (
+        SELECT 'new' AS origin, t.game_id, r.tournament_id
+        FROM tournament_results r
+        JOIN tournaments t ON t.id = r.tournament_id
+        WHERE r.account_id IN (${owners}) AND r.rank = 1
+        UNION
+        SELECT 'legacy', t.game_id, r.tournament_id
+        FROM legacy_tournament_results r
+        JOIN legacy_tournaments t ON t.id = r.tournament_id
+        WHERE r.account_id IN (${owners}) AND r.rank = 1
+      )
+      GROUP BY game_id
+      ORDER BY game_id
     `)
     .bind(accountId);
 }
