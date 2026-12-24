@@ -51,3 +51,18 @@ test("折り返しを許すと、下限でも入らないときだけ 2 行に�
   await expect.poll(() => getComputedStyle(label).fontSize).toBe("17px");
   expect(range.getClientRects()).toHaveLength(1);
 });
+
+test("箱が文字の幅に合わせて縮む並び（席の札の名前）でも、外の幅が戻れば元の大きさに戻す", async () => {
+  const { container } = await render(FitText, { text: "ながいなまえの将棋王", base: 16 });
+  container.style.display = "flex";
+  container.style.width = "300px";
+  const box = container.querySelector<HTMLElement>(".box")!;
+  const label = box.querySelector("span")!;
+  // PlayerCard と WaitingPanel は箱を flex: 0 1 auto にして、名前のすぐ後ろに印を並べる。
+  box.style.flex = "0 1 auto";
+  await expect.poll(() => getComputedStyle(label).fontSize).toBe("16px");
+  container.style.width = "100px";
+  await expect.poll(() => Number.parseFloat(getComputedStyle(label).fontSize)).toBeLessThan(16);
+  container.style.width = "300px";
+  await expect.poll(() => getComputedStyle(label).fontSize).toBe("16px");
+});

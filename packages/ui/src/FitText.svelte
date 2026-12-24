@@ -50,7 +50,14 @@
     void wrap;
     measure();
   });
-  onMount(() => observeResize(box, measure));
+  onMount(() => {
+    // 箱を文字の幅に合わせる並び（flex: 0 1 auto）では、縮めたあと箱も縮んだままになり、外が広がっても
+    // 箱の大きさは変わらない。入る幅を決める親も見て、広がったときに元の大きさへ戻す。
+    const stops = [box, box.parentElement]
+      .filter((element) => element !== null)
+      .map((element) => observeResize(element, measure));
+    return () => stops.forEach((stop) => stop());
+  });
 </script>
 
 <span bind:this={box} class="box">
