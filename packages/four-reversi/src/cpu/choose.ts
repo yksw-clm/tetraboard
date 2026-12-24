@@ -8,18 +8,49 @@ import { advance, fromView, type Position } from "./position.ts";
 export type CpuLevels = readonly [1, 2, 3];
 export type CpuLevel = CpuLevels[number];
 
-const settings = {
+export type CpuSearchConfig = {
+  readonly shape: "shallow" | "maxn" | "paranoid";
+  readonly depth: number;
+  readonly rootWidth: number;
+  readonly width: number;
+  readonly work: number;
+  readonly endgameEmpty: number;
+  readonly margin: number;
+  readonly temperature: number;
+};
+
+const levelConfigs = {
   1: {
+    shape: "shallow",
     depth: 1,
     rootWidth: Infinity,
-    width: Infinity,
+    width: 0,
     work: Infinity,
+    endgameEmpty: 0,
     margin: 150,
     temperature: 40,
   },
-  2: { depth: 2, rootWidth: 10, width: Infinity, work: 40_000, margin: 40, temperature: 10 },
-  3: { depth: 4, rootWidth: 16, width: 8, work: 600_000, margin: 10, temperature: 3 },
-} as const;
+  2: {
+    shape: "maxn",
+    endgameEmpty: 0,
+    depth: 2,
+    rootWidth: 10,
+    width: Infinity,
+    work: 40_000,
+    margin: 40,
+    temperature: 10,
+  },
+  3: {
+    shape: "paranoid",
+    endgameEmpty: 8,
+    depth: 4,
+    rootWidth: 16,
+    width: 8,
+    work: 600_000,
+    margin: 10,
+    temperature: 3,
+  },
+} as const satisfies Record<CpuLevel, CpuSearchConfig>;
 
 type SearchProgress = {
   depth: number;
@@ -48,9 +79,8 @@ const priority = ({ x, y }: Square) => squareWeights[y]![x]!;
 type Candidate = { move: Square; position: Position; initial: number; score: number };
 const compare = (a: Candidate, b: Candidate) => b.score - a.score || b.initial - a.initial;
 
-function search(input: Position & { turn: Seat }, level: CpuLevel): Candidate[] {
+function search(input: Position & { turn: Seat }, config: CpuSearchConfig): Candidate[] {
   const root = input.turn;
-  const config = settings[level];
   const rootCandidates = input.moves
     .map((move) => {
       const position = advance(input, move);
@@ -68,7 +98,7 @@ function search(input: Position & { turn: Seat }, level: CpuLevel): Candidate[] 
     progress.shortcut = "immediate_win";
     return wins;
   }
-  if (level === 1 || readWork() >= config.work) return rootCandidates;
+  if (config.shape === "shallow" || readWork() >= config.work) return rootCandidates;
   function read(
     position: Position,
     depth: number,
@@ -100,7 +130,9 @@ function search(input: Position & { turn: Seat }, level: CpuLevel): Candidate[] 
     const side = position.turn;
     if (side === null) return evaluate(position)[root]!;
     let best: number[] | undefined;
-    for (const reply of position.moves) {
+    const width = Math.min(config.width, position.moves.length);
+    for (let index = 0; index < width; index++) {
+      const reply = position.moves[index]!;
       const scores = evaluate(advance(position, reply));
       if (!best || scores[side]! > best[side]!) best = scores;
     }
@@ -113,7 +145,7 @@ function search(input: Position & { turn: Seat }, level: CpuLevel): Candidate[] 
     return selected
       .map((candidate) => {
         const score =
-          level === 2
+          config.shape === "maxn"
             ? maxNReply(candidate.position)
             : read(candidate.position, depth - 1, best - config.margin - 1, Infinity, full);
         best = Math.max(best, score);
@@ -129,7 +161,11 @@ function search(input: Position & { turn: Seat }, level: CpuLevel): Candidate[] 
       candidates = readLayer(candidates.slice(0, config.rootWidth), depth, false);
       progress.depth = depth;
     }
-    if (level === 3 && input.empty <= 8) {
+    if (
+      config.shape === "paranoid" &&
+      config.endgameEmpty > 0 &&
+      input.empty <= config.endgameEmpty
+    ) {
       progress.endgame = "incomplete";
       const searched = new Set(candidates.map(({ move }) => move));
       const omitted = rootCandidates.filter(({ move }) => !searched.has(move));
@@ -148,6 +184,15 @@ export function chooseCpuAction(
   level: CpuLevel,
   random: () => number,
 ): FourReversiAction | null {
+  return chooseWithConfig(view, seat, levelConfigs[level], random);
+}
+
+export function chooseWithConfig(
+  view: FourReversiView,
+  seat: Seat,
+  config: CpuSearchConfig,
+  random: () => number,
+): FourReversiAction | null {
   resetWork();
   progress = { depth: 0, endgame: "not_attempted", shortcut: null };
   let candidates: Candidate[];
@@ -158,13 +203,13 @@ export function chooseCpuAction(
       progress.shortcut = "forced";
       return { type: "place", ...position.moves[0]! };
     }
-    candidates = search({ ...position, turn: seat }, level);
+    candidates = search({ ...position, turn: seat }, config);
   } finally {
     stopCountingWork();
   }
 
   const first = candidates[0]!;
-  const { margin, temperature } = settings[level];
+  const { margin, temperature } = config;
   const weighted = candidates
     .filter(({ score }) => score >= first.score - margin)
     .map(({ move, score }) => ({ move, weight: Math.exp((score - first.score) / temperature) }));

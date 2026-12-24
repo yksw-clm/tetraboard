@@ -1,0 +1,37 @@
+import { benchCandidates, chooseBenchCandidate, isBenchCandidate } from "./candidates.ts";
+import { play } from "./game.ts";
+import { measureAction } from "./measure.ts";
+
+const args = process.argv.slice(2);
+const usage = `rated-timing <comma-separated candidates> [--help]\n候補: ${Object.keys(benchCandidates).join(", ")}`;
+if (args.includes("--help")) {
+  console.log(usage);
+  process.exit(0);
+}
+const names = args[0]?.split(",") ?? [];
+if (args.length !== 1 || !names.every(isBenchCandidate) || new Set(names).size !== names.length)
+  throw new Error(usage);
+
+const corpus = [99, 101, 105, 107, 109, 113].flatMap((seed) => {
+  const turns = [...play("singles", seed, () => 3)];
+  const last = turns.length - 1;
+  return [0, 7, 18, 27, 36, 43, 50, 53].map((ply) => turns[Math.round((ply * last) / 53)]!);
+});
+
+for (const candidate of names) {
+  const measurements = corpus.flatMap(({ view, seat }) =>
+    measureAction((random) => chooseBenchCandidate(candidate, view, seat, random)),
+  );
+  const times = measurements.map(({ ms }) => ms).toSorted((a, b) => a - b);
+  console.log(
+    JSON.stringify({
+      candidate,
+      positions: corpus.length,
+      samples: times.length,
+      meanMs: times.reduce((sum, time) => sum + time, 0) / times.length,
+      p95Ms: times[Math.ceil(times.length * 0.95) - 1],
+      maxMs: times.at(-1),
+      maxWork: Math.max(...measurements.map(({ work }) => work)),
+    }),
+  );
+}

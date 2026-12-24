@@ -5,13 +5,20 @@ import type { FourReversiView } from "../src/index.ts";
 
 export function measureCpu(view: FourReversiView, seat: number, level: CpuLevel) {
   const endgame = view.board.filter((cell) => cell === null).length <= 8;
-  chooseCpuAction(view, seat, level, seededRandom(0));
+  return measureAction((random) => chooseCpuAction(view, seat, level, random)).map((sample) => ({
+    ...sample,
+    endgame,
+  }));
+}
+
+export function measureAction(choose: (random: () => number) => unknown) {
+  choose(seededRandom(0));
   return Array.from({ length: 5 }, (_, run) => {
     const random = seededRandom(run + 1);
     const start = performance.now();
-    chooseCpuAction(view, seat, level, random);
+    choose(random);
     const ms = performance.now() - start;
-    return { ms, work: readWork(), search: readSearchProgress(), endgame };
+    return { ms, work: readWork(), search: readSearchProgress() };
   });
 }
 
