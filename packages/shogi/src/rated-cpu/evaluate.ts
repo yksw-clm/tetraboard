@@ -1,4 +1,4 @@
-import { BISHOP, GOLD, KING, KNIGHT, LANCE, NORTH, PAWN, PROMOTED, ROOK, SILVER } from "../cpu/geometry.ts";
+import { BISHOP, GOLD, KING, KNIGHT, LANCE, NORTH, PAWN, PROMOTED, ROOK, SILVER, rays } from "../cpu/geometry.ts";
 import type { SearchPosition } from "../cpu/position.ts";
 import { addWork } from "../work.ts";
 
@@ -12,6 +12,9 @@ export const KING_PST = PST + TYPES * HALF;
 export const KP_OWN = KING_PST + HALF;
 export const KP_ENEMY = KP_OWN + TYPES * RELATIVE;
 export const HAND = KP_ENEMY + TYPES * RELATIVE;
+// 玉の 8 近傍: 自分の金銀の数、相手が利いている升の数（数ごとに重み）。
+export const GUARDS = HAND + 45;
+export const ATTACKED = GUARDS + 9;
 const handCaps = [0, 0, 2, 2, 4, 4, 4, 4, 18];
 const handOffsets = new Int32Array(9);
 {
@@ -21,7 +24,7 @@ const handOffsets = new Int32Array(9);
     offset += handCaps[kind]! + 1;
   }
 }
-export const WEIGHT_COUNT = handOffsets[PAWN]! + handCaps[PAWN]! + 1;
+export const WEIGHT_COUNT = ATTACKED + 9;
 
 /** 駒の種類（成りを含み、先後を除く）から重みの種類の番号。玉と空きは -1。 */
 const typeOf = new Int8Array(32).fill(-1);
@@ -67,6 +70,21 @@ export function features(position: SearchPosition, index: Int32Array, sign: Int8
     sign[count++] = s;
   }
   for (let side = 0; side < 2; side++) {
+    const king = position.kings[side]!;
+    let guards = 0;
+    let attacked = 0;
+    for (const ray of rays[king]!) {
+      const square = ray[0];
+      if (square === undefined) continue;
+      const piece = board[square]!;
+      if (piece && (piece & NORTH ? 1 : 0) === side && ((piece & 15) === GOLD || (piece & 31) === SILVER))
+        guards++;
+      if (position.attacked(square, side ^ 1)) attacked++;
+    }
+    index[count] = GUARDS + guards;
+    sign[count++] = side ? -1 : 1;
+    index[count] = ATTACKED + attacked;
+    sign[count++] = side ? -1 : 1;
     for (let kind = ROOK; kind <= PAWN; kind++) {
       const held = Math.min(position.hands[side * NORTH + kind]!, handCaps[kind]!);
       index[count] = handOffsets[kind]! + held;
@@ -116,6 +134,10 @@ export function initialWeights(): Float64Array {
     for (let held = 0; held <= handCaps[kind]!; held++) {
       weights[handOffsets[kind]! + held] = Math.round(values[kind]! * 1.1) * held;
     }
+  }
+  for (let n = 0; n <= 8; n++) {
+    weights[GUARDS + n] = 16 * n;
+    weights[ATTACKED + n] = -13 * n;
   }
   return weights;
 }
