@@ -71,7 +71,11 @@ export interface FourReversiAction extends Square {
 }
 
 export type FourReversiRejection =
-  "game_finished" | "not_started" | "not_your_turn" | "time_expired" | PlaceError;
+  | "game_finished"
+  | "not_started"
+  | "not_your_turn"
+  | "time_expired"
+  | PlaceError;
 
 export interface FourReversiView extends FourReversiState {
   readonly legalMoves: readonly Square[];
