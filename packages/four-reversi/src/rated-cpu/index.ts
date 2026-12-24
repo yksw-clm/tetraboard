@@ -71,8 +71,8 @@ export const ratedCandidates = {
     margin: 10,
     temperature: 3,
   },
-  M6: mctsConfig(80),
-  M7: mctsConfig(600),
+  M6: mctsConfig(160),
+  M7: mctsConfig(450),
 } as const satisfies Record<string, CpuSearchConfig | MctsSearchConfig>;
 
 export type RatedCandidate = keyof typeof ratedCandidates;

@@ -46,14 +46,14 @@ const expected = [
   {
     candidate: "M6",
     id: "four-reversi-rated-6-v1",
-    initial: [place(6, 3), 138_802, 80, 146],
-    middle: [place(1, 6), 45_386, 80, 191],
+    initial: [place(6, 3), 276_905, 160, 291],
+    middle: [place(1, 6), 91_075, 160, 553],
   },
   {
     candidate: "M7",
     id: "four-reversi-rated-7-v1",
-    initial: [place(6, 3), 1_037_090, 600, 1179],
-    middle: [place(7, 5), 339_250, 600, 1410],
+    initial: [place(6, 3), 777_660, 450, 802],
+    middle: [place(5, 5), 254_408, 450, 1033],
   },
 ] as const satisfies readonly {
   candidate: RatedCandidate;
