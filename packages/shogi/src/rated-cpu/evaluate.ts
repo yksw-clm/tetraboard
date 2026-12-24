@@ -1,4 +1,16 @@
-import { BISHOP, GOLD, KING, KNIGHT, LANCE, NORTH, PAWN, PROMOTED, ROOK, SILVER, rays } from "../cpu/geometry.ts";
+import {
+  BISHOP,
+  GOLD,
+  KING,
+  KNIGHT,
+  LANCE,
+  NORTH,
+  PAWN,
+  PROMOTED,
+  ROOK,
+  SILVER,
+  rays,
+} from "../cpu/geometry.ts";
 import type { SearchPosition } from "../cpu/position.ts";
 import { addWork } from "../work.ts";
 
@@ -77,7 +89,11 @@ export function features(position: SearchPosition, index: Int32Array, sign: Int8
       const square = ray[0];
       if (square === undefined) continue;
       const piece = board[square]!;
-      if (piece && (piece & NORTH ? 1 : 0) === side && ((piece & 15) === GOLD || (piece & 31) === SILVER))
+      if (
+        piece &&
+        (piece & NORTH ? 1 : 0) === side &&
+        ((piece & 15) === GOLD || (piece & 31) === SILVER)
+      )
         guards++;
       if (position.attacked(square, side ^ 1)) attacked++;
     }
@@ -141,5 +157,3 @@ export function initialWeights(): Float64Array {
   }
   return weights;
 }
-
-export { GOLD };

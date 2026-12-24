@@ -1,7 +1,7 @@
 import { MOVE_LIMIT } from "../engine/adjudication.ts";
 import type { SearchPosition } from "../cpu/position.ts";
 import { values, WIN } from "../cpu/evaluate.ts";
-import { addWork, setWorkLimit, workLimitReached } from "../work.ts";
+import { setWorkLimit, workLimitReached } from "../work.ts";
 
 /** 手番の側から見た点。 */
 export type Evaluator = (position: SearchPosition) => number;
@@ -17,7 +17,7 @@ export type SearchConfig = {
   readonly margin: number;
 };
 
-export type RootScore = { move: number; score: number };
+type RootScore = { move: number; score: number };
 
 const MATE = WIN - 1000;
 const INF = WIN + 1;
@@ -28,25 +28,30 @@ const LOWER = 2;
 const UPPER = 3;
 const MAX_PLY = 64;
 
-// 置換表。呼ぶたびに消すので、前の呼び出しは手に影響しない。
-const tableKeys = new Int32Array(TABLE_SIZE);
-const tableChecks = new Int32Array(TABLE_SIZE);
-const tableScores = new Int32Array(TABLE_SIZE);
-const tableMoves = new Uint16Array(TABLE_SIZE);
-const tableDepths = new Int8Array(TABLE_SIZE);
-const tableFlags = new Uint8Array(TABLE_SIZE);
-const history = new Int32Array(2 * 128 * 128);
-const killers = new Uint16Array(MAX_PLY * 2);
-const orderScores = Array.from({ length: MAX_PLY + 16 }, () => new Int32Array(700));
+function createSearchTables() {
+  return {
+    tableKeys: new Int32Array(TABLE_SIZE),
+    tableChecks: new Int32Array(TABLE_SIZE),
+    tableScores: new Int32Array(TABLE_SIZE),
+    tableMoves: new Uint16Array(TABLE_SIZE),
+    tableDepths: new Int8Array(TABLE_SIZE),
+    tableFlags: new Uint8Array(TABLE_SIZE),
+    history: new Int32Array(2 * 128 * 128),
+    killers: new Uint16Array(MAX_PLY * 2),
+    orderScores: Array.from({ length: MAX_PLY + 16 }, () => new Int32Array(700)),
+  };
+}
+
+let searchTables: ReturnType<typeof createSearchTables> | undefined;
 
 const origin = (move: number) => (move >> 7) & 127;
 const destination = (move: number) => move & 127;
 const PROMOTE_MOVE = 1 << 14;
 
-function toTable(score: number, ply: number) {
+function toTableScore(score: number, ply: number) {
   return score >= MATE ? score + ply : score <= -MATE ? score - ply : score;
 }
-function fromTable(score: number, ply: number) {
+function fromTableScore(score: number, ply: number) {
   return score >= MATE ? score - ply : score <= -MATE ? score + ply : score;
 }
 
@@ -56,8 +61,20 @@ export function searchRoot(
   config: SearchConfig,
   evaluate: Evaluator,
   moveNumber: number,
-  fixed: ReadonlyMap<number, number> = new Map(),
+  repetitionScores: ReadonlyMap<number, number> = new Map(),
 ): { scores: RootScore[]; depth: number } {
+  // 初回の探索で確保し、呼ぶたびに前の探索の記録を消す。
+  const {
+    tableKeys,
+    tableChecks,
+    tableScores,
+    tableMoves,
+    tableDepths,
+    tableFlags,
+    history,
+    killers,
+    orderScores,
+  } = (searchTables ??= createSearchTables());
   tableFlags.fill(0);
   history.fill(0);
   killers.fill(0);
@@ -122,7 +139,7 @@ export function searchRoot(
   ): number {
     const hash = position.hash;
     const checkHash = position.checkHash;
-    // 読みの道筋で同じ局面に戻ったら千日手とみなす。片方だけが王手を続けていたら、その側の負け。
+    // 探索中の反復は引分。片方の連続王手なら、その側の負け。
     for (let i = ply - 2; i >= 0; i -= 2) {
       if (path[i] === hash && pathChecks[i] === checkHash) {
         let theirs = true;
@@ -149,7 +166,7 @@ export function searchRoot(
     if (tableFlags[slot] && tableKeys[slot] === hash && tableChecks[slot] === checkHash) {
       hint = tableMoves[slot]!;
       if (!pv && tableDepths[slot]! >= depth) {
-        const score = fromTable(tableScores[slot]!, ply);
+        const score = fromTableScore(tableScores[slot]!, ply);
         const flag = tableFlags[slot];
         if (flag === EXACT || (flag === LOWER ? score >= beta : score <= alpha)) return score;
       }
@@ -179,7 +196,8 @@ export function searchRoot(
       }
       const captured = position.capture(move);
       if (captured) {
-        scores[i] = (1 << 26) + values[captured & 31]! * 16 - values[position.movingPiece(move) & 31]!;
+        scores[i] =
+          (1 << 26) + values[captured & 31]! * 16 - values[position.movingPiece(move) & 31]!;
       } else if (move === killers[ply * 2]) {
         scores[i] = (1 << 25) + 1;
       } else if (move === killers[ply * 2 + 1]) {
@@ -254,7 +272,7 @@ export function searchRoot(
     if (best === -INF) best = alpha;
     tableKeys[slot] = hash;
     tableChecks[slot] = checkHash;
-    tableScores[slot] = toTable(best, ply);
+    tableScores[slot] = toTableScore(best, ply);
     tableMoves[slot] = bestMove;
     tableDepths[slot] = depth;
     tableFlags[slot] = best >= beta ? LOWER : best > originalAlpha ? EXACT : UPPER;
@@ -270,7 +288,7 @@ export function searchRoot(
       const next: RootScore[] = [];
       let best = -INF;
       for (const { move } of current) {
-        const known = fixed.get(move);
+        const known = repetitionScores.get(move);
         if (known !== undefined) {
           next.push({ move, score: known });
           if (known > best) best = known;
@@ -312,5 +330,3 @@ function pickNext(moves: number[], scores: Int32Array, from: number) {
     scores[best] = score;
   }
 }
-
-export { addWork };

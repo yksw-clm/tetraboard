@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
 import { ratedCpuRatings as fourReversiRatings } from "@tetraboard/four-reversi/rated-cpu-ratings";
+import { ratedCpuRatings as shogiRatings } from "@tetraboard/shogi/rated-cpu-ratings";
 import { ratedCpuRating } from "#lib/games/rated-cpu-ratings.ts";
 import { autoAvatar, avatarPresets } from "#lib/profile/avatars.ts";
 import {
@@ -53,6 +54,12 @@ test("四人リバーシのレート戦の CPU は段の名前と基準の値が
   ]);
   expect(ratedCpuRating("four-reversi", stella)).toBe(fourReversiRatings[stella]);
   expect(ratedCpuRating("four-reversi", "constructor")).toBeUndefined();
+});
+
+test("将棋のレート戦の CPU は段の名前と基準の値が引ける", () => {
+  const tier = "shogi-rated-5-v1";
+  expect(ratedCpuNames("shogi", [ratedCpu(tier)])).toEqual(["リュウ"]);
+  expect(ratedCpuRating("shogi", tier)).toBe(shogiRatings[tier]);
 });
 
 test("Lv の CPU と旧版の CPU にレート戦の名前を付けない", () => {

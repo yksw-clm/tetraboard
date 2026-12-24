@@ -13,7 +13,8 @@ function loadWeights(): Int16Array {
   if (loaded.length !== WEIGHT_COUNT) throw new Error("評価の重みの数が合いません");
   return loaded;
 }
-export const evaluate = (position: SearchPosition) => evaluateWith((weights ??= loadWeights()), position);
+export const evaluate = (position: SearchPosition) =>
+  evaluateWith((weights ??= loadWeights()), position);
 
 const strong = {
   depth: 64,

@@ -49,7 +49,7 @@ export function chooseRated(
       ? Math.max(config.temperature, config.openingTemperature)
       : config.temperature;
     // 4 回目の同じ局面で終わる手は、読まずに結果の点を使う。
-    const fixed = new Map(
+    const repetitionScores = new Map(
       view.repetitionActions.map(({ action, outcome }) => [
         encode(action),
         outcome === "win" ? WIN - 1 : outcome === "loss" ? -WIN + 1 : 0,
@@ -61,7 +61,7 @@ export function chooseRated(
       { ...config, margin },
       evaluate,
       view.moveNumber,
-      fixed,
+      repetitionScores,
     );
     const work = readWork();
     const best = scores[0]!;

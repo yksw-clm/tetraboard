@@ -297,6 +297,7 @@ test("公開状態は全員共通で、千日手の数え表を含めない", ()
   const state = start();
   const view = game.view(state, spectator);
   expect(view).not.toHaveProperty("repetitions");
+  expect(view.repetitionActions).toEqual([]);
   expect(view.legalActions).toHaveLength(30);
   expect(view.checks).toEqual({ south: false, north: false });
   expect(view.impasseAvailable).toBe(false);

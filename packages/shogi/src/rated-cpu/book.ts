@@ -37,7 +37,8 @@ export function bookMove(
   const entry = table.get(hash);
   if (!entry || entry.check !== checkHash) return null;
   let total = 0;
-  for (let i = 0; i < entry.moves.length; i++) if (legal.has(entry.moves[i]!)) total += entry.weights[i]!;
+  for (let i = 0; i < entry.moves.length; i++)
+    if (legal.has(entry.moves[i]!)) total += entry.weights[i]!;
   if (total === 0) return null;
   let remaining = random() * total;
   for (let i = 0; i < entry.moves.length; i++) {
@@ -45,6 +46,7 @@ export function bookMove(
     remaining -= entry.weights[i]!;
     if (remaining < 0) return entry.moves[i]!;
   }
-  for (let i = entry.moves.length - 1; i >= 0; i--) if (legal.has(entry.moves[i]!)) return entry.moves[i]!;
+  for (let i = entry.moves.length - 1; i >= 0; i--)
+    if (legal.has(entry.moves[i]!)) return entry.moves[i]!;
   return null;
 }
