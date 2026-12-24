@@ -39,7 +39,11 @@ test.each([
   expect(worker.triggers).toEqual(staging ? [stagingRoute, cron, pushCron] : [cron, pushCron]);
   expect(worker.env.DB.name).toBe(dbName);
   expect(worker.env.DB.id).toBe(dbId);
-  expect(worker.env).not.toHaveProperty("ENGINE");
+  if (staging) {
+    expect(worker.env.ENGINE).toMatchObject({ worker: "tetraboard-staging-engine" });
+  } else {
+    expect(worker.env).not.toHaveProperty("ENGINE");
+  }
   expect(worker.env.ENGINE_FAKE?.value).toBe(environment === "local" ? "on" : undefined);
   expect(Object.hasOwn(worker.env, "ENGINE_FAKE")).toBe(environment === "local");
   expect(worker.env.WEEKLY_TOURNAMENTS.value).toBe(environment === "prod" ? "closed" : "open");

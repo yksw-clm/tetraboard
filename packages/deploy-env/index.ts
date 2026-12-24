@@ -8,8 +8,8 @@ export const observability = {
   logs: { enabled: true, invocationLogs: false, persist: true, headSamplingRate: 1 },
 };
 
-// エンジンの Worker はまだデプロイしていない。各環境へのデプロイ後に true にする。
-const engineDeployed = { staging: false, prod: false };
+// エンジンの Worker をデプロイした環境だけ true にする（docs/deploy.md）。ステージングは 2026-12-24 にデプロイした。
+const engineDeployed = { staging: true, prod: false };
 
 export function deployConfig(mode: string | undefined, { needsDatabase = true } = {}) {
   const environment = mode === "staging" ? "staging" : mode === "production" ? "prod" : "local";
