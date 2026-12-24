@@ -7,7 +7,6 @@ export const boardSize = SIZE * SIZE;
 const directionCount = 8;
 const rayStride = directionCount * SIZE;
 const rays = new Int8Array(boardSize * rayStride).fill(-1);
-export const neighbors = new Int8Array(boardSize * directionCount).fill(-1);
 for (let cell = 0; cell < boardSize; cell++) {
   let direction = 0;
   for (let dy = -1; dy <= 1; dy++) {
@@ -21,7 +20,6 @@ for (let cell = 0; cell < boardSize; cell++) {
         x += dx;
         y += dy;
       }
-      neighbors[cell * directionCount + direction] = rays[cell * rayStride + direction * SIZE]!;
       direction++;
     }
   }
@@ -66,8 +64,6 @@ export function createPositionScratch() {
     previousEnd: new Uint8Array(boardSize),
     previousTurn: new Uint8Array(boardSize),
     turnStack: new Int8Array(boardSize),
-    // 同じ盤では席ごとの合法手数を評価と手番の決定で使い回す。
-    mobility: new Int8Array((boardSize + 1) * 4).fill(-1),
   };
 }
 
@@ -154,8 +150,6 @@ export class FastPosition {
   }
 
   #moves(seat: Seat, output?: Uint8Array, offset = 0): number {
-    const cache = this.#ply * 4 + seat;
-    if (!output && this.#scratch.mobility[cache]! >= 0) return this.#scratch.mobility[cache]!;
     this.work.add(this.empty);
     let length = 0;
     for (let square = 0; square < boardSize; square++) {
@@ -163,16 +157,11 @@ export class FastPosition {
       if (output) output[offset + length] = square;
       length++;
     }
-    this.#scratch.mobility[cache] = length;
     return length;
   }
 
   legalMoves(output: Uint8Array, offset = 0): number {
     return this.turn === null ? 0 : this.#moves(this.turn, output, offset);
-  }
-
-  mobility(seat: Seat): number {
-    return this.#moves(seat);
   }
 
   play(square: number, nextMoves?: Uint8Array): number {
@@ -200,7 +189,6 @@ export class FastPosition {
       this.counts[seat]!++;
     }
     this.empty--;
-    this.#scratch.mobility.fill(-1, this.#ply * 4, (this.#ply + 1) * 4);
     try {
       return this.#resolve(seat, nextMoves);
     } catch (error) {

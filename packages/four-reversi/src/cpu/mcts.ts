@@ -1,10 +1,8 @@
 import type { Seat } from "@tetraboard/game-core";
 import { SIZE } from "../board.ts";
-import type { FourReversiView } from "../game.ts";
+import type { FourReversiAction, FourReversiView } from "../game.ts";
 import { seats } from "../turn.ts";
 import { squareWeights } from "./choose.ts";
-import { chooseDeepWithWork, type DeepChoice } from "./deep.ts";
-import { defaultDeepWeights } from "./fast/evaluate.ts";
 import { boardSize, FastPosition, FastWork, fastWorkLimit, isSoloWin } from "./fast/position.ts";
 
 export type MctsSearchConfig = {
@@ -16,10 +14,16 @@ export type MctsSearchConfig = {
   readonly rankRewards: readonly [number, number, number, number];
   readonly playout: "uniform" | "weighted";
   readonly playoutTemperature: number;
-  readonly endgameEmpty: number;
 };
 
-export type MctsChoice = DeepChoice & { iterations: number; nodes: number };
+export type MctsChoice = {
+  action: FourReversiAction | null;
+  work: number;
+  iterations: number;
+  nodes: number;
+  shortcut: "forced" | "immediate_win" | null;
+  mismatch: boolean;
+};
 
 export function createMctsScratch(capacity: number) {
   return {
@@ -112,8 +116,6 @@ export function chooseMctsWithWork(
   const result: MctsChoice = {
     action: null,
     work: 0,
-    depth: 0,
-    endgame: "not_attempted",
     shortcut: null,
     mismatch: false,
     iterations: 0,
@@ -125,27 +127,6 @@ export function chooseMctsWithWork(
 
   const position = FastPosition.fromView(view, new FastWork(config.work));
   if (!position) return { ...result, action: null, mismatch: true };
-  if (config.endgameEmpty > 0 && position.empty <= config.endgameEmpty) {
-    const choice = chooseDeepWithWork(
-      view,
-      root,
-      {
-        shape: "deep",
-        strategy: "paranoid",
-        weights: { ...defaultDeepWeights, rankValues: config.rankRewards },
-        depth: 4,
-        rootWidth: 16,
-        width: 8,
-        work: config.work,
-        endgameEmpty: config.endgameEmpty,
-        margin: 0,
-        temperature: 1,
-      },
-      random,
-    );
-    return { ...result, ...choice };
-  }
-
   const tree = createMctsScratch(config.nodes);
   const { visits, rewards, firstChild, childCount, squares, turns, path, moves } = tree;
   const weighted = config.playout === "weighted";

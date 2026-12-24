@@ -1,35 +1,23 @@
 import type { Seat } from "@tetraboard/game-core";
 import { chooseWithConfig, type CpuSearchConfig } from "../cpu/choose.ts";
-import { chooseDeepWithWork, type DeepChoice, type DeepSearchConfig } from "../cpu/deep.ts";
-import { defaultDeepWeights } from "../cpu/fast/evaluate.ts";
 import { chooseMctsWithWork, type MctsChoice, type MctsSearchConfig } from "../cpu/mcts.ts";
 import type { FourReversiAction, FourReversiView } from "../game.ts";
 import { readWork } from "../work.ts";
 
-const candidateE = {
-  shape: "deep",
-  strategy: "brs",
-  weights: defaultDeepWeights,
-  depth: 12,
-  rootWidth: 12,
-  width: 8,
-  work: 1_650_000,
-  endgameEmpty: 10,
-  margin: 8,
-  temperature: 3,
-} as const satisfies DeepSearchConfig;
+import { ratedCpuRatings } from "./ratings.ts";
 
-const candidateM1 = {
-  shape: "mcts",
-  iterations: 4_000,
-  work: 3_000_000,
-  nodes: 64_000,
-  exploration: 0.7,
-  rankRewards: [1, 0.6, 0.3, 0],
-  playout: "weighted",
-  playoutTemperature: 20,
-  endgameEmpty: 12,
-} as const satisfies MctsSearchConfig;
+function mctsConfig(iterations: number): MctsSearchConfig {
+  return {
+    shape: "mcts",
+    iterations,
+    work: iterations * 2_000,
+    nodes: Math.max(4096, iterations * 16),
+    exploration: 0.7,
+    rankRewards: [1, 0.6, 0.3, 0],
+    playout: "weighted",
+    playoutTemperature: 20,
+  };
+}
 
 // ソロの Lv1〜3 の設定とは別に持つ。
 export const ratedCandidates = {
@@ -53,15 +41,25 @@ export const ratedCandidates = {
     margin: 150,
     temperature: 40,
   },
-  C: {
+  C3: {
     shape: "maxn",
     depth: 2,
     rootWidth: 10,
     width: Infinity,
     work: 40_000,
     endgameEmpty: 0,
-    margin: 40,
-    temperature: 10,
+    margin: 80,
+    temperature: 25,
+  },
+  B3: {
+    shape: "shallow",
+    depth: 1,
+    rootWidth: Infinity,
+    width: 0,
+    work: Infinity,
+    endgameEmpty: 0,
+    margin: 20,
+    temperature: 5,
   },
   D: {
     shape: "paranoid",
@@ -73,28 +71,9 @@ export const ratedCandidates = {
     margin: 10,
     temperature: 3,
   },
-  E: candidateE,
-  P: { ...candidateE, strategy: "paranoid" },
-  F: {
-    ...candidateE,
-    depth: 16,
-    rootWidth: 14,
-    width: 10,
-    work: 4_300_000,
-    endgameEmpty: 14,
-    margin: 4,
-    temperature: 2,
-  },
-  M1: candidateM1,
-  M2: { ...candidateM1, iterations: 12_000, work: 6_600_000, nodes: 160_000 },
-  MU: {
-    ...candidateM1,
-    exploration: 1,
-    rankRewards: [1, 0, 0, 0],
-    playout: "uniform",
-    endgameEmpty: 0,
-  },
-} as const satisfies Record<string, CpuSearchConfig | DeepSearchConfig | MctsSearchConfig>;
+  M6: mctsConfig(60),
+  M7: mctsConfig(600),
+} as const satisfies Record<string, CpuSearchConfig | MctsSearchConfig>;
 
 export type RatedCandidate = keyof typeof ratedCandidates;
 
@@ -105,8 +84,6 @@ export function chooseRatedCandidate(
   random: () => number,
 ): FourReversiAction | null {
   const config = ratedCandidates[candidate];
-  if (config.shape === "deep")
-    return chooseGuardedDeep(view, seat, config, candidate, random).action;
   if (config.shape === "mcts")
     return chooseGuardedMcts(view, seat, config, candidate, random).action;
   return chooseWithConfig(view, seat, config, random);
@@ -116,36 +93,6 @@ function reportMismatch(view: FourReversiView, candidate: string) {
   console.error("レート戦の CPU の速い進め方が規則とずれました", candidate, view.moveCount);
 }
 
-function chooseFallback(view: FourReversiView, seat: Seat, random: () => number): DeepChoice {
-  const action = chooseWithConfig(view, seat, ratedCandidates.D, random);
-  return {
-    action,
-    work: readWork(),
-    depth: 0,
-    endgame: "not_attempted",
-    shortcut: null,
-    mismatch: false,
-  };
-}
-
-export function chooseGuardedDeep(
-  view: FourReversiView,
-  seat: Seat,
-  config: DeepSearchConfig,
-  candidate: string,
-  random: () => number,
-): DeepChoice {
-  if (view.mode === "singles") {
-    const choice = chooseDeepWithWork(view, seat, config, random);
-    if (!choice.mismatch) return choice;
-    reportMismatch(view, candidate);
-    if (choice.action) return choice;
-    const action = chooseWithConfig(view, seat, ratedCandidates.D, random);
-    return { ...choice, action };
-  }
-  return chooseFallback(view, seat, random);
-}
-
 export function chooseGuardedMcts(
   view: FourReversiView,
   seat: Seat,
@@ -153,8 +100,10 @@ export function chooseGuardedMcts(
   candidate: string,
   random: () => number,
 ): MctsChoice {
-  if (view.mode === "doubles")
-    return { ...chooseFallback(view, seat, random), iterations: 0, nodes: 0 };
+  if (view.mode === "doubles") {
+    const action = chooseWithConfig(view, seat, ratedCandidates.D, random);
+    return { action, work: readWork(), iterations: 0, nodes: 0, shortcut: null, mismatch: false };
+  }
   const choice = chooseMctsWithWork(view, seat, config, random);
   const action = choice.action;
   if (
@@ -163,5 +112,28 @@ export function chooseGuardedMcts(
   )
     return choice;
   reportMismatch(view, candidate);
-  return { ...choice, action: chooseFallback(view, seat, random).action, mismatch: true };
+  return {
+    ...choice,
+    action: chooseWithConfig(view, seat, ratedCandidates.D, random),
+    mismatch: true,
+  };
 }
+
+const candidates = [
+  { id: "four-reversi-rated-1-v1", candidate: "A" },
+  { id: "four-reversi-rated-2-v1", candidate: "B" },
+  { id: "four-reversi-rated-3-v1", candidate: "C3" },
+  { id: "four-reversi-rated-4-v1", candidate: "B3" },
+  { id: "four-reversi-rated-5-v1", candidate: "D" },
+  { id: "four-reversi-rated-6-v1", candidate: "M6" },
+  { id: "four-reversi-rated-7-v1", candidate: "M7" },
+] as const satisfies readonly { id: string; candidate: RatedCandidate }[];
+
+export const ratedCpu = {
+  tiers: candidates.map(({ id }) => ({ id, rating: ratedCpuRatings[id]! })),
+  choose(view: FourReversiView, seat: Seat, tierId: string, random: () => number) {
+    const tier = candidates.find(({ id }) => id === tierId);
+    if (!tier) throw new Error(`レート戦の CPU の段がありません: ${tierId}`);
+    return chooseRatedCandidate(view, seat, tier.candidate, random);
+  },
+};

@@ -1059,9 +1059,9 @@ test("入口を閉じても補充中の組は終わり、その後の補充は�
   }
 });
 
-test("段の表によって cpuFill を知らせ、段のない四人リバーシでは 20 秒たっても待つ", async () => {
+test("段の表によって cpuFill を知らせ、段のない二人リバーシでは 20 秒たっても待つ", async () => {
   const shogi = await join("a", "four-shogi");
-  const reversi = await join("b", "four-reversi");
+  const reversi = await join("b", "reversi");
   await expect
     .poll(() => shogi.messages.at(-1))
     .toEqual({

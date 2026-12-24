@@ -1,6 +1,6 @@
 import { readSearchProgress } from "../src/cpu/choose.ts";
-import type { DeepChoice } from "../src/cpu/deep.ts";
-import { chooseGuardedDeep, chooseGuardedMcts } from "../src/rated-cpu/index.ts";
+import type { MctsChoice } from "../src/cpu/mcts.ts";
+import { chooseGuardedMcts } from "../src/rated-cpu/index.ts";
 import { readWork } from "../src/work.ts";
 import { benchCandidates, chooseBenchCandidate, isBenchCandidate } from "./candidates.ts";
 import { play } from "./game.ts";
@@ -24,17 +24,15 @@ const corpus = [99, 101, 105, 107, 109, 113].flatMap((seed) => {
 
 for (const candidate of names) {
   const config = benchCandidates[candidate];
+  const mcts = typeof config !== "number" && config.shape === "mcts";
   const measurements = corpus.flatMap(({ view, seat }) => {
-    if (typeof config !== "number" && (config.shape === "deep" || config.shape === "mcts")) {
-      let choice: DeepChoice;
+    if (mcts) {
+      let choice: MctsChoice;
       return measureAction(
         (random) => {
-          choice =
-            config.shape === "deep"
-              ? chooseGuardedDeep(view, seat, config, candidate, random)
-              : chooseGuardedMcts(view, seat, config, candidate, random);
+          choice = chooseGuardedMcts(view, seat, config, candidate, random);
         },
-        () => ({ work: choice.work, search: choice }),
+        () => ({ work: choice.work, search: { ...choice, depth: 0, endgame: "not_attempted" } }),
       );
     }
     return measureAction(
@@ -68,20 +66,32 @@ for (const candidate of names) {
       p95Ms: times[Math.ceil(times.length * 0.95) - 1],
       maxMs: times.at(-1),
       maxWork: Math.max(...measurements.map(({ work }) => work)),
-      depthCounts,
-      endgame: { attempted, completed, completionRate: attempted ? completed / attempted : null },
-      ...(typeof config !== "number" &&
-        config.shape === "mcts" && {
-          mcts: {
-            meanIterations:
-              measurements.reduce((sum, { search }) => sum + (search.iterations ?? 0), 0) /
-              times.length,
-            maxIterations: Math.max(...measurements.map(({ search }) => search.iterations ?? 0)),
-            meanNodes:
-              measurements.reduce((sum, { search }) => sum + (search.nodes ?? 0), 0) / times.length,
-            maxNodes: Math.max(...measurements.map(({ search }) => search.nodes ?? 0)),
-          },
-        }),
+      ...(mcts
+        ? {
+            mcts: {
+              meanIterations:
+                measurements.reduce((sum, { search }) => sum + (search.iterations ?? 0), 0) /
+                times.length,
+              minIterations: Math.min(
+                ...measurements
+                  .filter(({ search }) => search.shortcut === null)
+                  .map(({ search }) => search.iterations ?? 0),
+              ),
+              maxIterations: Math.max(...measurements.map(({ search }) => search.iterations ?? 0)),
+              meanNodes:
+                measurements.reduce((sum, { search }) => sum + (search.nodes ?? 0), 0) /
+                times.length,
+              maxNodes: Math.max(...measurements.map(({ search }) => search.nodes ?? 0)),
+            },
+          }
+        : {
+            depthCounts,
+            endgame: {
+              attempted,
+              completed,
+              completionRate: attempted ? completed / attempted : null,
+            },
+          }),
     }),
   );
 }

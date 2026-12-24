@@ -24,6 +24,7 @@ import {
   type Square,
 } from "./board.ts";
 import { chooseCpuAction, type CpuLevel, type CpuLevels } from "./cpu/choose.ts";
+import { ratedCpu } from "./rated-cpu/index.ts";
 import {
   activeSeats,
   colors,
@@ -70,7 +71,11 @@ export interface FourReversiAction extends Square {
 }
 
 export type FourReversiRejection =
-  "game_finished" | "not_started" | "not_your_turn" | "time_expired" | PlaceError;
+  | "game_finished"
+  | "not_started"
+  | "not_your_turn"
+  | "time_expired"
+  | PlaceError;
 
 export interface FourReversiView extends FourReversiState {
   readonly legalMoves: readonly Square[];
@@ -246,6 +251,7 @@ export const fourReversi = defineGame<
   automaticEvents,
   seats: { min: SEAT_COUNT, max: SEAT_COUNT },
   rating: "skill",
+  ratedCpu,
   cpu: { levels: [1, 2, 3] satisfies CpuLevels, choose: chooseCpuAction },
   defaultSettings,
   parseSettings,

@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
+import { ratedCpuRatings as fourReversiRatings } from "@tetraboard/four-reversi/rated-cpu-ratings";
+import { ratedCpuRating } from "#lib/games/rated-cpu-ratings.ts";
 import { autoAvatar, avatarPresets } from "#lib/profile/avatars.ts";
 import {
   formatTime,
@@ -39,6 +41,18 @@ test("名前のないゲームや段では CPU と出す", () => {
     "CPU 1",
     "ヨツメ 2",
   ]);
+});
+
+test("四人リバーシのレート戦の CPU は段の名前と基準の値が引ける", () => {
+  const koro = "four-reversi-rated-1-v1";
+  const stella = "four-reversi-rated-7-v1";
+  expect(ratedCpuNames("four-reversi", [ratedCpu(koro), null, ratedCpu(stella)])).toEqual([
+    "コロ 1",
+    undefined,
+    "ステラ 2",
+  ]);
+  expect(ratedCpuRating("four-reversi", stella)).toBe(fourReversiRatings[stella]);
+  expect(ratedCpuRating("four-reversi", "constructor")).toBeUndefined();
 });
 
 test("Lv の CPU と旧版の CPU にレート戦の名前を付けない", () => {
