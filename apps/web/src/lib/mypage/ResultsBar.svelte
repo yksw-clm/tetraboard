@@ -12,7 +12,7 @@
     3: "var(--c-mypage-rank-3)",
     4: "var(--c-empty)",
     win: "var(--c-crown)",
-    draw: "var(--c-chip)",
+    draw: "var(--c-mypage-draw)",
     loss: "var(--c-empty)",
   } as Record<MatchResult, string>;
 </script>
@@ -45,6 +45,9 @@
     height: var(--mypage-bar-height);
     border-radius: var(--r-pill);
     overflow: hidden;
+  }
+  .bar > span {
+    min-width: var(--mypage-bar-segment-min);
   }
   .bar.empty {
     background: var(--c-row);
