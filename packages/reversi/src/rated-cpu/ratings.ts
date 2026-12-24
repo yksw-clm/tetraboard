@@ -1,11 +1,10 @@
-// 仮の値。強さを測って決める（TODO(TB-131)）。
-// リバーシのレート戦の入口（ratedOpenGames）を開くまでは使われない。
+// 段どうしと、旧版の段との対局で当てはめた値（ADR 0222 の決定 6）。
 export const ratedCpuRatings: Readonly<Record<string, number>> = {
-  "reversi-rated-1-v1": 1297,
-  "reversi-rated-2-v1": 1490,
-  "reversi-rated-3-v1": 1748,
-  "reversi-rated-4-v1": 2109,
-  "reversi-rated-5-v1": 2385,
-  "reversi-rated-6-v1": 2650,
-  "reversi-rated-7-v1": 3003,
+  "reversi-rated-1-v1": 1339,
+  "reversi-rated-2-v1": 1623,
+  "reversi-rated-3-v1": 1897,
+  "reversi-rated-4-v1": 2227,
+  "reversi-rated-5-v1": 2525,
+  "reversi-rated-6-v1": 2766,
+  "reversi-rated-7-v1": 3048,
 };
