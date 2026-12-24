@@ -88,17 +88,23 @@ test("固定の棋譜 1 で中盤の点の範囲と終局の結果を確かめ�
   expect(points.at(-1)).toEqual({ score: finalScore, exact: true });
 });
 
-test("固定の棋譜 2 で読み切りへの切り替えも確かめる", () => {
-  const { points, finalScore } = checkReplay(replays[1]!, [44, 45, 46]);
-  expect(points.at(-1)).toEqual({ score: finalScore, exact: true });
-  const transition = points.findIndex(({ exact }) => exact);
-  expect(transition).toBeGreaterThan(0);
-  expect(transition).toBeLessThan(points.length - 1);
-  expect(points.slice(transition).every(({ exact }) => exact)).toBe(true);
-  expect(Math.abs(points[transition]!.score - points[transition - 1]!.score)).toBeLessThanOrEqual(
-    8,
-  );
-}, 15_000);
+// 終盤を読み切るので、CI でほかのパッケージと CPU を取り合うと既定の 5 秒を超えうる（ADR 0054）。
+test(
+  "固定の棋譜 2 で読み切りへの切り替えも確かめる",
+  { timeout: 15_000 },
+  () => {
+    const { points, finalScore } = checkReplay(replays[1]!, [44, 45, 46]);
+    expect(points.at(-1)).toEqual({ score: finalScore, exact: true });
+    const transition = points.findIndex(({ exact }) => exact);
+    expect(transition).toBeGreaterThan(0);
+    expect(transition).toBeLessThan(points.length - 1);
+    expect(points.slice(transition).every(({ exact }) => exact)).toBe(true);
+    expect(Math.abs(points[transition]!.score - points[transition - 1]!.score)).toBeLessThanOrEqual(
+      8,
+    );
+  },
+  15_000,
+);
 
 test("自動パス前後で中盤の同じ盤には同じ点を出す", () => {
   const states = play(withPass);
