@@ -19,6 +19,7 @@ test.each([
   const staging = mode === "staging";
   vi.stubEnv("D1_DATABASE_ID", staging ? stagingD1Id : undefined);
   vi.stubEnv("VAPID_PUBLIC_KEY", undefined);
+  vi.stubEnv("ENGINE_WORKER", environment === "local" ? undefined : "ignored-engine");
   const { worker } = await realtimeConfig({ mode, isPreview: false });
   expect(worker.name).toBe(`tetraboard-${environment}-realtime`);
   const exposed = environment === "local" ? undefined : false;
@@ -38,6 +39,9 @@ test.each([
   expect(worker.triggers).toEqual(staging ? [stagingRoute, cron, pushCron] : [cron, pushCron]);
   expect(worker.env.DB.name).toBe(dbName);
   expect(worker.env.DB.id).toBe(dbId);
+  expect(worker.env).not.toHaveProperty("ENGINE");
+  expect(worker.env.ENGINE_FAKE?.value).toBe(environment === "local" ? "on" : undefined);
+  expect(Object.hasOwn(worker.env, "ENGINE_FAKE")).toBe(environment === "local");
   expect(worker.env.WEEKLY_TOURNAMENTS.value).toBe(environment === "prod" ? "closed" : "open");
   const usageDataset = environment === "prod" ? undefined : `tetraboard_${environment}_events`;
   expect(worker.env.USAGE_EVENTS?.name).toBe(usageDataset);
@@ -75,4 +79,11 @@ test("公開鍵が空白だけなら VAPID binding を宣言しない", async ()
   const { worker } = await realtimeConfig({ mode: "production", isPreview: false });
   expect(worker.env).not.toHaveProperty("VAPID_PUBLIC_KEY");
   expect(worker.env).not.toHaveProperty("VAPID_PRIVATE_KEY");
+});
+
+test("手元では ENGINE_WORKER があれば指定した Worker につなぐ", async () => {
+  vi.stubEnv("ENGINE_WORKER", "local-engine");
+  const { worker } = await realtimeConfig({ mode: "development", isPreview: false });
+  expect(worker.env.ENGINE).toMatchObject({ worker: "local-engine" });
+  expect(worker.env).not.toHaveProperty("ENGINE_FAKE");
 });

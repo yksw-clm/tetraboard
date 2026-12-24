@@ -1,6 +1,7 @@
 # 0220 レート戦の CPU をゲームの定義から外し、realtime の登録で付ける
 
 - 状態: 採用
+- 一部を [0221](0221-rated-cpu-engine-worker.md) で変更: 決定 2 の Promise の失敗と `null` のとき、`cpu_error` でレートから外したうえで、ふつうの CPU の手で続ける。`choose` に省略できる 5 番目の引数 `{ timeLimitMs }` を足す
 - 日付: 2026-12-24
 - 変える ADR: [0064](0064-four-shogi-rated-cpu.md)（決定 1 の `ratedCpu` を付ける所と、`choose` の返し方）
 

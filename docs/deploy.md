@@ -236,6 +236,18 @@ pbpaste | sed 's/^/Authorization: Bearer /' | curl -sS -H @- -X POST -H 'Content
 
 `MatchQueue` を足した版は Durable Object の種類が増えるため、CI の `versions create` では反映できません。オーナーが `apps/realtime` で `cf deploy --mode staging --dry-run` を実行し、変更が `MatchQueue` の追加だけであることを確かめます。そのあと `cf deploy --mode staging` を実行し、失敗した Deploy staging をやり直します。
 
+## エンジンの Worker
+
+レート戦の強い段は、別の Worker（エンジンの Worker）で考えます。realtime は Service Binding `ENGINE` で呼びます（[ADR 0221](adr/0221-rated-cpu-engine-worker.md)）。ない Worker への binding はデプロイを失敗させるおそれがあるので、次の順で付けます。
+
+1. 非公開のエンジンのリポジトリから、ステージングにエンジンの Worker（`tetraboard-staging-engine`）をデプロイします。
+2. `packages/deploy-env/index.ts` の `engineDeployed.staging` を `true` にする PR を出します。
+3. 本番を開く前に、本番のエンジンの Worker（`tetraboard-prod-engine`）をデプロイし、同じ順で `engineDeployed.prod` を `true` にします。
+
+エンジンの Worker がない間も本体はデプロイできます。別の Worker で考える段は代わりの手で指し、その対局はレートから外れます。
+
+手元では偽のエンジンを使います。手元で動かしたエンジンの Worker とつなぐには、realtime を起動するときに `ENGINE_WORKER` にその Worker の名前（`tetraboard-local-engine`）を入れます。
+
 ## デプロイとマイグレーション
 
 手元で `cf deploy` を実行するときは、dry run を含めて必ず `--mode staging` を付けます。`--mode` を省くと `production` になり、既定の `--provision` で Worker の `tetraboard-prod-web`、`tetraboard-prod-realtime` と D1 の `tetraboard-prod` が作られることがあります。作ってしまった資源は、Cloudflare ダッシュボードの **Workers & Pages → 対象の Worker → Settings** と **Storage & databases → D1 SQL database → 対象のデータベース → Settings** から削除します。

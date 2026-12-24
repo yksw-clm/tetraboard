@@ -71,6 +71,11 @@ export interface GameTypes {
   cpuLevel: unknown;
 }
 
+export interface RatedCpuContext {
+  /** 手を返すまでに使ってよい時間（ミリ秒）。別の Worker で考える段が使う。 */
+  readonly timeLimitMs: number;
+}
+
 /** レート戦の CPU の段。 */
 export interface RatedCpuTier {
   /** 保存した対局に残る `<ゲーム ID>-rated-<番号>-v<版>`。番号は段の名前であり、表の位置を表さない。 */
@@ -192,6 +197,7 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
       seat: Seat,
       tierId: string,
       random: () => number,
+      context?: RatedCpuContext,
     ) => T["action"] | null | Promise<T["action"] | null>;
   };
 }

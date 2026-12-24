@@ -4,11 +4,15 @@ import { publicEloRating, rateElo } from "@tetraboard/rating";
 import type { GameRoomRpc } from "@tetraboard/realtime-api";
 import { afterEach, assert, expect, test, vi } from "vitest";
 import type { AnyGame } from "../src/games.ts";
+import { ENGINE_BUDGET_MS, EngineFailure } from "../src/rated/engine.ts";
+import { SUBSTITUTE_RESERVE_MS } from "../src/room/game-room.ts";
 import { readAlarm, runAlarmLikeProduction, runCpuAlarm } from "./alarm.ts";
 import { connect, snapshot, unwrap } from "./rated-room-fixture.ts";
 
 vi.hoisted(() => vi.resetModules());
-const { ratedCpu } = vi.hoisted(() => ({
+const { cpu, ratedCpu, deadline } = vi.hoisted(() => ({
+  cpu: { levels: [1, 2, 3], choose: (): unknown => "move" },
+  deadline: { at: 0 },
   ratedCpu: {
     tiers: [{ id: "test-tier", rating: 1600 }],
     choose: (): unknown => "move",
@@ -50,7 +54,26 @@ vi.mock("../src/games.ts", () => {
     ratedCpu,
   };
   const broken = { ...game, id: "rated-test-deadline", nextDeadline: () => 1 };
-  return { findGame: (id: string) => (id === game.id ? game : id === broken.id ? broken : null) };
+  const substitute: AnyGame = {
+    ...game,
+    id: "rated-test-substitute",
+    cpu,
+    apply: (state, event) => (event === "moved" ? 3 : game.apply(state, event)),
+    decide: (state, seat, action, ctx) =>
+      state === 0 && seat === 1 && action === "move"
+        ? { ok: true, events: ["moved"] }
+        : game.decide(state, seat, action, ctx),
+    forfeit: (state, seat, reason, ctx) =>
+      seat === 0 && state !== 2 && reason === "resigned"
+        ? ["finished"]
+        : game.forfeit(state, seat, reason, ctx),
+    nextDeadline: () => deadline.at,
+    onDeadline: () => ["finished"],
+  };
+  const games = new Map(
+    [game, broken, substitute].map((definition) => [definition.id, definition]),
+  );
+  return { findGame: (id: string) => games.get(id) ?? null };
 });
 
 afterEach(() => {
@@ -62,6 +85,7 @@ async function start(roomId: string, gameId = "rated-test-cpu") {
   const now = Date.now() + 60_000;
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(now);
+  deadline.at = now + 30_000;
   const playerId = `${roomId}-player`;
   const room: DurableObjectStub & GameRoomRpc = exports.GameRoom.getByName(roomId);
   await env.DB.prepare("INSERT INTO rated_entries VALUES (?, ?, ?, ?)")
@@ -112,7 +136,9 @@ test.each(["null", "throws", "rejected", "async-null", "async-throws"] as const)
     const { room, playerId, startsAt } = await start(roomId);
     vi.setSystemTime(startsAt + 1000);
     await runAlarmLikeProduction(room);
-    expect(choose).toHaveBeenCalledExactlyOnceWith(0, 1, "test-tier", expect.any(Function));
+    expect(choose).toHaveBeenCalledExactlyOnceWith(0, 1, "test-tier", expect.any(Function), {
+      timeLimitMs: ENGINE_BUDGET_MS,
+    });
     expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: "cpu_move_save_failed" }));
     expect(unwrap(await room.resign({ playerId })).rated?.result).toEqual({ excluded: true });
     await runAlarmLikeProduction(room);
@@ -149,7 +175,9 @@ test.each([500, 0])("人間が全員抜けたあとの CPU の手の間隔は %i
   }
   vi.setSystemTime(startsAt + 1);
   await runCpuAlarm(room, gap === 0 ? 0 : gap - 1);
-  expect(choose).toHaveBeenCalledExactlyOnceWith(1, 1, "test-tier", expect.any(Function));
+  expect(choose).toHaveBeenCalledExactlyOnceWith(1, 1, "test-tier", expect.any(Function), {
+    timeLimitMs: ENGINE_BUDGET_MS,
+  });
   const archived = await env.DB.prepare(
     "SELECT rated, rating_exclusion FROM matches WHERE room_id = ?",
   )
@@ -182,5 +210,90 @@ test("Promise で返した CPU の手を指す", async () => {
   const { room, startsAt } = await start("rated-cpu-async");
   vi.setSystemTime(startsAt + 1000);
   await runAlarmLikeProduction(room);
+  expect((await snapshot(room)).rated?.result?.excluded).toBe(false);
+});
+
+test.each([
+  { kind: "throws", code: "error" },
+  { kind: "async-throws", code: "timeout", attempts: 2 },
+  { kind: "null", code: "null" },
+  { kind: "rejected", code: "rejected:rejected" },
+])("レート戦の CPU が $kind のとき代わりの手で続ける", async ({ kind, code, attempts }) => {
+  const roomId = `substitute-${kind}`;
+  const choose = vi.spyOn(ratedCpu, "choose").mockImplementation(() => {
+    if (kind === "throws") throw new Error("思考失敗");
+    if (kind === "async-throws") return Promise.reject(new EngineFailure("timeout", 2));
+    return kind === "null" ? null : "bad";
+  });
+  const substitute = vi.spyOn(cpu, "choose");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { room, startsAt } = await start(roomId, "rated-test-substitute");
+  vi.setSystemTime(startsAt + 1000);
+  await runAlarmLikeProduction(room);
+  expect((await snapshot(room)).status).toBe("playing");
+  expect(substitute).toHaveBeenCalledExactlyOnceWith(0, 1, 3, expect.any(Function));
+  expect(log).toHaveBeenCalledWith({
+    event: "rated_cpu_substituted",
+    gameId: "rated-test-substitute",
+    seat: 1,
+    code,
+    ...(attempts === undefined ? {} : { attempts }),
+  });
+
+  if (kind === "async-throws") await evictDurableObject(room);
+  vi.setSystemTime(startsAt + 2000);
+  await runCpuAlarm(room, 500);
+  expect(choose).toHaveBeenCalledTimes(1);
+  expect(substitute).toHaveBeenLastCalledWith(3, 1, 3, expect.any(Function));
+  expect((await snapshot(room)).rated?.result).toEqual({ excluded: true });
+  await expectExcluded(roomId, "cpu_error");
+});
+
+test("代わりの手にも失敗したら同じ局面で再試行せず期限切れになる", async () => {
+  const roomId = "substitute-failed";
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const rated = vi.spyOn(ratedCpu, "choose").mockReturnValue(null);
+  const normal = vi.spyOn(cpu, "choose").mockReturnValue(null);
+  const { room, startsAt } = await start(roomId, "rated-test-substitute");
+  vi.setSystemTime(startsAt + 1000);
+  await runAlarmLikeProduction(room);
+  expect(log).toHaveBeenCalledWith(expect.objectContaining({ event: "cpu_move_save_failed" }));
+  expect(await readAlarm(room)).toBe(deadline.at);
+  vi.setSystemTime(deadline.at);
+  await runAlarmLikeProduction(room);
+  expect(rated).toHaveBeenCalledTimes(1);
+  expect(normal).toHaveBeenCalledTimes(1);
+  await expectExcluded(roomId, "cpu_error");
+});
+
+test("期限が近いときは代わりの手の時間を引いて渡す", async () => {
+  const choose = vi.spyOn(ratedCpu, "choose");
+  const { room, startsAt } = await start("substitute-budget", "rated-test-substitute");
+  vi.setSystemTime(startsAt + 1000);
+  deadline.at = Date.now() + SUBSTITUTE_RESERVE_MS + 725;
+  await runAlarmLikeProduction(room);
+  expect(choose).toHaveBeenCalledExactlyOnceWith(0, 1, "test-tier", expect.any(Function), {
+    timeLimitMs: 725,
+  });
+});
+
+test("レート戦の CPU を待っている間の投了で返った手を捨てる", async () => {
+  const pending = { choosing: false, release: false };
+  vi.spyOn(ratedCpu, "choose").mockImplementation(async () => {
+    pending.choosing = true;
+    while (!pending.release) await scheduler.wait(1);
+    return "bad";
+  });
+  const substitute = vi.spyOn(cpu, "choose");
+  const { room, playerId, startsAt } = await start("substitute-resign", "rated-test-substitute");
+  vi.setSystemTime(startsAt + 1000);
+  const alarm = runAlarmLikeProduction(room);
+  while (!pending.choosing) await scheduler.wait(1);
+  const resigned = await room.resign({ playerId }).finally(() => {
+    pending.release = true;
+  });
+  await alarm;
+  expect(substitute).not.toHaveBeenCalled();
+  expect((await snapshot(room)).game).toEqual(unwrap(resigned).game);
   expect((await snapshot(room)).rated?.result?.excluded).toBe(false);
 });
