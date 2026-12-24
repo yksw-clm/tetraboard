@@ -9,17 +9,22 @@
     angle = 0,
     selected,
     pick,
+    eliminated = false,
   }: {
     slots?: readonly { kind: string; name: string; count: number }[];
     angle?: number;
     selected?: string;
     pick?: (kind: string) => void;
+    /** 脱落した人の駒台。盤上の駒と同じく、持ち駒を薄くする。 */
+    eliminated?: boolean;
   } = $props();
 </script>
 
 <div class="box shogi-stand" style={shogiLookStyle(look())}>
   <div
     class="stand"
+    class:eliminated
+    class:point-left={angle === 270}
     style:--image={look().board ? `url("${look().board}")` : "none"}
     style:--slots={Math.max(slots?.length ?? 1, 1)}
   >
@@ -59,8 +64,16 @@
     /* 長い辺から内側の余白（6px × 2）と枠（1px × 2）を引き、種類の数で割る */
     --slot-size: calc((100cqmax - 14px) / var(--slots));
     --size: min(var(--hand-size, var(--default-hand-size)), var(--slot-size));
-    --default-piece-count: clamp(14px, 32cqmin, 20px);
-    --default-piece-count-font: clamp(9px, 20cqmin, 12px);
+    /*
+     * 枚数の印は駒台の太さから決め、駒の 44% を上限にする（PC の大きな駒台で、印が
+     * 駒に対して大きくなりすぎないように）。読める大きさ（14px、字は 9px）を下限にする。
+     * 駒が小さく、下限の印が駒の 44% より大きいときは、そのぶん印を駒の外へずらして
+     * 字にかからないようにする（駒 32px 以上ではずらさず、27px 以下で 4px）。
+     * ずらすのは駒台の内側の余白（--s1）まで。駒の押せる大きさ（枠）は変えない。
+     */
+    --count-size: clamp(14px, min(32cqmin, var(--size) * 0.44), 20px);
+    --count-font: clamp(9px, min(20cqmin, var(--size) * 0.27), 12px);
+    --count-shift: clamp(0px, (var(--count-size) - var(--size) * 0.44) * 2, var(--s1));
     display: flex;
     align-items: center;
     justify-content: flex-start;
@@ -89,6 +102,16 @@
   button:not(:disabled) {
     cursor: pointer;
   }
+  /*
+   * 左を向いた駒（angle 270）は字が駒の右に寄るので、横の駒台では印を左の角に置き、
+   * 左の外へずらす。縦の駒台では字が上下の真ん中に来るので、ほかの向きと同じ右下にする。
+   */
+  @container (aspect-ratio >= 1) {
+    .point-left span {
+      right: auto;
+      left: calc(-1 * var(--count-shift));
+    }
+  }
   @container (aspect-ratio < 1) {
     .stand {
       flex-direction: column;
@@ -98,6 +121,10 @@
   .chosen {
     background: var(--c-selected);
   }
+  /* 盤上の脱落した人の駒（Board の .eliminated）と同じ濃さにする */
+  .eliminated button {
+    opacity: 0.6;
+  }
   svg {
     display: block;
     width: 100%;
@@ -105,17 +132,20 @@
   }
   span {
     position: absolute;
-    right: 0;
+    z-index: 1;
+    right: calc(-1 * var(--count-shift));
     bottom: 0;
-    width: var(--piece-count, var(--default-piece-count));
-    height: var(--piece-count, var(--default-piece-count));
+    min-width: var(--count-size);
+    height: var(--count-size);
     display: grid;
     place-items: center;
-    border-radius: 50%;
+    border-radius: var(--count-size);
     border: var(--bw-strong) solid var(--c-wood);
     background: var(--shogi-count-bg, var(--c-text));
     color: var(--shogi-count-text, var(--c-surface));
-    font-size: var(--piece-count-font, var(--default-piece-count-font));
+    font-size: var(--count-font);
     font-weight: var(--fw-strong);
+    /* ずらした印が隣の駒にかかっても、押したのは隣の駒にする */
+    pointer-events: none;
   }
 </style>

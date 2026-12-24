@@ -177,10 +177,12 @@ test.each([
         expect(piece.height).toBeCloseTo(expectedPiece, 1);
         expect(piece.left).toBeGreaterThanOrEqual(stand.left);
         expect(piece.right).toBeLessThanOrEqual(stand.right);
-        expect(count.left).toBeGreaterThanOrEqual(piece.left);
         expect(count.top).toBeGreaterThanOrEqual(piece.top);
-        expect(count.right).toBe(piece.right);
         expect(count.bottom).toBe(piece.bottom);
+        // 駒が小さい 375x548 では、印を駒の右の外へ 4px ずらして字にかけない。駒台からは出さない。
+        const shift = width === 375 ? 4 : 0;
+        expect(count.right).toBeCloseTo(piece.right + shift, 1);
+        expect(count.right).toBeLessThanOrEqual(stand.right);
         const angle = position === "top" ? 180 : 0;
         expect(button.querySelector("svg g")?.getAttribute("transform")).toBe(
           `rotate(${angle} 0.5 0.5)`,
