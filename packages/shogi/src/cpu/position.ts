@@ -163,6 +163,12 @@ export class SearchPosition {
     }
   }
 
+  /** 手番だけを渡す（レート戦の CPU の null move 用）。 */
+  pass(): void {
+    this.turn ^= 1;
+    this.toggle(turnKey);
+  }
+
   attacked(square: number, by: number): boolean {
     if (square < 0) return false;
     addWork(1);
