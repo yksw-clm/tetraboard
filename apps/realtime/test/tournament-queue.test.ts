@@ -1,6 +1,6 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { fourShogi } from "@tetraboard/four-shogi";
+import { ratedCpu } from "@tetraboard/four-shogi/rated-cpu";
 import {
   TICKET_PROTOCOL,
   tournamentQueueClose,
@@ -148,7 +148,7 @@ test("4 人そろったら出発時刻の前に組む", async () => {
 
 test.each(["four-shogi", "four-reversi"])("%s は出発時刻に 1 人でも CPU と組む", async (gameId) => {
   info.gameId = gameId;
-  const tier = fourShogi.ratedCpu!.tiers[0]!;
+  const tier = ratedCpu.tiers[0]!;
   const create = vi.spyOn(GameRoom.prototype, "createTournament");
   vi.setSystemTime(firstDeparture() - 1000);
   const a = await join("a", tier.rating);

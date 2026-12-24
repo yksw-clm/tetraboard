@@ -1,4 +1,3 @@
-import { ratedCpu } from "./rated-cpu/index.ts";
 import { sides } from "./engine/types.ts";
 import { fourShogiRules, type FourShogiSettings, type FourShogiEvent } from "./rules.ts";
 import { tacticsForSide, tacticMask, tactics, type TacticId } from "./tactics-table.ts";
@@ -17,7 +16,6 @@ export {
 // 練習と棋譜では rules.ts を直接読み、ルーム専用の機能を読み込まない。
 export const fourShogi: typeof fourShogiRules = {
   ...fourShogiRules,
-  ratedCpu,
   tactics: (record) =>
     record.settings.mode === "doubles" ? null : usedTactics(record).map(tacticMask),
 };

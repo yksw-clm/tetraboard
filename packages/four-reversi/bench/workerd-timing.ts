@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { seededRandom } from "@tetraboard/game-core";
 import { fourReversi, type FourReversiAction, type FourReversiState } from "../src/index.ts";
+import { ratedCpu } from "../src/rated-cpu/index.ts";
 import { colors } from "../src/turn.ts";
 import type { TimingRequest } from "./workerd-entry.ts";
 
@@ -13,14 +14,14 @@ const args = process.argv.slice(2);
 const usage = "workerd-timing <rated tier ID> [--moves <count>]";
 if (args.includes("--help")) {
   console.log(usage);
-  console.log(fourReversi.ratedCpu!.tiers.map(({ id }) => id).join(", "));
+  console.log(ratedCpu.tiers.map(({ id }) => id).join(", "));
   process.exit(0);
 }
 const [tierId, flag, count] = args;
 const requestedMoves = Number(count ?? 30);
 if (
   !tierId ||
-  !fourReversi.ratedCpu!.tiers.some(({ id }) => id === tierId) ||
+  !ratedCpu.tiers.some(({ id }) => id === tierId) ||
   (args.length !== 1 && (args.length !== 3 || flag !== "--moves")) ||
   !Number.isSafeInteger(requestedMoves) ||
   requestedMoves < 1

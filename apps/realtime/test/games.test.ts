@@ -24,3 +24,8 @@ test.each(listGames())("$id のレート戦 CPU の段の表に問題がない",
 test("登録した四人将棋にレート戦 CPU の段がある", () => {
   expect(findGame(fourShogi.id)?.ratedCpu?.tiers.length).toBeGreaterThan(0);
 });
+
+test("パッケージのゲーム定義にレート戦 CPU が含まれない", () => {
+  expect(fourShogi).not.toHaveProperty("ratedCpu");
+  expect(fourReversi).not.toHaveProperty("ratedCpu");
+});

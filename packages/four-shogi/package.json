@@ -8,6 +8,7 @@
     "./settings": "./src/settings.ts",
     "./tactics-table": "./src/tactics-table.ts",
     "./tactics": "./src/tactics.ts",
+    "./rated-cpu": "./src/rated-cpu/index.ts",
     "./rated-cpu-names": "./src/rated-cpu/names.ts",
     "./rated-cpu-ratings": "./src/rated-cpu/ratings.ts"
   },

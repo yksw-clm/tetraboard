@@ -1,3 +1,4 @@
+import { ratedCandidates, ratedCpu } from "@tetraboard/four-shogi/rated-cpu";
 import { seededRandom } from "@tetraboard/game-core";
 import { expect, test } from "vitest";
 import { chooseWithConfig } from "../src/cpu/choose.ts";
@@ -5,13 +6,12 @@ import { isInCheck } from "../src/engine/board.ts";
 import { sides } from "../src/engine/types.ts";
 import { readWork } from "../src/engine/work.ts";
 import { fourShogi, type FourShogiView } from "../src/index.ts";
-import { ratedCandidates } from "../src/rated-cpu/index.ts";
 import { heavyCpuPosition, initial } from "./cpu-helpers.ts";
 import { fixture } from "./helpers.ts";
 
 // `{ timeout: 15_000 }` のテストは CPU が探索する。CI でほかのパッケージと CPU を取り合うと、
 // 既定の 5 秒を超えうる（ADR 0054）。重いテストはファイルを分け、Vitest がファイルごとに並べて走らせる。
-const { choose, tiers } = fourShogi.ratedCpu!;
+const { choose, tiers } = ratedCpu;
 const context = () => ({ now: 0, random: seededRandom(0) });
 const viewer = (seat: number) => ({ kind: "seat" as const, seat });
 const candidates = ["A", "B", "C", "D"] as const;

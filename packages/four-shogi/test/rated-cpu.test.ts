@@ -1,3 +1,4 @@
+import { ratedCandidates, ratedCpu } from "@tetraboard/four-shogi/rated-cpu";
 import { ratedCpuProblems, seededRandom } from "@tetraboard/game-core";
 import { expect, test } from "vitest";
 import { chooseWithConfig } from "../src/cpu/choose.ts";
@@ -5,19 +6,18 @@ import { isInCheck } from "../src/engine/board.ts";
 import { sides } from "../src/engine/types.ts";
 import { readWork } from "../src/engine/work.ts";
 import { fourShogi, type FourShogiView } from "../src/index.ts";
-import { ratedCandidates } from "../src/rated-cpu/index.ts";
 import { ratedCpuNames } from "../src/rated-cpu/names.ts";
 import { ratedCpuRatings } from "../src/rated-cpu/ratings.ts";
 import { initial } from "./cpu-helpers.ts";
 import { fixture } from "./helpers.ts";
 
-const { choose, tiers } = fourShogi.ratedCpu!;
+const { choose, tiers } = ratedCpu;
 const context = () => ({ now: 0, random: seededRandom(0) });
 const viewer = (seat: number) => ({ kind: "seat" as const, seat });
 const candidates = ["A", "B", "C", "D"] as const;
 
 test("レート戦の段の表が正しく、未知の ID は例外になる", () => {
-  expect(ratedCpuProblems(fourShogi)).toEqual([]);
+  expect(ratedCpuProblems({ ...fourShogi, ratedCpu })).toEqual([]);
   const view = fourShogi.view(initial("singles", true), viewer(2));
   expect(() => choose(view, 2, "four-shogi-rated-1-v2", seededRandom(0))).toThrow(Error);
 });
