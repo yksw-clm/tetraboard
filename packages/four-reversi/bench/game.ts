@@ -1,4 +1,5 @@
 import { seededRandom, type Seat } from "@tetraboard/game-core";
+import type { FourReversiAction } from "../src/game.ts";
 import type { CpuLevel } from "../src/cpu/choose.ts";
 import { fourReversi, type FourReversiState, type FourReversiView } from "../src/index.ts";
 import { colors, seats } from "../src/turn.ts";
@@ -10,6 +11,25 @@ export function* play(
   mode: FourReversiState["mode"],
   seed: number,
   levelFor: (seat: Seat) => BenchLevel,
+  forfeitAt?: number,
+): Generator<Turn, FourReversiState> {
+  return yield* playWithCpu(
+    mode,
+    seed,
+    (view, seat, random) => {
+      const level = levelFor(seat);
+      return level === 0
+        ? { type: "place", ...view.legalMoves[Math.floor(random() * view.legalMoves.length)]! }
+        : fourReversi.cpu!.choose(view, seat, level, random);
+    },
+    forfeitAt,
+  );
+}
+
+export function* playWithCpu(
+  mode: FourReversiState["mode"],
+  seed: number,
+  choose: (view: FourReversiView, seat: Seat, random: () => number) => FourReversiAction | null,
   forfeitAt?: number,
 ): Generator<Turn, FourReversiState> {
   const random = seededRandom(seed);
@@ -26,14 +46,7 @@ export function* play(
     }
     const view = fourReversi.view(state, { kind: "seat", seat });
     yield { view, seat };
-    const level = levelFor(seat);
-    const action =
-      level === 0
-        ? {
-            type: "place" as const,
-            ...view.legalMoves[Math.floor(random() * view.legalMoves.length)]!,
-          }
-        : fourReversi.cpu!.choose(view, seat, level, random);
+    const action = choose(view, seat, random);
     if (!action) throw new Error(`No CPU action at seed ${seed}, ply ${state.moveCount}`);
     const decision = fourReversi.decide(state, seat, action, context);
     if (!decision.ok) throw new Error(`Seed ${seed}, ply ${state.moveCount}: ${decision.reason}`);
