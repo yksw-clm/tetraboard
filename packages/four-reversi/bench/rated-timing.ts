@@ -1,3 +1,7 @@
+import { readSearchProgress } from "../src/cpu/choose.ts";
+import type { DeepChoice } from "../src/cpu/deep.ts";
+import { chooseGuardedDeep } from "../src/rated-cpu/index.ts";
+import { readWork } from "../src/work.ts";
 import { benchCandidates, chooseBenchCandidate, isBenchCandidate } from "./candidates.ts";
 import { play } from "./game.ts";
 import { measureAction } from "./measure.ts";
@@ -19,10 +23,38 @@ const corpus = [99, 101, 105, 107, 109, 113].flatMap((seed) => {
 });
 
 for (const candidate of names) {
-  const measurements = corpus.flatMap(({ view, seat }) =>
-    measureAction((random) => chooseBenchCandidate(candidate, view, seat, random)),
-  );
+  const config = benchCandidates[candidate];
+  const measurements = corpus.flatMap(({ view, seat }) => {
+    if (typeof config !== "number" && config.shape === "deep") {
+      let choice: DeepChoice;
+      return measureAction(
+        (random) => {
+          choice = chooseGuardedDeep(view, seat, config, candidate, random);
+        },
+        () => ({ work: choice.work, search: choice }),
+      );
+    }
+    return measureAction(
+      (random) => chooseBenchCandidate(candidate, view, seat, random),
+      () => ({
+        work: readWork(),
+        search:
+          candidate === "R"
+            ? { depth: 0, shortcut: null, endgame: "not_attempted" }
+            : readSearchProgress(),
+      }),
+    );
+  });
   const times = measurements.map(({ ms }) => ms).toSorted((a, b) => a - b);
+  const positions = measurements.filter((_, index) => index % 5 === 0);
+  const depthCounts: Record<number, number> = {};
+  let attempted = 0;
+  let completed = 0;
+  for (const { search } of positions) {
+    if (search.shortcut === null) depthCounts[search.depth] = (depthCounts[search.depth] ?? 0) + 1;
+    if (search.endgame !== "not_attempted") attempted++;
+    if (search.endgame === "complete") completed++;
+  }
   console.log(
     JSON.stringify({
       candidate,
@@ -32,6 +64,8 @@ for (const candidate of names) {
       p95Ms: times[Math.ceil(times.length * 0.95) - 1],
       maxMs: times.at(-1),
       maxWork: Math.max(...measurements.map(({ work }) => work)),
+      depthCounts,
+      endgame: { attempted, completed, completionRate: attempted ? completed / attempted : null },
     }),
   );
 }

@@ -64,7 +64,7 @@ export function readSearchProgress(): Readonly<SearchProgress> {
   return { ...progress };
 }
 
-const squareWeights = [
+export const squareWeights = [
   [100, -20, 10, 5, 5, 10, -20, 100],
   [-20, -40, -5, -5, -5, -5, -40, -20],
   [10, -5, 1, 1, 1, 1, -5, 10],

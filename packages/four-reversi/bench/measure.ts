@@ -11,14 +11,17 @@ export function measureCpu(view: FourReversiView, seat: number, level: CpuLevel)
   }));
 }
 
-export function measureAction(choose: (random: () => number) => unknown) {
+export function measureAction(
+  choose: (random: () => number) => unknown,
+  readProgress = () => ({ work: readWork(), search: readSearchProgress() }),
+) {
   choose(seededRandom(0));
   return Array.from({ length: 5 }, (_, run) => {
     const random = seededRandom(run + 1);
     const start = performance.now();
     choose(random);
     const ms = performance.now() - start;
-    return { ms, work: readWork(), search: readSearchProgress() };
+    return { ms, ...readProgress() };
   });
 }
 
