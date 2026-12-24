@@ -1,8 +1,8 @@
 import type { SoundLevel } from "#lib/settings/read.ts";
 import { settings } from "#lib/settings/settings.svelte.ts";
 import { soundUrls, type SoundName } from "./assets";
+import { audioUnlock, createAudioUnlock } from "./unlock";
 
-const unlockEvents = ["pointerdown", "pointerup", "click", "keydown"];
 const soundWaitMs = 1500;
 const idleTimeoutMs = 3000;
 const deferredSounds = ["join", "cpu", "start", "end", "clock"] as const;
@@ -17,7 +17,7 @@ async function fetchFile(url: string, options?: RequestInit) {
   }
 }
 
-export function createPlayer(openContext: () => AudioContext = () => new AudioContext()) {
+function createPlayback(unlock: ReturnType<typeof createAudioUnlock>) {
   let context: AudioContext | undefined;
   const buffers = new Map<SoundName, AudioBuffer>();
   const active = new Map<AudioBufferSourceNode, SoundName>();
@@ -108,26 +108,10 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
     }
   }
 
-  function unlock() {
-    loadDeferred();
-    try {
-      if (!context) {
-        const { audioSession } = navigator as Navigator & {
-          audioSession?: { type: string };
-        };
-        try {
-          if (audioSession) audioSession.type = "ambient";
-        } catch {
-          // 消音設定を扱えない環境でも再生を試す。
-        }
-        context = openContext();
-        context.addEventListener("statechange", stateChanged);
-        decodeFiles(context);
-      }
-      if (context.state !== "running") void context.resume().then(flushPending, () => {});
-    } catch {
-      // 音を使えない環境でも操作を続ける。
-    }
+  function attach(audio: AudioContext) {
+    context = audio;
+    audio.addEventListener("statechange", stateChanged);
+    decodeFiles(audio);
   }
 
   function stateChanged() {
@@ -236,21 +220,7 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
     stop();
   }
 
-  function visibility() {
-    if (document.visibilityState !== "visible") mute();
-  }
-
-  function listen() {
-    for (const event of unlockEvents) document.addEventListener(event, unlock, true);
-    document.addEventListener("visibilitychange", visibility);
-    const unsubscribe = settings.onMute(mute);
-    return () => {
-      mute();
-      unsubscribe();
-      for (const event of unlockEvents) document.removeEventListener(event, unlock, true);
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }
+  unlock.setPlayback({ loadDeferred, attach, flushPending, mute });
 
   return {
     prepare,
@@ -258,9 +228,13 @@ export function createPlayer(openContext: () => AudioContext = () => new AudioCo
     play,
     preview,
     cancelPreview,
-    listen,
+    listen: unlock.listen,
     stopClock: () => stop(true),
   };
 }
 
-export const soundPlayer = createPlayer();
+export function createPlayer(openContext?: () => AudioContext) {
+  return createPlayback(createAudioUnlock(openContext));
+}
+
+export const soundPlayer = createPlayback(audioUnlock);

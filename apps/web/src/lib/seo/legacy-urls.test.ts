@@ -3,13 +3,8 @@ import { expect, test } from "vitest";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
-import {
-  isLegacyGone,
-  legacyGoneRoute,
-  legacyRedirect,
-  legacyRedirectMaxAge,
-  legacyUrls,
-} from "./legacy-urls.ts";
+import { isLegacyGone, legacyGoneRoute } from "./legacy-gone.ts";
+import { legacyRedirect, legacyRedirectMaxAge, legacyUrls } from "./legacy-urls.ts";
 
 const games = lobbyGames.map(({ id }) => id);
 const origin = "https://tetraboard.net";
@@ -35,12 +30,21 @@ const hasStatic = (path: string) =>
 // TB-78（利用規約とプライバシーポリシー）が入るまでルートがない。切り替えの前に要る（docs/cutover.md の前提）。
 const waitingForTb78 = ["/terms", "/privacy"];
 
+function expectGoneMatchesTable(pathname: string, expected: boolean) {
+  const path = pathname.replace(/\/$/, "") || "/";
+  const gone = legacyUrls.find((row) => row.path.test(path))?.action === 410;
+  expect(isLegacyGone(pathname)).toBe(gone);
+  expect(gone).toBe(expected);
+}
+
 function expectRedirect(
   path: string,
   expected: string,
   ratedOpen?: Parameters<typeof legacyRedirect>[1],
 ) {
-  const response = legacyRedirect(new URL(origin + path), ratedOpen);
+  const url = new URL(origin + path);
+  expectGoneMatchesTable(url.pathname, false);
+  const response = legacyRedirect(url, ratedOpen);
   expect(response?.status).toBe(301);
   expect(response?.headers.get("Cache-Control")).toBe(`public, max-age=${legacyRedirectMaxAge}`);
   expect(response?.headers.get("Location")).toBe(expected);
@@ -159,7 +163,7 @@ test.each([
   // 終わった機能を新版で作り直したら、この行を表から消す（ADR 0088 の決定 3）。
   expect(hasRoute(path)).toBe(false);
   for (const suffix of ["", "/"]) {
-    expect(isLegacyGone(path + suffix)).toBe(true);
+    expectGoneMatchesTable(path + suffix, true);
     expect(legacyRedirect(new URL(origin + path + suffix + query))).toBeNull();
   }
 });
@@ -204,7 +208,7 @@ test.each([
   expect(legacyUrls.find((row) => row.path.test(path))?.action).toBe(action);
   for (const suffix of ["", "/"]) {
     expect(legacyRedirect(new URL(origin + path + suffix + query))).toBeNull();
-    expect(isLegacyGone(path + suffix)).toBe(false);
+    expectGoneMatchesTable(path + suffix, false);
   }
   // 同じ URL のまま新版が答える行と D1 の行は、ルートか静的ファイルがなければならない（TB-78 待ちを除く）。
   // 404 の行は、新版のルートを旧版の扱いで隠していないこと。
@@ -221,7 +225,22 @@ test.each(["/board", "/board/123", "/board/new", "/sitemap-board.xml", "/sitemap
   (path) => {
     expect(hasRoute(path)).toBe(true);
     expect(legacyUrls.find((row) => row.path.test(path))).toBeUndefined();
-    expect(isLegacyGone(path)).toBe(false);
+    expectGoneMatchesTable(path, false);
     expect(legacyRedirect(new URL(path, origin))).toBeNull();
   },
 );
+
+test.each([
+  "/posts-old",
+  "/games/unknown/posts",
+  ...games.map((id) => `/games/${id}/posts/old`),
+  "/sitemap-posts-1.xml",
+  "/daily-old",
+  "/daily/today",
+  "/daily/123/og.jpg",
+  "/daily/123//",
+  "//posts",
+])("%s は 410 の形に近くても回さない", (path) => {
+  expect.hasAssertions();
+  for (const suffix of ["", "/"]) expectGoneMatchesTable(path + suffix, false);
+});

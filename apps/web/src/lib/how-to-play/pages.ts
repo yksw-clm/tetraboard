@@ -1,10 +1,6 @@
-import type { LobbyGame } from "#lib/lobby/catalog.ts";
+import { rulesPath, type RulesGameId } from "./paths.ts";
 
-export type RulesGameId = LobbyGame["id"];
-
-export function rulesPath(gameId: RulesGameId) {
-  return `/games/${gameId}/rules`;
-}
+export { rulesPath, type RulesGameId } from "./paths.ts";
 
 const copy = {
   "four-shogi": {

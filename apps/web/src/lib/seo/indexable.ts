@@ -1,4 +1,4 @@
-import { rulesPath } from "#lib/how-to-play/pages.ts";
+import { rulesPath } from "#lib/how-to-play/paths.ts";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 
 export const indexablePaths = [

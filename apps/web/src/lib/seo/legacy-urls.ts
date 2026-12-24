@@ -1,10 +1,10 @@
-import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { avatarIdPattern, avatarPresets, avatarUrl } from "#lib/profile/avatars.ts";
 import { ratingSystem } from "#lib/rating/open-games.ts";
 import { ogpImageExtension, ogpImageVersion } from "#lib/shell/page-meta.ts";
+import { gamePath, games, legacyGonePatterns, normalizeLegacyPath } from "./legacy-gone.ts";
 
-const games = lobbyGames.map(({ id }) => id).join("|");
-const gamePath = `/games/(${games})`;
+export { isLegacyGone, legacyGoneRoute } from "./legacy-gone.ts";
+
 const gameLobbyPath = new RegExp(`^${gamePath}$`);
 
 type RatedOpen = (gameId: string) => boolean;
@@ -56,10 +56,7 @@ export const legacyUrls: readonly LegacyUrl[] = [
     destination: `/ogp/$1.${ogpImageExtension}?v=${ogpImageVersion}`,
   },
   { path: /^\/tournaments(?:\/\d+)?$/, action: "keep" },
-  { path: /^\/posts(?:\/.*)?$/, action: 410 },
-  { path: new RegExp(`^${gamePath}/posts$`), action: 410 },
-  { path: /^\/sitemap-posts\.xml$/, action: 410 },
-  { path: /^\/daily(?:\/\d+(?:\/og\.png)?)?$/, action: 410 },
+  ...legacyGonePatterns.map((path) => ({ path, action: 410 as const })),
   { path: /^\/$/, action: "keep" },
   { path: /^\/updates(?:\/[^/]+)?$/, action: "keep" },
   { path: new RegExp(`^${gamePath}(?:/practice|/rules)?$`), action: "keep" },
@@ -75,9 +72,6 @@ export const legacyUrls: readonly LegacyUrl[] = [
   { path: /^\/lobby\/chat(?:\/reports)?$/, action: 404 },
 ];
 
-/** 410 の行に当たったときに見せるルート。`hooks.ts` の `reroute` でここへ回し、エラーページで出す。 */
-export const legacyGoneRoute = "/legacy-gone";
-
 /**
  * 旧版の 301 をブラウザが覚える時間（秒）。`Cache-Control` がない 301 は、ブラウザがいつまでも覚える。
  * 旧パスを新版で使い直したときに届くよう、1 日にする。検索エンジンは、この値にかかわらず恒久の転送として扱う。
@@ -85,13 +79,8 @@ export const legacyGoneRoute = "/legacy-gone";
 export const legacyRedirectMaxAge = 86_400;
 
 function legacyRow(pathname: string) {
-  const path = pathname.replace(/\/$/, "") || "/";
+  const path = normalizeLegacyPath(pathname);
   return { path, row: legacyUrls.find(({ path: pattern }) => pattern.test(path)) };
-}
-
-/** 旧版で終わった機能のパスか。末尾のスラッシュがあっても同じ。 */
-export function isLegacyGone(pathname: string) {
-  return legacyRow(pathname).row?.action === 410;
 }
 
 function matchmakingDestination(gameId: string, url: URL, ratedOpen: RatedOpen): string {

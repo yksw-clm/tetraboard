@@ -5,7 +5,7 @@
   import { page } from "$app/state";
   import { notifyLoginReturned } from "#lib/session-signal.ts";
   import { loadSettings } from "#lib/settings/settings.svelte.ts";
-  import { soundPlayer } from "#lib/sound/player.ts";
+  import { audioUnlock } from "#lib/sound/unlock.ts";
   import { sendUsage } from "#lib/usage/send.ts";
   import type { LayoutProps } from "./$types";
 
@@ -21,7 +21,7 @@
     notifyLoginReturned();
     // 画面を開いたことを 1 回だけ送る。画面の中の移動では送らない（ADR 0107）。
     sendUsage({ type: "visit", path: location.pathname });
-    return soundPlayer.listen();
+    return audioUnlock.listen();
   });
 </script>
 

@@ -8,7 +8,7 @@
     provideCurrentAppearance,
   } from "#lib/appearance/current.svelte.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
-  import { practiceMeta } from "#lib/shell/page-meta.ts";
+  import { practiceMeta } from "#lib/practice/meta.ts";
   import PracticeView from "#lib/practice/PracticeView.svelte";
   import type { PracticeData } from "./load.server";
 
