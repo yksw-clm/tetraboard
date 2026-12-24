@@ -183,13 +183,16 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
   readonly ratedCpu?: {
     /** 補充で選べる段。弱い順。 */
     readonly tiers: readonly RatedCpuTier[];
-    /** cpu.choose と同じ約束で手を選ぶ。tiers にない ID なら例外を投げる。 */
+    /**
+     * cpu.choose と同じ約束で手を選ぶ。tiers にない ID なら例外を投げる。
+     * 別の Worker で考える段のために、Promise で返してもよい。
+     */
     readonly choose: (
       view: T["view"],
       seat: Seat,
       tierId: string,
       random: () => number,
-    ) => T["action"] | null;
+    ) => T["action"] | null | Promise<T["action"] | null>;
   };
 }
 

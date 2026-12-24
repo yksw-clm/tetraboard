@@ -283,7 +283,7 @@ async function chooseCpuAction(
     typeof level.rated === "string"
   ) {
     if (game.ratedCpu === undefined) throw new Error("レート戦の CPU がありません");
-    action = game.ratedCpu.choose(view, seat, level.rated, random);
+    action = await game.ratedCpu.choose(view, seat, level.rated, random);
   } else {
     action = game.cpu?.choose(view, seat, level, random) ?? null;
   }

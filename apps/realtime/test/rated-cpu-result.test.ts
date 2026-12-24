@@ -9,7 +9,10 @@ import { connect, snapshot, unwrap } from "./rated-room-fixture.ts";
 
 vi.hoisted(() => vi.resetModules());
 const { ratedCpu } = vi.hoisted(() => ({
-  ratedCpu: { tiers: [{ id: "test-tier", rating: 1600 }], choose: () => "move" as unknown },
+  ratedCpu: {
+    tiers: [{ id: "test-tier", rating: 1600 }],
+    choose: (): unknown => "move",
+  },
 }));
 
 vi.mock("../src/games.ts", () => {
@@ -95,13 +98,15 @@ async function expectExcluded(roomId: string, reason: string) {
   expect(row).toEqual({ rated: 1, rating_exclusion: reason, changes: 0, entries: 0 });
 }
 
-test.each(["null", "throws", "rejected"] as const)(
+test.each(["null", "throws", "rejected", "async-null", "async-throws"] as const)(
   "CPU の失敗でレート戦を除外する (%s)",
   async (failure) => {
     const roomId = `rated-cpu-${failure}`;
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const choose = vi.spyOn(ratedCpu, "choose").mockImplementation(() => {
       if (failure === "throws") throw new Error("思考失敗");
+      if (failure === "async-throws") return Promise.reject(new Error("思考失敗"));
+      if (failure === "async-null") return Promise.resolve(null);
       return failure === "null" ? null : "bad";
     });
     const { room, playerId, startsAt } = await start(roomId);
@@ -170,4 +175,12 @@ test("CPU の段の基準レートで計算し、公開結果では CPU の席�
     excluded: false,
     changes: [{ rating: publicEloRating(human.rating), games: human.games }, null],
   });
+});
+
+test("Promise で返した CPU の手を指す", async () => {
+  vi.spyOn(ratedCpu, "choose").mockImplementation(() => Promise.resolve("move"));
+  const { room, startsAt } = await start("rated-cpu-async");
+  vi.setSystemTime(startsAt + 1000);
+  await runAlarmLikeProduction(room);
+  expect((await snapshot(room)).rated?.result?.excluded).toBe(false);
 });
