@@ -114,6 +114,32 @@ export function retryFailedImages(): void {
   for (const [url, retry] of retries) if (gaveUp(retry)) probe(url, retry);
 }
 
+/**
+ * decode() が拒否したとき。WebKit は、絵が読めていてもメモリの事情や裏のページで拒否することがあるので、
+ * 拒否だけでは隠さない。待たずに new Image() で 1 回読み、読めたら隠さずに href を入れ直すだけにする
+ * （本当に失敗していた絵はこれで戻り、読めていた絵はメモリのキャッシュから出る）。読めなければ隠して読み直す。
+ */
+function recheck(box: Box, url: string) {
+  const targets = () =>
+    [...box.container.querySelectorAll<SVGImageElement>("image")].filter(
+      (image) => image.isConnected && !image.hasAttribute(failed) && urlOf(image) === url,
+    );
+  // 読み込み中に失敗した絵は、error も届く。その処理（隠して読み直す）が先に済むよう、1 タスク待ってから確かめる。
+  window.setTimeout(() => {
+    if (!boxes.has(box) || targets().length === 0) return;
+    const image = new Image();
+    image.addEventListener("load", () => {
+      for (const target of targets()) target.setAttribute("href", target.getAttribute("href")!);
+    });
+    image.addEventListener("error", () => {
+      if (!boxes.has(box)) return;
+      for (const target of targets()) hide(target, url, box.delays);
+      report();
+    });
+    image.src = url;
+  });
+}
+
 function onLoad({ target }: Event) {
   if (!(target instanceof SVGImageElement) || !target.hasAttribute(failed)) return;
   target.style.removeProperty("visibility");
@@ -154,21 +180,17 @@ export function recoverImages({
     };
     container.addEventListener("error", onError, true);
     container.addEventListener("load", onLoad, true);
-    // hydration より前に失敗した絵は error を聞き逃すので、URL ごとに 1 つ decode() で確かめる。
-    // 読めた絵と読み込み中の絵では、要求は増えない。
+    // 取り付ける前（hydration の前や、後から読むまでの間）に失敗した絵は error を聞き逃すので、
+    // URL ごとに 1 つ decode() で確かめる。読めた絵と読み込み中の絵では、要求は増えない。
+    // decode() のないブラウザでは、この確かめだけを飛ばす。
     const checked = new Set<string>();
     for (const image of container.querySelectorAll("image")) {
       const url = urlOf(image);
-      if (checked.has(url)) continue;
-      checked.add(url);
       // TypeScript の DOM の型には、SVG の decode() がまだない。
-      (image as SVGImageElement & { decode(): Promise<void> }).decode().catch(() => {
-        if (!boxes.has(box)) return;
-        for (const target of container.querySelectorAll("image")) {
-          if (target.isConnected && urlOf(target) === url) hide(target, url, delays);
-        }
-        report();
-      });
+      const { decode } = image as SVGImageElement & { decode?: () => Promise<void> };
+      if (checked.has(url) || typeof decode !== "function") continue;
+      checked.add(url);
+      decode.call(image).catch(() => recheck(box, url));
     }
     return () => {
       container.removeEventListener("error", onError, true);

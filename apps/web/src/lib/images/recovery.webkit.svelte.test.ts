@@ -106,8 +106,31 @@ test("失敗が続くと止まり、オンラインに戻ると読み直す", as
   expect(await board.requestCount()).toBe(5);
 });
 
-test("取り付ける前に失敗した絵も読み直す", async () => {
+test("取り付ける前に失敗した絵は、その場の確かめで読めればそのまま戻す", async () => {
   const board = await diagram("before-attach", 1);
+  const error = new Promise<void>((resolve) => {
+    board.images[0].addEventListener("error", () => resolve(), { once: true });
+  });
+  board.insert();
+  await error;
+  board.attach();
+  // 隠さないので、入れ直した絵が読めるまで待つ。
+  const decodable = board.images[0] as SVGImageElement & { decode: () => Promise<void> };
+  await expect
+    .poll(() =>
+      decodable.decode().then(
+        () => true,
+        () => false,
+      ),
+    )
+    .toBe(true);
+  await expectRecovered(board.images);
+  expect(board.changes).toEqual([]);
+  expect(await board.requestCount()).toBe(2);
+});
+
+test("取り付ける前に失敗し、その場の確かめも失敗したら、隠して読み直す", async () => {
+  const board = await diagram("before-attach-twice", 2);
   const error = new Promise<void>((resolve) => {
     board.images[0].addEventListener("error", () => resolve(), { once: true });
   });
@@ -116,7 +139,8 @@ test("取り付ける前に失敗した絵も読み直す", async () => {
   board.attach();
   await expect.poll(() => board.changes[0]).toBe("loading");
   await expectRecovered(board.images);
-  expect(await board.requestCount()).toBe(2);
+  expect(board.changes).toEqual(["loading", "none"]);
+  expect(await board.requestCount()).toBe(3);
 });
 
 test("盤の絵だけが失敗しても知らせず、隠してから読み直す", async () => {
@@ -140,4 +164,43 @@ test("隠していた駒が盤から消えたら、知らせを外す", async ()
   await expect.poll(() => board.changes).toEqual(["loading", "failed"]);
   board.images[0].remove();
   await expect.poll(() => board.changes).toEqual(["loading", "failed", "none"]);
+});
+
+test("decode() が拒否しても絵が読めるなら、隠さず知らせない", async () => {
+  const board = await diagram("decode-rejects", 0);
+  board.insert();
+  await expectRecovered(board.images);
+  const decode = Object.getOwnPropertyDescriptor(SVGImageElement.prototype, "decode")!;
+  Object.defineProperty(SVGImageElement.prototype, "decode", {
+    configurable: true,
+    value: () => Promise.reject(new DOMException("", "EncodingError")),
+  });
+  cleanups.push(() => {
+    Object.defineProperty(SVGImageElement.prototype, "decode", decode);
+  });
+  const hidden: string[] = [];
+  const observer = new MutationObserver(() => hidden.push(board.images[0].style.visibility));
+  observer.observe(board.images[0], { attributes: true });
+  cleanups.push(() => observer.disconnect());
+  board.attach();
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(hidden.filter((visibility) => visibility === "hidden")).toEqual([]);
+  expect(board.images[0].hasAttribute("data-image-failed")).toBe(false);
+  expect(board.changes).toEqual([]);
+});
+
+test("decode() のないブラウザでも、取り付けで落ちない", async () => {
+  const board = await diagram("no-decode", 1);
+  const decode = Object.getOwnPropertyDescriptor(SVGImageElement.prototype, "decode")!;
+  Object.defineProperty(SVGImageElement.prototype, "decode", {
+    configurable: true,
+    value: undefined,
+  });
+  cleanups.push(() => {
+    Object.defineProperty(SVGImageElement.prototype, "decode", decode);
+  });
+  expect(() => board.attach()).not.toThrow();
+  board.insert();
+  await expect.poll(() => board.changes).toEqual(["loading", "none"]);
+  expect(board.images[0].style.visibility).toBe("");
 });
