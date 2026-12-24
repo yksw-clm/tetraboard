@@ -14,6 +14,9 @@
   import Sheet from "@tetraboard/ui/Sheet";
   import { entryClosesAtFromEnd } from "@tetraboard/tournament";
   import type { RoomSnapshot } from "@tetraboard/realtime-api";
+  import RatedMark from "@tetraboard/ui/RatedMark";
+  import SeatRating from "#lib/replay/SeatRating.svelte";
+  import type { ReplayRated } from "#lib/replay/record.ts";
   import RatedResult from "./RatedResult.svelte";
   import { ratedSeatResult, signedDelta } from "./rated-result";
   import { chairName, ROOM_CLOSED_TEXT, type Chair } from "./presentation";
@@ -34,6 +37,7 @@
     close,
     playerLinks,
     rated,
+    replayRated,
     loginHref,
     tournament,
   }: {
@@ -54,6 +58,7 @@
     close: () => void;
     playerLinks?: "same-tab" | "new-tab";
     tournament?: RoomSnapshot["tournament"];
+    replayRated?: ReplayRated;
     rated?: { gameId: string; info: NonNullable<RoomSnapshot["rated"]> };
     /** ゲストに出す「ログインして記録を残す」の行き先。 */
     loginHref?: string;
@@ -118,7 +123,7 @@
   {#if chair}
     {@const name = chairName(chair)}
     {@const premium = (chair?.kind === "self" || chair?.kind === "other") && chair.premium}
-    <li class:mine={seat === ownSeat}>
+    <li class:mine={seat === ownSeat} class:tall={!!replayRated?.seats}>
       {#if !grouped && !twoPlayer}<b class:first={rank === 1}>{rank}</b>{/if}
       <div class="player-avatar">
         <Avatar
@@ -134,7 +139,7 @@
         </Avatar>
       </div>
       <div class="player-name">
-        <FitText text={name} wrap={!!rated} maxLines={2} />
+        <FitText text={name} wrap={!!rated || !!replayRated?.seats} maxLines={2} />
         {#if chair.kind === "cpu" && !name.includes("CPU")}<span class="visually-hidden">
             （CPU）
           </span>{/if}
@@ -151,6 +156,7 @@
             side="above"
           />
         {/if}
+        {#if replayRated?.seats}<SeatRating rating={replayRated.seats[seat] ?? null} />{/if}
       </div>
       {#if stat !== undefined}<strong class="stat">{stat}</strong>{/if}
       {#if twoPlayer}
@@ -176,7 +182,9 @@
   focusTarget={keyboard ? ".actions :is(a, button)" : ".result-content"}
 >
   <section class="result-content" tabindex="-1">
-    <h2>対局終了</h2>
+    <h2 class:with-mark={!!replayRated}>
+      対局終了{#if replayRated}<RatedMark />{/if}
+    </h2>
     {#if closed}<p class="closed">{ROOM_CLOSED_TEXT}</p>{/if}
     {#if own}
       <div class="rank" class:winner={twoPlayer && !draw && own.rank === 1}>
@@ -191,6 +199,7 @@
       <RatedResult gameId={rated.gameId} result={ownRating} saved={rated.info.saved} />
     {/if}
     <p>{reason}</p>
+    {#if replayRated?.excluded}<p>この対局はレートに入りませんでした</p>{/if}
     {@render notice?.()}
     {#each groups as [team, members] (team)}
       {@const info = teams?.get(team)}
@@ -260,6 +269,11 @@
     font-size: var(--fs-label);
     font-weight: var(--fw-strong);
   }
+  .with-mark {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+  }
   p {
     font-size: var(--fs-note);
   }
@@ -297,6 +311,11 @@
     height: var(--result-row);
     padding: 0 var(--s3);
     border-bottom: var(--bw) solid var(--c-border);
+  }
+  li.tall {
+    height: auto;
+    min-height: var(--result-row);
+    padding-block: var(--s1);
   }
   li:first-child {
     border-start-start-radius: inherit;

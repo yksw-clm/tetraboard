@@ -31,6 +31,7 @@
     homeIcon,
     rightLabel,
     mobileSubtitle,
+    marks,
   }: {
     roomName?: string;
     header: GameView["header"];
@@ -56,6 +57,7 @@
     homeIcon?: Snippet;
     rightLabel?: string;
     mobileSubtitle?: string;
+    marks?: Snippet;
   } = $props();
   const { title, subtitle, chips, icon } = $derived(header);
   const mobile = new MediaQuery("max-width: 1023px");
@@ -185,9 +187,12 @@
       />
     </h1>
     {#if roomName}<span class="desktop game-title">{title}</span>{/if}
+    {#if marks}<span class="desktop">{@render marks()}</span>{/if}
     <!-- 副題は幅が足りないと末尾が省かれるので、局のルールの例外は先頭に置く（ADR 0196 の決定 6）。 -->
     {#if !wrapped}<span class="mobile">
-        {#if !waiting && header.subtitlePrefix}{header.subtitlePrefix}・{/if}{mobileSubtitle ??
+        {#if marks}<span class="mobile-marks">
+            {@render marks()}
+          </span>{/if}{#if !waiting && header.subtitlePrefix}{header.subtitlePrefix}・{/if}{mobileSubtitle ??
           (waiting ? `ルーム ${roomId}・${waitingSubtitle}` : subtitle)}
       </span>{/if}
   </div>
@@ -360,6 +365,10 @@
   .heading span,
   .room-number {
     color: var(--c-muted);
+  }
+  .mobile-marks {
+    margin-inline-end: var(--s1);
+    vertical-align: 1px;
   }
   @media (max-width: 1023px) {
     header {

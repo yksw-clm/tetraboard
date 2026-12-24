@@ -1,7 +1,11 @@
 import { error, redirect } from "@sveltejs/kit";
 import type { SeatOccupant } from "@tetraboard/realtime-api";
 import { isShortId } from "@tetraboard/short-id";
-import type { ReplayRecord } from "#lib/replay/record.ts";
+import { publicRating } from "@tetraboard/rating/public";
+import { ratedCpuRating } from "#lib/games/rated-cpu-ratings.ts";
+import { ratingSystem } from "#lib/rating/open-games.ts";
+import type { ReplayRated, ReplayRecord } from "#lib/replay/record.ts";
+import { ratedTierId } from "#lib/room/presentation.ts";
 
 import type { Appearance } from "#lib/appearance/catalog.ts";
 import { appearanceStatement, readAppearanceRow } from "#lib/server/appearance/read.ts";
@@ -17,12 +21,49 @@ interface MatchRow {
   seat_count: number;
   started_at: number;
   ended_at: number;
+  rated: 0 | 1;
+  rating_exclusion: string | null;
 }
 
-type PlayerRow = { seat: number; rank: number; team: number | null } & (
-  | { kind: "human"; account_id: string }
-  | { kind: "cpu"; cpu_level: string }
-);
+type PlayerRow = {
+  seat: number;
+  rank: number;
+  team: number | null;
+  games: number | null;
+  rating_before: number | null;
+  rating_after: number | null;
+} & ({ kind: "human"; account_id: string } | { kind: "cpu"; cpu_level: string });
+
+function replayRating(
+  match: MatchRow,
+  rows: readonly PlayerRow[],
+  occupants: readonly SeatOccupant[],
+): ReplayRated | null {
+  if (!match.rated) return null;
+  const system = match.origin === "room" ? ratingSystem(match.game_id) : null;
+  if (!system) return { seats: null, excluded: false };
+  const excluded = match.rating_exclusion !== null;
+  const seats = rows.map((row) => {
+    if (excluded) return null;
+    if (row.kind === "human") {
+      const { games, rating_before: before, rating_after: after } = row;
+      if (games === null || before === null || after === null) return null;
+      return {
+        kind: "change" as const,
+        before: publicRating(system, before),
+        after: publicRating(system, after),
+        games,
+      };
+    }
+    const occupant = occupants[row.seat];
+    const tierId = occupant?.kind === "cpu" ? ratedTierId(occupant.level) : undefined;
+    const rating = tierId === undefined ? undefined : ratedCpuRating(match.game_id, tierId);
+    return rating === undefined
+      ? null
+      : { kind: "cpu" as const, rating: publicRating(system, rating) };
+  });
+  return { seats, excluded };
+}
 
 export function matchPath(publicId: string, step?: string | null) {
   return step ? `/matches/${publicId}?step=${step}` : `/matches/${publicId}`;
@@ -61,10 +102,12 @@ export async function readMatch(
     db
       .prepare(`
       SELECT p.seat, p.kind, p.cpu_level, p.rank, p.team,
-        COALESCE(m.target_account_id, p.account_id) AS account_id
+        COALESCE(m.target_account_id, p.account_id) AS account_id,
+        c.games, c.rating_before, c.rating_after
       FROM match_players AS p
       JOIN matches ON p.match_id = matches.id
       LEFT JOIN account_merges AS m ON m.source_account_id = p.account_id
+      LEFT JOIN rating_changes AS c ON c.match_id = p.match_id AND c.account_id = p.account_id
       WHERE matches.public_id = ?
       ORDER BY p.seat
     `)
@@ -120,8 +163,21 @@ export async function readMatch(
     ) {
       throw new Error("棋譜の形式が正しくありません");
     }
-    return { ...record, settings, events, players: occupants, profiles };
+    return {
+      ...record,
+      settings,
+      events,
+      players: occupants,
+      profiles,
+      rated: replayRating(match, rows, occupants),
+    };
   } catch {
-    return { ...record, settings: null, events: [], players: [] };
+    return {
+      ...record,
+      settings: null,
+      events: [],
+      players: [],
+      rated: replayRating(match, rows, []),
+    };
   }
 }

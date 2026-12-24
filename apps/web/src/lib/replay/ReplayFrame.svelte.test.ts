@@ -172,6 +172,7 @@ test.each([375, 1200])("四人将棋の棋譜の帯に三人攻撃ありを表�
     endedAt: 100,
     viewerSeat: null,
     viewerPremium: false,
+    rated: null,
     settings,
     events,
     players: Array.from({ length: 4 }, () => ({ kind: "cpu" as const, level: 1 })),
