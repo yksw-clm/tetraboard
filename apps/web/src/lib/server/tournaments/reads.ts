@@ -1,3 +1,4 @@
+import { championsStatement, readChampions } from "./champions.ts";
 import {
   entryClosesAt,
   parseTournamentSettings,
@@ -279,13 +280,16 @@ async function provisionalStandings(
   viewer: string | null,
   now: number,
 ): Promise<StandingRow[]> {
-  const [points, profiles] = await db.batch([
+  const [points, profiles, winners] = await db.batch([
     db.prepare(TOURNAMENT_STANDINGS_SQL).bind(event.id, now),
     profileRows(
       db,
       `SELECT DISTINCT playerId AS source_id FROM (${TOURNAMENT_STANDINGS_SQL}) WHERE excluded = 0`,
     ).bind(event.id, now),
+    // 開催中の大会はまだ確定していないので、いちばん新しく確定した回の優勝者が「前回優勝」になる。
+    championsStatement(db, event.game_id, now),
   ]);
+  const previous = new Set(readChampions(winners!.results, now).map(({ id }) => id));
   const knockouts = event.game_id === "four-shogi";
   const players = readPlayers(profiles!.results, now);
   return tournamentStandings(points!.results as TournamentStandingsRow[], { knockouts }).flatMap(
@@ -303,6 +307,7 @@ async function provisionalStandings(
               knockouts: knockouts ? row.knockouts : undefined,
               rankSum: row.rankSum,
               own: row.playerId === viewer,
+              ...(previous.has(row.playerId) ? { previousWinner: true } : {}),
             },
           ],
   );

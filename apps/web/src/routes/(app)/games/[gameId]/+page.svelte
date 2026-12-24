@@ -157,6 +157,7 @@
         <GameTournamentLink
           gameId={game.id}
           weekly={data.tournament.weekly}
+          champions={data.tournament.champions}
           entry={tournamentClock.entry}
           now={tournamentClock.now}
         />

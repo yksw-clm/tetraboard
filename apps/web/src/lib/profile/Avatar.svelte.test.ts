@@ -42,3 +42,10 @@ test("人の Premium アバターにだけ読み上げ対象外の金色の枠�
   await screen.rerender({ kind: "human", premium: false });
   expect(avatar.querySelector(".ring")).toBeNull();
 });
+
+test("「前回優勝」の飾りは人のアバターにだけ付け、読み上げで伝える", async () => {
+  const screen = await render(Avatar, { champion: true });
+  await expect.element(screen.getByRole("img", { name: "前回優勝" })).toBeVisible();
+  const cpu = await render(Avatar, { champion: true, kind: "cpu" });
+  expect(cpu.container.querySelector(".champion")).toBeNull();
+});

@@ -5,6 +5,7 @@ import { latestRoomMatchPublicId } from "#lib/server/room/latest-match.ts";
 import { isRoomId } from "#lib/server/room/room-id.ts";
 import { roomShape } from "#lib/server/room/http.ts";
 import { readAppearance } from "#lib/server/appearance/read.ts";
+import { roomChampions } from "#lib/server/tournaments/champions.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ params, request, locals, setHeaders }) => {
@@ -32,15 +33,24 @@ export const load: PageServerLoad = async ({ params, request, locals, setHeaders
     return { suspension, shape: null, players: new Map(), guest, ...appearance };
   }
   const { seats, ...shape } = room;
-  const [players, appearance, memberViewer] = await Promise.all([
+  const [players, appearance, memberViewer, champions] = await Promise.all([
     loadPlayersWithCovers(
       env.DB,
       seats.flatMap((seat) => (seat?.kind === "human" ? [seat.playerId] : [])),
     ),
     ownAppearance,
     member,
+    // 印は飾りなので、読めなくてもルームは開く。
+    roomChampions(env.DB, shape.gameId, env.WEEKLY_TOURNAMENTS === "open").catch(() => []),
   ]);
-  return { suspension, shape, players, guest: !memberViewer, ...appearance };
+  return {
+    suspension,
+    shape,
+    players,
+    guest: !memberViewer,
+    ...(champions.length ? { champions } : {}),
+    ...appearance,
+  };
 };
 
 /** ログインの手段を持つアカウントか（ADR 0029）。セッションがなければ偽。 */

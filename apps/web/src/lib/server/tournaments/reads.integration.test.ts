@@ -282,6 +282,27 @@ test.each([
   });
 });
 
+test("開催中の順位表では、いちばん新しく確定した回の優勝者に「前回優勝」を付ける", async () => {
+  await db.batch([
+    modern(310, -1000, { finalized: true }),
+    modern(311, 0),
+    ...person("previous-winner", "前回の優勝者"),
+    ...person("previous-other", "ほかの人"),
+    db.prepare(`INSERT INTO tournament_results
+      (tournament_id, account_id, rank, units, games, rank_sum, knockouts, firsts, seconds, thirds, fourths)
+      VALUES ('modern-310', 'previous-winner', 1, 60, 1, 1, 0, 1, 0, 0, 0),
+             ('modern-310', 'previous-other', 2, 36, 1, 2, 0, 0, 1, 0, 0)`),
+    point(311, "previous-winner", 2, 36),
+    point(311, "previous-other", 1, 60),
+  ]);
+  const data = await readTournament(db, "311", null, now);
+  expect(data?.standings).toMatchObject([
+    { player: { name: "ほかの人" } },
+    { player: { name: "前回の優勝者" }, previousWinner: true },
+  ]);
+  expect(data?.standings[0]).not.toHaveProperty("previousWinner");
+});
+
 test("最終順位は統合先の最上位を残し、退会と停止があっても順位を保つ", async () => {
   await db.batch([
     modern(303, -1000, { finalized: true }),

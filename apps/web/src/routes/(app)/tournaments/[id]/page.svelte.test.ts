@@ -141,6 +141,10 @@ test("終了後は同率優勝者、自分の成績、全員の最終順位を�
   await expect
     .element(screen.getByRole("table").getByText(data.standings[11]!.player.name))
     .toBeVisible();
+  await screen.getByRole("button", { name: "共有" }).click();
+  const sheet = screen.getByRole("dialog", { name: "結果を共有" });
+  await expect.element(sheet.getByText("第49回 四人将棋大会で13位でした。")).toBeVisible();
+  await expect.element(sheet.getByText(data.standings[0]!.player.name)).not.toBeInTheDocument();
 });
 
 test("確定した参加者なしの回は不成立と表示する", async () => {
@@ -149,6 +153,7 @@ test("確定した参加者なしの回は不成立と表示する", async () =>
   await expect
     .element(screen.getByText("参加した人はいなかったので、この回は不成立になりました。"))
     .toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "共有" })).not.toBeInTheDocument();
 });
 
 test("ゲストが優勝した最終結果にはログインへの案内を出す", async () => {

@@ -15,6 +15,8 @@ export type Chair =
       deleted?: boolean;
       recordOnly?: true;
       premium?: true;
+      /** そのゲームの「前回優勝」（ADR 0215）。 */
+      champion?: true;
       name: string;
       avatar: AvatarRef;
       host: boolean;
@@ -95,6 +97,7 @@ export function readSeats(
   ready: boolean,
   players?: ReadonlyMap<string, PlayerProfile>,
   ownPlayer?: PracticePlayer,
+  champions?: ReadonlySet<string>,
 ): Chair[] {
   const names = ratedCpuNames(snapshot.gameId, snapshot.seats);
   return snapshot.seats.map((occupant, seat) => {
@@ -117,6 +120,7 @@ export function readSeats(
       deleted: profile.deleted,
       recordOnly: profile.recordOnly,
       ...(!ownPlayer && profile.premium ? { premium: profile.premium } : {}),
+      ...(!ownPlayer && champions?.has(occupant.playerId) ? { champion: true as const } : {}),
       name: own?.name ?? profile.name,
       avatar: own?.avatar ?? profile.avatar,
     };

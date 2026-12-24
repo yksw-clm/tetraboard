@@ -6,6 +6,7 @@ import { lobbyGame } from "#lib/lobby/catalog.ts";
 import { openRoomsDependency } from "#lib/lobby/open-rooms.ts";
 import { gameIntro, weeklyTournamentLabel } from "#lib/server/games/intro.ts";
 import { entryTournamentsStatement, readEntryTournaments } from "#lib/server/tournaments/entry.ts";
+import { championsStatement, readChampions } from "#lib/server/tournaments/champions.ts";
 import {
   openRoomPlayersStatement,
   openRoomsStatement,
@@ -35,16 +36,25 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
     countRankingTopStatement(db, game.id, rankingMonth(now), "wins", 1, now),
     ...gameMatchesStatements(db, game.id, accountId, { limit: 3 }),
     ...(ownRated ? [ownRatingsStatement(db, accountId, { membersOnly: true })] : []),
-    ...(weekly ? [entryTournamentsStatement(db, now, game.id)] : []),
+    ...(weekly
+      ? [entryTournamentsStatement(db, now, game.id), championsStatement(db, game.id, now)]
+      : []),
   ]);
   const ownRows = ownRated ? rest.shift() : undefined;
   const tournamentRows = weekly ? rest.shift() : undefined;
+  const champions = weekly ? readChampions(rest.shift()?.results ?? [], now) : [];
   const [leader] = readCountTop(rankRows!, now);
   return {
     game,
     intro: gameIntro(game.id, { tournaments: tournamentsOpen }),
     ...(weekly
-      ? { tournament: { weekly, events: readEntryTournaments(tournamentRows?.results ?? []) } }
+      ? {
+          tournament: {
+            weekly,
+            events: readEntryTournaments(tournamentRows?.results ?? []),
+            ...(champions.length ? { champions: champions.map(({ player }) => player.name) } : {}),
+          },
+        }
       : {}),
     recent: readGameMatchRows(game.id, matchRows!.results, matchProfiles!.results, now),
     now,

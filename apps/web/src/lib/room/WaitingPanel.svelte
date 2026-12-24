@@ -94,6 +94,7 @@
           chair?.kind === "self" || chair?.kind === "other" ? chair.avatar : undefined,
         )}
         host={(chair.kind === "self" || chair.kind === "other") && chair.host}
+        champion={(chair.kind === "self" || chair.kind === "other") && chair.champion}
         kind={chair.kind === "cpu" ? "cpu" : chair.kind === "empty" ? "empty" : "human"}
       />
       <div class="name">

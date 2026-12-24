@@ -77,6 +77,7 @@
     roomId,
     gameId,
     initialPlayers,
+    champions,
     view: gameView,
     snapshot,
     matchSaved = false,
@@ -124,6 +125,8 @@
     roomId: string;
     gameId?: string;
     initialPlayers?: ReadonlyMap<string, PlayerProfile>;
+    /** そのゲームの「前回優勝」の内部 ID（ADR 0215）。 */
+    champions?: readonly string[];
     view: GameView;
     snapshot?: RoomSnapshot;
     matchSaved?: boolean;
@@ -203,7 +206,9 @@
     }
   });
   const chairs = $derived(
-    snapshot ? readSeats(snapshot, ready || leaving, players, practice?.player) : [],
+    snapshot
+      ? readSeats(snapshot, ready || leaving, players, practice?.player, new Set(champions))
+      : [],
   );
   const ownSeat = $derived(snapshot?.yourSeat ?? null);
   const ownChair = $derived(ownSeat === null ? undefined : chairs[ownSeat]);

@@ -12,6 +12,7 @@
   import Standings from "#lib/tournaments/Standings.svelte";
   import TournamentCard from "#lib/tournaments/TournamentCard.svelte";
   import TournamentPush from "#lib/tournaments/TournamentPush.svelte";
+  import TournamentShare from "#lib/tournaments/TournamentShare.svelte";
   import { pointsLabel } from "#lib/tournaments/display.ts";
   import type { PageData } from "./$types";
 
@@ -110,7 +111,14 @@
       <div class="eyebrow">
         {eyebrow}
       </div>
-      <h1>{event.title}</h1>
+      {#if finished && data.people}
+        <div class="title">
+          <h1>{event.title}</h1>
+          <TournamentShare title={event.title} rank={own?.rank ?? null} />
+        </div>
+      {:else}
+        <h1>{event.title}</h1>
+      {/if}
       {#if current}
         {#if current.clock}<p class="clock"><span>持ち時間</span>{current.clock}</p>{/if}
         {#if current.status === "running"}
@@ -258,6 +266,12 @@
   .hero {
     display: grid;
     gap: var(--s1);
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
   }
   .eyebrow {
     color: var(--c-lobby-lime);

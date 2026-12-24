@@ -1,17 +1,22 @@
 <script lang="ts">
   import AppIcon from "#lib/shell/AppIcon.svelte";
+  import FitText from "@tetraboard/ui/FitText";
+  import WinnerBadge from "./WinnerBadge.svelte";
   import { dateLabel, timeLabel } from "./display.ts";
   import type { EntryPhase, EntryTournament } from "./entry.ts";
 
   let {
     gameId,
     weekly,
+    champions = [],
     entry,
     now,
   }: {
     gameId: string;
     /** 「毎週土曜 20:00〜22:00」 */
     weekly: string;
+    /** そのゲームの「前回優勝」の名前。同率なら全員（ADR 0215）。 */
+    champions?: readonly string[];
     entry: { event: EntryTournament; phase: EntryPhase } | null;
     now: number;
   } = $props();
@@ -46,6 +51,14 @@
     <small>
       {#each detail as part, i (part)}{#if i > 0}・{/if}<span class="part">{part}</span>{/each}
     </small>
+    {#if champions.length}
+      <span class="champions">
+        <span class="badge"><WinnerBadge /></span>
+        {#each champions as name, i (i)}<span class="champion">
+            {#if i > 0}<span class="separator">・</span>{/if}<FitText text={name} wrap />
+          </span>{/each}
+      </span>
+    {/if}
   </span>
   <span class="chevron" aria-hidden="true">›</span>
 </a>
@@ -103,6 +116,27 @@
   }
   .live small {
     color: var(--c-accent-text);
+  }
+  .champions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: var(--s1);
+    margin-block-start: var(--s1);
+    font-size: var(--fs-note);
+    font-weight: var(--fw-strong);
+  }
+  .badge {
+    display: inline-flex;
+    margin-inline-end: var(--s2);
+  }
+  .champion {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .separator {
+    color: var(--c-muted);
   }
   /* 日付の途中で折り返さず、「・」の所で分ける。 */
   .part {
