@@ -68,7 +68,7 @@ test("四人将棋の時計と大会は設定から作り、大会を閉じる�
   expect(closed.questions.at(-1)).toEqual({
     question: "レート戦はありますか？",
     answer: [
-      `レート戦は、ログインした人どうしがシングルス・${clock}で指します。${fillAfterMs / 1000} 秒たっても 4 人そろわないときは、CPU が入ります。`,
+      `レート戦は、ログインした人どうしがシングルス・${clock}で対局します。${fillAfterMs / 1000} 秒たっても 4 人そろわないときは、CPU が入ります。`,
     ],
   });
   expect(open.questions[3]?.answer[0]).toMatch(/レート戦と大会ではいつも入ります。$/);
@@ -76,16 +76,19 @@ test("四人将棋の時計と大会は設定から作り、大会を閉じる�
   expect(JSON.stringify(closed)).not.toMatch(/大会|\/tournaments/);
 });
 
-test("四人リバーシは大会を開いたときだけ大会の質問を出す", () => {
+test("四人リバーシはレート戦の質問を出し、大会を開いたときだけ大会の文を足す", () => {
   const open = gameIntro("four-reversi", { tournaments: true });
+  const closed = gameIntro("four-reversi", { tournaments: false });
+  const { settings, fillAfterMs } = ratedQueueSettings["four-reversi"];
+  const rated = `レート戦は、ログインした人どうしがシングルス・${clockText(settings.timeControl)}で対局します。${fillAfterMs / 1000} 秒たっても 4 人そろわないときは、CPU が入ります。`;
   expect(open.questions.at(-1)).toEqual({
-    question: "大会はありますか？",
+    question: "レート戦や大会はありますか？",
     answer: [
-      expect.stringContaining("毎週日曜の 20:00〜22:00 に開きます。"),
+      expect.stringMatching(new RegExp(`^${rated}大会は毎週日曜の 20:00〜22:00 で`)),
       { text: "大会の一覧", href: "/tournaments" },
     ],
   });
-  const closed = gameIntro("four-reversi", { tournaments: false });
-  expect(closed.questions).toHaveLength(4);
+  expect(closed.questions).toHaveLength(5);
+  expect(closed.questions.at(-1)).toEqual({ question: "レート戦はありますか？", answer: [rated] });
   expect(JSON.stringify(closed)).not.toMatch(/大会|\/tournaments/);
 });

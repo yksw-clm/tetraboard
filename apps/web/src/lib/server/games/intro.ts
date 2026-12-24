@@ -69,7 +69,7 @@ function competitionQuestion(
     const { settings, fillAfterMs } = ratedQueueSettings[game.id];
     const mode = "mode" in settings && settings.mode === "singles" ? "シングルス・" : "";
     const opponents = game.seats === 2 ? "相手が見つからない" : ` ${game.seats} 人そろわない`;
-    const answer = `レート戦は、ログインした人どうしが${mode}${clockText(settings.timeControl)}で指します。${fillAfterMs / 1000} 秒たっても${opponents}ときは、CPU が入ります。`;
+    const answer = `レート戦は、ログインした人どうしが${mode}${clockText(settings.timeControl)}で対局します。${fillAfterMs / 1000} 秒たっても${opponents}ときは、CPU が入ります。`;
     return tournament
       ? {
           question: "レート戦や大会はありますか？",
