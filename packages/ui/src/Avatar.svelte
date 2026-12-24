@@ -37,7 +37,7 @@
   }: {
     kind?: "human" | "cpu" | "empty";
     host?: boolean;
-    /** そのゲームの「前回優勝」。左下に小さなトロフィーを付ける（ADR 0215）。 */
+    /** そのゲームの「前回優勝」。左上に小さなトロフィーを付ける（ADR 0215）。 */
     champion?: boolean;
     premium?: boolean;
     ringSpace?: boolean;
