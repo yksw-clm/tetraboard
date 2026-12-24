@@ -6,6 +6,7 @@
 - 一部を [0214](0214-four-shogi-rated-cpu-tier6.md) で変更: 段を 6 つにする（決定 4）
 - 一部を [0216](0216-four-reversi-rated-cpu.md) で変更: 1 手の時間の上限を、四人リバーシの段にも使う（決定 5）
 - 一部を [0220](0220-rated-cpu-entry.md) で変更: 決定 1 の `ratedCpu` は、ゲームの定義でなく realtime の登録で付ける。`choose` は Promise で返してもよい
+- 一部を [0219](0219-shogi-rated-cpu.md) で変更: 1 手の時間の上限を、将棋の段にも使う（決定 5）
 - 日付: 2026-12-21
 
 ## 状況
