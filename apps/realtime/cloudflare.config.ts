@@ -18,6 +18,8 @@ export default defineConfig(({ mode }) => {
       ],
       env: {
         DB: bindings.d1(config.database),
+        ...(config.engineBinding ? { ENGINE: bindings.worker({ worker: config.engineName }) } : {}),
+        ...(config.engineFake ? { ENGINE_FAKE: bindings.text("on") } : {}),
         WEEKLY_TOURNAMENTS: bindings.text(config.weeklyTournaments),
         ...(config.usageDataset
           ? { USAGE_EVENTS: bindings.analyticsEngineDataset({ name: config.usageDataset }) }

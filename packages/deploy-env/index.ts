@@ -8,8 +8,12 @@ export const observability = {
   logs: { enabled: true, invocationLogs: false, persist: true, headSamplingRate: 1 },
 };
 
+// エンジンの Worker はまだデプロイしていない。各環境へのデプロイ後に true にする。
+const engineDeployed = { staging: false, prod: false };
+
 export function deployConfig(mode: string | undefined, { needsDatabase = true } = {}) {
   const environment = mode === "staging" ? "staging" : mode === "production" ? "prod" : "local";
+  const localEngine = environment === "local" ? process.env.ENGINE_WORKER?.trim() : undefined;
   const staging = environment === "staging";
   const databaseName = {
     local: "tetraboard",
@@ -38,6 +42,9 @@ export function deployConfig(mode: string | undefined, { needsDatabase = true } 
     webName: `tetraboard-${environment}-web`,
     gateName: `tetraboard-${environment}-gate`,
     realtimeName,
+    engineName: localEngine || `tetraboard-${environment}-engine`,
+    engineBinding: environment === "local" ? Boolean(localEngine) : engineDeployed[environment],
+    engineFake: environment === "local" && !localEngine,
     vapidPublicKey,
     // 対局が終わってルームが休止するまで待ち、デプロイで接続が切れるルームを減らす（docs/deploy.md）。
     realtimeCodeUpdateMaxDelaySeconds: 3600,

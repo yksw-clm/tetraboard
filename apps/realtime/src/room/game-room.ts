@@ -12,12 +12,14 @@ import {
   leaveOtherWaitingRooms,
   releaseRatedRoom,
 } from "./playing-seats.ts";
+import { ENGINE_BUDGET_MS, EngineFailure } from "../rated/engine.ts";
 import { DurableObject, exports } from "cloudflare:workers";
 import { guard, logError, sanitizedError } from "@tetraboard/error-log";
 import {
   replayMoveCount,
   type DecideContext,
   type Outcome,
+  type RatedCpuContext,
   type Seat,
 } from "@tetraboard/game-core";
 import {
@@ -268,22 +270,30 @@ function loadRoom(storage: DurableObjectStorage): LoadedRoom | null {
   };
 }
 
+export const SUBSTITUTE_RESERVE_MS = 2500;
+
+function ratedCpuTierId(level: unknown): string | null {
+  return typeof level === "object" &&
+    level !== null &&
+    "rated" in level &&
+    typeof level.rated === "string"
+    ? level.rated
+    : null;
+}
+
 async function chooseCpuAction(
   game: LoadedRoom["game"],
   view: unknown,
   seat: Seat,
   level: unknown,
   random: DecideContext["random"],
+  tierId: string | null,
+  context: RatedCpuContext,
 ): Promise<unknown> {
   let action: unknown;
-  if (
-    typeof level === "object" &&
-    level !== null &&
-    "rated" in level &&
-    typeof level.rated === "string"
-  ) {
+  if (tierId !== null) {
     if (game.ratedCpu === undefined) throw new Error("レート戦の CPU がありません");
-    action = await game.ratedCpu.choose(view, seat, level.rated, random);
+    action = await game.ratedCpu.choose(view, seat, tierId, random, context);
   } else {
     action = game.cpu?.choose(view, seat, level, random) ?? null;
   }
@@ -306,6 +316,8 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
   readonly #messageLimits = new WeakMap<WebSocket, MessageLimitState>();
   #lastMessageLimitLog: number | null = null;
   #pendingMessageLimitCloses = 0;
+  /** レート戦の CPU が手を返せず、代わりの CPU で指し始めた（ADR 0221 決定 3）。 */
+  #substituted = false;
   readonly #cpuTurns = new Map<
     Seat,
     { since: number | null; version: string; failedVersion?: string }
@@ -1313,50 +1325,109 @@ export class GameRoom extends DurableObject implements GameRoomRpc {
     const base = turn.since ?? flushedAt;
     // 思考後の Workers の時計は、次の手の間隔の基準に使えない。
     this.#cpuThoughtInAlarm = true;
-    let action: unknown = null;
-    try {
-      action = await chooseCpuAction(room.game, view, seat, occupant.level, ctx.random);
-    } catch (error) {
-      if (room.fixed === null) throw error;
+    const turnDeadline = this.#gameDeadline(room);
+    const timeLimitMs =
+      turnDeadline === null
+        ? ENGINE_BUDGET_MS
+        : Math.max(0, Math.min(ENGINE_BUDGET_MS, turnDeadline - ctx.now - SUBSTITUTE_RESERVE_MS));
+    const substitute = room.game.cpu;
+    let tierId = ratedCpuTierId(occupant.level);
+    let level = occupant.level;
+    if (
+      tierId !== null &&
+      substitute !== undefined &&
+      (room.rated?.exclusion === "cpu_error" || this.#substituted)
+    ) {
+      tierId = null;
+      level = substitute.levels.at(-1);
     }
 
-    const current = this.#room;
-    if (current === null || this.#cpuTurns.get(seat) !== turn) return;
+    let waitedUntil = ctx.now;
+    while (true) {
+      let action: unknown = null;
+      let failure: { code: string; attempts?: number } = { code: "null" };
+      try {
+        action = await chooseCpuAction(room.game, view, seat, level, ctx.random, tierId, {
+          timeLimitMs,
+        });
+      } catch (error) {
+        if (room.fixed === null) throw error;
+        failure =
+          error instanceof EngineFailure
+            ? { code: error.code, attempts: error.attempts }
+            : { code: "error" };
+      }
 
-    const afterThinking = decideContext();
-    const allHumansOut =
-      current.fixed !== null &&
-      current.matchPlayers.every(
-        (player, index) => player.kind === "cpu" || !hasActiveSeat(current, index, afterThinking),
-      );
-    const delay = current.values.cpuMoveDelayMs;
-    const target = base + (allHumansOut ? Math.min(delay, CPU_FAST_MOVE_GAP_MS) : delay);
-    const wait = Math.min(target, this.#gameDeadline(current) ?? target) - afterThinking.now;
-    if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
+      const current = this.#room;
+      if (current === null || this.#cpuTurns.get(seat) !== turn) return;
 
-    if (this.#room === null || this.#cpuTurns.get(seat) !== turn) return;
+      const canSubstitute = tierId !== null && substitute !== undefined;
+      let rejection: string | undefined;
+      if (action !== null || !canSubstitute) {
+        const afterThinking = decideContext();
+        const allHumansOut =
+          current.fixed !== null &&
+          current.matchPlayers.every(
+            (player, index) =>
+              player.kind === "cpu" || !hasActiveSeat(current, index, afterThinking),
+          );
+        const delay = current.values.cpuMoveDelayMs;
+        const target = base + (allHumansOut ? Math.min(delay, CPU_FAST_MOVE_GAP_MS) : delay);
+        const wait =
+          Math.min(target, this.#gameDeadline(current) ?? target) -
+          Math.max(afterThinking.now, waitedUntil);
+        if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
 
-    // 待ったあとも時計が進まない場合は、持ち時間から待った分を引く。
-    const ctxAfterWait = decideContext();
-    const moveCtx = { ...ctxAfterWait, now: Math.max(ctxAfterWait.now, target) };
-    const deadline = this.#gameDeadline(this.#room);
-    if (deadline !== null && deadline <= moveCtx.now && (action !== null || room.fixed === null)) {
-      // 次の Alarm で、着手より先にこの期限を処理する。
-      return;
-    }
-    const result = action === null ? null : actAsCpu(this.#room, seat, action, moveCtx, version);
-    if (result?.ok && result.value.change !== undefined) {
-      this.#save(result, moveCtx.now, false);
-      return moveCtx.now;
-    } else if (result === null || result.ok || result.error.code !== "stale") {
+        const ready = this.#room;
+        if (ready === null || this.#cpuTurns.get(seat) !== turn) return;
+
+        // 待ったあとも時計が進まない場合は、持ち時間から待った分を引く。
+        const ctxAfterWait = decideContext();
+        const moveCtx = { ...ctxAfterWait, now: Math.max(ctxAfterWait.now, target, waitedUntil) };
+        waitedUntil = moveCtx.now;
+        const deadline = this.#gameDeadline(ready);
+        if (
+          deadline !== null &&
+          deadline <= moveCtx.now &&
+          (action !== null || room.fixed === null)
+        ) {
+          // 次の Alarm で、着手より先にこの期限を処理する。
+          return;
+        }
+        if (action !== null) {
+          const result = actAsCpu(ready, seat, action, moveCtx, version);
+          if (result.ok && result.value.change !== undefined) {
+            this.#save(result, moveCtx.now, false);
+            return moveCtx.now;
+          }
+          if (!result.ok) {
+            if (result.error.code === "stale") return;
+            rejection = result.error.code;
+            failure = { code: `rejected:${rejection}` };
+          } else {
+            failure = { code: "rejected:no_change" };
+          }
+        }
+      }
+
       this.#excludeRated("cpu_error");
-      logError("cpu_move_save_failed", {
-        gameId: room.values.gameId,
-        seat,
-        version,
-        ...(result && !result.ok ? { code: result.error.code } : {}),
-      });
-      turn.failedVersion = version;
+      if (tierId === null || substitute === undefined) {
+        logError("cpu_move_save_failed", {
+          gameId: room.values.gameId,
+          seat,
+          version,
+          ...(rejection === undefined ? {} : { code: rejection }),
+        });
+        turn.failedVersion = version;
+        return;
+      }
+
+      this.#substituted = true;
+      logError("rated_cpu_substituted", { gameId: room.values.gameId, seat, ...failure });
+      const nextDeadline = this.#gameDeadline(current);
+      if (nextDeadline !== null && nextDeadline <= Date.now()) return;
+      tierId = null;
+      level = substitute.levels.at(-1);
     }
   }
 

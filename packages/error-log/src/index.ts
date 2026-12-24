@@ -15,6 +15,7 @@ export type ErrorEvent =
   | "open_room_index_failed"
   | "deadline_left_over"
   | "cpu_move_save_failed"
+  | "rated_cpu_substituted"
   | "ws_message_limited"
   | "start_switch_unavailable"
   | "room_suspensions_unavailable"
