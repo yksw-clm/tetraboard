@@ -34,6 +34,16 @@ vi.mock("@tetraboard/rating/public", async (importOriginal) => {
   };
 });
 
+// 待ち行列の試しでは、リバーシを段のない 2 人用のゲーム（CPU で埋めない）として扱う。
+vi.mock("../src/games.ts", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/games.ts")>();
+  const { ratedCpu: _ratedCpu, ...reversi } = original.findGame("reversi")!;
+  return {
+    ...original,
+    findGame: (id: string) => (id === "reversi" ? reversi : original.findGame(id)),
+  };
+});
+
 let queue: DurableObjectStub & MatchQueueRpc;
 let prefix: string;
 const startSwitch = () => exports.StartSwitch.getByName(START_SWITCH_NAME);

@@ -7,6 +7,7 @@ import type { GameDefinition, GameTypes } from "@tetraboard/game-core";
 import { gomoku } from "@tetraboard/gomoku";
 import { reversi } from "@tetraboard/reversi";
 import { shogi } from "@tetraboard/shogi";
+import { reversiRatedCpu } from "./rated/reversi-engine.ts";
 
 export type AnyGame = GameDefinition<GameTypes>;
 
@@ -20,7 +21,7 @@ function registerGame<T extends GameTypes>(
 
 const games = new Map(
   [
-    registerGame(reversi),
+    registerGame(reversi, reversiRatedCpu),
     registerGame(gomoku),
     registerGame(shogi),
     registerGame(fourShogi, fourShogiRatedCpu),
