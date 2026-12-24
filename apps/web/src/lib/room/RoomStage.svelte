@@ -161,6 +161,7 @@
     ready={waiting && snapshot?.readySeats.includes(seat)}
     turn={!!snapshot?.pendingSeats.includes(seat)}
     host={chair?.kind === "self" || chair?.kind === "other" ? chair.host : false}
+    champion={(chair?.kind === "self" || chair?.kind === "other") && chair.champion}
     mine={chair?.kind === "self" && waiting}
     empty={chair?.kind === "empty"}
     connection={chair?.kind === "self" || chair?.kind === "other"

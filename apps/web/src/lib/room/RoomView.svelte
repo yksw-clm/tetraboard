@@ -30,12 +30,14 @@
     roomId,
     shape = null,
     initialPlayers,
+    champions,
     guest = false,
     notFound = $bindable(false),
   }: {
     roomId: string;
     shape?: Pick<RoomSnapshot, "gameId" | "seatCount"> | null;
     initialPlayers?: ReadonlyMap<string, PlayerProfile>;
+    champions?: readonly string[];
     /** ログインしていない人か。結果のシートにログインの案内を出す（ADR 0029）。 */
     guest?: boolean;
     /**
@@ -270,6 +272,7 @@
 {#snippet frame(view: GameView)}
   <RoomFrame
     {initialPlayers}
+    {champions}
     loginReturn={guest ? `/rooms/${roomId}` : undefined}
     {gameId}
     {roomId}

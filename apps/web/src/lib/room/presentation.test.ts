@@ -113,6 +113,10 @@ test("席を空き、自分、ほかの人、CPU に分類する", () => {
   expect(readSeats({ ...snapshot, leftSeats: [3] }, true)[3]).toMatchObject({
     connected: undefined,
   });
+  const marked = readSeats(snapshot, true, undefined, undefined, new Set(["other5678"]));
+  expect(marked[0]).not.toHaveProperty("champion");
+  expect(marked[3]).toMatchObject({ champion: true });
+  expect(readSeats(snapshot, true)[3]).not.toHaveProperty("champion");
 });
 
 test.each([true, false])(

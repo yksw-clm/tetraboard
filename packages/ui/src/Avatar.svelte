@@ -22,9 +22,11 @@
   import type { Snippet } from "svelte";
   import { premiumRing } from "./premium-ring";
   import Crown from "./Crown.svelte";
+  import Trophy from "./Trophy.svelte";
   let {
     kind = "human",
     host = false,
+    champion = false,
     children,
     connection,
     image,
@@ -35,6 +37,8 @@
   }: {
     kind?: "human" | "cpu" | "empty";
     host?: boolean;
+    /** そのゲームの「前回優勝」。左下に小さなトロフィーを付ける（ADR 0215）。 */
+    champion?: boolean;
     premium?: boolean;
     ringSpace?: boolean;
     calm?: boolean;
@@ -110,6 +114,9 @@
     </svg>
   {/if}
   {#if host}<span class="crown"><Crown /></span>{/if}
+  {#if champion && kind === "human"}<span class="champion" role="img" aria-label="前回優勝">
+      <Trophy />
+    </span>{/if}
   {@render children?.()}
   {#if connection && kind === "human"}<span
       class="presence {connection}"
@@ -131,8 +138,28 @@
     color: var(--c-surface);
   }
   .crown,
-  .presence {
+  .presence,
+  .champion {
     z-index: 2;
+  }
+  /*
+   * 左上に置く。下の中央は席の印（SeatBadge、石の色・方角）、右下は接続の点、右上は Premium の星、
+   * 上の中央はホストの王冠が使うので、空いている角に置き、王冠とも重ならない大きさにとどめる。
+   */
+  .champion {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: max(14px, calc(var(--avatar-size) * 0.34));
+    height: max(14px, calc(var(--avatar-size) * 0.34));
+    border-radius: 50%;
+    background: var(--card-bg, var(--c-surface));
+    box-shadow: 0 0 0 1.5px var(--c-crown);
+    transform: translate(-30%, -6%);
+    pointer-events: none;
+    --trophy-size: 72%;
   }
   .ring-space {
     margin: var(--ring-width);

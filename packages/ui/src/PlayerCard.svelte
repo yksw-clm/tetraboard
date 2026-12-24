@@ -20,6 +20,7 @@
     elimination,
     empty,
     host,
+    champion,
     mine,
     connection,
     ready = false,
@@ -39,6 +40,7 @@
     elimination?: string;
     empty?: boolean;
     host?: boolean;
+    champion?: boolean;
     mine?: boolean;
     ready?: boolean;
     connection?: "online" | "offline";
@@ -61,6 +63,7 @@
       {premium}
       {calm}
       {host}
+      {champion}
       {connection}
       kind={cpu ? "cpu" : empty ? "empty" : "human"}
     >

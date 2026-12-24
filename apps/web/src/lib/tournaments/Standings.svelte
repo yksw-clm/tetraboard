@@ -1,7 +1,7 @@
 <script lang="ts">
   import Button from "@tetraboard/ui/Button";
-  import Trophy from "@tetraboard/ui/Trophy";
   import PlayerName from "./PlayerName.svelte";
+  import WinnerBadge from "./WinnerBadge.svelte";
   import { averageLabel, pointsLabel, tieNotes, type StandingRow } from "./display.ts";
 
   let { rows, gameId, limit }: { rows: StandingRow[]; gameId: string; limit?: number } = $props();
@@ -48,7 +48,7 @@
     <td class="identity">
       <PlayerName player={row.player} />
       {#if row.previousWinner}
-        <span class="winner-badge"><Trophy />前回優勝</span>
+        <span class="winner"><WinnerBadge /></span>
       {/if}
     </td>
     <td>{row.games}</td>
@@ -188,18 +188,9 @@
   .third {
     background: var(--c-mypage-rank-3);
   }
-  .winner-badge {
+  .winner {
     display: inline-flex;
-    align-items: center;
-    gap: var(--s1);
     margin-inline-start: calc(var(--lobby-room-avatar) + var(--s1));
-    padding-inline: var(--s1);
-    border-radius: var(--r-chip);
-    background: var(--c-note-bg);
-    color: var(--c-gold-text);
-    font-size: var(--fs-compact);
-    white-space: nowrap;
-    --trophy-size: var(--fs-compact);
   }
   /* 点は右の端で大きく出すので、左の局や 1位 の数とくっつかないように間を空ける。 */
   .points {
