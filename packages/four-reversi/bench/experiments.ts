@@ -19,4 +19,12 @@ export const experiments: Record<string, DeepSearchConfig | MctsSearchConfig> = 
   XM1s: { ...M1, rankRewards: [1, 0, 0, 0] },
   XM1u: { ...M1, playout: "uniform" },
   XM1c: { ...M1, exploration: 0.4 },
+  XM2e0: { ...ratedCandidates.M2, endgameEmpty: 0 },
+  XM30: { ...M1, iterations: 30, endgameEmpty: 0 },
+  XM80: { ...M1, iterations: 80, endgameEmpty: 0 },
+  XM120: { ...M1, iterations: 120, endgameEmpty: 0 },
+  XM250: { ...M1, iterations: 250, endgameEmpty: 0 },
+  XM600: { ...M1, iterations: 600, endgameEmpty: 0 },
+  XM1500: { ...M1, iterations: 1_500, endgameEmpty: 0 },
+  XM8e0: { ...M1, iterations: 8_000, work: 6_000_000, nodes: 120_000, endgameEmpty: 0 },
 };
