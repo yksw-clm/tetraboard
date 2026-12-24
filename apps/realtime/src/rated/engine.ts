@@ -159,20 +159,24 @@ type RatedCpu<View, Action> = NonNullable<
   GameDefinition<GameTypes & { view: View; action: Action }>["ratedCpu"]
 >;
 
+type EngineChoice<View, Action> = (
+  ...args: Parameters<ReturnType<typeof engineRatedCpu<View, Action>>>
+) => Promise<Action | null>;
+
 export function withEngineTiers<T extends GameTypes>(
   ratedCpu: RatedCpu<T["view"], T["action"]>,
   tierIds: readonly string[],
-  engine: ReturnType<typeof engineRatedCpu<T["view"], T["action"]>>,
+  engine: EngineChoice<T["view"], T["action"]>,
 ): RatedCpu<T["view"], T["action"]>;
 export function withEngineTiers<View, Action>(
   ratedCpu: RatedCpu<View, Action>,
   tierIds: readonly string[],
-  engine: ReturnType<typeof engineRatedCpu<View, Action>>,
+  engine: EngineChoice<View, Action>,
 ): RatedCpu<View, Action>;
 export function withEngineTiers<View, Action>(
   ratedCpu: RatedCpu<View, Action>,
   tierIds: readonly string[],
-  engine: ReturnType<typeof engineRatedCpu<View, Action>>,
+  engine: EngineChoice<View, Action>,
 ): RatedCpu<View, Action> {
   return {
     ...ratedCpu,

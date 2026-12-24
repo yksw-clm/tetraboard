@@ -8,11 +8,19 @@ import { advance, boardHashes, type Position } from "./position.ts";
 export type CpuLevels = readonly [1, 2, 3];
 export type CpuLevel = CpuLevels[number];
 
+export type CpuSearchConfig = {
+  depth: number;
+  work: number;
+  endgameEmpty: number;
+  margin: number;
+  temperature: number;
+};
+
 const settings = {
-  1: { depth: 1, work: Infinity, margin: 150, temperature: 40 },
-  2: { depth: 3, work: 350_000, margin: 18, temperature: 5 },
-  3: { depth: 6, work: 6_000_000, margin: 8, temperature: 2 },
-} as const;
+  1: { depth: 1, work: Infinity, endgameEmpty: 0, margin: 150, temperature: 40 },
+  2: { depth: 3, work: 350_000, endgameEmpty: 0, margin: 18, temperature: 5 },
+  3: { depth: 6, work: 6_000_000, endgameEmpty: 14, margin: 8, temperature: 2 },
+} as const satisfies Record<CpuLevel, CpuSearchConfig>;
 
 type SearchProgress = {
   depth: number;
@@ -56,11 +64,10 @@ function createSolvedTable() {
 function search(
   input: Position & { turn: Seat },
   empty: number,
-  level: CpuLevel,
-  workLimit: number,
+  config: CpuSearchConfig,
 ): Candidate[] {
   const root = input.turn;
-  const config = settings[level];
+  const workLimit = config.work;
   const rootCandidates = input.moves
     .map((move) => {
       const position = advance(input, move);
@@ -75,7 +82,7 @@ function search(
     progress.shortcut = "immediate_win";
     return wins;
   }
-  if (level === 1 || readWork() >= workLimit) return rootCandidates;
+  if (config.depth === 1 || readWork() >= workLimit) return rootCandidates;
 
   let solved: ReturnType<typeof createSolvedTable> | undefined;
 
@@ -165,7 +172,7 @@ function search(
       candidates = readLayer(candidates, depth);
       progress.depth = depth;
     }
-    if (level === 3 && empty <= 14) {
+    if (config.endgameEmpty > 0 && empty <= config.endgameEmpty) {
       progress.endgame = "incomplete";
       if (empty > config.depth) {
         solved = createSolvedTable();
@@ -185,6 +192,15 @@ export function chooseCpuAction(
   level: CpuLevel,
   random: () => number,
   workLimit: number = settings[level].work,
+): ReversiAction | null {
+  return chooseWithConfig(view, seat, { ...settings[level], work: workLimit }, random);
+}
+
+export function chooseWithConfig(
+  view: ReversiView,
+  seat: Seat,
+  config: CpuSearchConfig,
+  random: () => number,
 ): ReversiAction | null {
   resetWork();
   progress = { depth: 0, endgame: "not_attempted", shortcut: null };
@@ -206,15 +222,14 @@ export function chooseCpuAction(
     candidates = search(
       { board: view.board, turn: seat, moves, passed: false, emptyIndices },
       emptyIndices.length,
-      level,
-      workLimit,
+      config,
     );
   } finally {
     stopCountingWork();
   }
 
   const first = candidates[0]!;
-  const { margin, temperature } = settings[level];
+  const { margin, temperature } = config;
   const weighted = candidates
     .filter(({ score }) => score >= first.score - margin)
     .map(({ move, score }) => ({ move, weight: Math.exp((score - first.score) / temperature) }));

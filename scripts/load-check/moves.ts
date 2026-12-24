@@ -1,4 +1,3 @@
-import { findGame } from "../../apps/realtime/src/games.ts";
 import { legalMoves as gomokuMoves, type GomokuView } from "@tetraboard/gomoku";
 import { legalMoves as fourGomokuMoves, type FourGomokuView } from "@tetraboard/four-gomoku";
 import type { RoomSnapshot } from "@tetraboard/realtime-api";
@@ -25,10 +24,7 @@ export function chooseMove(gameId: GameId, snapshot: RoomSnapshot) {
             ? fourGomokuMoves(snapshot.game as FourGomokuView)
             : (snapshot.game as { legalMoves: readonly { x: number; y: number }[] }).legalMoves;
       const move = pick(moves);
-      if (move) return { type: "place", x: move.x, y: move.y };
-      break;
+      return move ? { type: "place", x: move.x, y: move.y } : null;
     }
   }
-  const cpu = findGame(gameId)?.cpu;
-  return cpu?.choose(snapshot.game, snapshot.yourSeat, cpu.levels[0], Math.random) ?? null;
 }
