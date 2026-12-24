@@ -3,11 +3,11 @@ import { chooseWithConfig, type CpuSearchConfig } from "../cpu/choose.ts";
 import type { ReversiView } from "../game.ts";
 import { ratedCpuRatings } from "./ratings.ts";
 
-// TODO(TB-131): ルーム内の 3 段の設定は仮の値。ソロの Lv1〜3 とは別に持つ。
+// ルーム内の 3 段の設定。ソロの Lv1〜3 とは別に持つ（ADR 0222 の決定 2）。
 export const ratedCandidates = {
-  "reversi-rated-1-v1": { depth: 1, work: Infinity, endgameEmpty: 0, margin: 150, temperature: 40 },
-  "reversi-rated-2-v1": { depth: 3, work: 350_000, endgameEmpty: 0, margin: 18, temperature: 5 },
-  "reversi-rated-3-v1": { depth: 6, work: 6_000_000, endgameEmpty: 14, margin: 8, temperature: 2 },
+  "reversi-rated-1-v1": { depth: 1, work: Infinity, endgameEmpty: 0, margin: 150, temperature: 80 },
+  "reversi-rated-2-v1": { depth: 2, work: Infinity, endgameEmpty: 0, margin: 150, temperature: 40 },
+  "reversi-rated-3-v1": { depth: 3, work: 350_000, endgameEmpty: 0, margin: 60, temperature: 15 },
 } as const satisfies Record<string, CpuSearchConfig>;
 
 type RatedCandidate = keyof typeof ratedCandidates;
