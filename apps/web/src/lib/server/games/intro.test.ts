@@ -4,7 +4,7 @@ import { WEEKLY_TOURNAMENTS } from "@tetraboard/tournament";
 import { cpuOptions } from "#lib/games/shared/presentation.ts";
 import { clockText } from "#lib/games/shared/time-control.ts";
 import { rulesContent } from "#lib/how-to-play/content.ts";
-import { rulesPath } from "#lib/how-to-play/pages.ts";
+import { rulesPath } from "#lib/how-to-play/paths.ts";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
 import { ratingSystem } from "#lib/rating/open-games.ts";
 import { gameIntro } from "./intro.ts";

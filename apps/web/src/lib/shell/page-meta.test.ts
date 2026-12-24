@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { expect, test } from "vitest";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
+import { practiceMeta } from "#lib/practice/meta.ts";
 import {
   homeMeta,
   lobbyMeta,
@@ -8,7 +9,6 @@ import {
   ogpImageExtension,
   ogpImageVersion,
   pageMeta,
-  practiceMeta,
   roomMeta,
 } from "./page-meta.ts";
 

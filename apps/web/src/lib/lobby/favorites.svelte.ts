@@ -1,13 +1,12 @@
 import { invalidateAll } from "$app/navigation";
 import { untrack } from "svelte";
-import { SvelteSet } from "svelte/reactivity";
 import { createGuestSession } from "#lib/guest-session.ts";
 import { lobbyLoadsStarted, startLobbyLoad } from "./lobby-loads";
 
 export function createFavorites(read: () => string[], accountId: () => string | null) {
   const needsGuest = () => accountId() === null;
-  const selected = new SvelteSet(untrack(read));
-  const confirmed = new Set(selected);
+  const confirmed = new Set(untrack(read));
+  let selected = $state.raw(new Set(confirmed));
   const pending = new Set<string>();
   // 保存を確かめた時点で始まっていた読み直しの数。これ以下の読み直しは保存より前の値を持ちうる。
   const confirmedAt = new Map<string, number>();
@@ -21,8 +20,11 @@ export function createFavorites(read: () => string[], accountId: () => string | 
   });
 
   const select = (id: string, value: boolean) => {
-    if (value) selected.add(id);
-    else selected.delete(id);
+    if (selected.has(id) === value) return;
+    const next = new Set(selected);
+    if (value) next.add(id);
+    else next.delete(id);
+    selected = next;
   };
 
   $effect(() => {
@@ -86,7 +88,9 @@ export function createFavorites(read: () => string[], accountId: () => string | 
   }
 
   return {
-    selected,
+    get selected(): ReadonlySet<string> {
+      return selected;
+    },
     get failed() {
       return failed;
     },

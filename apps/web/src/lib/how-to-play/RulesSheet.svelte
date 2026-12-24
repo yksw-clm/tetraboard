@@ -5,7 +5,7 @@
   import LazyBody from "#lib/sheet/LazyBody.svelte";
   import type { LobbyGame } from "#lib/lobby/catalog.ts";
   import { howToPlay } from "./lazy.ts";
-  import { rulesPath } from "./pages.ts";
+  import { rulesPath } from "./paths.ts";
 
   let {
     game,
