@@ -10,6 +10,7 @@ export const ENGINE_RPC_MARGIN_MS = 500;
 export const ENGINE_RETRY_DELAY_MS = 200;
 export const ENGINE_MIN_BUDGET_MS = 600;
 export const ENGINE_MIN_RETRY_BUDGET_MS = 1000;
+export const ENGINE_WARM_WAIT_MS = 10000;
 
 type FailureCode =
   | EngineErrorCode
@@ -33,6 +34,25 @@ export class EngineFailure extends Error {
 function defaultService(): EngineService | null {
   const bindings = env as unknown as { ENGINE?: EngineService; ENGINE_FAKE?: string };
   return bindings.ENGINE ?? (bindings.ENGINE_FAKE === "on" ? fakeEngine : null);
+}
+
+export function engineWarm(options: { gameId: string; service?: () => EngineService | null }) {
+  return async (tierId: string): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const service = (options.service ?? defaultService)();
+      if (service === null) return;
+
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ENGINE_WARM_WAIT_MS);
+      });
+      await Promise.race([service.warm({ v: 1, game: options.gameId, tier: tierId }), timeout]);
+    } catch {
+      // 起こす呼び出しが失敗しても、対局はそのまま始める。
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 }
 
 function isEngineError(code: unknown): code is EngineErrorCode {
@@ -163,23 +183,34 @@ type EngineChoice<View, Action> = (
   ...args: Parameters<ReturnType<typeof engineRatedCpu<View, Action>>>
 ) => Promise<Action | null>;
 
+type EngineWarm = (tierId: string) => Promise<void> | void;
+
 export function withEngineTiers<T extends GameTypes>(
   ratedCpu: RatedCpu<T["view"], T["action"]>,
   tierIds: readonly string[],
   engine: EngineChoice<T["view"], T["action"]>,
+  warmEngine?: EngineWarm,
 ): RatedCpu<T["view"], T["action"]>;
 export function withEngineTiers<View, Action>(
   ratedCpu: RatedCpu<View, Action>,
   tierIds: readonly string[],
   engine: EngineChoice<View, Action>,
+  warmEngine?: EngineWarm,
 ): RatedCpu<View, Action>;
 export function withEngineTiers<View, Action>(
   ratedCpu: RatedCpu<View, Action>,
   tierIds: readonly string[],
   engine: EngineChoice<View, Action>,
+  warmEngine?: EngineWarm,
 ): RatedCpu<View, Action> {
   return {
     ...ratedCpu,
+    warm: (requestedTiers) => {
+      const tierId = requestedTiers.find((id) => tierIds.includes(id));
+      return tierId !== undefined && warmEngine !== undefined
+        ? warmEngine(tierId)
+        : ratedCpu.warm?.(requestedTiers);
+    },
     choose: (view, seat, tierId, random, context) =>
       tierIds.includes(tierId)
         ? engine(view, seat, tierId, random, context)

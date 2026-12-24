@@ -1,7 +1,7 @@
 import type { Seat } from "@tetraboard/game-core";
 import type { ReversiAction, ReversiView } from "@tetraboard/reversi";
 import { engineTierIds, ratedCpu } from "@tetraboard/reversi/rated-cpu";
-import { engineRatedCpu, withEngineTiers } from "./engine.ts";
+import { engineRatedCpu, engineWarm, withEngineTiers } from "./engine.ts";
 
 const columns = "abcdefgh";
 
@@ -44,4 +44,5 @@ export const reversiRatedCpu = withEngineTiers<ReversiView, ReversiAction>(
     if (view.legalMoves.length === 1) return { type: "place", ...view.legalMoves[0]! };
     return engine(view, seat, tierId, random, context);
   },
+  engineWarm({ gameId: "reversi" }),
 );

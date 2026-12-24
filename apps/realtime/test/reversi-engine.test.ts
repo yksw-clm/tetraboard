@@ -112,6 +112,66 @@ test("登録したリバーシが別 Worker に渡す段を選び、唯一の合
   expect(choose).toHaveBeenCalledTimes(4);
 });
 
+test.each([
+  { tier: 7, failure: "なし" },
+  { tier: 1, failure: "なし" },
+  { tier: 7, failure: "例外" },
+  { tier: 7, failure: "応答待ち" },
+])("開始の数えでエンジンを起こす（段 $tier、$failure）", async ({ tier, failure }) => {
+  const warm = vi.spyOn(fakeEngine, "warm");
+  if (failure === "例外") {
+    warm.mockImplementation(() => {
+      throw new Error("warm RPC");
+    });
+  }
+  if (failure === "応答待ち") {
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof fakeEngine.warm>>>();
+    warm.mockReturnValue(pending.promise);
+    onTestFinished(() => pending.resolve({ ok: true }));
+  }
+  const roomId = `rated-reversi-warm-${tier}-${failure}`;
+  const playerId = `${roomId}-player`;
+  const tierId = `reversi-rated-${tier}-v1`;
+  const room = exports.GameRoom.getByName(roomId);
+  const now = Date.now() + 60_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  await env.DB.prepare("INSERT INTO rated_entries VALUES (?, ?, ?, ?)")
+    .bind(playerId, reversi.id, roomId, now)
+    .run();
+  unwrap(
+    await room.createRated({
+      roomId,
+      gameId: reversi.id,
+      settings: reversi.defaultSettings,
+      seats: [
+        { kind: "human", playerId, rating: 1500, sigma: null, games: 0 },
+        { kind: "cpu", tierId },
+      ],
+    }),
+  );
+  expect((await snapshot(room)).startsAt).toBeNull();
+  expect(warm).not.toHaveBeenCalled();
+
+  const socket = await connect(room, playerId);
+  const countingDown = await snapshot(room);
+  let { startsAt } = countingDown;
+  assert(startsAt !== null);
+  expect(countingDown.status).toBe("waiting");
+  expect(warm.mock.calls).toEqual(tier === 7 ? [[{ v: 1, game: reversi.id, tier: tierId }]] : []);
+  if (tier === 7 && failure === "なし") {
+    socket.close();
+    await vi.waitFor(async () => assert((await snapshot(room)).startsAt === null));
+    await connect(room, playerId);
+    ({ startsAt } = await snapshot(room));
+    assert(startsAt !== null);
+  }
+  vi.setSystemTime(startsAt);
+  await runAlarmLikeProduction(room);
+  expect((await snapshot(room)).status).toBe("playing");
+  expect(warm).toHaveBeenCalledTimes(tier === 7 ? 1 : 0);
+});
+
 test("別 Worker が使えないときは代わりの CPU が着手を続け、レート戦を除外する", async () => {
   const bindings: { ENGINE_FAKE?: string } = env;
   const fake = bindings.ENGINE_FAKE;

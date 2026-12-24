@@ -189,6 +189,11 @@ export interface GameDefinition<T extends GameTypes, Id extends string = string>
     /** 補充で選べる段。弱い順。 */
     readonly tiers: readonly RatedCpuTier[];
     /**
+     * レート戦の CPU の段がいる局の、始まる前の数えの間に 1 回呼ぶ。
+     * その局の CPU の席の段の ID を渡す。失敗しても対局は始まる。
+     */
+    readonly warm?: (tierIds: readonly string[]) => Promise<void> | void;
+    /**
      * cpu.choose と同じ約束で手を選ぶ。tiers にない ID なら例外を投げる。
      * 別の Worker で考える段のために、Promise で返してもよい。
      */
