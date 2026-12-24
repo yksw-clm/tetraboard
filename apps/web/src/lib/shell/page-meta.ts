@@ -1,6 +1,4 @@
 import { lobbyGame, type LobbyGame } from "#lib/lobby/catalog.ts";
-import { howToPlayPages } from "#lib/how-to-play/pages.ts";
-import { practiceName } from "#lib/practice/match.ts";
 
 export const ogpWidth = 1200;
 export const ogpHeight = 630;
@@ -13,7 +11,7 @@ export const homeMeta = {
     "四人将棋・四人リバーシ・四人五目並べなど6つのボードゲームをブラウザで無料対戦。登録不要でCPUや友達とすぐ遊べます。公開ルームの観戦も楽しめます。",
 };
 
-type PageMetaInput = {
+export type PageMetaInput = {
   title: string;
   description?: string;
   game?: LobbyGame;
@@ -53,14 +51,6 @@ export function roomMeta(gameId: string | undefined): PageMetaInput {
   };
 }
 
-export function practiceMeta(game: LobbyGame): PageMetaInput {
-  return {
-    title: `${practiceName}・${game.name} | TetraBoard`,
-    description: `${game.name}を CPU と練習できます。登録なしで、ブラウザですぐ遊べます。`,
-    game,
-  };
-}
-
 export function matchMeta(gameId: string): PageMetaInput {
   const game = lobbyGame(gameId);
   return {
@@ -71,11 +61,6 @@ export function matchMeta(gameId: string): PageMetaInput {
     game,
     noindex: true,
   };
-}
-
-export function rulesMeta(game: LobbyGame): PageMetaInput {
-  const { title, description } = howToPlayPages.find(({ gameId }) => gameId === game.id)!;
-  return { title, description, game };
 }
 
 export function lobbyMeta(game: LobbyGame): PageMetaInput {

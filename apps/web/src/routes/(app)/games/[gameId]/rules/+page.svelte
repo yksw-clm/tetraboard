@@ -7,7 +7,7 @@
   import { rulesContent } from "#lib/how-to-play/content.ts";
   import TutorialCard from "#lib/tutorial/TutorialCard.svelte";
   import PageMeta from "#lib/shell/PageMeta.svelte";
-  import { rulesMeta } from "#lib/shell/page-meta.ts";
+  import { rulesMeta } from "#lib/how-to-play/meta.ts";
   import type { PageProps } from "./$types";
 
   let { data }: Pick<PageProps, "data"> = $props();

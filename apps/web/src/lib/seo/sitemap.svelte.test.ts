@@ -1,14 +1,8 @@
 import { expect, test } from "vitest";
 import { lobbyGames } from "#lib/lobby/catalog.ts";
-import {
-  feedbackMeta,
-  homeMeta,
-  lobbyMeta,
-  matchMeta,
-  practiceMeta,
-  roomMeta,
-  rulesMeta,
-} from "#lib/shell/page-meta.ts";
+import { practiceMeta } from "#lib/practice/meta.ts";
+import { rulesMeta } from "#lib/how-to-play/meta.ts";
+import { feedbackMeta, homeMeta, lobbyMeta, matchMeta, roomMeta } from "#lib/shell/page-meta.ts";
 import { GET } from "../../routes/sitemap.xml/+server";
 import { indexablePaths } from "./indexable.ts";
 

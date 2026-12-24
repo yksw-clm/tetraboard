@@ -2,7 +2,7 @@ import { ratedQueueSettings } from "@tetraboard/rating/public";
 import { WEEKLY_TOURNAMENTS } from "@tetraboard/tournament";
 import { cpuOptions } from "#lib/games/shared/presentation.ts";
 import { clockText, timeOptionLabel } from "#lib/games/shared/time-control.ts";
-import { rulesPath } from "#lib/how-to-play/pages.ts";
+import { rulesPath } from "#lib/how-to-play/paths.ts";
 import { lobbyGame, type LobbyGame } from "#lib/lobby/catalog.ts";
 import { practiceTimeControl } from "#lib/practice/options.ts";
 import { ratingSystem } from "#lib/rating/open-games.ts";

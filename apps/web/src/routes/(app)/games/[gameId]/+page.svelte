@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useSuspensionNotice } from "#lib/suspension/context.ts";
-  import { rulesPath } from "#lib/how-to-play/pages.ts";
+  import { rulesPath } from "#lib/how-to-play/paths.ts";
   import PageMeta from "#lib/shell/PageMeta.svelte";
   import EmptyPanel from "#lib/shell/EmptyPanel.svelte";
   import OfficialX from "#lib/shell/OfficialX.svelte";
